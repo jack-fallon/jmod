@@ -1,0 +1,74 @@
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModelKind {
+    Fpv,
+    Soldier,
+
+    WorldWeapon,
+}
+
+/// T5 world guns end in `_world` (`t5_weapon_ak47_world`), but some carry a
+/// suffix: the G11 is `t5_weapon_g11_world_mp`, and the second gun of a
+/// dual-wield pair is `t5_weapon_cz75_dw_rh_world`, `t5_weapon_asp_world_dw_rh`
+/// or `t5_weapon_skorpion_dw_rh`.
+fn is_t5_world_weapon(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("t5_weapon_") else {
+        return false;
+    };
+    rest.ends_with("_world")
+        || rest.ends_with("_world_mp")
+        || rest.ends_with("_dw_rh")
+        || rest.ends_with("_dw_lh")
+}
+
+/// The two guns of the T5 Python's dual-wield pair are view models named
+/// `t5_weapon_coltpython_rh` / `_lh`; `t5_weapon_skorpion_dw_rh` is a world
+/// model.
+fn is_t5_hand_viewmodel(name: &str) -> bool {
+    name.strip_prefix("t5_weapon_").is_some_and(|rest| {
+        (rest.ends_with("_rh") || rest.ends_with("_lh")) && !rest.contains("dw_")
+    })
+}
+
+pub fn model_kind(name: &str) -> Option<ModelKind> {
+    if name.starts_with("viewmodel_")
+        || name.starts_with("viewhands_")
+        || name.contains("_viewmodel")
+        || is_t5_hand_viewmodel(name)
+    {
+        Some(ModelKind::Fpv)
+    } else if name.starts_with("weapon_") || is_t5_world_weapon(name) {
+        Some(ModelKind::WorldWeapon)
+    } else if name.starts_with("mp_body_")
+        || name.starts_with("head_")
+        || (name.starts_with("body_") && !name.starts_with("body_animate"))
+        || name.contains("_mp_body_")
+        || name.contains("_mp_head_")
+        || crate::soldiers::is_t5_character(name)
+    {
+        Some(ModelKind::Soldier)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn t5_world_gun_names() {
+        for name in [
+            "t5_weapon_ak47_world",
+            "t5_weapon_g11_world_mp",
+            "t5_weapon_cz75_dw_rh_world",
+            "t5_weapon_asp_world_dw_rh",
+            "t5_weapon_skorpion_dw_rh",
+        ] {
+            assert_eq!(model_kind(name), Some(ModelKind::WorldWeapon), "{name}");
+        }
+        assert_eq!(model_kind("t5_weapon_g11_viewmodel"), Some(ModelKind::Fpv));
+        assert_eq!(model_kind("t5_weapon_coltpython_rh"), Some(ModelKind::Fpv));
+        assert_eq!(model_kind("t5_weapon_coltpython_lh"), Some(ModelKind::Fpv));
+        assert_eq!(model_kind("t5_weapon_law_stow"), None);
+    }
+}

@@ -1,0 +1,171 @@
+use bevy::prelude::Resource;
+use sim::{ClassId, ClientId};
+
+use crate::controller::HostController;
+
+pub const MAX_HOST_BOTS: u32 = 20;
+
+// Client ids are entity numbers, and the corpse ring starts at entity 18, so
+// bots stop at 17.
+const MAX_CLIENT_SLOTS: u32 = playerstate_iw4::PLAYER_CORPSE_ENTITY_BASE as u32;
+
+#[derive(Resource, Debug, Default, Clone)]
+pub struct BotClassPool {
+    pub ready: bool,
+    pub ids: Vec<ClassId>,
+}
+
+#[derive(Resource, Debug, Default)]
+pub struct BotAddQueue(pub Vec<BotAddRequest>);
+
+#[derive(Debug)]
+pub struct BotAddRequest {
+    pub count: u32,
+    pub dummy: bool,
+}
+
+impl BotAddQueue {
+    pub fn push(&mut self, count: u32) {
+        self.0.push(BotAddRequest {
+            count: count.max(1),
+            dummy: false,
+        });
+    }
+
+    pub fn push_dummy(&mut self, count: u32) {
+        self.0.push(BotAddRequest {
+            count: count.max(1),
+            dummy: true,
+        });
+    }
+
+    pub fn drain(&mut self) -> Vec<BotAddRequest> {
+        core::mem::take(&mut self.0)
+    }
+}
+
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct BotHold(pub bool);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BotTpTarget {
+    All,
+    Id(ClientId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BotTpWhere {
+    Absolute {
+        origin: [f32; 3],
+        yaw: Option<f32>,
+        pitch: Option<f32>,
+    },
+
+    Above {
+        height: f32,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BotTpRequest {
+    pub target: BotTpTarget,
+    pub where_: BotTpWhere,
+}
+
+#[derive(Resource, Debug, Default)]
+pub struct BotTpQueue(pub Vec<BotTpRequest>);
+
+impl BotTpQueue {
+    pub fn push(&mut self, request: BotTpRequest) {
+        self.0.push(request);
+    }
+
+    pub fn drain(&mut self) -> Vec<BotTpRequest> {
+        core::mem::take(&mut self.0)
+    }
+}
+
+#[derive(Resource, Debug, Default)]
+pub struct BotFireQueue(pub Vec<BotTpTarget>);
+
+impl BotFireQueue {
+    pub fn push(&mut self, target: BotTpTarget) {
+        self.0.push(target);
+    }
+
+    pub fn drain(&mut self) -> Vec<BotTpTarget> {
+        core::mem::take(&mut self.0)
+    }
+}
+
+#[derive(Debug)]
+pub struct BotSlot {
+    pub id: ClientId,
+    pub brain: Option<HostController>,
+    pub joined: bool,
+    pub class_requested: bool,
+}
+
+#[derive(Resource, Debug)]
+pub struct BotRoster {
+    pub bots: Vec<BotSlot>,
+    pub next_client: u32,
+    pub seed: u64,
+}
+
+impl Default for BotRoster {
+    fn default() -> Self {
+        Self {
+            bots: Vec::new(),
+
+            next_client: 1,
+            seed: 0xb075_0001,
+        }
+    }
+}
+
+impl BotRoster {
+    pub fn is_bot(&self, id: ClientId) -> bool {
+        self.bots.iter().any(|bot| bot.id == id)
+    }
+
+    // `taken` are the ids real clients already own. A bot minted onto one of
+    // them *is* that client as far as the roster is concerned: `is_bot` claims
+    // the player, and the slot is dead weight because no system can drive an
+    // id someone else is already playing.
+    pub fn add_bots(&mut self, count: u32, taken: &[ClientId], dummy: bool) -> Vec<ClientId> {
+        let room = MAX_HOST_BOTS.saturating_sub(self.bots.len() as u32);
+        let count = count.min(room);
+        let seed = self.seed;
+        let mut added = Vec::with_capacity(count as usize);
+        for i in 0..count {
+            let Some(id) = self.claim_id(taken) else {
+                break;
+            };
+            let brain = (!dummy)
+                .then(|| HostController::new(seed ^ (u64::from(id.0) << 32) ^ u64::from(i)));
+            self.bots.push(BotSlot {
+                id,
+                brain,
+                joined: false,
+                class_requested: false,
+            });
+            added.push(id);
+        }
+        added
+    }
+
+    fn claim_id(&mut self, taken: &[ClientId]) -> Option<ClientId> {
+        for _ in 1..MAX_CLIENT_SLOTS {
+            if !(1..MAX_CLIENT_SLOTS).contains(&self.next_client) {
+                self.next_client = 1;
+            }
+            let id = ClientId(self.next_client);
+            self.next_client += 1;
+            if !taken.contains(&id) && !self.is_bot(id) {
+                return Some(id);
+            }
+        }
+        None
+    }
+}

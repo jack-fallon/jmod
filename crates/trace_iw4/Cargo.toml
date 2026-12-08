@@ -1,0 +1,16 @@
+[package]
+name = "trace_iw4"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Retail IW4 collision: clipMap traces against world brushes, patches and models."
+
+[features]
+# Not retail: `with_exact_boxes`, brush traces that sweep the box itself rather
+# than IW4's capsule, for movement written against boxes (Faith Runner). Uses std.
+exact-boxes = []
+
+[dependencies]
+
+[lints]
+workspace = true

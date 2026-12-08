@@ -1,0 +1,326 @@
+use std::sync::Arc;
+
+use std::collections::HashMap;
+
+use asset_world::{
+    ClipBrush, ClipBspLeaf, ClipBspNode, ClipCmodel, ClipCollision, ClipMapMaterial,
+};
+use clipmap_iw4::{ClipAabbNode, ClipMeshTables, ClipPartition, VERTS_PER_SEGMENT};
+
+use super::layout::Block;
+use super::props::PropDef;
+
+/// Solid world brush contents.
+const CONTENTS_SOLID: u32 = 0x1;
+
+/// Surface type props report to footsteps and impacts.
+const PROP_SURFACE_FLAGS: u32 = 0x00d0_0000;
+
+/// Collision for the blocks: one axial brush each, all in a single leaf that
+/// both sides of a lone node fall into. Triangles (Skate parks) become the
+/// leaf's mesh collision, `tri_flags` their surface type.
+/// Brushes one leaf can hold (its brush list is 16-bit).
+const LEAF_BRUSHES: usize = 65_000;
+
+pub fn build(
+    blocks: &[(Block, u32)],
+    pasted: &[ClipBrush],
+    pasted_tris: &[([[f32; 3]; 3], u32, u32)],
+    tris: &[[[f32; 3]; 3]],
+    tri_flags: u32,
+    materials: Vec<ClipMapMaterial>,
+) -> ClipCollision {
+    // The host's terrain triangles come as thin brushes while they fit in
+    // the leaf; a whole retail map has too many, so they collide as a mesh.
+    let tris_as_brushes = blocks.len() + pasted.len() + pasted_tris.len() <= LEAF_BRUSHES;
+    let mut mesh_tris: Vec<([[f32; 3]; 3], u32, u32)> =
+        tris.iter().map(|t| (*t, CONTENTS_SOLID, tri_flags)).collect();
+    let mut tri_brushes = Vec::new();
+    for &(corners, contents, flags) in pasted_tris {
+        if tris_as_brushes {
+            tri_brushes.extend(super::piece::triangle_brush(corners, contents, flags));
+        } else {
+            mesh_tris.push((corners, contents, flags));
+        }
+    }
+    if !tris_as_brushes {
+        diag::info!(World, "sandbox: {} host mesh triangles collide as a mesh", pasted_tris.len());
+    }
+    let pasted: Vec<ClipBrush> = pasted.iter().cloned().chain(tri_brushes).collect();
+    let pasted = pasted.as_slice();
+    let tris: Vec<[[f32; 3]; 3]> = mesh_tris.iter().map(|t| t.0).collect();
+    let tris = tris.as_slice();
+    let mut brushes = Vec::with_capacity(blocks.len() + pasted.len());
+    let mut mins = [f32::INFINITY; 3];
+    let mut maxs = [f32::NEG_INFINITY; 3];
+    for (block, surface_flags) in blocks {
+        for axis in 0..3 {
+            mins[axis] = mins[axis].min(block.min[axis]);
+            maxs[axis] = maxs[axis].max(block.max[axis]);
+        }
+        let mut brush = box_brush(block.min, block.max, *surface_flags);
+        if let Some(slope) = block.slope_plane() {
+            brush.planes.push(slope);
+            brush.plane_surface_flags.push(*surface_flags);
+        }
+        if block.shape == Some(super::layout::Shape::Sphere) {
+            for plane in block.sphere_planes() {
+                brush.planes.push(plane);
+                brush.plane_surface_flags.push(*surface_flags);
+            }
+        }
+        if block.shape == Some(super::layout::Shape::Cylinder) {
+            for plane in block.cylinder_planes() {
+                brush.planes.push(plane);
+                brush.plane_surface_flags.push(*surface_flags);
+            }
+        }
+        brushes.push(brush);
+    }
+    for brush in pasted {
+        if let Some((lo, hi)) = super::piece::brush_bounds(brush) {
+            for axis in 0..3 {
+                mins[axis] = mins[axis].min(lo[axis]);
+                maxs[axis] = maxs[axis].max(hi[axis]);
+            }
+        }
+        brushes.push(brush.clone());
+    }
+    for point in tris.iter().flatten() {
+        for axis in 0..3 {
+            mins[axis] = mins[axis].min(point[axis]);
+            maxs[axis] = maxs[axis].max(point[axis]);
+        }
+    }
+    let mesh = mesh_tables(&mesh_tris);
+    let roots = u16::from(!mesh.aabb_trees.is_empty());
+    let count = brushes.len();
+    ClipCollision {
+        brushes,
+        nodes: vec![ClipBspNode {
+            plane: [0.0, 0.0, 1.0, -1.0e6],
+            children: [-1, -1],
+        }],
+        leaves: vec![ClipBspLeaf {
+            first_brush: 0,
+            num_brushes: count as u16,
+            first_coll_aabb_index: 0,
+            coll_aabb_count: roots,
+        }],
+        leafbrushes: (0..count as u16).collect(),
+        mesh: Arc::new(mesh),
+        tri_material_index: Vec::new(),
+        materials,
+        cmodels: vec![ClipCmodel {
+            mins,
+            maxs,
+            radius: radius(mins, maxs),
+            first_brush: 0,
+            num_brushes: count as u16,
+        }],
+        static_models: Vec::new(),
+    }
+}
+
+/// Gives each prop with a box a brush in its own space and a cmodel of its
+/// own, outside every leaf, so it only collides where a spawned prop links it:
+/// one per size in [`super::props::PROP_SCALES`], in order, from `cmodel`
+/// (a prop grown with the physics gun links the cmodel for its size).
+pub fn append_props(clip: &mut ClipCollision, props: &mut [PropDef]) {
+    'props: for prop in props.iter_mut() {
+        let Some((lo, hi)) = prop.collision else {
+            continue;
+        };
+        let first = clip.cmodels.len() as u32;
+        for scale in super::props::PROP_SCALES {
+            let (Ok(leaf_index), Ok(brush_index)) = (
+                u32::try_from(clip.leafbrushes.len()),
+                u16::try_from(clip.brushes.len()),
+            ) else {
+                break 'props;
+            };
+            let (lo, hi) = (lo.map(|v| v * scale), hi.map(|v| v * scale));
+            clip.cmodels.push(ClipCmodel {
+                mins: lo,
+                maxs: hi,
+                radius: radius(lo, hi),
+                first_brush: leaf_index,
+                num_brushes: 1,
+            });
+            clip.leafbrushes.push(brush_index);
+            clip.brushes.push(box_brush(lo, hi, PROP_SURFACE_FLAGS));
+        }
+        prop.cmodel = Some(first);
+    }
+}
+
+/// Appends one box brush and a cmodel of its own, outside every leaf, so it
+/// collides only where something links it. Returns the cmodel handle.
+pub fn append_box(clip: &mut ClipCollision, lo: [f32; 3], hi: [f32; 3]) -> Option<u32> {
+    let first = u32::try_from(clip.cmodels.len()).ok()?;
+    let leaf_index = u32::try_from(clip.leafbrushes.len()).ok()?;
+    let brush_index = u16::try_from(clip.brushes.len()).ok()?;
+    clip.cmodels.push(ClipCmodel {
+        mins: lo,
+        maxs: hi,
+        radius: radius(lo, hi),
+        first_brush: leaf_index,
+        num_brushes: 1,
+    });
+    clip.leafbrushes.push(brush_index);
+    clip.brushes.push(box_brush(lo, hi, PROP_SURFACE_FLAGS));
+    Some(first)
+}
+
+pub(crate) fn box_brush(min: [f32; 3], max: [f32; 3], surface_flags: u32) -> ClipBrush {
+    ClipBrush {
+        planes: vec![
+            [1.0, 0.0, 0.0, max[0]],
+            [-1.0, 0.0, 0.0, -min[0]],
+            [0.0, 1.0, 0.0, max[1]],
+            [0.0, -1.0, 0.0, -min[1]],
+            [0.0, 0.0, 1.0, max[2]],
+            [0.0, 0.0, -1.0, -min[2]],
+        ],
+        contents: CONTENTS_SOLID,
+        plane_surface_flags: vec![surface_flags; 6],
+        glass_encoded: 0,
+    }
+}
+
+fn radius(mins: [f32; 3], maxs: [f32; 3]) -> f32 {
+    let half = [0, 1, 2].map(|axis| (mins[axis].abs()).max(maxs[axis].abs()));
+    (half[0] * half[0] + half[1] * half[1] + half[2] * half[2]).sqrt()
+}
+
+/// Triangles per partition (IW4 allows 255; small ones cull tighter).
+const PARTITION_TRIS: usize = 64;
+
+/// IW4 mesh collision for loose triangles: partitions of nearby triangles
+/// (Morton order), their corners packed in 1024-vertex segments, a 4-way
+/// AABB tree over them rooted at node 0. Edges two triangles share are
+/// marked walkable so feet do not catch on the seams.
+fn mesh_tables(tris: &[([[f32; 3]; 3], u32, u32)]) -> ClipMeshTables {
+    let mut mesh = ClipMeshTables::default();
+    if tris.is_empty() {
+        return mesh;
+    }
+    let (mut lo, mut hi) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+    for p in tris.iter().flat_map(|t| t.0.iter()) {
+        for a in 0..3 {
+            lo[a] = lo[a].min(p[a]);
+            hi[a] = hi[a].max(p[a]);
+        }
+    }
+    let morton = |t: &([[f32; 3]; 3], u32, u32)| {
+        let t = &t.0;
+        let mut code = 0u64;
+        for a in 0..3 {
+            let c = (t[0][a] + t[1][a] + t[2][a]) / 3.0;
+            let q = (((c - lo[a]) / (hi[a] - lo[a]).max(1.0)) * 1023.0) as u64;
+            for bit in 0..10 {
+                code |= ((q >> bit) & 1) << (bit * 3 + a);
+            }
+        }
+        code
+    };
+    let mut order: Vec<usize> = (0..tris.len()).collect();
+    order.sort_by_key(|&i| morton(&tris[i]));
+
+    // Seams: undirected edges between welded corners, counted.
+    let weld = |p: [f32; 3]| p.map(|c| (c * 8.0).round() as i32);
+    let mut edges: HashMap<([i32; 3], [i32; 3]), u8> = HashMap::new();
+    let edge_key = |a: [f32; 3], b: [f32; 3]| {
+        let (a, b) = (weld(a), weld(b));
+        if a <= b { (a, b) } else { (b, a) }
+    };
+    for (t, _, _) in tris {
+        for (a, b) in [(1, 2), (0, 2), (0, 1)] {
+            *edges.entry(edge_key(t[a], t[b])).or_insert(0) += 1;
+        }
+    }
+
+    let mut bounds = Vec::new();
+    let mut segment_used = VERTS_PER_SEGMENT;
+    let mut walkable_bits: Vec<bool> = Vec::with_capacity(tris.len() * 3);
+    for chunk in order.chunks(PARTITION_TRIS) {
+        let corners = chunk.len() * 3;
+        if segment_used + corners > VERTS_PER_SEGMENT {
+            // Next segment: pad the vertex list to its start.
+            let segments = mesh.verts.len().div_ceil(VERTS_PER_SEGMENT);
+            mesh.verts.resize(segments * VERTS_PER_SEGMENT, [0.0; 3]);
+            segment_used = 0;
+        }
+        let segment = mesh.verts.len() / VERTS_PER_SEGMENT;
+        let first_tri = mesh.tri_indices.len() / 3;
+        let (mut plo, mut phi) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+        for &i in chunk {
+            let (t, contents, flags) = tris[i];
+            for p in t {
+                mesh.tri_indices.push(segment_used as u16);
+                mesh.verts.push(p);
+                segment_used += 1;
+                for a in 0..3 {
+                    plo[a] = plo[a].min(p[a]);
+                    phi[a] = phi[a].max(p[a]);
+                }
+            }
+            for (a, b) in [(1, 2), (0, 2), (0, 1)] {
+                walkable_bits.push(edges.get(&edge_key(t[a], t[b])).copied().unwrap_or(0) > 1);
+            }
+            mesh.tri_surface_flags.push(flags);
+            mesh.tri_content_flags.push(contents);
+        }
+        mesh.partitions.push(ClipPartition {
+            tri_count: chunk.len() as u8,
+            first_tri: first_tri as i32,
+            first_vert_segment: segment as u16,
+            border_count: 0,
+            first_border: 0,
+        });
+        bounds.push((plo, phi));
+    }
+    mesh.tri_edge_is_walkable = vec![0; (walkable_bits.len().div_ceil(32)) * 4];
+    for (bit, &on) in walkable_bits.iter().enumerate() {
+        if on {
+            mesh.tri_edge_is_walkable[bit >> 3] |= 1 << (bit & 7);
+        }
+    }
+
+    mesh.aabb_trees.push(ClipAabbNode::default());
+    tree_node(&mut mesh.aabb_trees, 0, 0..bounds.len(), &bounds);
+    mesh.aabb_roots = vec![0];
+    mesh
+}
+
+/// Fills node `at` over partitions `range` (already spatially sorted): a leaf
+/// for one, else up to four children in a row.
+fn tree_node(
+    nodes: &mut Vec<ClipAabbNode>,
+    at: usize,
+    range: std::ops::Range<usize>,
+    bounds: &[([f32; 3], [f32; 3])],
+) {
+    let (mut lo, mut hi) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+    for (plo, phi) in &bounds[range.clone()] {
+        for a in 0..3 {
+            lo[a] = lo[a].min(plo[a]);
+            hi[a] = hi[a].max(phi[a]);
+        }
+    }
+    let origin = [0, 1, 2].map(|a| (lo[a] + hi[a]) * 0.5);
+    let half_size = [0, 1, 2].map(|a| (hi[a] - lo[a]) * 0.5 + 1.0);
+    if range.len() == 1 {
+        nodes[at] = ClipAabbNode { origin, half_size, material_index: 0, child_count: 0, u: range.start as i32 };
+        return;
+    }
+    let children = range.len().min(4);
+    let first = nodes.len();
+    nodes.resize(first + children, ClipAabbNode::default());
+    nodes[at] = ClipAabbNode { origin, half_size, material_index: 0, child_count: children as u16, u: first as i32 };
+    let len = range.len();
+    for k in 0..children {
+        let (a, b) = (range.start + k * len / children, range.start + (k + 1) * len / children);
+        tree_node(nodes, first + k, a..b, bounds);
+    }
+}

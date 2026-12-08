@@ -1,0 +1,167 @@
+//! Menu background art from the other Call of Duty games' IWDs, for jmod's
+//! menu themes: COD4's and WaW's smoky battlefield layers, MW3's soldier in
+//! the fog and BO1's press-start art. Each image is decoded from its game's
+//! `main` folder by name and handed to the menu as a `ZoneUiImage` named
+//! `theme_ui/<game>/<image>`.
+//!
+//! BO2 ships no IWDs: its menu images are read from its `ui_mp` zone and
+//! the image packages (ipaks) beside it.
+
+use std::sync::Arc;
+
+use asset_game::ZoneUiImage;
+
+/// The images each game's theme draws, by IWD image name.
+pub const THEME_IMAGES: [(&str, &[&str]); 5] = [
+    ("iw3", &["bg_back", "bg_fogscroll", "bg_front"]),
+    ("t4", &["bg_back", "bg_fogscroll", "bg_front"]),
+    ("iw5", &["background_image"]),
+    ("t5", &["menu_background_press_start", "bg_fogscrollthin"]),
+    ("t6", &["lui_bkg", "menu_mp_soldiers", "bg_fogscrollthin"]),
+];
+
+/// Games whose theme art is drawn in greyscale: WaW's title screen is
+/// black and white.
+const GREYSCALE: [&str; 1] = ["t4"];
+
+fn greyscale(rgba: &mut [u8]) {
+    for pixel in rgba.chunks_exact_mut(4) {
+        let luma = (0.299 * f32::from(pixel[0]) + 0.587 * f32::from(pixel[1]) + 0.114 * f32::from(pixel[2]))
+            .round()
+            .clamp(0.0, 255.0) as u8;
+        pixel[..3].fill(luma);
+    }
+}
+
+/// Front layers whose last rows hold packing debris (a ragged dark strip
+/// with a stray opaque sliver): faded out at the bottom.
+const FADE_BOTTOM: [(&str, &str); 1] = [("t4", "bg_front")];
+
+/// Square art cover-fitted to a 16:9 screen: cropped to 16:9 here (its top
+/// at this fraction of the height) and drawn full screen, so it is never
+/// stretched on a widescreen window.
+const CROP_WIDE: [(&str, &str, f32); 1] = [("t6", "menu_mp_soldiers", 0.12)];
+
+/// Crops an image to 16:9, starting `top` of the way down.
+fn crop_wide(rgba: Vec<u8>, width: u32, height: u32, top: f32) -> (u32, Vec<u8>) {
+    let rows = (width as usize * 9 / 16).min(height as usize);
+    let first = (height as f32 * top.clamp(0.0, 1.0)) as usize;
+    let first = first.min(height as usize - rows);
+    let stride = width as usize * 4;
+    (rows as u32, rgba[first * stride..(first + rows) * stride].to_vec())
+}
+
+/// Fades alpha to nothing over the bottom eighth of the image.
+fn fade_bottom(rgba: &mut [u8], width: u32, height: u32) {
+    let (width, height) = (width as usize, height as usize);
+    let start = height - height / 8;
+    for y in start..height {
+        let keep = 1.0 - (y - start) as f32 / (height - start) as f32;
+        let keep = keep * keep;
+        for pixel in rgba[y * width * 4..(y + 1) * width * 4].chunks_exact_mut(4) {
+            pixel[3] = (f32::from(pixel[3]) * keep) as u8;
+        }
+    }
+}
+
+/// The name a theme image is drawn by.
+pub fn material(prefix: &str, image: &str) -> String {
+    format!("theme_ui/{prefix}/{image}")
+}
+
+/// Zones each game's `main` folder is found from; the first one present wins.
+const ANCHOR_ZONES: [&str; 3] = ["code_post_gfx_mp", "ui_mp", "common_mp"];
+
+/// Decodes one game's theme images. Returns the images found and a report
+/// line per image or failure.
+pub fn load(prefix: &str) -> (Vec<ZoneUiImage>, Vec<String>) {
+    let mut images = Vec::new();
+    let mut report = Vec::new();
+    let Some((_, names)) = THEME_IMAGES.iter().find(|(game, _)| *game == prefix) else {
+        return (images, vec![format!("menu theme art: no images listed for {prefix}")]);
+    };
+    let root = match asset_transport::games_root_from_env() {
+        Ok(root) => root,
+        Err(error) => return (images, vec![format!("menu theme art: {error}")]),
+    };
+    if prefix == "t6" {
+        return load_t6(&root, names);
+    }
+    let main = ANCHOR_ZONES.iter().find_map(|zone| {
+        let found = asset_transport::find_zone_file(&root, &format!("{prefix}:{zone}")).ok()?;
+        asset_material::game_main_for_zone(&found.path).ok()
+    });
+    let Some(main) = main else {
+        return (images, vec![format!("menu theme art: {prefix}: no main folder found")]);
+    };
+    for name in *names {
+        match asset_material::decode_ui_image_from_main(&main, name) {
+            Ok(Some((width, height, mut rgba))) => {
+                if GREYSCALE.contains(&prefix) {
+                    greyscale(&mut rgba);
+                }
+                if FADE_BOTTOM.contains(&(prefix, *name)) {
+                    fade_bottom(&mut rgba, width, height);
+                }
+                report.push(format!("menu theme art: {prefix} {name} {width}x{height}"));
+                let material = material(prefix, name);
+                images.push(ZoneUiImage {
+                    material: material.clone(),
+                    image: material,
+                    width,
+                    height,
+                    rgba: Arc::new(rgba),
+                    source: "menu theme",
+                });
+            }
+            Ok(None) => report.push(format!("menu theme art: {prefix} {name} is in no IWD")),
+            Err(error) => report.push(format!("menu theme art: {prefix} {name}: {error}")),
+        }
+    }
+    (images, report)
+}
+
+/// BO2's zones with its MP menu images (`menu_mp_*`, `lui_*`); the patch
+/// zone has the soldiers at 2048. BO2 has no IWDs: the images are read from
+/// the zones and, when streamed, from the image packages beside them.
+const T6_UI_ZONES: [&str; 2] = ["ui_mp", "patch_ui_mp"];
+
+fn load_t6(root: &asset_transport::GamesRoot, names: &[&str]) -> (Vec<ZoneUiImage>, Vec<String>) {
+    let mut images = Vec::new();
+    let mut report = Vec::new();
+    for zone in T6_UI_ZONES {
+        let Ok(found) = asset_transport::find_zone_file(root, &format!("t6:{zone}")) else {
+            report.push(format!("menu theme art: t6 {zone}: no zone"));
+            continue;
+        };
+        let wanted = |name: &str| names.contains(&name);
+        match crate::lane::t6::capture_ui_images(&found.path, &wanted) {
+            Ok((_, decoded, notes)) => {
+                report.extend(notes.into_iter().map(|n| format!("menu theme art: t6 {zone}: {n}")));
+                for (name, width, height, rgba) in decoded {
+                    // A zone can hold an image at two sizes: keep the larger.
+                    if images.iter().any(|i: &ZoneUiImage| i.material == material("t6", &name) && i.width >= width) {
+                        continue;
+                    }
+                    images.retain(|i| i.material != material("t6", &name));
+                    report.push(format!("menu theme art: t6 {name} {width}x{height}"));
+                    let (height, rgba) = match CROP_WIDE.iter().find(|(g, n, _)| *g == "t6" && *n == name) {
+                        Some((_, _, top)) => crop_wide(rgba, width, height, *top),
+                        None => (height, rgba),
+                    };
+                    let material = material("t6", &name);
+                    images.push(ZoneUiImage {
+                        material: material.clone(),
+                        image: material,
+                        width,
+                        height,
+                        rgba: Arc::new(rgba),
+                        source: "menu theme",
+                    });
+                }
+            }
+            Err(error) => report.push(format!("menu theme art: t6 {zone}: {error}")),
+        }
+    }
+    (images, report)
+}

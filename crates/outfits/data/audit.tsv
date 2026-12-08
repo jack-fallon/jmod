@@ -1,0 +1,2343 @@
+# game kind model faction found group — from the reviewed faction audit (skin-audit-reviewed.json v1)
+iw3	b	body_complete_gimp_sp_zakhaev	ax	c	
+iw3	b	body_complete_onearm_sp_zakhaev	ax	c	
+iw3	b	body_complete_sp_arab_regular_al_asad	ax	c	
+iw3	b	body_complete_sp_arab_regular_al_asad_dmg	ax	c	
+iw3	b	body_complete_sp_cobra_pilot_desert_velinda	al	c	
+iw3	b	body_complete_sp_cobra_pilot_desert_zack	al	c	
+iw3	b	body_complete_sp_cobra_pilot_woodland_velinda	al	c	
+iw3	b	body_complete_sp_cobra_pilot_woodland_zack	al	c	
+iw3	b	body_complete_sp_russian_farmer	ax	c	Russian farmer
+iw3	b	body_complete_sp_sas_ct_ac130	al	c	
+iw3	b	body_complete_sp_sas_ct_benjamin	al	c	
+iw3	b	body_complete_sp_sas_ct_charles	al	c	
+iw3	b	body_complete_sp_sas_ct_mitchel	al	c	
+iw3	b	body_complete_sp_sas_ct_neal	al	c	
+iw3	b	body_complete_sp_sas_ct_price	al	c	
+iw3	b	body_complete_sp_sas_ct_price_maskup	al	c	
+iw3	b	body_complete_sp_sas_ct_william	al	c	
+iw3	b	body_complete_sp_sas_nvg_price	al	c	
+iw3	b	body_complete_sp_sas_woodland_gaz	al	c	
+iw3	b	body_complete_sp_sas_woodland_price	al	c	
+iw3	b	body_complete_sp_spetsnaz_boris_sp_ac130	ax	c	
+iw3	b	body_complete_sp_usmc_force_mark	al	c	
+iw3	b	body_complete_sp_usmc_ghillie_price	al	c	
+iw3	b	body_complete_sp_usmc_mark	al	c	
+iw3	b	body_complete_sp_usmc_mark_nod	al	c	
+iw3	b	body_complete_sp_usmc_vasquez	al	c	
+iw3	b	body_complete_sp_vip	al	c	
+iw3	b	body_complete_sp_vip_pres	ex	c	Vip pres
+iw3	b	body_complete_sp_zakhaev	ax	c	
+iw3	b	body_complete_sp_zakhaevs_son	ax	c	
+iw3	b	body_complete_sp_zakhaevs_son_coup	ax	c	
+iw3	b	body_mp_arab_regular_assault	ax	m	
+iw3	b	body_mp_arab_regular_cqb	ax	m	
+iw3	b	body_mp_arab_regular_engineer	ax	m	
+iw3	b	body_mp_arab_regular_sniper	ax	m	
+iw3	b	body_mp_arab_regular_support	ax	m	
+iw3	b	body_mp_opforce_assault	ax	m	
+iw3	b	body_mp_opforce_cqb	ax	m	
+iw3	b	body_mp_opforce_eningeer	ax	m	
+iw3	b	body_mp_opforce_sniper	ax	m	
+iw3	b	body_mp_opforce_sniper_urban	ax	m	
+iw3	b	body_mp_opforce_support	ax	m	
+iw3	b	body_mp_sas_urban_assault	al	m	
+iw3	b	body_mp_sas_urban_recon	al	m	
+iw3	b	body_mp_sas_urban_sniper	al	m	
+iw3	b	body_mp_sas_urban_specops	al	m	
+iw3	b	body_mp_sas_urban_support	al	m	
+iw3	b	body_mp_usmc_assault	al	m	
+iw3	b	body_mp_usmc_recon	al	m	
+iw3	b	body_mp_usmc_sniper	al	m	
+iw3	b	body_mp_usmc_specops	al	m	
+iw3	b	body_mp_usmc_support	al	m	
+iw3	b	body_mp_usmc_woodland_assault	al	m	
+iw3	b	body_mp_usmc_woodland_recon	al	m	
+iw3	b	body_mp_usmc_woodland_sniper	al	m	
+iw3	b	body_mp_usmc_woodland_specops	al	m	
+iw3	b	body_mp_usmc_woodland_support	al	m	
+iw3	b	body_sp_arab_regular_asad	ax	c	
+iw3	b	body_sp_arab_regular_coup_b	ax	c	
+iw3	b	body_sp_arab_regular_sadiq	ax	c	
+iw3	b	body_sp_arab_regular_suren	ax	c	
+iw3	b	body_sp_arab_regular_tariq	ax	c	
+iw3	b	body_sp_arab_regular_yasir	ax	c	
+iw3	b	body_sp_opforce_a	ax	c	
+iw3	b	body_sp_opforce_b	ax	c	
+iw3	b	body_sp_opforce_c	ax	c	
+iw3	b	body_sp_opforce_d	ax	c	
+iw3	b	body_sp_opforce_e	ax	c	
+iw3	b	body_sp_opforce_f	ax	c	
+iw3	b	body_sp_russian_loyalist_a	al	c	
+iw3	b	body_sp_russian_loyalist_a_dead	al	c	
+iw3	b	body_sp_russian_loyalist_b	al	c	
+iw3	b	body_sp_russian_loyalist_b_dead	al	c	
+iw3	b	body_sp_russian_loyalist_c	al	c	
+iw3	b	body_sp_russian_loyalist_c_dead	al	c	
+iw3	b	body_sp_russian_loyalist_d	al	c	
+iw3	b	body_sp_sas_woodland_assault_a	al	c	
+iw3	b	body_sp_sas_woodland_assault_b	al	c	
+iw3	b	body_sp_sas_woodland_support_a	al	c	
+iw3	b	body_sp_spetsnaz_boris	ax	c	
+iw3	b	body_sp_spetsnaz_demetry	ax	c	
+iw3	b	body_sp_spetsnaz_vlad	ax	c	
+iw3	b	body_sp_spetsnaz_yuri	ax	c	
+iw3	b	body_sp_usmc_at4	al	c	
+iw3	b	body_sp_usmc_force_a	al	c	
+iw3	b	body_sp_usmc_force_b	al	c	
+iw3	b	body_sp_usmc_force_c	al	c	
+iw3	b	body_sp_usmc_james	al	c	
+iw3	b	body_sp_usmc_ryan	al	c	
+iw3	b	body_sp_usmc_zach	al	c	
+iw3	b	character_arab_civilian_lowres_a	ax	c	Arab civilians
+iw3	b	character_arab_civilian_lowres_b	ax	c	Arab civilians
+iw3	b	character_arab_civilian_lowres_c	ax	c	Arab civilians
+iw3	b	character_arab_civilian_lowres_d	ax	c	Arab civilians
+iw3	b	character_arab_civilian_lowres_e	ax	c	Arab civilians
+iw3	b	character_arab_civilian_lowres_f	ax	c	Arab civilians
+iw3	h	head_mp_arab_regular_asad	ax	m	
+iw3	h	head_mp_arab_regular_headwrap	ax	m	
+iw3	h	head_mp_arab_regular_sadiq	ax	m	
+iw3	h	head_mp_arab_regular_ski_mask	ax	m	
+iw3	h	head_mp_arab_regular_suren	ax	m	
+iw3	h	head_mp_opforce_3hole_mask	ax	m	
+iw3	h	head_mp_opforce_gasmask	ax	m	
+iw3	h	head_mp_opforce_ghillie	ax	m	
+iw3	h	head_mp_opforce_headwrap	ax	m	
+iw3	h	head_mp_opforce_justin	ax	m	
+iw3	h	head_mp_usmc_ghillie	al	m	
+iw3	h	head_mp_usmc_nomex	al	m	
+iw3	h	head_mp_usmc_shaved_head	al	m	
+iw3	h	head_mp_usmc_tactical_baseball_cap	al	m	
+iw3	h	head_mp_usmc_tactical_mich	al	m	
+iw3	h	head_mp_usmc_tactical_mich_stripes_nomex	al	m	
+iw3	h	head_sp_arab_regular_asad	ax	c	
+iw3	h	head_sp_arab_regular_mowrap	ax	c	
+iw3	h	head_sp_arab_regular_sadiq	ax	c	
+iw3	h	head_sp_arab_regular_ski_mask	ax	c	
+iw3	h	head_sp_arab_regular_suren	ax	c	
+iw3	h	head_sp_loyalist_mackey_hat_body_b	al	c	
+iw3	h	head_sp_loyalist_mackey_hat_body_b_dead	al	c	
+iw3	h	head_sp_loyalist_tom_hat_body_d	al	c	
+iw3	h	head_sp_opforce_3hole_ski_mask_body_b	ax	c	
+iw3	h	head_sp_opforce_collins_headset_body_d	ax	c	
+iw3	h	head_sp_opforce_david_beanie_body_c	ax	c	
+iw3	h	head_sp_opforce_derik_body_f	ax	c	
+iw3	h	head_sp_opforce_fullwrap_body_d	ax	c	
+iw3	h	head_sp_opforce_gas_mask_body_f	ax	c	
+iw3	h	head_sp_opforce_geoff_headset_body_c	ax	c	
+iw3	h	head_sp_opforce_justin_beanie_body_e	ax	c	
+iw3	h	head_sp_opforce_ski_mask_body_a	ax	c	
+iw3	h	head_sp_sas_woodland_hugh	al	c	
+iw3	h	head_sp_sas_woodland_mac	al	c	
+iw3	h	head_sp_sas_woodland_peter	al	c	
+iw3	h	head_sp_sas_woodland_todd	al	c	
+iw3	h	head_sp_sas_woodland_zied	al	c	
+iw3	h	head_sp_spetsnaz_boris_borisbody	ax	c	
+iw3	h	head_sp_spetsnaz_collins_vladbody	ax	c	
+iw3	h	head_sp_spetsnaz_demetry_demetrybody	ax	c	
+iw3	h	head_sp_spetsnaz_derik_borisbody	ax	c	
+iw3	h	head_sp_spetsnaz_geoff_yuribody	ax	c	
+iw3	h	head_sp_spetsnaz_vlad_vladbody	ax	c	
+iw3	h	head_sp_spetsnaz_yuri_yuribody	ax	c	
+iw3	h	head_sp_usmc_force_chad	al	c	
+iw3	h	head_sp_usmc_force_nomex	al	c	
+iw3	h	head_sp_usmc_james_james_body	al	c	
+iw3	h	head_sp_usmc_james_james_body_nod	al	c	
+iw3	h	head_sp_usmc_ryan_ryan_body	al	c	
+iw3	h	head_sp_usmc_ryan_ryan_body_nod	al	c	
+iw3	h	head_sp_usmc_sami_goggles_zach_body	al	c	
+iw3	h	head_sp_usmc_sami_zach_body	al	c	
+iw3	h	head_sp_usmc_sami_zach_body_nod	al	c	
+iw3	h	head_sp_usmc_zach_zach_body	al	c	
+iw3	h	head_sp_usmc_zach_zach_body_goggles	al	c	
+iw3	h	head_sp_usmc_zach_zach_body_nod	al	c	
+iw3	h	head_tip	ex	c	Tip
+iw4	b	body_airborne_assault_a	ax	c	
+iw4	b	body_airborne_assault_a_drone	ax	c	
+iw4	b	body_airborne_assault_b	ax	c	
+iw4	b	body_airborne_assault_c	ax	c	
+iw4	b	body_airborne_lmg	ax	c	
+iw4	b	body_airborne_lmg_b	ax	c	
+iw4	b	body_airborne_lmg_c	ax	c	
+iw4	b	body_airborne_shotgun	ax	c	
+iw4	b	body_airborne_shotgun_b	ax	c	
+iw4	b	body_airborne_shotgun_c	ax	c	
+iw4	b	body_airborne_smg	ax	c	
+iw4	b	body_airborne_smg_b	ax	c	
+iw4	b	body_airborne_smg_c	ax	c	
+iw4	b	body_airport_com_a	al	c	Airport civilians
+iw4	b	body_airport_com_b	al	c	Airport civilians
+iw4	b	body_airport_com_c	al	c	Airport civilians
+iw4	b	body_airport_com_d	al	c	Airport civilians
+iw4	b	body_ally_arab_trn_assault_a	al	c	
+iw4	b	body_ally_arab_trn_smg_a	al	c	
+iw4	b	body_arctic_tf141_ghost	al	c	
+iw4	b	body_black_flightsuit	ax	c	Black flightsuit
+iw4	b	body_city_civ_male_a	al	c	City civilians
+iw4	b	body_city_civ_male_a_drone	al	c	City civilians
+iw4	b	body_complete_civilian_suit_male_1	al	c	Civilian suit
+iw4	b	body_complete_coop_sas_ct_charles	al	c	
+iw4	b	body_complete_coop_usmc_vasquez	al	c	
+iw4	b	body_complete_enemy_drone_a	ax	c	
+iw4	b	body_complete_sp_cobra_pilot_desert_velinda	al	c	
+iw4	b	body_complete_sp_cobra_pilot_desert_zack	al	c	
+iw4	b	body_complete_sp_cobra_pilot_woodland_velinda	al	c	
+iw4	b	body_complete_sp_cobra_pilot_woodland_zack	al	c	
+iw4	b	body_complete_sp_juggernaut	bo	c	Juggernaut variants
+iw4	b	body_complete_sp_usmc_ghillie_price	al	c	
+iw4	b	body_complete_sp_usmc_zach	al	m	
+iw4	b	body_complete_sp_vip	al	c	Vip
+iw4	b	body_complete_sp_vip_pres	al	c	Vip pres
+iw4	b	body_corpse_civ_male_a	ax	c	Corpse civ
+iw4	b	body_desert_tf141_assault_a	al	c	
+iw4	b	body_desert_tf141_lmg	al	c	
+iw4	b	body_desert_tf141_zodiac	al	c	
+iw4	b	body_forest_tf141_assault_a	al	c	
+iw4	b	body_forest_tf141_assault_b	al	c	
+iw4	b	body_forest_tf141_ghost	al	c	
+iw4	b	body_forest_tf141_ghost_dmg	al	c	
+iw4	b	body_forest_tf141_shotgun	al	c	
+iw4	b	body_hero_ghost_socom	al	c	
+iw4	b	body_hero_nikolai	al	c	
+iw4	b	body_hero_price_gulag	al	c	
+iw4	b	body_hero_seal_udt_ghost	al	c	
+iw4	b	body_hero_seal_udt_soap	al	c	
+iw4	b	body_hero_soap_arctic	al	c	
+iw4	b	body_hero_soap_socom	al	c	
+iw4	b	body_militia_assault_aa_blk	ax	c	
+iw4	b	body_militia_assault_aa_wht	ax	c	
+iw4	b	body_militia_assault_ab_blk	ax	c	
+iw4	b	body_militia_assault_ac_blk	ax	c	
+iw4	b	body_militia_lmg_aa_blk	ax	c	
+iw4	b	body_militia_lmg_ab_blk	ax	c	
+iw4	b	body_militia_lmg_ac_blk	ax	c	
+iw4	b	body_militia_smg_aa_blk	ax	c	
+iw4	b	body_militia_smg_aa_wht	ax	c	
+iw4	b	body_militia_smg_ab_blk	ax	c	
+iw4	b	body_militia_smg_ac_blk	ax	c	
+iw4	b	body_mp_arab_regular_assault	ax	m	
+iw4	b	body_mp_arab_regular_cqb	ax	m	
+iw4	b	body_mp_arab_regular_engineer	ax	m	
+iw4	b	body_mp_arab_regular_sniper	ax	m	
+iw4	b	body_mp_arab_regular_support	ax	m	
+iw4	b	body_mp_opforce_assault	ax	m	
+iw4	b	body_mp_opforce_cqb	ax	m	
+iw4	b	body_mp_opforce_eningeer	ax	m	
+iw4	b	body_mp_opforce_sniper	ax	m	
+iw4	b	body_mp_opforce_sniper_urban	ax	s	
+iw4	b	body_mp_opforce_support	ax	m	
+iw4	b	body_mp_sas_urban_assault	al	s	
+iw4	b	body_mp_sas_urban_recon	al	s	
+iw4	b	body_mp_sas_urban_sniper	al	c	
+iw4	b	body_mp_sas_urban_specops	al	s	
+iw4	b	body_mp_sas_urban_support	al	s	
+iw4	b	body_mp_usmc_assault	al	m	
+iw4	b	body_mp_usmc_recon	al	m	
+iw4	b	body_mp_usmc_sniper	al	m	
+iw4	b	body_mp_usmc_specops	al	m	
+iw4	b	body_mp_usmc_support	al	m	
+iw4	b	body_mp_usmc_woodland_assault	al	m	
+iw4	b	body_mp_usmc_woodland_recon	al	m	
+iw4	b	body_mp_usmc_woodland_sniper	al	m	
+iw4	b	body_mp_usmc_woodland_specops	al	m	
+iw4	b	body_mp_usmc_woodland_support	al	m	
+iw4	b	body_op_airborne_sniper	ax	c	
+iw4	b	body_op_arctic_sniper	ax	c	
+iw4	b	body_op_miltia_sniper	ax	c	
+iw4	b	body_opforce_arab_assault_a	ax	c	
+iw4	b	body_opforce_arab_lmg_a	ax	c	
+iw4	b	body_opforce_arab_smg_a	ax	c	
+iw4	b	body_opforce_arab_unarmed_a	ax	c	
+iw4	b	body_opforce_arctic_assault_a	ax	c	
+iw4	b	body_opforce_arctic_assault_b	ax	c	
+iw4	b	body_opforce_arctic_assault_c	ax	c	
+iw4	b	body_opforce_arctic_lmg	ax	c	
+iw4	b	body_opforce_arctic_lmg_b	ax	c	
+iw4	b	body_opforce_arctic_lmg_c	ax	c	
+iw4	b	body_opforce_arctic_shotgun	ax	c	
+iw4	b	body_opforce_arctic_shotgun_b	ax	c	
+iw4	b	body_opforce_arctic_shotgun_c	ax	c	
+iw4	b	body_opforce_arctic_sitter	ax	c	
+iw4	b	body_opforce_arctic_smg	ax	c	
+iw4	b	body_opforce_arctic_smg_b	ax	c	
+iw4	b	body_opforce_arctic_smg_c	ax	c	
+iw4	b	body_opforce_fsb_assault_a	ax	c	
+iw4	b	body_opforce_fsb_shotgun	ax	c	
+iw4	b	body_opforce_fsb_smg	ax	c	
+iw4	b	body_opforce_merc_assault_a	ax	c	
+iw4	b	body_opforce_merc_assault_b	ax	c	
+iw4	b	body_opforce_merc_assault_c	ax	c	
+iw4	b	body_opforce_merc_lmg_a	ax	c	
+iw4	b	body_opforce_merc_lmg_b	ax	c	
+iw4	b	body_opforce_merc_shotgun_a	ax	c	
+iw4	b	body_opforce_merc_shotgun_b	ax	c	
+iw4	b	body_opforce_merc_smg_a	ax	c	
+iw4	b	body_opforce_merc_smg_b	ax	c	
+iw4	b	body_opforce_merc_smg_c	ax	c	
+iw4	b	body_opforce_sniper_ghillie	ax	c	
+iw4	b	body_riot_op_airborne	ax	c	
+iw4	b	body_riot_udt	al	c	
+iw4	b	body_seal_soccom_assault_b_blk	al	c	
+iw4	b	body_seal_soccom_assault_c	al	c	
+iw4	b	body_seal_soccom_assault_c_blk	al	c	
+iw4	b	body_seal_soccom_assault_d	al	c	
+iw4	b	body_seal_udt_assault_a	al	c	
+iw4	b	body_seal_udt_assault_b	al	c	
+iw4	b	body_seal_udt_dive_a	al	c	
+iw4	b	body_seal_udt_smg	al	c	
+iw4	b	body_secret_service_assault_a	ax	c	
+iw4	b	body_secret_service_shotgun	ax	c	
+iw4	b	body_secret_service_smg	ax	c	
+iw4	b	body_slum_civ_male_aa	ax	c	Slum civilians
+iw4	b	body_slum_civ_male_aa_wht	ax	c	Slum civilians
+iw4	b	body_slum_civ_male_ab	ax	c	Slum civilians
+iw4	b	body_slum_civ_male_ab_wht	ax	c	Slum civilians
+iw4	b	body_slum_civ_male_ba	ax	c	Slum civilians
+iw4	b	body_slum_civ_male_ba_wht	ax	c	Slum civilians
+iw4	b	body_slum_civ_male_bb	ax	c	Slum civilians
+iw4	b	body_slum_civ_male_bb_wht	ax	c	Slum civilians
+iw4	b	body_sp_ac130_coop_usmc_james	al	c	
+iw4	b	body_sp_opforce_b	ax	c	
+iw4	b	body_sp_opforce_c	ax	c	
+iw4	b	body_sp_opforce_d	ax	c	
+iw4	b	body_sp_opforce_e	ax	c	
+iw4	b	body_sp_opforce_f	ax	c	
+iw4	b	body_sp_usmc_at4	al	c	
+iw4	b	body_sp_usmc_force_a	al	c	
+iw4	b	body_sp_usmc_force_b	al	c	
+iw4	b	body_sp_usmc_force_c	al	c	
+iw4	b	body_sp_usmc_james	al	c	
+iw4	b	body_sp_usmc_ryan	al	c	
+iw4	b	body_sp_usmc_zach	al	c	
+iw4	b	body_tf141_assault_a	al	c	
+iw4	b	body_tf141_assault_b	al	c	
+iw4	b	body_tf141_lmg	al	c	
+iw4	b	body_tf141_shotgun	al	c	
+iw4	b	body_urban_civ_female_a	al	c	Urban civilians
+iw4	b	body_urban_civ_female_a_drone	al	c	Urban civilians
+iw4	b	body_urban_civ_female_b	al	c	Urban civilians
+iw4	b	body_urban_civ_female_b_drone	al	c	Urban civilians
+iw4	b	body_urban_civ_male_aa	al	c	Urban civilians
+iw4	b	body_urban_civ_male_aa_drone	al	c	Urban civilians
+iw4	b	body_urban_civ_male_ab	al	c	Urban civilians
+iw4	b	body_urban_civ_male_ab_drone	al	c	Urban civilians
+iw4	b	body_urban_civ_male_ac	al	c	Urban civilians
+iw4	b	body_urban_civ_male_ac_drone	al	c	Urban civilians
+iw4	b	body_urban_civ_male_ba	al	c	Urban civilians
+iw4	b	body_urban_civ_male_ba_drone	al	c	Urban civilians
+iw4	b	body_urban_civ_male_bb	al	c	Urban civilians
+iw4	b	body_urban_civ_male_bb_drone	al	c	Urban civilians
+iw4	b	body_urban_civ_male_bc	al	c	Urban civilians
+iw4	b	body_urban_civ_male_bc_drone	al	c	Urban civilians
+iw4	b	body_us_army_assault_a	al	c	
+iw4	b	body_us_army_assault_b	al	c	
+iw4	b	body_us_army_assault_c	al	c	
+iw4	b	body_us_army_casual_a_blk	al	c	
+iw4	b	body_us_army_casual_a_wht	al	c	
+iw4	b	body_us_army_dmg_a_blk	al	c	
+iw4	b	body_us_army_dmg_a_wht	al	c	
+iw4	b	body_us_army_dmg_b_blk	al	c	
+iw4	b	body_us_army_dmg_b_wht	al	c	
+iw4	b	body_us_army_dmg_c_blk	al	c	
+iw4	b	body_us_army_dmg_c_wht	al	c	
+iw4	b	body_us_army_lmg	al	c	
+iw4	b	body_us_army_lmg_b	al	c	
+iw4	b	body_us_army_lmg_c	al	c	
+iw4	b	body_us_army_riot	al	c	
+iw4	b	body_us_army_shotgun	al	c	
+iw4	b	body_us_army_shotgun_b	al	c	
+iw4	b	body_us_army_shotgun_c	al	c	
+iw4	b	body_us_army_smg	al	c	
+iw4	b	body_us_army_smg_b	al	c	
+iw4	b	body_us_army_smg_c	al	c	
+iw4	b	body_vil_faust	ax	c	
+iw4	b	body_vil_faust_assist	ax	c	
+iw4	b	body_vil_faust_beaten	ax	c	
+iw4	b	body_vil_shepherd	ax	c	
+iw4	b	body_vil_shepherd_no_gun	ax	c	
+iw4	b	body_work_civ_male_a	al	c	Work civilians
+iw4	b	body_work_civ_male_a_bomb	al	c	Work civilians
+iw4	b	body_work_civ_male_b	al	c	Work civilians
+iw4	b	body_work_civ_male_b_bomb	al	c	Work civilians
+iw4	b	body_work_civ_male_c	al	c	Work civilians
+iw4	b	body_work_civ_male_c_bomb	al	c	Work civilians
+iw4	b	character_arab_civilian_lowres_a	ax	c	Arab civilians
+iw4	b	character_arab_civilian_lowres_b	ax	c	Arab civilians
+iw4	b	character_arab_civilian_lowres_c	ax	c	Arab civilians
+iw4	b	character_arab_civilian_lowres_d	ax	c	Arab civilians
+iw4	b	character_arab_civilian_lowres_e	ax	c	Arab civilians
+iw4	b	character_arab_civilian_lowres_f	ax	c	Arab civilians
+iw4	b	mp_body_africa_militia_assault_a	ax	s	
+iw4	b	mp_body_africa_militia_lmg_b	ax	s	
+iw4	b	mp_body_africa_militia_shotgun_b	ax	s	
+iw4	b	mp_body_africa_militia_smg_b	ax	s	
+iw4	b	mp_body_airborne_assault_a	ax	m	
+iw4	b	mp_body_airborne_assault_b	ax	m	
+iw4	b	mp_body_airborne_assault_c	ax	m	
+iw4	b	mp_body_airborne_lmg	ax	m	
+iw4	b	mp_body_airborne_lmg_b	ax	m	
+iw4	b	mp_body_airborne_lmg_c	ax	m	
+iw4	b	mp_body_airborne_shotgun	ax	m	
+iw4	b	mp_body_airborne_shotgun_b	ax	m	
+iw4	b	mp_body_airborne_shotgun_c	ax	m	
+iw4	b	mp_body_airborne_smg	ax	m	
+iw4	b	mp_body_airborne_smg_b	ax	m	
+iw4	b	mp_body_airborne_smg_c	ax	m	
+iw4	b	mp_body_ally_delta_sniper	al	s	
+iw4	b	mp_body_ally_pmc_sniper	al	s	
+iw4	b	mp_body_ally_sas_sniper	al	s	
+iw4	b	mp_body_ally_sniper_ghillie_arctic	al	m	
+iw4	b	mp_body_ally_sniper_ghillie_desert	al	m	
+iw4	b	mp_body_ally_sniper_ghillie_forest	al	m	
+iw4	b	mp_body_ally_sniper_ghillie_urban	al	m	
+iw4	b	mp_body_army_sniper	al	m	
+iw4	b	mp_body_delta_elite_assault_aa	al	s	
+iw4	b	mp_body_delta_elite_assault_ab	al	s	
+iw4	b	mp_body_delta_elite_assault_ba	al	s	
+iw4	b	mp_body_delta_elite_assault_bb	al	s	
+iw4	b	mp_body_delta_elite_lmg_a	al	s	
+iw4	b	mp_body_delta_elite_lmg_b	al	s	
+iw4	b	mp_body_delta_elite_shotgun_a	al	s	
+iw4	b	mp_body_delta_elite_smg_a	al	s	
+iw4	b	mp_body_delta_elite_smg_b	al	s	
+iw4	b	mp_body_desert_tf141_assault_a	al	cm	
+iw4	b	mp_body_desert_tf141_assault_b	al	m	
+iw4	b	mp_body_desert_tf141_lmg	al	m	
+iw4	b	mp_body_desert_tf141_shotgun	al	m	
+iw4	b	mp_body_desert_tf141_smg	al	m	
+iw4	b	mp_body_forest_tf141_assault_a	al	m	
+iw4	b	mp_body_forest_tf141_assault_b	al	m	
+iw4	b	mp_body_forest_tf141_lmg	al	m	
+iw4	b	mp_body_forest_tf141_shotgun	al	m	
+iw4	b	mp_body_forest_tf141_smg	al	m	
+iw4	b	mp_body_gign_paris_assault	al	s	
+iw4	b	mp_body_gign_paris_lmg	al	s	
+iw4	b	mp_body_gign_paris_shotgun	al	s	
+iw4	b	mp_body_gign_paris_smg	al	s	
+iw4	b	mp_body_henchmen_assault_a	ax	s	
+iw4	b	mp_body_henchmen_assault_b	ax	s	
+iw4	b	mp_body_henchmen_assault_c	ax	s	
+iw4	b	mp_body_henchmen_assault_d	ax	s	
+iw4	b	mp_body_henchmen_lmg_a	ax	s	
+iw4	b	mp_body_henchmen_lmg_b	ax	s	
+iw4	b	mp_body_henchmen_shotgun_a	ax	s	
+iw4	b	mp_body_henchmen_shotgun_b	ax	s	
+iw4	b	mp_body_henchmen_smg_a	ax	s	
+iw4	b	mp_body_henchmen_smg_b	ax	s	
+iw4	b	mp_body_militia_assault_aa_blk	ax	m	
+iw4	b	mp_body_militia_assault_aa_wht	ax	m	
+iw4	b	mp_body_militia_assault_ab_blk	ax	m	
+iw4	b	mp_body_militia_assault_ac_blk	ax	m	
+iw4	b	mp_body_militia_lmg_aa_blk	ax	m	
+iw4	b	mp_body_militia_lmg_ab_blk	ax	m	
+iw4	b	mp_body_militia_lmg_ac_blk	ax	m	
+iw4	b	mp_body_militia_smg_aa_blk	ax	m	
+iw4	b	mp_body_militia_smg_aa_wht	ax	m	
+iw4	b	mp_body_militia_smg_ab_blk	ax	m	
+iw4	b	mp_body_militia_smg_ac_blk	ax	m	
+iw4	b	mp_body_op_airborne_sniper	ax	m	
+iw4	b	mp_body_op_arab_sniper	ax	m	
+iw4	b	mp_body_op_arctic_sniper	ax	m	
+iw4	b	mp_body_op_miltia_sniper	ax	m	
+iw4	b	mp_body_op_sniper_ghillie_arctic	ax	m	
+iw4	b	mp_body_op_sniper_ghillie_desert	ax	m	
+iw4	b	mp_body_op_sniper_ghillie_forest	ax	m	
+iw4	b	mp_body_op_sniper_ghillie_urban	ax	m	
+iw4	b	mp_body_opforce_africa_militia_sniper	ax	s	
+iw4	b	mp_body_opforce_arab_assault_a	ax	m	
+iw4	b	mp_body_opforce_arab_lmg_a	ax	m	
+iw4	b	mp_body_opforce_arab_shotgun_a	ax	m	
+iw4	b	mp_body_opforce_arab_smg_a	ax	m	
+iw4	b	mp_body_opforce_arctic_assault_a	ax	m	
+iw4	b	mp_body_opforce_arctic_assault_b	ax	m	
+iw4	b	mp_body_opforce_arctic_assault_c	ax	m	
+iw4	b	mp_body_opforce_arctic_lmg	ax	m	
+iw4	b	mp_body_opforce_arctic_lmg_b	ax	m	
+iw4	b	mp_body_opforce_arctic_lmg_c	ax	m	
+iw4	b	mp_body_opforce_arctic_shotgun	ax	m	
+iw4	b	mp_body_opforce_arctic_shotgun_b	ax	m	
+iw4	b	mp_body_opforce_arctic_shotgun_c	ax	m	
+iw4	b	mp_body_opforce_arctic_smg	ax	m	
+iw4	b	mp_body_opforce_arctic_smg_b	ax	m	
+iw4	b	mp_body_opforce_arctic_smg_c	ax	m	
+iw4	b	mp_body_opforce_henchmen_sniper	ax	s	
+iw4	b	mp_body_opforce_russian_air_sniper	ax	s	
+iw4	b	mp_body_opforce_russian_arctic_sniper	ax	s	
+iw4	b	mp_body_opforce_russian_urban_sniper	ax	s	
+iw4	b	mp_body_opforce_russian_woodland_sniper	ax	s	
+iw4	b	mp_body_pmc_africa_assault_a	al	s	
+iw4	b	mp_body_pmc_africa_assault_aa	al	s	
+iw4	b	mp_body_pmc_africa_lmg_a	al	s	
+iw4	b	mp_body_pmc_africa_lmg_aa	al	s	
+iw4	b	mp_body_pmc_africa_shotgun_a	al	s	
+iw4	b	mp_body_pmc_africa_smg_a	al	s	
+iw4	b	mp_body_pmc_africa_smg_aa	al	s	
+iw4	b	mp_body_riot_op_airborne	ax	m	
+iw4	b	mp_body_riot_op_arab	ax	m	
+iw4	b	mp_body_riot_op_arctic	ax	m	
+iw4	b	mp_body_riot_op_militia	ax	m	
+iw4	b	mp_body_riot_tf141_arctic	al	m	
+iw4	b	mp_body_riot_tf141_desert	al	m	
+iw4	b	mp_body_riot_tf141_forest	al	m	
+iw4	b	mp_body_riot_udt	al	m	
+iw4	b	mp_body_russian_military_assault_a	ax	s	
+iw4	b	mp_body_russian_military_assault_a_airborne	ax	s	
+iw4	b	mp_body_russian_military_assault_a_arctic	ax	s	
+iw4	b	mp_body_russian_military_assault_a_woodland	ax	s	
+iw4	b	mp_body_russian_military_lmg_a	ax	s	
+iw4	b	mp_body_russian_military_lmg_a_airborne	ax	s	
+iw4	b	mp_body_russian_military_lmg_a_arctic	ax	s	
+iw4	b	mp_body_russian_military_lmg_a_woodland	ax	s	
+iw4	b	mp_body_russian_military_shotgun_a	ax	s	
+iw4	b	mp_body_russian_military_shotgun_a_airborne	ax	s	
+iw4	b	mp_body_russian_military_shotgun_a_arctic	ax	s	
+iw4	b	mp_body_russian_military_shotgun_a_woodland	ax	s	
+iw4	b	mp_body_russian_military_smg_a	ax	s	
+iw4	b	mp_body_russian_military_smg_a_airborne	ax	s	
+iw4	b	mp_body_russian_military_smg_a_arctic	ax	s	
+iw4	b	mp_body_russian_military_smg_a_woodland	ax	s	
+iw4	b	mp_body_sas_urban_assault	al	s	
+iw4	b	mp_body_sas_urban_lmg	al	s	
+iw4	b	mp_body_sas_urban_shotgun	al	s	
+iw4	b	mp_body_sas_urban_smg	al	s	
+iw4	b	mp_body_seal_udt_assault_a	al	m	
+iw4	b	mp_body_seal_udt_assault_b	al	m	
+iw4	b	mp_body_seal_udt_lmg	al	m	
+iw4	b	mp_body_seal_udt_smg	al	m	
+iw4	b	mp_body_seal_udt_sniper	al	m	
+iw4	b	mp_body_tf141_arctic_sniper	al	m	
+iw4	b	mp_body_tf141_assault_a	al	m	
+iw4	b	mp_body_tf141_assault_b	al	m	
+iw4	b	mp_body_tf141_desert_sniper	al	m	
+iw4	b	mp_body_tf141_forest_sniper	al	m	
+iw4	b	mp_body_tf141_lmg	al	m	
+iw4	b	mp_body_tf141_shotgun	al	m	
+iw4	b	mp_body_tf141_smg	al	m	
+iw4	b	mp_body_us_army_assault_a	al	m	
+iw4	b	mp_body_us_army_assault_b	al	m	
+iw4	b	mp_body_us_army_assault_c	al	m	
+iw4	b	mp_body_us_army_lmg	al	m	
+iw4	b	mp_body_us_army_lmg_b	al	m	
+iw4	b	mp_body_us_army_lmg_c	al	m	
+iw4	b	mp_body_us_army_riot	al	m	
+iw4	b	mp_body_us_army_shotgun	al	m	
+iw4	b	mp_body_us_army_shotgun_b	al	m	
+iw4	b	mp_body_us_army_shotgun_c	al	m	
+iw4	b	mp_body_us_army_smg	al	m	
+iw4	b	mp_body_us_army_smg_b	al	m	
+iw4	b	mp_body_us_army_smg_c	al	m	
+iw4	b	plr_john_cena	ex	c	Custom characters
+iw4	b	plr_mrheyley_venom	ex	c	Custom characters
+iw4	b	plr_terry_blackpanther	ex	c	Custom characters
+iw4	b	plr_terry_dragonwarrior	ex	c	Custom characters
+iw4	b	plr_terry_helldemon	ex	c	Custom characters
+iw4	b	plr_terry_hitler	ex	c	Custom characters
+iw4	b	plr_terry_hulk	ex	c	Custom characters
+iw4	b	plr_terry_ironman	ex	c	Custom characters
+iw4	b	plr_terry_johnwick	ex	c	Custom characters
+iw4	b	plr_terry_laracroft	ex	c	Custom characters
+iw4	b	plr_terry_lynx	ex	c	Custom characters
+iw4	b	plr_terry_malice	ex	c	Custom characters
+iw4	b	plr_terry_maven	ex	c	Custom characters
+iw4	b	plr_terry_motoko	ex	c	Custom characters
+iw4	b	plr_terry_naruto	ex	c	Custom characters
+iw4	b	plr_terry_police	ex	c	Custom characters
+iw4	b	plr_terry_purpleheart	ex	c	Custom characters
+iw4	b	plr_terry_scififemale	ex	c	Custom characters
+iw4	b	plr_terry_thanos	ex	c	Custom characters
+iw4	b	plr_terry_ursegor	ex	c	Custom characters
+iw4	h	head_africa_militia_a_mp	ax	s	
+iw4	h	head_africa_militia_b_mp	ax	s	
+iw4	h	head_africa_militia_c_mp	ax	s	
+iw4	h	head_africa_militia_d	ax	s	
+iw4	h	head_airborne_a	ax	cm	
+iw4	h	head_airborne_b	ax	cm	
+iw4	h	head_airborne_c	ax	cm	
+iw4	h	head_airborne_d	ax	cm	
+iw4	h	head_airborne_e	ax	cm	
+iw4	h	head_airport_a	al	c	Airport civilians
+iw4	h	head_airport_b	al	c	Airport civilians
+iw4	h	head_airport_d	al	c	Airport civilians
+iw4	h	head_allies_seal_udt_sniper	al	m	
+iw4	h	head_allies_sniper_ghillie_arctic	al	m	
+iw4	h	head_allies_sniper_ghillie_desert	al	m	
+iw4	h	head_allies_sniper_ghillie_forest	al	m	
+iw4	h	head_allies_sniper_ghillie_urban	al	m	
+iw4	h	head_allies_tf141_arctic_sniper	al	m	
+iw4	h	head_allies_tf141_desert_sniper	al	m	
+iw4	h	head_allies_tf141_forest_sniper	al	m	
+iw4	h	head_allies_us_army_sniper	al	m	
+iw4	h	head_ally_delta_sniper	al	s	
+iw4	h	head_ally_sas_sniper	al	s	
+iw4	h	head_army_b_casual_wht	al	c	
+iw4	h	head_army_b_dmg_a_wht	al	c	
+iw4	h	head_army_b_dmg_b_wht	al	c	
+iw4	h	head_army_b_dmg_c_wht	al	c	
+iw4	h	head_army_c_casual_blk	al	c	
+iw4	h	head_army_c_dmg_a_blk	al	c	
+iw4	h	head_army_c_dmg_b_blk	al	c	
+iw4	h	head_army_c_dmg_c_blk	al	c	
+iw4	h	head_army_d_casual_wht	al	c	
+iw4	h	head_army_d_dmg_a_wht	al	c	
+iw4	h	head_army_d_dmg_b_wht	al	c	
+iw4	h	head_army_d_dmg_c_wht	al	c	
+iw4	h	head_army_welder	al	c	
+iw4	h	head_corpse_civ_male_a	ax	c	Corpse civ
+iw4	h	head_delta_elite_a	al	s	
+iw4	h	head_delta_elite_b	al	s	
+iw4	h	head_delta_elite_c	al	s	
+iw4	h	head_delta_elite_d	al	s	
+iw4	h	head_gign_a	al	s	
+iw4	h	head_gign_b	al	s	
+iw4	h	head_gign_c	al	s	
+iw4	h	head_gign_d	al	s	
+iw4	h	head_gign_saber_gasmask	al	s	
+iw4	h	head_henchmen_a	ax	s	
+iw4	h	head_henchmen_aa	ax	s	
+iw4	h	head_henchmen_aaa	ax	s	
+iw4	h	head_henchmen_b	ax	s	
+iw4	h	head_henchmen_bb	ax	s	
+iw4	h	head_henchmen_bbb	ax	s	
+iw4	h	head_henchmen_c	ax	s	
+iw4	h	head_henchmen_cc	ax	s	
+iw4	h	head_hero_dunn	al	c	
+iw4	h	head_hero_foley	al	c	
+iw4	h	head_hero_ghost_arctic	al	c	
+iw4	h	head_hero_ghost_forest	al	c	
+iw4	h	head_hero_ghost_forest_dmg	al	c	
+iw4	h	head_hero_ghost_soccom	al	c	
+iw4	h	head_hero_ghost_udt	al	c	
+iw4	h	head_hero_nikolai	al	c	
+iw4	h	head_hero_price_arctic	al	c	
+iw4	h	head_hero_price_desert	al	c	
+iw4	h	head_hero_price_desert_beaten	al	c	
+iw4	h	head_hero_price_gulag	al	c	
+iw4	h	head_hero_soap_arctic	al	c	
+iw4	h	head_hero_soap_soccom_a	al	c	
+iw4	h	head_hero_soap_udt	al	c	
+iw4	h	head_militia_a_wht	ax	cm	
+iw4	h	head_militia_ba_blk	ax	cm	
+iw4	h	head_militia_bb_blk_hat	ax	cm	
+iw4	h	head_militia_bc_blk	ax	cm	
+iw4	h	head_militia_bd_blk	ax	cm	
+iw4	h	head_mp_arab_regular_asad	ax	m	
+iw4	h	head_mp_arab_regular_headwrap	ax	m	
+iw4	h	head_mp_arab_regular_sadiq	ax	m	
+iw4	h	head_mp_arab_regular_ski_mask	ax	m	
+iw4	h	head_mp_arab_regular_suren	ax	m	
+iw4	h	head_mp_opforce_3hole_mask	ax	m	
+iw4	h	head_mp_opforce_gasmask	ax	m	
+iw4	h	head_mp_opforce_ghillie	ax	m	
+iw4	h	head_mp_opforce_headwrap	ax	m	
+iw4	h	head_mp_opforce_justin	ax	s	
+iw4	h	head_mp_usmc_ghillie	al	m	
+iw4	h	head_mp_usmc_nomex	al	m	
+iw4	h	head_mp_usmc_shaved_head	al	m	
+iw4	h	head_mp_usmc_tactical_baseball_cap	al	m	
+iw4	h	head_mp_usmc_tactical_mich	al	m	
+iw4	h	head_mp_usmc_tactical_mich_stripes_nomex	al	m	
+iw4	h	head_op_airborne_sniper	ax	cm	
+iw4	h	head_op_arab_sniper	ax	m	
+iw4	h	head_op_arctic_sniper	ax	cm	
+iw4	h	head_op_militia_sniper	ax	cm	
+iw4	h	head_op_sniper_ghillie_arctic	ax	m	
+iw4	h	head_op_sniper_ghillie_desert	ax	m	
+iw4	h	head_op_sniper_ghillie_forest	ax	m	
+iw4	h	head_op_sniper_ghillie_urban	ax	m	
+iw4	h	head_opforce_africa_sniper	ax	s	
+iw4	h	head_opforce_arab_a	ax	cm	
+iw4	h	head_opforce_arab_b	ax	cm	
+iw4	h	head_opforce_arab_c	ax	cm	
+iw4	h	head_opforce_arab_d_hat	ax	cm	
+iw4	h	head_opforce_arab_e	ax	cm	
+iw4	h	head_opforce_arctic_a	ax	cm	
+iw4	h	head_opforce_arctic_b	ax	cm	
+iw4	h	head_opforce_arctic_c	ax	cm	
+iw4	h	head_opforce_arctic_d	ax	cm	
+iw4	h	head_opforce_fsb_a	ax	c	
+iw4	h	head_opforce_fsb_b	ax	c	
+iw4	h	head_opforce_henchmen_sniper	ax	s	
+iw4	h	head_opforce_merc_b_hat	ax	c	
+iw4	h	head_opforce_merc_c	ax	c	
+iw4	h	head_opforce_merc_d	ax	c	
+iw4	h	head_opforce_merc_e	ax	c	
+iw4	h	head_opforce_merc_f	ax	c	
+iw4	h	head_opforce_russian_air_sniper	ax	s	
+iw4	h	head_opforce_russian_arctic_sniper	ax	s	
+iw4	h	head_opforce_russian_urban_sniper	ax	s	
+iw4	h	head_opforce_russian_woodland_sniper	ax	s	
+iw4	h	head_opforce_sniper_ghillie	ax	c	
+iw4	h	head_pmc_africa_a	al	s	
+iw4	h	head_pmc_africa_b	al	s	
+iw4	h	head_pmc_africa_c	al	s	
+iw4	h	head_pmc_africa_cc	al	s	
+iw4	h	head_pmc_africa_d	al	s	
+iw4	h	head_pmc_africa_dd	al	s	
+iw4	h	head_pmc_africa_e	al	s	
+iw4	h	head_pmc_africa_f	al	s	
+iw4	h	head_pmc_africa_ff	al	s	
+iw4	h	head_riot_op_airborne	ax	cm	
+iw4	h	head_riot_op_arab	ax	m	
+iw4	h	head_riot_op_arctic	ax	m	
+iw4	h	head_riot_op_militia	ax	m	
+iw4	h	head_riot_tf141_arctic	al	m	
+iw4	h	head_riot_tf141_desert	al	m	
+iw4	h	head_riot_tf141_forest	al	m	
+iw4	h	head_riot_udt	al	cm	
+iw4	h	head_russian_military_a	ax	s	
+iw4	h	head_russian_military_aa	ax	s	
+iw4	h	head_russian_military_aa_arctic	ax	s	
+iw4	h	head_russian_military_b	ax	s	
+iw4	h	head_russian_military_b_arctic	ax	s	
+iw4	h	head_russian_military_bb	ax	s	
+iw4	h	head_russian_military_cc	ax	s	
+iw4	h	head_russian_military_d	ax	s	
+iw4	h	head_russian_military_d_arctic	ax	s	
+iw4	h	head_russian_military_dd	ax	s	
+iw4	h	head_russian_military_dd_arctic	ax	s	
+iw4	h	head_russian_military_e	ax	s	
+iw4	h	head_russian_military_f	ax	s	
+iw4	h	head_sas_a	al	s	
+iw4	h	head_sas_b	al	s	
+iw4	h	head_sas_c	al	s	
+iw4	h	head_seal_soccom_a	al	c	
+iw4	h	head_seal_soccom_b	al	c	
+iw4	h	head_seal_soccom_ba	al	c	
+iw4	h	head_seal_soccom_c	al	c	
+iw4	h	head_seal_soccom_ca	al	c	
+iw4	h	head_seal_soccom_d	al	c	
+iw4	h	head_seal_soccom_da	al	c	
+iw4	h	head_seal_udt_a	al	cm	
+iw4	h	head_seal_udt_c	al	cm	
+iw4	h	head_seal_udt_d	al	cm	
+iw4	h	head_seal_udt_dive_b	al	c	
+iw4	h	head_seal_udt_e	al	cm	
+iw4	h	head_secret_service_a	ax	c	
+iw4	h	head_secret_service_b	ax	c	
+iw4	h	head_secret_service_c	ax	c	
+iw4	h	head_slum_civ_male_a	ax	c	Slum civilians
+iw4	h	head_slum_civ_male_b	ax	c	Slum civilians
+iw4	h	head_slum_civ_male_c	ax	c	Slum civilians
+iw4	h	head_slum_civ_male_d	ax	c	Slum civilians
+iw4	h	head_slum_civ_male_e	ax	c	Slum civilians
+iw4	h	head_slum_civ_male_f	ax	c	Slum civilians
+iw4	h	head_slum_civ_male_h	ax	c	Slum civilians
+iw4	h	head_sp_opforce_3hole_ski_mask_body_b	ax	c	
+iw4	h	head_sp_opforce_collins_headset_body_d	ax	c	
+iw4	h	head_sp_opforce_david_beanie_body_c	ax	c	
+iw4	h	head_sp_opforce_derik_body_f	ax	c	
+iw4	h	head_sp_opforce_fullwrap_body_d	ax	c	
+iw4	h	head_sp_opforce_gas_mask_body_f	ax	c	
+iw4	h	head_sp_opforce_geoff_headset_body_c	ax	c	
+iw4	h	head_sp_opforce_justin_beanie_body_e	ax	c	
+iw4	h	head_sp_usmc_force_chad	al	c	
+iw4	h	head_sp_usmc_force_nomex	al	c	
+iw4	h	head_sp_usmc_james_james_body	al	c	
+iw4	h	head_sp_usmc_ryan_ryan_body	al	c	
+iw4	h	head_sp_usmc_sami_goggles_zach_body	al	c	
+iw4	h	head_sp_usmc_sami_zach_body	al	c	
+iw4	h	head_sp_usmc_zach_zach_body	al	c	
+iw4	h	head_sp_usmc_zach_zach_body_goggles	al	c	
+iw4	h	head_tf141_arctic_a	al	cm	
+iw4	h	head_tf141_arctic_b	al	cm	
+iw4	h	head_tf141_arctic_c	al	cm	
+iw4	h	head_tf141_arctic_d	al	cm	
+iw4	h	head_tf141_desert_a	al	cm	
+iw4	h	head_tf141_desert_b	al	cm	
+iw4	h	head_tf141_desert_c	al	cm	
+iw4	h	head_tf141_desert_d	al	cm	
+iw4	h	head_tf141_forest_a	al	cm	
+iw4	h	head_tf141_forest_b	al	cm	
+iw4	h	head_tf141_forest_c	al	cm	
+iw4	h	head_tf141_forest_d	al	cm	
+iw4	h	head_trn_arab_a	ax	c	Trn arab
+iw4	h	head_trn_arab_b	ax	c	Trn arab
+iw4	h	head_trn_arab_c	ax	c	Trn arab
+iw4	h	head_trn_arab_d	ax	c	Trn arab
+iw4	h	head_trn_arab_e	ax	c	Trn arab
+iw4	h	head_trn_arab_f	ax	c	Trn arab
+iw4	h	head_urban_civ_female_a	al	c	Urban civilians
+iw4	h	head_urban_civ_female_a_drone	al	c	Urban civilians
+iw4	h	head_urban_civ_female_b	al	c	Urban civilians
+iw4	h	head_urban_civ_female_b_drone	al	c	Urban civilians
+iw4	h	head_urban_civ_male_a	al	c	Urban civilians
+iw4	h	head_urban_civ_male_a_drone	al	c	Urban civilians
+iw4	h	head_urban_civ_male_b	al	c	Urban civilians
+iw4	h	head_urban_civ_male_c	al	c	Urban civilians
+iw4	h	head_urban_civ_male_c_drone	al	c	Urban civilians
+iw4	h	head_urban_civ_male_d	al	c	Urban civilians
+iw4	h	head_us_army_a	al	cm	
+iw4	h	head_us_army_b	al	cm	
+iw4	h	head_us_army_c	al	cm	
+iw4	h	head_us_army_d	al	cm	
+iw4	h	head_us_army_e	al	cm	
+iw4	h	head_us_army_f	al	cm	
+iw4	h	head_vil_faust	ax	c	
+iw4	h	head_vil_faust_assist	ax	c	
+iw4	h	head_vil_faust_beaten	ax	c	
+iw4	h	head_vil_makarov	ax	c	
+iw4	h	head_vil_shepherd	ax	c	
+iw4	h	head_vil_shepherd_damaged	ax	c	
+iw4	h	head_work_civ_male_a	al	c	Work civilians
+iw4	h	head_work_civ_male_a_hostage	al	c	Work civilians
+iw4	h	head_work_civ_male_b	al	c	Work civilians
+iw4	h	head_work_civ_male_b_hostage	al	c	Work civilians
+iw4	h	head_work_civ_male_c	al	c	Work civilians
+iw4	h	head_work_civ_male_c_hostage	al	c	Work civilians
+iw4	h	head_work_civ_welder	al	c	Work civilians
+iw5	b	body_africa_civ_male_a	bo	c	Africa civilians
+iw5	b	body_africa_civ_male_b	bo	c	Africa civilians
+iw5	b	body_africa_civ_male_c	bo	c	Africa civilians
+iw5	b	body_africa_militia_assault_a	ax	c	
+iw5	b	body_africa_militia_assault_b	ax	c	
+iw5	b	body_africa_militia_assault_c	ax	c	
+iw5	b	body_africa_militia_lmg_a	ax	c	
+iw5	b	body_africa_militia_lmg_b	ax	c	
+iw5	b	body_africa_militia_rpg_a	ax	c	
+iw5	b	body_africa_militia_rpg_b	ax	c	
+iw5	b	body_africa_militia_shotgun_a	ax	c	
+iw5	b	body_africa_militia_shotgun_b	ax	c	
+iw5	b	body_africa_militia_smg_a	ax	c	
+iw5	b	body_africa_militia_smg_b	ax	c	
+iw5	b	body_africa_militia_smg_c	ax	c	
+iw5	b	body_airborne_assault_a	ax	c	
+iw5	b	body_airborne_assault_b	ax	c	
+iw5	b	body_airborne_assault_c	ax	c	
+iw5	b	body_airport_com_b	bo	c	Airport civilians
+iw5	b	body_airport_com_c	bo	c	Airport civilians
+iw5	b	body_airport_com_d	bo	c	Airport civilians
+iw5	b	body_chemwar_russian_assault_b	ax	c	
+iw5	b	body_chemwar_russian_assault_bb	ax	c	
+iw5	b	body_chemwar_russian_assault_c	ax	c	
+iw5	b	body_chemwar_russian_assault_cc	ax	c	
+iw5	b	body_chemwar_russian_assault_d	ax	c	
+iw5	b	body_chemwar_russian_assault_dd	ax	c	
+iw5	b	body_chemwar_russian_assault_e	ax	c	
+iw5	b	body_chemwar_russian_assault_ee	ax	c	
+iw5	b	body_city_civ_male_a	bo	c	City civilians
+iw5	b	body_complete_civilian_suit_male_1	al	c	Civilian suit
+iw5	b	body_complete_mp_pmc_ai	al	o	
+iw5	b	body_complete_onearm_sp_zakhaev	ax	c	
+iw5	b	body_complete_sp_cobra_pilot_desert_zack	al	o	
+iw5	b	body_complete_sp_juggernaut	ex	s	Juggernaut variants (Shared)
+iw5	b	body_complete_sp_zakhaev	ax	c	
+iw5	b	body_delta_elite_assault_aa	al	c	
+iw5	b	body_delta_elite_assault_ab	al	c	
+iw5	b	body_delta_elite_assault_ba	al	c	
+iw5	b	body_delta_elite_assault_bb	al	c	
+iw5	b	body_delta_elite_shotgun_a	al	c	
+iw5	b	body_delta_elite_smg_a	al	c	
+iw5	b	body_delta_elite_smg_b	al	c	
+iw5	b	body_delta_elite_snow_assault_aa	al	c	
+iw5	b	body_delta_elite_snow_assault_ab	al	c	
+iw5	b	body_delta_urban_assault_aa	al	c	
+iw5	b	body_delta_urban_assault_ab	al	c	
+iw5	b	body_delta_urban_assault_ac	al	c	
+iw5	b	body_delta_woodland_assault_aa_dusty	al	c	
+iw5	b	body_doctor	al	c	Doctor
+iw5	b	body_dubai_male_a	bo	c	Dubai civilians
+iw5	b	body_dubai_male_a_alt	bo	c	Dubai civilians
+iw5	b	body_dubai_male_b	bo	c	Dubai civilians
+iw5	b	body_dubai_male_b_alt	bo	c	Dubai civilians
+iw5	b	body_dubai_male_c	bo	c	Dubai civilians
+iw5	b	body_dubai_male_c_alt	bo	c	Dubai civilians
+iw5	b	body_fso_suit_a	al	c	
+iw5	b	body_fso_suit_advisor	al	c	
+iw5	b	body_fso_suit_commander	al	c	
+iw5	b	body_fso_vest_a	al	c	
+iw5	b	body_fso_vest_a_dirty	al	c	
+iw5	b	body_fso_vest_b	al	c	
+iw5	b	body_fso_vest_b_dirty	al	c	
+iw5	b	body_fso_vest_c	al	c	
+iw5	b	body_fso_vest_c_dirty	al	c	
+iw5	b	body_fso_vest_d	al	c	
+iw5	b	body_fso_vest_d_dirty	al	c	
+iw5	b	body_fso_vest_e	al	c	
+iw5	b	body_fso_vest_e_dirty	al	c	
+iw5	b	body_gign_paris_assault	al	c	
+iw5	b	body_gign_paris_lmg	al	c	
+iw5	b	body_gign_paris_shotgun	al	c	
+iw5	b	body_gign_paris_smg	al	c	
+iw5	b	body_henchmen_assault_a	ax	c	
+iw5	b	body_henchmen_assault_b	ax	c	
+iw5	b	body_henchmen_assault_c	ax	c	
+iw5	b	body_henchmen_assault_d	ax	c	
+iw5	b	body_henchmen_lmg_a	ax	c	
+iw5	b	body_henchmen_lmg_b	ax	c	
+iw5	b	body_henchmen_shotgun_a	ax	c	
+iw5	b	body_henchmen_shotgun_b	ax	c	
+iw5	b	body_henchmen_smg_a	ax	c	
+iw5	b	body_henchmen_smg_b	ax	c	
+iw5	b	body_hero_kamarov_lmg_a	al	c	
+iw5	b	body_hero_sandman_delta	al	c	
+iw5	b	body_hero_sandman_delta_dusty	al	c	
+iw5	b	body_hero_sandman_delta_snow	al	c	
+iw5	b	body_hero_sandman_seal_udt	al	c	
+iw5	b	body_hero_sandman_seal_udt_b	al	c	
+iw5	b	body_hero_soap_wounded	al	c	
+iw5	b	body_hero_truck_delta	al	c	
+iw5	b	body_hero_truck_delta_dusty	al	c	
+iw5	b	body_hero_truck_delta_snow	al	c	
+iw5	b	body_india_female_a	bo	c	India civilians
+iw5	b	body_india_female_b	bo	c	India civilians
+iw5	b	body_india_male_a	bo	c	India civilians
+iw5	b	body_india_male_a_alt	bo	c	India civilians
+iw5	b	body_india_male_b	bo	c	India civilians
+iw5	b	body_india_male_b_alt	bo	c	India civilians
+iw5	b	body_juggernaut_nogear	ex	c	Juggernaut variants
+iw5	b	body_juggernaut_nohelmet	ex	c	Juggernaut variants
+iw5	b	body_juggernaut_quartergear	ex	c	Juggernaut variants
+iw5	b	body_london_cop	al	c	
+iw5	b	body_london_female_a	al	c	London civilians
+iw5	b	body_london_female_a_drone	al	c	London civilians
+iw5	b	body_london_female_aa	al	c	London civilians
+iw5	b	body_london_female_aa_drone	al	c	London civilians
+iw5	b	body_london_female_aaa	al	c	London civilians
+iw5	b	body_london_female_aaa_drone	al	c	London civilians
+iw5	b	body_london_female_b	al	c	London civilians
+iw5	b	body_london_female_b_drone	al	c	London civilians
+iw5	b	body_london_female_bb	al	c	London civilians
+iw5	b	body_london_female_bb_drone	al	c	London civilians
+iw5	b	body_london_female_bbb	al	c	London civilians
+iw5	b	body_london_female_bbb_drone	al	c	London civilians
+iw5	b	body_london_female_c	al	c	London civilians
+iw5	b	body_london_female_c_drone	al	c	London civilians
+iw5	b	body_london_female_cc	al	c	London civilians
+iw5	b	body_london_female_cc_drone	al	c	London civilians
+iw5	b	body_london_female_ccc	al	c	London civilians
+iw5	b	body_london_female_ccc_drone	al	c	London civilians
+iw5	b	body_london_male_a	al	c	London civilians
+iw5	b	body_london_male_b	al	c	London civilians
+iw5	b	body_london_male_c	al	c	London civilians
+iw5	b	body_mp_sas_urban_specops	al	o	
+iw5	b	body_pmc_africa_assault_a	al	c	
+iw5	b	body_pmc_africa_lmg_a	al	c	
+iw5	b	body_pmc_africa_shotgun_a	al	c	
+iw5	b	body_pmc_africa_smg_a	al	c	
+iw5	b	body_prague_civ_female_drone_a	al	c	Prague civilians
+iw5	b	body_prague_civ_female_drone_c	al	c	Prague civilians
+iw5	b	body_prague_civ_female_drone_d	al	c	Prague civilians
+iw5	b	body_prague_civ_male_a	al	c	Prague civilians
+iw5	b	body_prague_civ_male_aa	al	c	Prague civilians
+iw5	b	body_prague_civ_male_aaa	al	c	Prague civilians
+iw5	b	body_prague_civ_male_b	al	c	Prague civilians
+iw5	b	body_prague_civ_male_bb	al	c	Prague civilians
+iw5	b	body_prague_civ_male_bbb	al	c	Prague civilians
+iw5	b	body_prague_civ_male_c	al	c	Prague civilians
+iw5	b	body_prague_civ_male_cc	al	c	Prague civilians
+iw5	b	body_prague_civ_male_ccc	al	c	Prague civilians
+iw5	b	body_prague_civ_male_d	al	c	Prague civilians
+iw5	b	body_prague_civ_male_dd	al	c	Prague civilians
+iw5	b	body_prague_civ_male_ddd	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_a	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_aa	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_aaa	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_b	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_bb	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_bbb	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_c	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_cc	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_ccc	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_d	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_dd	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_ddd	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_e	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_ee	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_eee	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_f	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_ff	al	c	Prague civilians
+iw5	b	body_prague_civ_male_drone_fff	al	c	Prague civilians
+iw5	b	body_prague_civ_male_e	al	c	Prague civilians
+iw5	b	body_prague_civ_male_ee	al	c	Prague civilians
+iw5	b	body_prague_civ_male_eee	al	c	Prague civilians
+iw5	b	body_prague_civ_male_f	al	c	Prague civilians
+iw5	b	body_prague_civ_male_ff	al	c	Prague civilians
+iw5	b	body_prague_civ_male_fff	al	c	Prague civilians
+iw5	b	body_price_europe_assault_a	al	c	
+iw5	b	body_price_europe_assault_aa	al	c	
+iw5	b	body_price_europe_assault_cc	al	c	
+iw5	b	body_rangers_bdu_assault_a	al	c	
+iw5	b	body_russian_military_assault_a	ax	c	
+iw5	b	body_russian_military_assault_a_airborne	ax	c	
+iw5	b	body_russian_military_assault_a_arctic	ax	c	
+iw5	b	body_russian_military_assault_a_black	ax	c	
+iw5	b	body_russian_military_assault_a_woodland	ax	c	
+iw5	b	body_russian_military_assault_a_woodland_dusty	ax	c	
+iw5	b	body_russian_military_assault_b_airborne	ax	c	
+iw5	b	body_russian_military_assault_b_arctic	ax	c	
+iw5	b	body_russian_military_assault_b_black	ax	c	
+iw5	b	body_russian_military_assault_b_woodland	ax	c	
+iw5	b	body_russian_military_assault_b_woodland_dusty	ax	c	
+iw5	b	body_russian_military_lmg_a	ax	c	
+iw5	b	body_russian_military_lmg_a_airborne	ax	c	
+iw5	b	body_russian_military_lmg_a_arctic	ax	c	
+iw5	b	body_russian_military_lmg_a_black	ax	c	
+iw5	b	body_russian_military_lmg_a_woodland	ax	c	
+iw5	b	body_russian_military_rpg_a	ax	c	
+iw5	b	body_russian_military_rpg_a_airborne	ax	c	
+iw5	b	body_russian_military_rpg_a_arctic	ax	c	
+iw5	b	body_russian_military_rpg_a_black	ax	c	
+iw5	b	body_russian_military_rpg_a_woodland	ax	c	
+iw5	b	body_russian_military_shotgun_a	ax	c	
+iw5	b	body_russian_military_shotgun_a_airborne	ax	c	
+iw5	b	body_russian_military_shotgun_a_arctic	ax	c	
+iw5	b	body_russian_military_shotgun_a_black	ax	c	
+iw5	b	body_russian_military_shotgun_a_woodland	ax	c	
+iw5	b	body_russian_military_smg_a_airborne	ax	c	
+iw5	b	body_russian_military_smg_a_black	ax	c	
+iw5	b	body_russian_military_smg_a_woodland	ax	c	
+iw5	b	body_russian_military_smg_a_woodland_dusty	ax	c	
+iw5	b	body_russian_naval_assault_a	ax	c	
+iw5	b	body_russian_naval_assault_aa	ax	c	
+iw5	b	body_russian_naval_assault_b	ax	c	
+iw5	b	body_russian_naval_assault_bb	ax	c	
+iw5	b	body_russian_naval_assault_c	ax	c	
+iw5	b	body_russian_naval_assault_d	ax	c	
+iw5	b	body_russian_naval_assault_e	ax	c	
+iw5	b	body_russian_naval_assault_f	ax	c	
+iw5	b	body_russian_naval_assault_ff	ax	c	
+iw5	b	body_russian_naval_assault_gg	ax	c	
+iw5	b	body_russian_naval_assault_h	ax	c	
+iw5	b	body_russian_naval_captain_a	ax	c	
+iw5	b	body_russian_navy_coat	ax	c	
+iw5	b	body_russian_navy_sleevesdown	ax	c	
+iw5	b	body_russian_navy_sleevesrolled	ax	c	
+iw5	b	body_russian_president	al	c	
+iw5	b	body_russian_president_dirty	al	c	
+iw5	b	body_russian_prisoner_a	ax	c	Russian prisoner
+iw5	b	body_russian_prisoner_b	ax	c	Russian prisoner
+iw5	b	body_russianwoodland_assault_a	ax	o	
+iw5	b	body_russianwoodland_assault_a_dusty	ax	o	
+iw5	b	body_russianwoodland_shotgun_a	ax	o	
+iw5	b	body_russianwoodland_smg_a	ax	o	
+iw5	b	body_sas_urban_assault	al	c	
+iw5	b	body_sas_urban_lmg	al	c	
+iw5	b	body_sas_urban_shotgun	al	c	
+iw5	b	body_sas_urban_smg	al	c	
+iw5	b	body_seal_udt_assault_a	al	z	
+iw5	b	body_seal_udt_smg	al	z	
+iw5	b	body_secret_service_assault_a	al	c	Secret service
+iw5	b	body_slum_civ_female_ba	ax	c	Slum civilians
+iw5	b	body_so_juggernaut_blue	ex	s	Special Ops juggernauts
+iw5	b	body_sp_russian_loyalist_d	al	c	
+iw5	b	body_sp_spetsnaz_boris	ax	c	
+iw5	b	body_sp_spetsnaz_demetry	ax	c	
+iw5	b	body_sp_spetsnaz_vlad	ax	c	
+iw5	b	body_sp_spetsnaz_yuri	ax	c	
+iw5	b	body_tank_crew_a	bo	c	Tank crew variants
+iw5	b	body_tank_crew_b	bo	c	Tank crew variants
+iw5	b	body_tank_crew_c	bo	c	Tank crew variants
+iw5	b	body_tank_pilot_a	bo	c	Tank crew variants
+iw5	b	body_tank_pilot_b	bo	c	Tank crew variants
+iw5	b	body_tf141_assault_a	al	c	
+iw5	b	body_urban_civ_male_aa	bo	c	Urban civilians
+iw5	b	body_urban_civ_male_ac	bo	c	Urban civilians
+iw5	b	body_urban_civ_male_ba	bo	c	Urban civilians
+iw5	b	body_urban_civ_male_bb	bo	c	Urban civilians
+iw5	b	body_urban_civ_male_bc	bo	c	Urban civilians
+iw5	b	body_us_army_assault_a	al	c	
+iw5	b	body_villain_makarov_hijack	ax	c	
+iw5	b	body_villain_makarov_prague	ax	c	
+iw5	b	body_villain_makarov_prague_escape	ax	c	
+iw5	b	body_volk_a	ax	c	
+iw5	b	body_warlord	ax	c	
+iw5	b	mp_body_africa_militia_assault_a	ax	m	
+iw5	b	mp_body_africa_militia_lmg_b	ax	m	
+iw5	b	mp_body_africa_militia_shotgun_b	ax	m	
+iw5	b	mp_body_africa_militia_smg_b	ax	m	
+iw5	b	mp_body_ally_delta_sniper	al	m	
+iw5	b	mp_body_ally_ghillie_desert_sniper	al	m	
+iw5	b	mp_body_ally_ghillie_urban_sniper	al	m	
+iw5	b	mp_body_ally_ghillie_woodland_sniper	al	m	
+iw5	b	mp_body_ally_pmc_sniper	al	m	
+iw5	b	mp_body_ally_sas_sniper	al	m	
+iw5	b	mp_body_delta_elite_assault_aa	al	m	
+iw5	b	mp_body_delta_elite_assault_ab	al	m	
+iw5	b	mp_body_delta_elite_assault_ba	al	m	
+iw5	b	mp_body_delta_elite_assault_bb	al	o	
+iw5	b	mp_body_delta_elite_lmg_a	al	m	
+iw5	b	mp_body_delta_elite_lmg_b	al	m	
+iw5	b	mp_body_delta_elite_shotgun_a	al	m	
+iw5	b	mp_body_delta_elite_smg_a	al	m	
+iw5	b	mp_body_delta_elite_smg_b	al	m	
+iw5	b	mp_body_fso_vest_c_dirty	al	o	
+iw5	b	mp_body_fso_vest_d_dirty	al	o	
+iw5	b	mp_body_gign_paris_assault	al	m	
+iw5	b	mp_body_gign_paris_lmg	al	m	
+iw5	b	mp_body_gign_paris_shotgun	al	m	
+iw5	b	mp_body_gign_paris_smg	al	m	
+iw5	b	mp_body_henchmen_assault_a	ax	m	
+iw5	b	mp_body_henchmen_assault_b	ax	m	
+iw5	b	mp_body_henchmen_assault_c	ax	m	
+iw5	b	mp_body_henchmen_assault_d	ax	o	
+iw5	b	mp_body_henchmen_lmg_a	ax	m	
+iw5	b	mp_body_henchmen_lmg_b	ax	m	
+iw5	b	mp_body_henchmen_shotgun_a	ax	o	
+iw5	b	mp_body_henchmen_shotgun_b	ax	m	
+iw5	b	mp_body_henchmen_smg_a	ax	m	
+iw5	b	mp_body_henchmen_smg_b	ax	m	
+iw5	b	mp_body_opforce_africa_militia_sniper	ax	m	
+iw5	b	mp_body_opforce_ghillie_africa_militia_sniper	ax	m	
+iw5	b	mp_body_opforce_ghillie_arctic_sniper	ax	m	
+iw5	b	mp_body_opforce_ghillie_desert_sniper	ax	m	
+iw5	b	mp_body_opforce_ghillie_urban_sniper	ax	m	
+iw5	b	mp_body_opforce_ghillie_woodland_sniper	ax	m	
+iw5	b	mp_body_opforce_henchmen_sniper	ax	m	
+iw5	b	mp_body_opforce_russian_air_sniper	ax	m	
+iw5	b	mp_body_opforce_russian_arctic_sniper	ax	m	
+iw5	b	mp_body_opforce_russian_urban_sniper	ax	m	
+iw5	b	mp_body_opforce_russian_woodland_sniper	ax	m	
+iw5	b	mp_body_pmc_africa_assault_a	al	m	
+iw5	b	mp_body_pmc_africa_assault_aa	al	m	
+iw5	b	mp_body_pmc_africa_lmg_a	al	m	
+iw5	b	mp_body_pmc_africa_lmg_aa	al	m	
+iw5	b	mp_body_pmc_africa_shotgun_a	al	m	
+iw5	b	mp_body_pmc_africa_smg_a	al	m	
+iw5	b	mp_body_pmc_africa_smg_aa	al	m	
+iw5	b	mp_body_russian_military_assault_a	ax	m	
+iw5	b	mp_body_russian_military_assault_a_airborne	ax	m	
+iw5	b	mp_body_russian_military_assault_a_arctic	ax	m	
+iw5	b	mp_body_russian_military_assault_a_woodland	ax	m	
+iw5	b	mp_body_russian_military_lmg_a	ax	m	
+iw5	b	mp_body_russian_military_lmg_a_airborne	ax	m	
+iw5	b	mp_body_russian_military_lmg_a_arctic	ax	m	
+iw5	b	mp_body_russian_military_lmg_a_woodland	ax	m	
+iw5	b	mp_body_russian_military_shotgun_a	ax	m	
+iw5	b	mp_body_russian_military_shotgun_a_airborne	ax	m	
+iw5	b	mp_body_russian_military_shotgun_a_arctic	ax	m	
+iw5	b	mp_body_russian_military_shotgun_a_woodland	ax	m	
+iw5	b	mp_body_russian_military_smg_a	ax	m	
+iw5	b	mp_body_russian_military_smg_a_airborne	ax	m	
+iw5	b	mp_body_russian_military_smg_a_arctic	ax	m	
+iw5	b	mp_body_russian_military_smg_a_woodland	ax	m	
+iw5	b	mp_body_sas_urban_assault	al	m	
+iw5	b	mp_body_sas_urban_lmg	al	m	
+iw5	b	mp_body_sas_urban_shotgun	al	m	
+iw5	b	mp_body_sas_urban_smg	al	m	
+iw5	b	russian_presidents_daughter_body	al	c	
+iw5	b	russian_presidents_daughter_body_dirty	al	c	
+iw5	h	head_africa_militia_a_hat	ax	c	
+iw5	h	head_africa_militia_a_mp	ax	m	
+iw5	h	head_africa_militia_b_hat	ax	c	
+iw5	h	head_africa_militia_b_mp	ax	m	
+iw5	h	head_africa_militia_c_hat	ax	c	
+iw5	h	head_africa_militia_c_mp	ax	m	
+iw5	h	head_africa_militia_d	ax	cm	
+iw5	h	head_airborne_a	ax	c	
+iw5	h	head_airborne_b	ax	c	
+iw5	h	head_airborne_c	ax	c	
+iw5	h	head_airborne_d	ax	c	
+iw5	h	head_airborne_e	ax	c	
+iw5	h	head_airport_a	bo	c	Airport civilians
+iw5	h	head_airport_b	bo	c	Airport civilians
+iw5	h	head_airport_d	bo	c	Airport civilians
+iw5	h	head_ally_arctic_sniper	al	m	
+iw5	h	head_ally_delta_sniper	al	m	
+iw5	h	head_ally_sas_sniper	al	m	
+iw5	h	head_chemwar_russian_a	ax	c	
+iw5	h	head_chemwar_russian_b	ax	c	
+iw5	h	head_chemwar_russian_c	ax	c	
+iw5	h	head_chemwar_russian_d	ax	c	
+iw5	h	head_chemwar_russian_e	ax	c	
+iw5	h	head_city_civ_female_a_drone	bo	c	City civilians
+iw5	h	head_city_civ_male_a_drone	bo	c	City civilians
+iw5	h	head_delta_a	al	c	
+iw5	h	head_delta_b	al	c	
+iw5	h	head_delta_c	al	c	
+iw5	h	head_delta_d	al	c	
+iw5	h	head_delta_elite_a	al	cm	
+iw5	h	head_delta_elite_b	al	cm	
+iw5	h	head_delta_elite_c	al	cm	
+iw5	h	head_delta_elite_d	al	cm	
+iw5	h	head_doctor	al	c	Doctor
+iw5	h	head_dubai_female_a	bo	c	Dubai civilians
+iw5	h	head_dubai_female_b	bo	c	Dubai civilians
+iw5	h	head_dubai_female_c	bo	c	Dubai civilians
+iw5	h	head_dubai_male_a	bo	c	Dubai civilians
+iw5	h	head_dubai_male_b	bo	c	Dubai civilians
+iw5	h	head_dubai_male_c	bo	c	Dubai civilians
+iw5	h	head_dubai_male_d	bo	c	Dubai civilians
+iw5	h	head_fso_a	al	c	
+iw5	h	head_fso_a_dirty	al	c	
+iw5	h	head_fso_advisor	al	c	
+iw5	h	head_fso_b_dirty	al	c	
+iw5	h	head_fso_c	al	c	
+iw5	h	head_fso_c_dirty	al	c	
+iw5	h	head_fso_commander_hat	al	c	
+iw5	h	head_fso_d	al	c	
+iw5	h	head_fso_d_dirty	al	c	
+iw5	h	head_fso_e	al	c	
+iw5	h	head_fso_e_dirty	al	c	
+iw5	h	head_fso_f	al	c	
+iw5	h	head_fso_f_dirty	al	c	
+iw5	h	head_ghillie_africa_militia_sniper	ax	m	Ghillie africa
+iw5	h	head_gign_a	al	cm	
+iw5	h	head_gign_b	al	cm	
+iw5	h	head_gign_c	al	cm	
+iw5	h	head_gign_d	al	cm	
+iw5	h	head_gign_generic_gasmask	al	c	
+iw5	h	head_gign_saber_gasmask	al	cm	
+iw5	h	head_henchmen_a	ax	cm	
+iw5	h	head_henchmen_aa	ax	m	
+iw5	h	head_henchmen_aaa	ax	m	
+iw5	h	head_henchmen_b	ax	cm	
+iw5	h	head_henchmen_bb	ax	m	
+iw5	h	head_henchmen_bbb	ax	m	
+iw5	h	head_henchmen_c	ax	cm	
+iw5	h	head_henchmen_cc	ax	cm	
+iw5	h	head_hero_grinch_delta	al	c	
+iw5	h	head_hero_grinch_gasmask_delta	al	c	
+iw5	h	head_hero_kamarov_a	al	c	
+iw5	h	head_hero_price_desert	al	c	
+iw5	h	head_hero_sandman_delta	al	c	
+iw5	h	head_hero_sandman_gasmask	al	c	
+iw5	h	head_hero_sandman_noglasses	al	c	
+iw5	h	head_hero_sandman_seal_udt	al	c	
+iw5	h	head_hero_sandman_seal_udt_b	al	c	
+iw5	h	head_hero_soap	al	c	
+iw5	h	head_hero_truck_headgear	al	c	
+iw5	h	head_hero_yuri_a	al	c	
+iw5	h	head_hostage_a	al	c	Hostages
+iw5	h	head_hostage_b	al	c	Hostages
+iw5	h	head_hostage_c	al	c	Hostages
+iw5	h	head_hostage_d	al	c	Hostages
+iw5	h	head_hostage_e	al	c	Hostages
+iw5	h	head_hostage_f	al	c	Hostages
+iw5	h	head_india_female_a	bo	c	India civilians
+iw5	h	head_india_female_b	bo	c	India civilians
+iw5	h	head_india_male_a	bo	c	India civilians
+iw5	h	head_india_male_b	bo	c	India civilians
+iw5	h	head_india_male_c	bo	c	India civilians
+iw5	h	head_india_male_d	bo	c	India civilians
+iw5	h	head_london_cop_a	al	c	
+iw5	h	head_london_cop_b	al	c	
+iw5	h	head_london_female_a	al	c	London civilians
+iw5	h	head_london_female_a_drone	al	c	London civilians
+iw5	h	head_london_female_b	al	c	London civilians
+iw5	h	head_london_female_b_drone	al	c	London civilians
+iw5	h	head_london_male_a	al	c	London civilians
+iw5	h	head_london_male_a_drone	al	c	London civilians
+iw5	h	head_london_male_b	al	c	London civilians
+iw5	h	head_london_male_b_drone	al	c	London civilians
+iw5	h	head_makarov_b_young	ax	c	
+iw5	h	head_opforce_africa_sniper	ax	m	
+iw5	h	head_opforce_arab_c	ax	s	
+iw5	h	head_opforce_fsb_a	ax	c	
+iw5	h	head_opforce_henchmen_sniper	ax	m	
+iw5	h	head_opforce_russian_air_sniper	ax	m	
+iw5	h	head_opforce_russian_arctic_sniper	ax	m	
+iw5	h	head_opforce_russian_urban_sniper	ax	m	
+iw5	h	head_opforce_russian_woodland_sniper	ax	m	
+iw5	h	head_pmc_africa_a	al	cm	
+iw5	h	head_pmc_africa_b	al	cm	
+iw5	h	head_pmc_africa_c	al	cm	
+iw5	h	head_pmc_africa_cc	al	cm	
+iw5	h	head_pmc_africa_d	al	cm	
+iw5	h	head_pmc_africa_dd	al	cm	
+iw5	h	head_pmc_africa_e	al	cm	
+iw5	h	head_pmc_africa_f	al	cm	
+iw5	h	head_pmc_africa_ff	al	cm	
+iw5	h	head_prague_civ_female_drone_a	al	c	Prague civilians
+iw5	h	head_prague_civ_hero_male_a	al	c	Prague civilians
+iw5	h	head_prague_civ_hero_male_b	al	c	Prague civilians
+iw5	h	head_prague_civ_hero_male_c	al	c	Prague civilians
+iw5	h	head_prague_civ_hero_male_d	al	c	Prague civilians
+iw5	h	head_prague_civ_hero_male_e	al	c	Prague civilians
+iw5	h	head_prague_civ_hero_male_f	al	c	Prague civilians
+iw5	h	head_prague_civ_male_a_hat	al	c	Prague civilians
+iw5	h	head_prague_civ_male_b_hat	al	c	Prague civilians
+iw5	h	head_prague_civ_male_drone_a	al	c	Prague civilians
+iw5	h	head_price_africa	al	c	
+iw5	h	head_price_europe_a_boonie	al	c	
+iw5	h	head_price_europe_b_winter	al	c	
+iw5	h	head_price_europe_c_nvg	al	c	
+iw5	h	head_rangers_a	al	c	
+iw5	h	head_rangers_b	al	c	
+iw5	h	head_russian_military_a	ax	cm	
+iw5	h	head_russian_military_aa	ax	cm	
+iw5	h	head_russian_military_aa_arctic	ax	cm	
+iw5	h	head_russian_military_b	ax	cm	
+iw5	h	head_russian_military_b_arctic	ax	cm	
+iw5	h	head_russian_military_bb	ax	cm	
+iw5	h	head_russian_military_c	ax	c	
+iw5	h	head_russian_military_cc	ax	cm	
+iw5	h	head_russian_military_d	ax	cm	
+iw5	h	head_russian_military_d_arctic	ax	cm	
+iw5	h	head_russian_military_d_black	ax	c	
+iw5	h	head_russian_military_dd	ax	cm	
+iw5	h	head_russian_military_dd_arctic	ax	cm	
+iw5	h	head_russian_military_dd_black	ax	c	
+iw5	h	head_russian_military_e	ax	cm	
+iw5	h	head_russian_military_e_black	ax	c	
+iw5	h	head_russian_military_f	ax	cm	
+iw5	h	head_russian_military_f_black	ax	c	
+iw5	h	head_russian_naval_a	ax	c	
+iw5	h	head_russian_naval_b	ax	c	
+iw5	h	head_russian_naval_c	ax	c	
+iw5	h	head_russian_naval_captain_a	ax	c	
+iw5	h	head_russian_navy_a	ax	c	
+iw5	h	head_russian_navy_b	ax	c	
+iw5	h	head_russian_navy_c	ax	c	
+iw5	h	head_russian_president	al	c	
+iw5	h	head_russian_president_dirty	al	c	
+iw5	h	head_russianwoodland_a	ax	o	
+iw5	h	head_russianwoodland_a_dusty	ax	o	
+iw5	h	head_russianwoodland_b	ax	o	
+iw5	h	head_russianwoodland_c	ax	o	
+iw5	h	head_sas_a	al	cm	
+iw5	h	head_sas_b	al	cm	
+iw5	h	head_sas_c	al	cm	
+iw5	h	head_seal_udt_a	al	z	
+iw5	h	head_seal_udt_c	al	z	
+iw5	h	head_seal_udt_d	al	z	
+iw5	h	head_seal_udt_dive_b	al	c	
+iw5	h	head_seal_udt_e	al	z	
+iw5	h	head_seal_udt_e_iw5	al	c	
+iw5	h	head_secret_service_a	al	c	Secret service
+iw5	h	head_secret_service_b	al	c	Secret service
+iw5	h	head_so_juggernaut_blue_hat	ex	s	Special Ops juggernauts
+iw5	h	head_sp_loyalist_tom_hat_body_d	al	c	
+iw5	h	head_sp_spetsnaz_boris_borisbody	ax	c	
+iw5	h	head_sp_spetsnaz_collins_vladbody	ax	c	
+iw5	h	head_sp_spetsnaz_demetry_demetrybody	ax	c	
+iw5	h	head_sp_spetsnaz_derik_borisbody	ax	c	
+iw5	h	head_sp_spetsnaz_geoff_yuribody	ax	c	
+iw5	h	head_sp_spetsnaz_vlad_vladbody	ax	c	
+iw5	h	head_sp_spetsnaz_yuri_yuribody	ax	c	
+iw5	h	head_tank_a	bo	c	Tank crew variants
+iw5	h	head_tank_a_pilot	bo	c	Tank crew variants
+iw5	h	head_tank_aa	bo	c	Tank crew variants
+iw5	h	head_tank_b	bo	c	Tank crew variants
+iw5	h	head_tank_b_pilot	bo	c	Tank crew variants
+iw5	h	head_tank_bb	bo	c	Tank crew variants
+iw5	h	head_tank_c	bo	c	Tank crew variants
+iw5	h	head_tank_cc	bo	c	Tank crew variants
+iw5	h	head_vil_makarov	ax	c	
+iw5	h	head_volk_a	ax	c	
+iw5	h	head_warlord	ax	c	
+iw5	h	russian_presidents_daughter_head	al	c	
+iw5	h	russian_presidents_daughter_head_dirty	al	c	
+t4	b	char_ger_ansel_body	ax	c	
+t4	b	char_ger_ansel_body_zomb	ax	z	Ansel
+t4	b	char_ger_hnrgd_player_body_assault	ax	s	
+t4	b	char_ger_hnrgd_player_body_cqb	ax	s	
+t4	b	char_ger_hnrgd_player_body_lmg	ax	s	
+t4	b	char_ger_hnrgd_player_body_rifle	ax	s	
+t4	b	char_ger_hnrgd_player_body_smg	ax	s	
+t4	b	char_ger_honorgd_body1_1	ax	c	
+t4	b	char_ger_honorgd_body1_2	ax	c	
+t4	b	char_ger_honorgd_body2_1	ax	c	
+t4	b	char_ger_honorgd_body2_2	ax	c	
+t4	b	char_ger_honorgd_fullbody	ax	c	
+t4	b	char_ger_wermacht_body1_1	ax	c	
+t4	b	char_ger_wermacht_body1_2	ax	c	
+t4	b	char_ger_wermacht_fullbody	ax	c	
+t4	b	char_ger_wermachtwet_body1_1	ax	c	
+t4	b	char_ger_wermachtwet_body1_2	ax	c	
+t4	b	char_jap_impinf_body4_1	ax	c	
+t4	b	char_jap_impinf_body4_2	ax	c	
+t4	b	char_jap_impinf_body4_camo	ax	c	
+t4	b	char_jap_impinf_body4_cap1	ax	c	
+t4	b	char_jap_impinf_body4_capg	ax	c	
+t4	b	char_jap_impinf_body4_gear1	ax	c	
+t4	b	char_jap_impinf_body4_gear2	ax	c	
+t4	b	char_jap_impinf_body4_gear3	ax	c	
+t4	b	char_jap_impinf_body4_gear4	ax	c	
+t4	b	char_jap_impinf_body4_hband	ax	c	
+t4	b	char_jap_impinf_body4_helm2	ax	c	
+t4	b	char_jap_impinf_body4_helmc	ax	c	
+t4	b	char_jap_impinf_body4_helmc_less	ax	c	
+t4	b	char_jap_impinf_body4_okicap	ax	c	
+t4	b	char_jap_impinf_body4_okicapg	ax	c	
+t4	b	char_jap_impinf_body5_1	ax	c	
+t4	b	char_jap_impinf_body5_2	ax	c	
+t4	b	char_jap_impinf_body5_camo	ax	c	
+t4	b	char_jap_impinf_body5_gear1	ax	c	
+t4	b	char_jap_impinf_body5_gear2	ax	c	
+t4	b	char_jap_impinf_body5_gear3	ax	c	
+t4	b	char_jap_impinf_body5_gear4	ax	c	
+t4	b	char_jap_impinf_mak_body5_1	ax	c	
+t4	b	char_jap_impinf_mak_body5_2	ax	c	
+t4	b	char_jap_impinf_mak_body5_camo	ax	c	
+t4	b	char_jap_impinf_officer_body	ax	c	
+t4	b	char_jap_impinf_officer_body_zomb	ax	z	Imperial infantry Zombies
+t4	b	char_jap_impinf_player_body_assault	ax	s	
+t4	b	char_jap_impinf_player_body_cqb	ax	s	
+t4	b	char_jap_impinf_player_body_lmg	ax	s	
+t4	b	char_jap_impinf_player_body_rifle	ax	s	
+t4	b	char_jap_impinf_player_body_smg	ax	s	
+t4	b	char_jap_impinfwet_body4_helm2	ax	c	
+t4	b	char_jap_impinfwet_body4_helmc	ax	c	
+t4	b	char_jap_impinfwet_body4_helmc_less	ax	c	
+t4	b	char_jap_impinfwet_body5_1	ax	c	
+t4	b	char_jap_impinfwet_body5_2	ax	c	
+t4	b	char_jap_impinfwet_body5_camo	ax	c	
+t4	b	char_jap_impinfwet_body5_gear1	ax	c	
+t4	b	char_jap_impinfwet_body5_gear2	ax	c	
+t4	b	char_jap_impinfwet_body5_gear3	ax	c	
+t4	b	char_jap_impinfwet_body5_gear4	ax	c	
+t4	b	char_jap_impinfwet_officer_body	ax	c	
+t4	b	char_rus_guard_body1_1	al	c	
+t4	b	char_rus_guard_body1_2	al	c	
+t4	b	char_rus_guard_body1_gear1_1	al	c	
+t4	b	char_rus_guard_body1_gear2_1	al	c	
+t4	b	char_rus_guard_body1_gear3_1	al	c	
+t4	b	char_rus_guard_player_body1_1	al	c	
+t4	b	char_rus_guard_player_body1_2	al	c	
+t4	b	char_rus_guard_player_body_assault	al	s	
+t4	b	char_rus_guard_player_body_cqb	al	s	
+t4	b	char_rus_guard_player_body_lmg	al	s	
+t4	b	char_rus_guard_player_body_rifle	al	s	
+t4	b	char_rus_guard_player_body_smg	al	s	
+t4	b	char_rus_guardwet_body1_1	al	c	
+t4	b	char_rus_guardwet_body1_2	al	c	
+t4	b	char_rus_guardwet_body1_gear1_1	al	c	
+t4	b	char_rus_guardwet_body1_gear2_1	al	c	
+t4	b	char_rus_guardwet_body1_gear3_1	al	c	
+t4	b	char_rus_guardwet_player_body1_1	al	c	
+t4	b	char_rus_guardwet_player_body1_2	al	c	
+t4	b	char_usa_marine_body1_1	al	c	
+t4	b	char_usa_marine_body2_1	al	c	
+t4	b	char_usa_marine_corpsman_body	al	c	
+t4	b	char_usa_marine_player_body1_1	al	c	
+t4	b	char_usa_marine_player_body2_1	al	c	
+t4	b	char_usa_marine_player_wet_body1_1	al	c	
+t4	b	char_usa_marine_player_wet_body2_1	al	c	
+t4	b	char_usa_marine_pow_body	al	c	
+t4	b	char_usa_marine_wet_body1_1	al	c	
+t4	b	char_usa_marine_wet_body1_w	al	c	
+t4	b	char_usa_marine_wet_body2_1	al	c	
+t4	b	char_usa_marine_wet_corpsman_body	al	c	
+t4	b	char_usa_navy_wetsailor_body	al	c	
+t4	b	char_usa_pbycrew_body1_1	al	c	
+t4	b	char_usa_pbycrew_body1_2	al	c	
+t4	b	char_usa_pbycrew_pel2_body1_1	al	c	
+t4	b	char_usa_raider_body1_1	al	c	
+t4	b	char_usa_raider_body1_2	al	c	
+t4	b	char_usa_raider_body2_1	al	c	
+t4	b	char_usa_raider_player_body1_1	al	c	
+t4	b	char_usa_raider_player_body2_1	al	c	
+t4	b	char_usa_raider_player_body_assault	al	s	
+t4	b	char_usa_raider_player_body_cqb	al	s	
+t4	b	char_usa_raider_player_body_lmg	al	s	
+t4	b	char_usa_raider_player_body_rifle	al	s	
+t4	b	char_usa_raider_player_body_smg	al	s	
+t4	h	char_ger_ansel_head	ax	c	
+t4	h	char_ger_ansel_head_zomb	ax	z	Ansel
+t4	h	char_ger_hnrgd_player_head_assault	ax	s	
+t4	h	char_ger_hnrgd_player_head_cqb	ax	s	
+t4	h	char_ger_hnrgd_player_head_lmg	ax	s	
+t4	h	char_ger_hnrgd_player_head_rifle	ax	s	
+t4	h	char_ger_hnrgd_player_head_smg	ax	s	
+t4	h	char_ger_honorgd_head1_1	ax	c	
+t4	h	char_ger_honorgd_head1_2	ax	c	
+t4	h	char_ger_honorgd_head1_3	ax	c	
+t4	h	char_ger_honorgd_head1_4	ax	c	
+t4	h	char_ger_honorgd_head1_5	ax	c	
+t4	h	char_ger_honorgd_head1_6	ax	c	
+t4	h	char_ger_honorgd_head2_1	ax	c	
+t4	h	char_ger_honorgd_head2_2	ax	c	
+t4	h	char_ger_honorgd_head2_3	ax	c	
+t4	h	char_ger_honorgd_head2_4	ax	c	
+t4	h	char_ger_honorgd_head2_5	ax	c	
+t4	h	char_ger_honorgd_head2_6	ax	c	
+t4	h	char_ger_honorgd_head3_1	ax	c	
+t4	h	char_ger_honorgd_head3_2	ax	c	
+t4	h	char_ger_honorgd_head3_3	ax	c	
+t4	h	char_ger_honorgd_head3_4	ax	c	
+t4	h	char_ger_honorgd_head3_5	ax	c	
+t4	h	char_ger_honorgd_head3_6	ax	c	
+t4	h	char_ger_honorgd_head4_1	ax	c	
+t4	h	char_ger_honorgd_head4_2	ax	c	
+t4	h	char_ger_honorgd_head4_3	ax	c	
+t4	h	char_ger_honorgd_head4_4	ax	c	
+t4	h	char_ger_honorgd_head4_5	ax	c	
+t4	h	char_ger_honorgd_head4_6	ax	c	
+t4	h	char_ger_waffen_head1_1	ax	c	
+t4	h	char_ger_waffen_head1_2	ax	c	
+t4	h	char_ger_waffen_head1_3	ax	c	
+t4	h	char_ger_waffen_head1_4	ax	c	
+t4	h	char_ger_waffen_head1_5	ax	c	
+t4	h	char_ger_waffen_head1_6	ax	c	
+t4	h	char_ger_waffen_head2_1	ax	c	
+t4	h	char_ger_waffen_head2_2	ax	c	
+t4	h	char_ger_waffen_head2_3	ax	c	
+t4	h	char_ger_waffen_head2_4	ax	c	
+t4	h	char_ger_waffen_head2_5	ax	c	
+t4	h	char_ger_waffen_head2_6	ax	c	
+t4	h	char_ger_waffen_head3_1	ax	c	
+t4	h	char_ger_waffen_head3_2	ax	c	
+t4	h	char_ger_waffen_head3_3	ax	c	
+t4	h	char_ger_waffen_head3_4	ax	c	
+t4	h	char_ger_waffen_head3_5	ax	c	
+t4	h	char_ger_waffen_head3_6	ax	c	
+t4	h	char_ger_waffen_head4_1	ax	c	
+t4	h	char_ger_waffen_head4_2	ax	c	
+t4	h	char_ger_waffen_head4_3	ax	c	
+t4	h	char_ger_waffen_head4_4	ax	c	
+t4	h	char_ger_waffen_head4_5	ax	c	
+t4	h	char_ger_waffen_head4_6	ax	c	
+t4	h	char_ger_waffen_head_special	ax	c	
+t4	h	char_jap_impinf2_head1_1	ax	c	
+t4	h	char_jap_impinf2_head1_2	ax	c	
+t4	h	char_jap_impinf2_head1_3	ax	c	
+t4	h	char_jap_impinf2_head2_1	ax	c	
+t4	h	char_jap_impinf2_head2_2	ax	c	
+t4	h	char_jap_impinf2_head2_3	ax	c	
+t4	h	char_jap_impinf2_head3_1	ax	c	
+t4	h	char_jap_impinf2_head3_2	ax	c	
+t4	h	char_jap_impinf2_head3_3	ax	c	
+t4	h	char_jap_impinf_head1_1	ax	c	
+t4	h	char_jap_impinf_head1_2	ax	c	
+t4	h	char_jap_impinf_head1_3	ax	c	
+t4	h	char_jap_impinf_head2_1	ax	c	
+t4	h	char_jap_impinf_head2_2	ax	c	
+t4	h	char_jap_impinf_head2_3	ax	c	
+t4	h	char_jap_impinf_head3_1	ax	c	
+t4	h	char_jap_impinf_head3_2	ax	c	
+t4	h	char_jap_impinf_head3_3	ax	c	
+t4	h	char_jap_impinf_officer_head	ax	c	
+t4	h	char_jap_impinf_officer_i_head	ax	c	
+t4	h	char_jap_impinf_player_head_assault	ax	s	
+t4	h	char_jap_impinf_player_head_cqb	ax	s	
+t4	h	char_jap_impinf_player_head_lmg	ax	s	
+t4	h	char_jap_impinf_player_head_rifle	ax	s	
+t4	h	char_jap_impinf_player_head_smg	ax	s	
+t4	h	char_rus_guard_head1_1	al	c	
+t4	h	char_rus_guard_head1_2	al	c	
+t4	h	char_rus_guard_head1_3	al	c	
+t4	h	char_rus_guard_head1_4	al	c	
+t4	h	char_rus_guard_head2_1	al	c	
+t4	h	char_rus_guard_head2_2	al	c	
+t4	h	char_rus_guard_head2_3	al	c	
+t4	h	char_rus_guard_head2_4	al	c	
+t4	h	char_rus_guard_head3_1	al	c	
+t4	h	char_rus_guard_head3_2	al	c	
+t4	h	char_rus_guard_head3_3	al	c	
+t4	h	char_rus_guard_head3_4	al	c	
+t4	h	char_rus_guard_head4_1	al	c	
+t4	h	char_rus_guard_head4_2	al	c	
+t4	h	char_rus_guard_head4_3	al	c	
+t4	h	char_rus_guard_head4_4	al	c	
+t4	h	char_rus_guard_player_head_assault	al	s	
+t4	h	char_rus_guard_player_head_cqb	al	s	
+t4	h	char_rus_guard_player_head_lmg	al	s	
+t4	h	char_rus_guard_player_head_rifle	al	s	
+t4	h	char_rus_guard_player_head_smg	al	s	
+t4	h	char_usa_marine_corpsman_head	al	c	
+t4	h	char_usa_marine_head1_1	al	c	
+t4	h	char_usa_marine_head1_2	al	c	
+t4	h	char_usa_marine_head1_3	al	c	
+t4	h	char_usa_marine_head1_4	al	c	
+t4	h	char_usa_marine_head1_special	al	c	
+t4	h	char_usa_marine_head2_1	al	c	
+t4	h	char_usa_marine_head2_2	al	c	
+t4	h	char_usa_marine_head2_3	al	c	
+t4	h	char_usa_marine_head2_4	al	c	
+t4	h	char_usa_marine_head3_1	al	c	
+t4	h	char_usa_marine_head3_2	al	c	
+t4	h	char_usa_marine_head3_3	al	c	
+t4	h	char_usa_marine_head3_4	al	c	
+t4	h	char_usa_marine_head4_1	al	c	
+t4	h	char_usa_marine_head4_2	al	c	
+t4	h	char_usa_marine_head4_3	al	c	
+t4	h	char_usa_marine_head4_4	al	c	
+t4	h	char_usa_marine_head_shot	al	c	
+t4	h	char_usa_marine_pow_head	al	c	
+t4	h	char_usa_marine_pow_head_cut	al	c	
+t4	h	char_usa_navy_wetsailor_head1_1	al	c	
+t4	h	char_usa_navy_wetsailor_head2_1	al	c	
+t4	h	char_usa_navy_wetsailor_head3_1	al	c	
+t4	h	char_usa_navy_wetsailor_head4_1	al	c	
+t4	h	char_usa_raider_head1_1	al	c	
+t4	h	char_usa_raider_head1_2	al	c	
+t4	h	char_usa_raider_head1_3	al	c	
+t4	h	char_usa_raider_head1_4	al	c	
+t4	h	char_usa_raider_head2_1	al	c	
+t4	h	char_usa_raider_head2_2	al	c	
+t4	h	char_usa_raider_head2_3	al	c	
+t4	h	char_usa_raider_head2_4	al	c	
+t4	h	char_usa_raider_head3_1	al	c	
+t4	h	char_usa_raider_head3_2	al	c	
+t4	h	char_usa_raider_head3_3	al	c	
+t4	h	char_usa_raider_head3_4	al	c	
+t4	h	char_usa_raider_head4_1	al	c	
+t4	h	char_usa_raider_head4_2	al	c	
+t4	h	char_usa_raider_head4_3	al	c	
+t4	h	char_usa_raider_head4_4	al	c	
+t4	h	char_usa_raider_player_head_assault	al	s	
+t4	h	char_usa_raider_player_head_cqb	al	s	
+t4	h	char_usa_raider_player_head_lmg	al	s	
+t4	h	char_usa_raider_player_head_rifle	al	s	
+t4	h	char_usa_raider_player_head_smg	al	s	
+t5	b	c_brt_fullahead_drone_fb	al	c	British full-body variants
+t5	b	c_brt_fullahead_soldier_body	al	c	British full-body variants
+t5	b	c_brt_fullahead_soldier_gear	al	c	British full-body variants
+t5	b	c_cub_carlos_battle_fb	al	c	
+t5	b	c_cub_carlos_casual_fb	al	c	
+t5	b	c_cub_castro_jacket_fb	ax	c	
+t5	b	c_cub_castro_shirt_fb	ax	c	
+t5	b	c_cub_dancer_fb	ax	c	Cuban civilians
+t5	b	c_cub_pent_castro_fb_zt	al	z	Cub pent
+t5	b	c_cub_police_body	ax	c	
+t5	b	c_cub_police_body_blk	ax	c	
+t5	b	c_cub_prostitute_fb	ax	c	Cuban civilians
+t5	b	c_cub_rebels_body1	al	c	
+t5	b	c_cub_rebels_body2	al	c	
+t5	b	c_cub_rebels_body3	al	c	
+t5	b	c_cub_rebels_mp_body_armor	al	m	
+t5	b	c_cub_rebels_mp_body_camo	al	m	
+t5	b	c_cub_rebels_mp_body_flak	al	m	
+t5	b	c_cub_rebels_mp_body_standard	al	m	
+t5	b	c_cub_rebels_mp_body_utility	al	m	
+t5	b	c_cub_tropas_body1	ax	c	
+t5	b	c_cub_tropas_mp_body_armor	ax	m	
+t5	b	c_cub_tropas_mp_body_camo	ax	m	
+t5	b	c_cub_tropas_mp_body_flak	ax	m	
+t5	b	c_cub_tropas_mp_body_standard	ax	m	
+t5	b	c_cub_tropas_mp_body_utility	ax	m	
+t5	b	c_ger_honorguard_body1	ax	z	Ger honorguard
+t5	b	c_ger_honorguard_body1_zt	ax	z	Ger honorguard
+t5	b	c_ger_honorguard_body2	ax	z	Ger honorguard
+t5	b	c_ger_honorguard_body2_zt	ax	z	Ger honorguard
+t5	b	c_ger_infantry_body	ax	c	
+t5	b	c_ger_infantry_body_char	ax	c	
+t5	b	c_ger_infantry_body_nogear	ax	c	
+t5	b	c_ger_infantry_frozen_body	ax	c	
+t5	b	c_ger_officer_frozen_body	ax	c	
+t5	b	c_ger_richtofen_body	al	z	Richtofen
+t5	b	c_ger_richtofen_dlc2_body	al	z	Richtofen
+t5	b	c_ger_richtofen_dlc5_body	al	z	Richtofen
+t5	b	c_ger_steiner_fullahead_fb	ax	c	
+t5	b	c_ger_steiner_interrogation_fb	ax	c	
+t5	b	c_ger_steiner_rebirth_dead_fb	ax	c	
+t5	b	c_ger_steiner_rebirth_fb	ax	c	
+t5	b	c_jap_takeo_body	al	z	Takeo
+t5	b	c_jap_takeo_dlc2_body	al	z	Takeo
+t5	b	c_jap_takeo_dlc5_body	al	z	Takeo
+t5	b	c_moss_body	al	z	Moss body
+t5	b	c_rus_airplane_gassed_pilot_fb	ax	c	Rus airplane
+t5	b	c_rus_airplane_gassed_worker_fb	ax	c	Rus airplane
+t5	b	c_rus_dragovich_old_fb	ax	c	
+t5	b	c_rus_dragovich_young_fb	ax	c	
+t5	b	c_rus_engineer1_body_blue	ax	c	Russian engineers
+t5	b	c_rus_engineer1_body_grey	ax	c	Russian engineers
+t5	b	c_rus_engineer1_body_orange	ax	c	Russian engineers
+t5	b	c_rus_engineer1_body_yellow	ax	c	Russian engineers
+t5	b	c_rus_fullahead_officer1_body	ax	c	Russian full-body variants
+t5	b	c_rus_fullahead_officer2_body	ax	c	Russian full-body variants
+t5	b	c_rus_fullahead_patrenko_fb	al	c	
+t5	b	c_rus_fullahead_patrenko_fb_gas	al	c	
+t5	b	c_rus_fullahead_soldier_body1	ax	c	Russian full-body variants
+t5	b	c_rus_fullahead_soldier_drone	ax	c	Russian full-body variants
+t5	b	c_rus_hazmat_fb	ax	c	Rus hazmat
+t5	b	c_rus_heavy_fb	ax	c	
+t5	b	c_rus_jungmar_reznov_pris_body	al	c	
+t5	b	c_rus_kravchenko_fb	ax	c	
+t5	b	c_rus_kravchenko_young_fb	ax	c	
+t5	b	c_rus_military_body1	ax	c	
+t5	b	c_rus_military_body1_char	ax	c	
+t5	b	c_rus_military_body1_gear1	ax	c	
+t5	b	c_rus_military_body1_gear1_char	ax	c	
+t5	b	c_rus_military_body2	ax	c	
+t5	b	c_rus_military_body2_char	ax	c	
+t5	b	c_rus_military_body3	ax	c	
+t5	b	c_rus_military_body3_char	ax	c	
+t5	b	c_rus_military_body3_gear1	ax	c	
+t5	b	c_rus_military_body3_gear1_char	ax	c	
+t5	b	c_rus_military_winter_body1	ax	c	
+t5	b	c_rus_military_winter_body1_gear1	ax	c	
+t5	b	c_rus_military_winter_body2	ax	c	
+t5	b	c_rus_nikolai_body	al	z	Nikolai
+t5	b	c_rus_nikolai_dlc2_body	al	z	Nikolai
+t5	b	c_rus_nikolai_dlc5_body	al	z	Nikolai
+t5	b	c_rus_prison_guard_body	ax	c	
+t5	b	c_rus_prisoner_body1	al	c	
+t5	b	c_rus_prisoner_fb_drone	al	c	
+t5	b	c_rus_reznov_combat_fb	al	c	
+t5	b	c_rus_reznov_fullahead_fb	al	c	
+t5	b	c_rus_reznov_macv_fb	al	c	
+t5	b	c_rus_reznov_prisoner_fb	al	c	
+t5	b	c_rus_reznov_rebirth_fb	al	c	
+t5	b	c_rus_scientist_body1	ax	c	Russian scientists
+t5	b	c_rus_scientist_body1_char	ax	c	Russian scientists
+t5	b	c_rus_scientist_body2	ax	c	Russian scientists
+t5	b	c_rus_scientist_body2_char	ax	c	Russian scientists
+t5	b	c_rus_scientist_body3	ax	c	Russian scientists
+t5	b	c_rus_scientist_body3_char	ax	c	Russian scientists
+t5	b	c_rus_sergei_fb	al	c	
+t5	b	c_rus_simianaut_body	al	z	Rus simianaut
+t5	b	c_rus_spet_mp_body_armor	ax	m	
+t5	b	c_rus_spet_mp_body_camo	ax	m	
+t5	b	c_rus_spet_mp_body_flak	ax	m	
+t5	b	c_rus_spet_mp_body_standard	ax	m	
+t5	b	c_rus_spet_mp_body_utility	ax	m	
+t5	b	c_rus_spetwin_mp_body_armor	ax	m	
+t5	b	c_rus_spetwin_mp_body_camo	ax	m	
+t5	b	c_rus_spetwin_mp_body_flak	ax	m	
+t5	b	c_rus_spetwin_mp_body_standard	ax	m	
+t5	b	c_rus_spetwin_mp_body_utility	ax	m	
+t5	b	c_rus_spetznaz_assault_fb	ax	c	
+t5	b	c_rus_spetznaz_body1	ax	c	
+t5	b	c_rus_spetznaz_body1_char	ax	c	
+t5	b	c_rus_spetznaz_body1_gear1	ax	c	
+t5	b	c_rus_spetznaz_body1_gear1_char	ax	c	
+t5	b	c_rus_spetznaz_body2	ax	c	
+t5	b	c_rus_spetznaz_body2_char	ax	c	
+t5	b	c_rus_spetznaz_body2_corpse	ax	c	
+t5	b	c_rus_spetznaz_body2_gear1	ax	c	
+t5	b	c_rus_spetznaz_body2_gear1_char	ax	c	
+t5	b	c_rus_spetznaz_snow_sr71_fb	ax	c	
+t5	b	c_rus_spetznaz_winter_body1	ax	c	
+t5	b	c_rus_spetznaz_winter_body1_gear1	ax	c	
+t5	b	c_rus_spetznaz_winter_body2	ax	c	
+t5	b	c_rus_spetznaz_winter_body2_gear1	ax	c	
+t5	b	c_rus_spetznaz_winter_body3	ax	c	
+t5	b	c_rus_spetznaz_winter_body3_gear1	ax	c	
+t5	b	c_usa_blackops_body1_fb	al	z	Usa blackops
+t5	b	c_usa_blackops_body2_fb	al	c	
+t5	b	c_usa_blackops_body2_fb_gassed	al	s	
+t5	b	c_usa_blackops_body3_fb	al	c	
+t5	b	c_usa_blackops_body3_fb_zt	al	z	Usa blackops
+t5	b	c_usa_blackops_bowman_disguise_body	al	c	
+t5	b	c_usa_blackops_weaver_disguise_body	al	c	
+t5	b	c_usa_blackops_weaver_getwet_fb	al	c	
+t5	b	c_usa_blackops_winter_body1_fb	al	c	
+t5	b	c_usa_blackops_winter_body1_halo_fb	al	c	
+t5	b	c_usa_blackops_winter_body2_fb	al	c	
+t5	b	c_usa_blackops_winter_body2_halo_fb	al	c	
+t5	b	c_usa_blackops_winter_body3_fb	al	c	
+t5	b	c_usa_blackops_winter_weaver_halo_fb	al	c	
+t5	b	c_usa_cia_mp_body_armor	al	m	
+t5	b	c_usa_cia_mp_body_camo	al	m	
+t5	b	c_usa_cia_mp_body_flak	al	m	
+t5	b	c_usa_cia_mp_body_standard	al	m	
+t5	b	c_usa_cia_mp_body_utility	al	m	
+t5	b	c_usa_ciawin_mp_body_armor	al	m	
+t5	b	c_usa_ciawin_mp_body_camo	al	m	
+t5	b	c_usa_ciawin_mp_body_flak	al	m	
+t5	b	c_usa_ciawin_mp_body_standard	al	m	
+t5	b	c_usa_ciawin_mp_body_utility	al	m	
+t5	b	c_usa_clark_fb_bleeder	al	c	Usa clark
+t5	b	c_usa_clark_fb_bruised_getwet	al	c	Usa clark
+t5	b	c_usa_cubcasual_barnes_fb	al	c	Usa cubcasual
+t5	b	c_usa_cubcasual_bowman_fb	al	c	
+t5	b	c_usa_cubrebel_barnes_fb	al	c	Usa cubrebel
+t5	b	c_usa_cubrebel_bowman_fb	al	c	
+t5	b	c_usa_dempsey_body	al	z	Dempsey
+t5	b	c_usa_dempsey_dlc2_body	al	z	Dempsey
+t5	b	c_usa_dempsey_dlc5_body	al	z	Dempsey
+t5	b	c_usa_huey_pilot1_fb	al	c	
+t5	b	c_usa_huey_pilot_body	al	c	
+t5	b	c_usa_interrogation_hudson_fb	al	c	
+t5	b	c_usa_interrogation_mason_fb	al	c	
+t5	b	c_usa_interrogation_silhouette_body	al	s	
+t5	b	c_usa_jungmar_1_pris_body	al	c	
+t5	b	c_usa_jungmar_2_pris_body	al	c	
+t5	b	c_usa_jungmar_barechest_fb	al	c	
+t5	b	c_usa_jungmar_barnes_disguise_body	al	c	
+t5	b	c_usa_jungmar_barnes_fb	al	c	
+t5	b	c_usa_jungmar_barnes_ks_fb	al	c	
+t5	b	c_usa_jungmar_barnes_pris_body	al	c	
+t5	b	c_usa_jungmar_barnes_pris_fb	al	c	
+t5	b	c_usa_jungmar_body_drab	al	c	
+t5	b	c_usa_jungmar_body_drab_char	al	c	
+t5	b	c_usa_jungmar_bowman_fb	al	c	
+t5	b	c_usa_jungmar_bowman_pris_body	al	c	
+t5	b	c_usa_jungmar_fb_drone	al	c	
+t5	b	c_usa_jungmar_fieldagent_fb	al	c	
+t5	b	c_usa_jungmar_headblown_fb	al	c	
+t5	b	c_usa_jungmar_hudson_fb	al	c	
+t5	b	c_usa_jungmar_mp_snip_fb	al	c	
+t5	b	c_usa_jungmar_mp_snip_fb_zm	al	z	Usa jungmar
+t5	b	c_usa_jungmar_wet_barnes_fb	al	c	
+t5	b	c_usa_jungmar_wet_body	al	c	
+t5	b	c_usa_jungmar_wet_body_bleed	al	c	
+t5	b	c_usa_jungmar_wet_bowman_fb	al	c	
+t5	b	c_usa_mason_disguise_fb	al	c	
+t5	b	c_usa_militarypolice_body	al	c	
+t5	b	c_usa_militarypolice_body_zt	al	z	Usa militarypolice
+t5	b	c_usa_moto_cop_body	al	c	
+t5	b	c_usa_pent_ciaagent_body	al	c	
+t5	b	c_usa_pent_general_body	al	c	
+t5	b	c_usa_pent_jfk_fb	al	c	
+t5	b	c_usa_pent_jfk_fb_zt	al	z	Jfk
+t5	b	c_usa_pent_male_worker_body	al	c	
+t5	b	c_usa_pent_mcnamara_fb	al	c	
+t5	b	c_usa_pent_mcnamara_fb_zt	al	z	Mcnamara
+t5	b	c_usa_pent_mcnamara_sitting_fb	al	c	
+t5	b	c_usa_pent_nixon_fb_zt	al	z	Nixon
+t5	b	c_usa_pent_politician_body	al	c	
+t5	b	c_usa_pent_secretary_fb	al	c	
+t5	b	c_usa_pent_warroom_worker_body	al	c	
+t5	b	c_usa_pent_zombie_militarypolice_body	ax	z	Pentagon Zombies
+t5	b	c_usa_pent_zombie_officeworker_body	ax	z	Pentagon Zombies
+t5	b	c_usa_pent_zombie_scientist_body	ax	z	Pentagon Zombies
+t5	b	c_usa_pentagon_hudson_fb	al	c	
+t5	b	c_usa_pentagon_mason_fb	al	c	
+t5	b	c_usa_rebirth_hazmat_body	al	c	
+t5	b	c_usa_rebirth_mason_fb	al	c	
+t5	b	c_usa_rebirth_weaver_body	al	c	
+t5	b	c_usa_sog_mp_body_armor	al	m	
+t5	b	c_usa_sog_mp_body_camo	al	m	
+t5	b	c_usa_sog_mp_body_flak	al	m	
+t5	b	c_usa_sog_mp_body_standard	al	m	
+t5	b	c_usa_sog_mp_body_utility	al	m	
+t5	b	c_usa_specop_barnes_fb	al	c	
+t5	b	c_usa_sr71_groundcrew_body	al	c	
+t5	b	c_usa_sr71_pilot_fb	al	c	
+t5	b	c_usa_tshirt_mason_fb	al	s	
+t5	b	c_usa_ubase_body1	al	c	
+t5	b	c_usa_ubase_hudson_fb	al	c	
+t5	b	c_usa_ubase_weaver_fb	al	c	
+t5	b	c_viet_zombie_nva1_body	ax	z	Vietnam Zombies
+t5	b	c_viet_zombie_nva1_body_m	ax	z	Vietnam Zombies
+t5	b	c_viet_zombie_nva_body_alt	ax	z	Vietnam Zombies
+t5	b	c_viet_zombie_nva_body_alt_m	ax	z	Vietnam Zombies
+t5	b	c_viet_zombie_sonic_body	ax	z	Vietnam Zombies
+t5	b	c_viet_zombie_sonic_body_m	ax	z	Vietnam Zombies
+t5	b	c_vtn_nva1_body	ax	c	
+t5	b	c_vtn_nva1_body_char	ax	c	
+t5	b	c_vtn_nva1_fb_drone	ax	c	
+t5	b	c_vtn_nva2_body	ax	c	
+t5	b	c_vtn_nva2_body_char	ax	c	
+t5	b	c_vtn_nva3_body	ax	c	
+t5	b	c_vtn_nva3_body_char	ax	c	
+t5	b	c_vtn_nva_mp_body_armor	ax	m	
+t5	b	c_vtn_nva_mp_body_camo	ax	m	
+t5	b	c_vtn_nva_mp_body_flak	ax	m	
+t5	b	c_vtn_nva_mp_body_standard	ax	m	
+t5	b	c_vtn_nva_mp_body_utility	ax	m	
+t5	b	c_vtn_vc1_body	ax	c	
+t5	b	c_vtn_vc2_body	ax	c	
+t5	b	c_vtn_vc2_body_sleeper	ax	c	
+t5	b	c_vtn_vc2_fb_drone	ax	c	
+t5	b	c_vtn_vc3_body	ax	c	
+t5	b	c_vtn_vc3_body_sleeper	ax	c	
+t5	b	c_vtn_vc_bomber_body	ax	c	
+t5	b	c_zom_barechest_body	ax	z	Miscellaneous Zombies
+t5	b	c_zom_blue_guy_fb	ax	z	Zom blue
+t5	b	c_zom_blue_guy_fb_zt	ax	z	Zom blue
+t5	b	c_zom_cosmo_cosmonaut_body	ax	z	Zom cosmo
+t5	b	c_zom_cosmo_scientist_body	ax	z	Zom cosmo
+t5	b	c_zom_cosmo_spetznaz_body	ax	z	Zom cosmo
+t5	b	c_zom_danny_trejo_fb_player	al	z	Danny trejo
+t5	b	c_zom_electrician_body	ax	z	Miscellaneous Zombies
+t5	b	c_zom_george_romero_light_fb	al	z	George Romero
+t5	b	c_zom_george_romero_zombiefied_fb	ax	z	George Romero (Zombie)
+t5	b	c_zom_michael_rooker_fb_player	al	z	Michael rooker
+t5	b	c_zom_moon_militarypolice_body_bloat	ax	z	Zom moon
+t5	b	c_zom_moon_pressure_suit_body_player	ax	z	Zom moon
+t5	b	c_zom_moon_pressure_suit_body_zombie	ax	z	Zom moon
+t5	b	c_zom_moon_tech_body_noshirtguts_1	ax	z	Zom moon
+t5	b	c_zom_moon_tech_body_noshirtguts_2	ax	z	Zom moon
+t5	b	c_zom_moon_tech_body_noshirtguts_3	ax	z	Zom moon
+t5	b	c_zom_moon_tech_body_shirtguts_1	ax	z	Zom moon
+t5	b	c_zom_moon_tech_body_shirtguts_2	ax	z	Zom moon
+t5	b	c_zom_moon_tech_body_shirtguts_3	ax	z	Zom moon
+t5	b	c_zom_quad_body	ax	z	Zom quad
+t5	b	c_zom_quad_body_bloat	ax	z	Zom quad
+t5	b	c_zom_red_guy_fb	ax	z	Zom red
+t5	b	c_zom_red_guy_fb_zt	ax	z	Zom red
+t5	b	c_zom_robert_englund_fb_player	al	z	Robert englund
+t5	b	c_zom_sarah_michelle_gellar_fb_player	al	z	Sarah michelle
+t5	b	c_zom_scuba_body	ax	z	Miscellaneous Zombies
+t5	b	c_zom_snow_camo_fb_zt	ax	z	Zom snow
+t5	b	c_zom_soldier_body	ax	z	Zom soldier
+t5	b	c_zom_yellow_guy_fb	ax	z	Zom yellow
+t5	b	c_zom_yellow_guy_fb_zt	ax	z	Zom yellow
+t5	b	char_ger_zombeng_body1_1	ax	z	German Zombies
+t5	h	c_brt_fullahead_soldier_head	al	c	British full-body variants
+t5	h	c_cub_civilians_head1	ax	c	Cuban civilians
+t5	h	c_cub_civilians_head2	ax	c	Cuban civilians
+t5	h	c_cub_civilians_head3	ax	c	Cuban civilians
+t5	h	c_cub_civilians_head4	ax	c	Cuban civilians
+t5	h	c_cub_civilians_head5	ax	c	Cuban civilians
+t5	h	c_cub_police_head1	ax	c	
+t5	h	c_cub_police_head2	ax	c	
+t5	h	c_cub_police_head3	ax	c	
+t5	h	c_cub_rebels_head1	al	c	
+t5	h	c_cub_rebels_head2	al	c	
+t5	h	c_cub_rebels_head3	al	c	
+t5	h	c_cub_rebels_mp_head_1	al	m	
+t5	h	c_cub_rebels_mp_head_2	al	m	
+t5	h	c_cub_rebels_mp_head_3	al	m	
+t5	h	c_cub_rebels_mp_head_4	al	m	
+t5	h	c_cub_rebels_mp_head_5	al	m	
+t5	h	c_cub_tropas_head1	ax	c	
+t5	h	c_cub_tropas_head2	ax	c	
+t5	h	c_cub_tropas_head3	ax	c	
+t5	h	c_cub_tropas_head5	ax	c	
+t5	h	c_cub_tropas_mp_head_1	ax	m	
+t5	h	c_cub_tropas_mp_head_2	ax	m	
+t5	h	c_cub_tropas_mp_head_3	ax	m	
+t5	h	c_cub_tropas_mp_head_4	ax	m	
+t5	h	c_cub_tropas_mp_head_5	ax	m	
+t5	h	c_ger_infantry_frozen_head1	ax	c	
+t5	h	c_ger_infantry_frozen_head2	ax	c	
+t5	h	c_ger_infantry_frozen_head4	ax	c	
+t5	h	c_ger_infantry_head1	ax	c	
+t5	h	c_ger_infantry_head1_char	ax	c	
+t5	h	c_ger_infantry_head2	ax	c	
+t5	h	c_ger_infantry_head2_char	ax	c	
+t5	h	c_ger_infantry_head3	ax	c	
+t5	h	c_ger_infantry_head3_char	ax	c	
+t5	h	c_ger_richtofen_dlc5_head	al	z	Richtofen
+t5	h	c_ger_richtofen_head	al	z	Richtofen
+t5	h	c_ger_zombie_head1	ax	z	German Zombies
+t5	h	c_ger_zombie_head1_zt	ax	z	German Zombies
+t5	h	c_ger_zombie_head2	ax	z	German Zombies
+t5	h	c_ger_zombie_head2_zt	ax	z	German Zombies
+t5	h	c_ger_zombie_head3	ax	z	German Zombies
+t5	h	c_ger_zombie_head3_zt	ax	z	German Zombies
+t5	h	c_ger_zombie_head4	ax	z	German Zombies
+t5	h	c_ger_zombie_head4_zt	ax	z	German Zombies
+t5	h	c_jap_takeo_dlc5_head	al	z	Takeo
+t5	h	c_rus_engineer_head1	ax	c	Russian engineers
+t5	h	c_rus_engineer_head1_gas	ax	c	Russian engineers
+t5	h	c_rus_engineer_head2	ax	c	Russian engineers
+t5	h	c_rus_engineer_head2_gas	ax	c	Russian engineers
+t5	h	c_rus_engineer_head3	ax	c	Russian engineers
+t5	h	c_rus_engineer_head3_gas	ax	c	Russian engineers
+t5	h	c_rus_fullahead_head1	ax	c	Russian full-body variants
+t5	h	c_rus_fullahead_head1_gas	ax	c	Russian full-body variants
+t5	h	c_rus_fullahead_head2	ax	c	Russian full-body variants
+t5	h	c_rus_fullahead_head3	ax	c	Russian full-body variants
+t5	h	c_rus_fullahead_officer1_head	ax	c	Russian full-body variants
+t5	h	c_rus_fullahead_officer2_head	ax	c	Russian full-body variants
+t5	h	c_rus_jungmar_reznov_pris_head	al	c	
+t5	h	c_rus_military_head1	ax	c	
+t5	h	c_rus_military_head1_char	ax	c	
+t5	h	c_rus_military_head1_gas	ax	c	
+t5	h	c_rus_military_head2	ax	c	
+t5	h	c_rus_military_head2_char	ax	c	
+t5	h	c_rus_military_head2_gas	ax	c	
+t5	h	c_rus_military_head3	ax	c	
+t5	h	c_rus_military_head3_char	ax	c	
+t5	h	c_rus_military_head3_gas	ax	c	
+t5	h	c_rus_military_winter_body1_head1	ax	c	
+t5	h	c_rus_military_winter_body1_head2	ax	c	
+t5	h	c_rus_nikolai_dlc5_head	al	z	Nikolai
+t5	h	c_rus_nikolai_dlc5_head_psuit	al	z	Nikolai
+t5	h	c_rus_prison_guard_head1	ax	c	
+t5	h	c_rus_prison_guard_head2	ax	c	
+t5	h	c_rus_prison_guard_head3	ax	c	
+t5	h	c_rus_prison_guard_headm	ax	c	
+t5	h	c_rus_prisoner_head1	al	c	
+t5	h	c_rus_prisoner_head2	al	c	
+t5	h	c_rus_prisoner_head3	al	c	
+t5	h	c_rus_prisoner_head4	al	c	
+t5	h	c_rus_prisoner_head5	al	c	
+t5	h	c_rus_scientist_head1	ax	c	Russian scientists
+t5	h	c_rus_scientist_head2	ax	c	Russian scientists
+t5	h	c_rus_scientist_head4	ax	c	Russian scientists
+t5	h	c_rus_scientist_head4_char	ax	c	Russian scientists
+t5	h	c_rus_scientist_head5	ax	c	Russian scientists
+t5	h	c_rus_scientist_head5_char	ax	c	Russian scientists
+t5	h	c_rus_scientist_head6	ax	c	Russian scientists
+t5	h	c_rus_scientist_head6_char	ax	c	Russian scientists
+t5	h	c_rus_spet_mp_head_1	ax	m	
+t5	h	c_rus_spet_mp_head_2	ax	m	
+t5	h	c_rus_spet_mp_head_3	ax	m	
+t5	h	c_rus_spet_mp_head_4	ax	m	
+t5	h	c_rus_spet_mp_head_5	ax	m	
+t5	h	c_rus_spetsnaz_undercover_head_1	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_1_cap	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_1_cap_char	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_1_char	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_2	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_2_cap	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_2_cap_char	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_2_char	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_3	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_3_cap	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_3_cap_char	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_3_char	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_bala1hole	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_bala1hole_char	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_bala3hole	ax	c	
+t5	h	c_rus_spetsnaz_undercover_head_bala3hole_char	ax	c	
+t5	h	c_rus_spetwin_mp_head_1	ax	m	
+t5	h	c_rus_spetwin_mp_head_2	ax	m	
+t5	h	c_rus_spetwin_mp_head_3	ax	m	
+t5	h	c_rus_spetwin_mp_head_4	ax	m	
+t5	h	c_rus_spetwin_mp_head_5	ax	m	
+t5	h	c_rus_spetznaz_body1_head1	ax	c	
+t5	h	c_rus_spetznaz_body1_head1_char	ax	c	
+t5	h	c_rus_spetznaz_body1_head1_gas	ax	c	
+t5	h	c_rus_spetznaz_body1_head1_gasmask	ax	c	
+t5	h	c_rus_spetznaz_body2_head1	ax	c	
+t5	h	c_rus_spetznaz_body2_head1_char	ax	c	
+t5	h	c_rus_spetznaz_body2_head1_gas	ax	c	
+t5	h	c_rus_spetznaz_winter_head1	ax	c	
+t5	h	c_rus_spetznaz_winter_head2	ax	c	
+t5	h	c_rus_spetznaz_winter_head3	ax	c	
+t5	h	c_rus_supervisor_head	ax	c	Rus supervisor
+t5	h	c_usa_blackops_bowman_disguise_head	al	c	
+t5	h	c_usa_blackops_bowman_disguise_headb	al	c	
+t5	h	c_usa_blackops_weaver_disguise_head	al	c	
+t5	h	c_usa_blackops_weaver_disguise_headb	al	c	
+t5	h	c_usa_blackops_weaver_disguise_headm	al	c	
+t5	h	c_usa_cia_mp_head_1	al	m	
+t5	h	c_usa_cia_mp_head_2	al	m	
+t5	h	c_usa_cia_mp_head_3	al	m	
+t5	h	c_usa_cia_mp_head_4	al	m	
+t5	h	c_usa_cia_mp_head_5	al	m	
+t5	h	c_usa_ciawin_mp_head_1	al	m	
+t5	h	c_usa_ciawin_mp_head_2	al	m	
+t5	h	c_usa_ciawin_mp_head_3	al	m	
+t5	h	c_usa_ciawin_mp_head_4	al	m	
+t5	h	c_usa_ciawin_mp_head_5	al	m	
+t5	h	c_usa_dempsey_dlc5_head	al	z	Dempsey
+t5	h	c_usa_huey_pilot_head1	al	c	
+t5	h	c_usa_huey_pilot_head2	al	c	
+t5	h	c_usa_interrogation_silhouette_head	al	s	
+t5	h	c_usa_jungmar_1_pris_head	al	c	
+t5	h	c_usa_jungmar_2_pris_head	al	c	
+t5	h	c_usa_jungmar_barnes_disguise_headb	al	c	
+t5	h	c_usa_jungmar_barnes_disguise_headm	al	c	
+t5	h	c_usa_jungmar_barnes_pris_head	al	c	
+t5	h	c_usa_jungmar_bowman_pris_head_bleed	al	c	
+t5	h	c_usa_jungmar_head1	al	c	
+t5	h	c_usa_jungmar_head1_nc	al	c	
+t5	h	c_usa_jungmar_head1_nc_char	al	c	
+t5	h	c_usa_jungmar_head2	al	c	
+t5	h	c_usa_jungmar_head2_nc	al	c	
+t5	h	c_usa_jungmar_head3	al	c	
+t5	h	c_usa_jungmar_head3_nc	al	c	
+t5	h	c_usa_jungmar_head3_nohat	al	c	
+t5	h	c_usa_jungmar_head4	al	c	
+t5	h	c_usa_jungmar_head4_nc	al	c	
+t5	h	c_usa_jungmar_head5	al	c	
+t5	h	c_usa_jungmar_head5_nc	al	c	
+t5	h	c_usa_jungmar_head_chaplain	al	c	
+t5	h	c_usa_jungmar_head_driver	al	c	
+t5	h	c_usa_jungmar_head_medic	al	c	
+t5	h	c_usa_jungmar_head_sarge2	al	c	
+t5	h	c_usa_jungmar_head_tanker	al	c	
+t5	h	c_usa_jungmar_wet_head1	al	c	
+t5	h	c_usa_jungmar_wet_head3	al	c	
+t5	h	c_usa_jungmar_wet_head4	al	c	
+t5	h	c_usa_jungmar_wet_head5	al	c	
+t5	h	c_usa_militarypolice_head1	al	c	
+t5	h	c_usa_militarypolice_head2	al	c	
+t5	h	c_usa_moto_cop_head1	al	c	
+t5	h	c_usa_moto_cop_head2	al	c	
+t5	h	c_usa_pent_ciaagent_head1	al	c	
+t5	h	c_usa_pent_ciaagent_head2	al	c	
+t5	h	c_usa_pent_ciaagent_head3	al	c	
+t5	h	c_usa_pent_ciaagent_head4	al	c	
+t5	h	c_usa_pent_ciaagent_head5	al	c	
+t5	h	c_usa_pent_ciaagent_head6	al	c	
+t5	h	c_usa_pent_ciaagent_head7	al	c	
+t5	h	c_usa_pent_female_head1	al	c	
+t5	h	c_usa_pent_female_head2	al	c	
+t5	h	c_usa_pent_female_head3	al	c	
+t5	h	c_usa_pent_female_head4	al	c	
+t5	h	c_usa_pent_female_head5	al	c	
+t5	h	c_usa_pent_general_head	al	c	
+t5	h	c_usa_pent_general_head2	al	c	
+t5	h	c_usa_pent_general_head3	al	c	
+t5	h	c_usa_pent_officeworker_head1	al	c	
+t5	h	c_usa_pent_officeworker_head2	al	c	
+t5	h	c_usa_pent_officeworker_head3	al	c	
+t5	h	c_usa_pent_officeworker_head4	al	c	
+t5	h	c_usa_pent_politician_head1	al	c	
+t5	h	c_usa_pent_politician_head2	al	c	
+t5	h	c_usa_pent_warroomworker_head1	al	c	
+t5	h	c_usa_pent_warroomworker_head2	al	c	
+t5	h	c_usa_pent_warroomworker_head3	al	c	
+t5	h	c_usa_pent_warroomworker_head4	al	c	
+t5	h	c_usa_rebirth_hazmat_head	al	c	
+t5	h	c_usa_rebirth_hazmat_head_gas	al	c	
+t5	h	c_usa_sog_mp_head_1	al	m	
+t5	h	c_usa_sog_mp_head_2	al	m	
+t5	h	c_usa_sog_mp_head_3	al	m	
+t5	h	c_usa_sog_mp_head_4	al	m	
+t5	h	c_usa_sog_mp_head_5	al	m	
+t5	h	c_usa_sr71_groundcrew_head1	al	c	
+t5	h	c_usa_sr71_groundcrew_head2	al	c	
+t5	h	c_usa_sr71_groundcrew_head3	al	c	
+t5	h	c_usa_sr71_groundcrew_head4	al	c	
+t5	h	c_usa_ubase_head1	al	c	
+t5	h	c_usa_ubase_head2	al	c	
+t5	h	c_usa_ubase_head3	al	c	
+t5	h	c_viet_zombie_female_head	ax	z	Vietnam Zombies
+t5	h	c_viet_zombie_female_head_mini	ax	z	Vietnam Zombies
+t5	h	c_viet_zombie_napalm_head	ax	z	Vietnam Zombies
+t5	h	c_viet_zombie_napalm_head_m	ax	z	Vietnam Zombies
+t5	h	c_viet_zombie_nva1_head1	ax	z	Vietnam Zombies
+t5	h	c_viet_zombie_nva1_head_m	ax	z	Vietnam Zombies
+t5	h	c_viet_zombie_sonic_head	ax	z	Vietnam Zombies
+t5	h	c_viet_zombie_sonic_head_m	ax	z	Vietnam Zombies
+t5	h	c_viet_zombie_vc_grunt_head	ax	z	Vietnam Zombies
+t5	h	c_viet_zombie_vc_grunt_head_m	ax	z	Vietnam Zombies
+t5	h	c_vtn_civ_head1	ax	c	Vtn civilians
+t5	h	c_vtn_civ_head2	ax	c	Vtn civilians
+t5	h	c_vtn_civ_head3	ax	c	Vtn civilians
+t5	h	c_vtn_nva1_head	ax	c	
+t5	h	c_vtn_nva1_head_char	ax	c	
+t5	h	c_vtn_nva2_head	ax	c	
+t5	h	c_vtn_nva2_head_char	ax	c	
+t5	h	c_vtn_nva3_head	ax	c	
+t5	h	c_vtn_nva3_head_char	ax	c	
+t5	h	c_vtn_nva_mp_head_1	ax	m	
+t5	h	c_vtn_nva_mp_head_2	ax	m	
+t5	h	c_vtn_nva_mp_head_3	ax	m	
+t5	h	c_vtn_nva_mp_head_4	ax	m	
+t5	h	c_vtn_nva_mp_head_5	ax	m	
+t5	h	c_vtn_vc1_head	ax	c	
+t5	h	c_vtn_vc1_head_meatshield	ax	c	
+t5	h	c_vtn_vc2_head	ax	c	
+t5	h	c_vtn_vc2_head2	ax	c	
+t5	h	c_vtn_vc2_head_sleeper	ax	c	
+t5	h	c_vtn_vc2_head_sleeper_neck_cut	ax	c	
+t5	h	c_vtn_vc3_head	ax	c	
+t5	h	c_vtn_vc3_head_bookie	ax	c	
+t5	h	c_vtn_vc3_head_neck_cut	ax	c	
+t5	h	c_vtn_vc3_head_sleeper	ax	c	
+t5	h	c_vtn_vc_bomber_head	ax	c	
+t5	h	c_zom_cosmo_head1	ax	z	Zom cosmo
+t5	h	c_zom_cosmo_head2	ax	z	Zom cosmo
+t5	h	c_zom_cosmo_head3	ax	z	Zom cosmo
+t5	h	c_zom_cosmo_head3_gasmask	ax	z	Zom cosmo
+t5	h	c_zom_cosmo_head4	ax	z	Zom cosmo
+t5	h	c_zom_cosmo_scientist_head2	ax	z	Zom cosmo
+t5	h	c_zom_cosmo_scientist_head4	ax	z	Zom cosmo
+t5	h	c_zom_head_1	ax	z	Miscellaneous Zombies
+t5	h	c_zom_head_2	ax	z	Miscellaneous Zombies
+t5	h	c_zom_head_3	ax	z	Miscellaneous Zombies
+t5	h	c_zom_head_4	ax	z	Miscellaneous Zombies
+t5	h	c_zom_head_human	ax	z	Miscellaneous Zombies
+t5	h	c_zom_head_scubamask	ax	z	Miscellaneous Zombies
+t5	h	c_zom_moon_head1	ax	z	Zom moon
+t5	h	c_zom_moon_head2	ax	z	Zom moon
+t5	h	c_zom_moon_head3	ax	z	Zom moon
+t5	h	c_zom_moon_head4	ax	z	Zom moon
+t5	h	c_zom_quad_head	ax	z	Zom quad
+t5	h	c_zom_quad_head_bloat	ax	z	Zom quad
+t5	h	char_ger_ansel_head	ax	z	Ansel
+t6	b	c_chn_mp_pla_assault_fb	ax	m	
+t6	b	c_chn_mp_pla_assault_snw_fb	ax	m	
+t6	b	c_chn_mp_pla_assault_w_fb	ax	m	
+t6	b	c_chn_mp_pla_lmg_fb	ax	m	
+t6	b	c_chn_mp_pla_lmg_w_fb	ax	m	
+t6	b	c_chn_mp_pla_shotgun_fb	ax	m	
+t6	b	c_chn_mp_pla_shotgun_w_fb	ax	m	
+t6	b	c_chn_mp_pla_smg_fb	ax	m	
+t6	b	c_chn_mp_pla_smg_w_fb	ax	m	
+t6	b	c_chn_mp_pla_sniper_fb	ax	m	
+t6	b	c_chn_mp_pla_sniper_w_fb	ax	m	
+t6	b	c_mul_mp_cordis_assault_ca_fb	ax	m	
+t6	b	c_mul_mp_cordis_assault_fb	ax	m	
+t6	b	c_mul_mp_cordis_assault_snw_fb	ax	m	
+t6	b	c_mul_mp_cordis_assault_w_fb	ax	m	
+t6	b	c_mul_mp_cordis_lmg_ca_fb	ax	m	
+t6	b	c_mul_mp_cordis_lmg_fb	ax	m	
+t6	b	c_mul_mp_cordis_shotgun_ca_fb	ax	m	
+t6	b	c_mul_mp_cordis_shotgun_fb	ax	m	
+t6	b	c_mul_mp_cordis_smg_ca_fb	ax	m	
+t6	b	c_mul_mp_cordis_smg_fb	ax	m	
+t6	b	c_mul_mp_cordis_sniper_ca_fb	ax	m	
+t6	b	c_mul_mp_cordis_sniper_fb	ax	m	
+t6	b	c_mul_mp_pmc_assault_fb	ax	m	
+t6	b	c_mul_mp_pmc_assault_snw_fb	ax	m	
+t6	b	c_mul_mp_pmc_assault_w_fb	ax	m	
+t6	b	c_mul_mp_pmc_lmg_fb	ax	m	
+t6	b	c_mul_mp_pmc_lmg_snw_fb	ax	m	
+t6	b	c_mul_mp_pmc_shotgun_fb	ax	m	
+t6	b	c_mul_mp_pmc_shotgun_snw_fb	ax	m	
+t6	b	c_mul_mp_pmc_smg_fb	ax	m	
+t6	b	c_mul_mp_pmc_smg_snw_fb	ax	m	
+t6	b	c_mul_mp_pmc_sniper_fb	ax	m	
+t6	b	c_mul_mp_pmc_sniper_snw_fb	ax	m	
+t6	b	c_usa_mp_fbi_assault_fb	al	m	
+t6	b	c_usa_mp_fbi_assault_snw_fb	al	m	
+t6	b	c_usa_mp_fbi_assault_w_fb	al	m	
+t6	b	c_usa_mp_fbi_lmg_fb	al	m	
+t6	b	c_usa_mp_fbi_shotgun_fb	al	m	
+t6	b	c_usa_mp_fbi_smg_fb	al	m	
+t6	b	c_usa_mp_fbi_sniper_fb	al	m	
+t6	b	c_usa_mp_isa_assault_ca_fb	al	m	
+t6	b	c_usa_mp_isa_assault_fb	al	m	
+t6	b	c_usa_mp_isa_assault_snw_fb	al	m	
+t6	b	c_usa_mp_isa_assault_w_fb	al	m	
+t6	b	c_usa_mp_isa_lmg_ca_fb	al	m	
+t6	b	c_usa_mp_isa_lmg_fb	al	m	
+t6	b	c_usa_mp_isa_shotgun_ca_fb	al	m	
+t6	b	c_usa_mp_isa_shotgun_fb	al	m	
+t6	b	c_usa_mp_isa_smg_ca_fb	al	m	
+t6	b	c_usa_mp_isa_smg_fb	al	m	
+t6	b	c_usa_mp_isa_sniper_ca_fb	al	m	
+t6	b	c_usa_mp_isa_sniper_fb	al	m	
+t6	b	c_usa_mp_seal6_assault_fb	al	m	
+t6	b	c_usa_mp_seal6_assault_snw_fb	al	m	
+t6	b	c_usa_mp_seal6_assault_w_fb	al	m	
+t6	b	c_usa_mp_seal6_lmg_fb	al	m	
+t6	b	c_usa_mp_seal6_lmg_snw_fb	al	m	
+t6	b	c_usa_mp_seal6_lmg_w_fb	al	m	
+t6	b	c_usa_mp_seal6_shotgun_fb	al	m	
+t6	b	c_usa_mp_seal6_shotgun_snw_fb	al	m	
+t6	b	c_usa_mp_seal6_shotgun_w_fb	al	m	
+t6	b	c_usa_mp_seal6_smg_fb	al	m	
+t6	b	c_usa_mp_seal6_smg_snw_fb	al	m	
+t6	b	c_usa_mp_seal6_smg_w_fb	al	m	
+t6	b	c_usa_mp_seal6_sniper_fb	al	m	
+t6	b	c_usa_mp_seal6_sniper_snw_fb	al	m	
+t6	b	c_usa_mp_seal6_sniper_w_fb	al	m	
+t6	b	c_zom_avagadro_fb	ax	z	Zom avagadro
+t6	b	c_zom_buried_sloth_fb	ax	z	Zom buried
+t6	b	c_zom_cellbreaker_fb	ax	z	Zom cellbreaker
+t6	b	c_zom_dlc0_zom_haz_body1	ax	z	Nuketown hazmat Zombies
+t6	b	c_zom_dlc0_zom_haz_body1_behead	ax	z	Nuketown hazmat Zombies
+t6	b	c_zom_dlc0_zom_haz_body1_lowclean	ax	z	Nuketown hazmat Zombies
+t6	b	c_zom_dlc0_zom_haz_body1_upclean	ax	z	Nuketown hazmat Zombies
+t6	b	c_zom_dlc0_zom_haz_body2	ax	z	Nuketown hazmat Zombies
+t6	b	c_zom_dlc0_zom_haz_body2_behead	ax	z	Nuketown hazmat Zombies
+t6	b	c_zom_dlc0_zom_haz_body2_lowclean	ax	z	Nuketown hazmat Zombies
+t6	b	c_zom_dlc0_zom_haz_body2_upclean	ax	z	Nuketown hazmat Zombies
+t6	b	c_zom_dlc0_zom_sol_body1	ax	z	Nuketown Zombies
+t6	b	c_zom_dlc0_zom_sol_body1_behead	ax	z	Nuketown Zombies
+t6	b	c_zom_dlc0_zom_sol_body1_lowclean	ax	z	Nuketown Zombies
+t6	b	c_zom_dlc0_zom_sol_body1_upclean	ax	z	Nuketown Zombies
+t6	b	c_zom_dlc0_zom_solciv_body1	ax	z	Nuketown Zombies
+t6	b	c_zom_dlc0_zom_solciv_body1_behead	ax	z	Nuketown Zombies
+t6	b	c_zom_dlc0_zom_solciv_body1_lowclean	ax	z	Nuketown Zombies
+t6	b	c_zom_dlc0_zom_solciv_body1_upclean	ax	z	Nuketown Zombies
+t6	b	c_zom_guard_body	ax	z	Zom guard
+t6	b	c_zom_hero_ghost_fb	ax	z	Zom hero
+t6	b	c_zom_inmate_body1	ax	z	Zom inmate
+t6	b	c_zom_inmate_body2	ax	z	Zom inmate
+t6	b	c_zom_leaper_body	ax	z	Zom leaper
+t6	b	c_zom_mech_body	ax	z	Zom mech
+t6	b	c_zom_player_arlington_fb	al	z	Arlington (playable)
+t6	b	c_zom_player_cdc_dlc1_fb	al	z	Cdc (playable)
+t6	b	c_zom_player_cdc_fb	al	z	Cdc (playable)
+t6	b	c_zom_player_cia_dlc1_fb	al	z	Cia (playable)
+t6	b	c_zom_player_cia_fb	al	z	Cia (playable)
+t6	b	c_zom_player_deluca_fb	al	z	Deluca (playable)
+t6	b	c_zom_player_engineer_dlc1_fb	al	z	Engineer (playable)
+t6	b	c_zom_player_engineer_fb	al	z	Engineer (playable)
+t6	b	c_zom_player_farmgirl_dlc1_fb	al	z	Farmgirl (playable)
+t6	b	c_zom_player_farmgirl_fb	al	z	Farmgirl (playable)
+t6	b	c_zom_player_grief_guard_fb	ax	z	Grief guard
+t6	b	c_zom_player_grief_inmate_fb	ax	z	Grief inmate
+t6	b	c_zom_player_handsome_fb	al	z	Handsome (playable)
+t6	b	c_zom_player_oldman_dlc1_fb	al	z	Oldman (playable)
+t6	b	c_zom_player_oldman_fb	al	z	Oldman (playable)
+t6	b	c_zom_player_oleary_fb	al	z	Oleary (playable)
+t6	b	c_zom_player_reporter_dam_fb	al	z	Reporter (playable)
+t6	b	c_zom_player_reporter_dlc1_fb	al	z	Reporter (playable)
+t6	b	c_zom_player_reporter_fb	al	z	Reporter (playable)
+t6	b	c_zom_player_zombie_fb	ax	z	Zombie (playable)
+t6	b	c_zom_screecher_fb	ax	z	Zom screecher
+t6	b	c_zom_tomb_crusader_body_1a	ax	z	Origins crusader Zombies
+t6	b	c_zom_tomb_crusader_body_1a_nohat	ax	z	Origins crusader Zombies
+t6	b	c_zom_tomb_crusader_body_1c	ax	z	Origins crusader Zombies
+t6	b	c_zom_tomb_crusader_body_2b	ax	z	Origins crusader Zombies
+t6	b	c_zom_tomb_crusader_body_2b_nohat	ax	z	Origins crusader Zombies
+t6	b	c_zom_tomb_crusader_body_2c	ax	z	Origins crusader Zombies
+t6	b	c_zom_tomb_crusader_body_zc	ax	z	Origins crusader Zombies
+t6	b	c_zom_tomb_dempsey_fb	al	z	Origins dempsey
+t6	b	c_zom_tomb_german_body_1a	ax	z	Origins German Zombies
+t6	b	c_zom_tomb_german_body_1a_nohat	ax	z	Origins German Zombies
+t6	b	c_zom_tomb_german_body_1b	ax	z	Origins German Zombies
+t6	b	c_zom_tomb_german_body_1b_nohat	ax	z	Origins German Zombies
+t6	b	c_zom_tomb_german_body_3c	ax	z	Origins German Zombies
+t6	b	c_zom_tomb_german_body_3c_nohat	ax	z	Origins German Zombies
+t6	b	c_zom_tomb_german_player_fb	ax	z	Zom tomb
+t6	b	c_zom_tomb_nikolai_fb	al	z	Origins nikolai
+t6	b	c_zom_tomb_richtofen_fb	al	z	Origins richtofen
+t6	b	c_zom_tomb_takeo_fb	al	z	Origins takeo
+t6	b	c_zom_zombie1_body01	ax	z	Generic Zombies
+t6	b	c_zom_zombie1_body02	ax	z	Generic Zombies
+t6	b	c_zom_zombie2_body01	ax	z	Generic Zombies
+t6	b	c_zom_zombie2_body02	ax	z	Generic Zombies
+t6	b	c_zom_zombie2_body03	ax	z	Generic Zombies
+t6	b	c_zom_zombie3_body01	ax	z	Generic Zombies
+t6	b	c_zom_zombie3_body02	ax	z	Generic Zombies
+t6	b	c_zom_zombie3_body03	ax	z	Generic Zombies
+t6	b	c_zom_zombie3_body04	ax	z	Generic Zombies
+t6	b	c_zom_zombie3_body05	ax	z	Generic Zombies
+t6	b	c_zom_zombie5_body01	ax	z	Generic Zombies
+t6	b	c_zom_zombie5_body02	ax	z	Generic Zombies
+t6	b	c_zom_zombie5_body03	ax	z	Generic Zombies
+t6	b	c_zom_zombie8_body01	ax	z	Generic Zombies
+t6	b	c_zom_zombie8_body02	ax	z	Generic Zombies
+t6	b	c_zom_zombie8_body03	ax	z	Generic Zombies
+t6	b	c_zom_zombie9_body01	ax	z	Generic Zombies
+t6	b	c_zom_zombie9_body02	ax	z	Generic Zombies
+t6	b	c_zom_zombie9_body03	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_civilian_body1	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_civilian_body2	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_civilian_body2_nohat	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_civilian_body3	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_civilian_body3_nohat	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_civilian_body4	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_civilian_body4_nohat	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_civilian_body5	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_civilian_body5_nohat	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_civilian_hats1	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_civilian_hats2	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_civilian_hats3	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_civilian_hats4	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_civilian_nohat	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_ghost_woman_fb	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_miner_body1	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_miner_body2	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_miner_body2_nohat	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_miner_body3	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_miner_body3_nohat	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_sgirl_body1	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_sgirl_body2	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_sgirl_body3	ax	z	Generic Zombies
+t6	b	c_zom_zombie_buried_sgirl_player_fb	ax	z	Generic Zombies
+t6	b	c_zom_zombie_civ_shorts_body	ax	z	Generic Zombies
+t6	b	c_zom_zombie_civ_shorts_body2	ax	z	Generic Zombies
+t6	b	c_zom_zombie_civ_shorts_body3	ax	z	Generic Zombies
+t6	b	c_zom_zombie_civ_shorts_body4	ax	z	Generic Zombies
+t6	b	c_zom_zombie_civ_shorts_body5	ax	z	Generic Zombies
+t6	b	c_zom_zombie_civ_shorts_body6	ax	z	Generic Zombies
+t6	b	c_zom_zombie_scientist_body	ax	z	Generic Zombies
+t6	b	c_zom_zombie_soldier_body	ax	z	Generic Zombies
+t6	h	c_zom_dlc0_zom_haz_head_mask	ax	z	Nuketown hazmat Zombies
+t6	h	c_zom_dlc0_zom_haz_head_mask_blueeyes	ax	z	Nuketown hazmat Zombies
+t6	h	c_zom_dlc0_zom_head1	ax	z	Nuketown Zombies
+t6	h	c_zom_dlc0_zom_head1_blueeyes	ax	z	Nuketown Zombies
+t6	h	c_zom_dlc0_zom_head2	ax	z	Nuketown Zombies
+t6	h	c_zom_dlc0_zom_head2_blueeyes	ax	z	Nuketown Zombies
+t6	h	c_zom_dlc0_zom_head3	ax	z	Nuketown Zombies
+t6	h	c_zom_dlc0_zom_head3_blueeyes	ax	z	Nuketown Zombies
+t6	h	c_zom_dlc0_zom_head4	ax	z	Nuketown Zombies
+t6	h	c_zom_dlc0_zom_head4_blueeyes	ax	z	Nuketown Zombies
+t6	h	c_zom_leaper_head	ax	z	Zom leaper
+t6	h	c_zom_tomb_crusader_head1	ax	z	Origins crusader Zombies
+t6	h	c_zom_tomb_crusader_head2	ax	z	Origins crusader Zombies
+t6	h	c_zom_tomb_crusader_headz	ax	z	Origins crusader Zombies
+t6	h	c_zom_tomb_german_head1	ax	z	Origins German Zombies
+t6	h	c_zom_tomb_german_head2	ax	z	Origins German Zombies
+t6	h	c_zom_tomb_german_head3	ax	z	Origins German Zombies
+t6	h	c_zom_wolf_head	ax	z	Zom wolf
+t6	h	c_zom_zombie_barbwire_head	ax	z	Generic Zombies
+t6	h	c_zom_zombie_buried_male_head1	ax	z	Generic Zombies
+t6	h	c_zom_zombie_buried_male_head2	ax	z	Generic Zombies
+t6	h	c_zom_zombie_buried_male_head3	ax	z	Generic Zombies
+t6	h	c_zom_zombie_buried_sgirl_head1	ax	z	Generic Zombies
+t6	h	c_zom_zombie_buried_sgirl_head2	ax	z	Generic Zombies
+t6	h	c_zom_zombie_chinese_head1	ax	z	Generic Zombies
+t6	h	c_zom_zombie_chinese_head2	ax	z	Generic Zombies
+t6	h	c_zom_zombie_chinese_head3	ax	z	Generic Zombies
+t6	h	c_zom_zombie_chinese_head4	ax	z	Generic Zombies
+t6	h	c_zom_zombie_head_a	ax	z	Generic Zombies
+t6	h	c_zom_zombie_head_d	ax	z	Generic Zombies
+t6	h	c_zom_zombie_head_d2	ax	z	Generic Zombies
+t6	h	c_zom_zombie_head_f	ax	z	Generic Zombies
+t6	h	c_zom_zombie_head_f2	ax	z	Generic Zombies
+t6	h	c_zom_zombie_head_k	ax	z	Generic Zombies
+t6	h	c_zom_zombie_head_l	ax	z	Generic Zombies
+t6	h	c_zom_zombie_head_n	ax	z	Generic Zombies
+t6	h	c_zom_zombie_hellcatraz_head	ax	z	Generic Zombies
+t6	h	c_zom_zombie_mask_head	ax	z	Generic Zombies
+t6	h	c_zom_zombie_mask_head_device	ax	z	Generic Zombies
+t6	h	c_zom_zombie_slackjaw_head	ax	z	Generic Zombies

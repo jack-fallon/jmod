@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="856" height="856" viewBox="0 0 856 856"><rect width="856" height="856" fill="#000000"/><circle cx="428" cy="428" r="320" fill="#ffffff"/>
+<circle cx="428" cy="428" r="297.6" fill="#141414"/>
+<circle cx="428" cy="428" r="268.8" fill="#ffffff"/>
+<circle cx="428" cy="428" r="252.8" fill="#6ccfcd"/>
+<ellipse cx="428" cy="428" rx="198.4" ry="76.8" transform="rotate(0 428 428)" fill="none" stroke="#bdf3f1" stroke-width="7.04" opacity="0.85"/>
+<ellipse cx="428" cy="428" rx="198.4" ry="76.8" transform="rotate(45 428 428)" fill="none" stroke="#bdf3f1" stroke-width="7.04" opacity="0.85"/>
+<ellipse cx="428" cy="428" rx="198.4" ry="76.8" transform="rotate(90 428 428)" fill="none" stroke="#bdf3f1" stroke-width="7.04" opacity="0.85"/>
+<ellipse cx="428" cy="428" rx="198.4" ry="76.8" transform="rotate(135 428 428)" fill="none" stroke="#bdf3f1" stroke-width="7.04" opacity="0.85"/>
+<polygon points="428.0,197.6 441.5,395.5 509.5,346.5 460.5,414.5 658.4,428.0 460.5,441.5 509.5,509.5 441.5,460.5 428.0,658.4 414.5,460.5 346.5,509.5 395.5,441.5 197.6,428.0 395.5,414.5 346.5,346.5 414.5,395.5" fill="#ffffff"/></svg>
