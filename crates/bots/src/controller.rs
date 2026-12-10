@@ -1540,8 +1540,9 @@ impl HostController {
             return (MoveMode::Hold, PathOutcome::Clear, Some(from));
         };
         if step.kind == nav::TraversalKind::Jump {
-            // A map maker's link: run at the landing and jump where the way
-            // ahead is blocked (a ledge) or has no floor (a gap).
+            // A ledge or gap (baked, or a map maker's link): run at the landing
+            // and jump where the way ahead is blocked (a ledge) or has no
+            // floor (a gap).
             let flat = [step.position[0] - from[0], step.position[1] - from[1]];
             let len = (flat[0] * flat[0] + flat[1] * flat[1]).sqrt();
             self.link_jump = if len < 8.0 {
@@ -1556,7 +1557,7 @@ impl HostController {
             if self.link_jump && !self.was_at_link {
                 diag::info!(
                     Sim,
-                    "bots: jumping a map link at ({:.0},{:.0},{:.0}) to ({:.0},{:.0},{:.0})",
+                    "bots: jumping at ({:.0},{:.0},{:.0}) to ({:.0},{:.0},{:.0})",
                     from[0], from[1], from[2], step.position[0], step.position[1], step.position[2]
                 );
             }

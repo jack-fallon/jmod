@@ -6,11 +6,17 @@ use sim::SimBrush;
 use crate::observation::ModeObjective;
 use crate::query::{QueryResult, QuerySubsystem, WalkSample, WorldQuery};
 
-pub const NAV_SCHEMA: u32 = 10;
+pub const NAV_SCHEMA: u32 = 11;
 pub const GRID_IN: f32 = 48.0;
 pub const SNAP_IN: f32 = 256.0;
 pub const STEP_Z_IN: f32 = 18.0;
 const DROP_Z_MAX: f32 = 192.0;
+/// Highest ledge a bot jumps onto (MW2's jump peaks near 39 units).
+const JUMP_Z_MAX: f32 = 36.0;
+/// Widest gap a bot jumps across, floor to floor.
+const JUMP_GAP_MAX: f32 = 96.0;
+/// Extra route cost of a jump, so a walk round is taken when there is one.
+const JUMP_COST: f32 = 64.0;
 /// Stand-hull walk bake: grid, snap, step height. Part of the cache key.
 pub const NAV_HULL: u32 = ((GRID_IN as u32) << 16) ^ ((SNAP_IN as u32) << 8) ^ (STEP_Z_IN as u32);
 pub const EXPAND_CAP: u32 = 2048;
@@ -500,6 +506,10 @@ pub fn bake_seeded(
     }
     let component = label_components(n, &adj);
     let drops = link_drops(world, &nodes, &mut adj, step, bake_deadline);
+    let jumps = link_jumps(world, &nodes, &mut adj, step, bake_deadline);
+    if jumps > 0 {
+        diag::info!(Sim, "bots: navigation found {jumps} jumps (ledges and gaps)");
+    }
     truncated |= std::time::Instant::now() > bake_deadline;
     let mut component_links = vec![
         Vec::new();
@@ -1549,6 +1559,83 @@ pub fn supported_walk(
 }
 
 /// Revalidate the horizontal approach and the landing of an explicitly selected drop.
+/// Jump edges the grid's walks and drops miss: up onto a ledge no higher
+/// than [`JUMP_Z_MAX`], and across a gap with no floor between two floors at
+/// about the same height. Each needs headroom for the jump, a clear way over
+/// at its top, and floor to land on.
+fn link_jumps(
+    world: &mut impl WorldQuery,
+    nodes: &[[f32; 3]],
+    adj: &mut [Vec<NavEdge>],
+    step: f32,
+    deadline: std::time::Instant,
+) -> u32 {
+    let n = nodes.len();
+    let mut jumps = 0u32;
+    let buckets = node_buckets(nodes, step);
+    for i in 0..n {
+        if i % 256 == 0 && std::time::Instant::now() > deadline {
+            break;
+        }
+        for j in neighbors(&buckets, nodes[i], step) {
+            if i == j || adj[i].iter().any(|e| e.to as usize == j) {
+                continue;
+            }
+            let a = nodes[i];
+            let b = nodes[j];
+            let planar = dist_xy(a, b);
+            let rise = b[2] - a[2];
+            let ledge = rise > STEP_Z_IN && rise <= JUMP_Z_MAX && planar <= step * 1.5;
+            let gap = rise.abs() <= STEP_Z_IN && planar > step * 0.75 && planar <= JUMP_GAP_MAX;
+            if planar < 1.0 || !(ledge || gap) {
+                continue;
+            }
+            if gap {
+                // A gap has no floor between: nothing within a fall of the
+                // midpoint (a low wall or crate in the way is not a gap).
+                let mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, a[2].max(b[2]) + 2.0];
+                let Ok(floor) = world.hull_trace(mid, [mid[0], mid[1], mid[2] - 64.0]) else {
+                    continue;
+                };
+                if floor.startsolid || floor.fraction < 1.0 {
+                    continue;
+                }
+            }
+            // The top of the jump: clear straight up, then over to the landing.
+            let top = a[2].max(b[2]) + JUMP_Z_MAX.min(rise.max(0.0) + 20.0) + 2.0;
+            let Ok(up) = world.hull_trace([a[0], a[1], a[2] + 2.0], [a[0], a[1], top]) else {
+                continue;
+            };
+            if up.startsolid || up.fraction < 1.0 {
+                continue;
+            }
+            let Ok(over) = world.hull_trace([a[0], a[1], top], [b[0], b[1], top]) else {
+                continue;
+            };
+            if over.startsolid || over.fraction < 1.0 {
+                continue;
+            }
+            let Ok(land) = world.hull_trace([b[0], b[1], top], [b[0], b[1], b[2] - 8.0]) else {
+                continue;
+            };
+            if land.startsolid
+                || land.fraction >= 1.0
+                || land.normal[2] < 0.7
+                || (land.endpos[2] - b[2]).abs() > STEP_Z_IN
+            {
+                continue;
+            }
+            adj[i].push(NavEdge {
+                to: j as u16,
+                cost: planar + rise.abs() + JUMP_COST,
+                kind: TraversalKind::Jump,
+            });
+            jumps += 1;
+        }
+    }
+    jumps
+}
+
 pub fn drop_clear(
     world: &mut impl WorldQuery,
     from: [f32; 3],
