@@ -65,7 +65,8 @@ a few minutes on older Intel Macs. Later launches are faster.
 | Minecraft's files (downloaded from Mojang on first use) | `~/Library/Application Support/jmod/iw4l-artifacts/minecraft-26.3` |
 
 Nothing is written inside the app, so you can replace it with a newer version without
-losing anything. The apps never update themselves.
+losing anything. The apps never update themselves; when a newer release is out, the app's
+window says so and **Release Page** opens it.
 
 ## Sharing maps
 

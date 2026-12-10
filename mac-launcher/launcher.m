@@ -688,6 +688,9 @@ static NSString *unpackMap(NSString *artifacts, NSURL *url, NSString **error) {
 /// mode choice (Sandbox unless the map has objectives to play).
 @property NSString *modeStart;
 @property NSMutableDictionary<NSString *, NSTextField *> *gameSizes;
+@property NSTextField *builtNote;
+@property NSButton *releaseButton;
+@property NSString *releaseURL;
 @end
 
 @implementation Launcher
@@ -1048,6 +1051,61 @@ static void selectObject(NSPopUpButton *popup, id object) {
     if ([panel runModal] != NSModalResponseOK) return;
     [self importURLs:panel.URLs];
 }
+// --- newer release ---
+// Release builds ask GitHub for the newest release and, when it is not this
+// one, say so with a button that opens its page. Nothing is downloaded: the
+// apps never update themselves.
+- (void)checkForRelease {
+    NSBundle *bundle = NSBundle.mainBundle;
+    BOOL dev = [[bundle objectForInfoDictionaryKey:@"JmodRoot"] length] > 0;
+    if (dev && !NSProcessInfo.processInfo.environment[@"JMOD_RELEASE_CHECK"]) return;
+    NSString *tag = [bundle objectForInfoDictionaryKey:@"JmodReleaseTag"];
+    NSString *built = [bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    NSURL *url = [NSURL URLWithString:@"https://api.github.com/repos/jack-fallon/jmod/releases?per_page=1"];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+    request.timeoutInterval = 6;
+    [request setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
+    [request setValue:@"jmod-launcher" forHTTPHeaderField:@"User-Agent"];
+    __weak Launcher *weakSelf = self;
+    [[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        if (error || !data) return;
+        id list = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        NSDictionary *newest = [list isKindOfClass:NSArray.class] && [list count] ? [list firstObject] : nil;
+        NSString *newTag = [newest isKindOfClass:NSDictionary.class] ? newest[@"tag_name"] : nil;
+        NSString *page = [newest isKindOfClass:NSDictionary.class] ? newest[@"html_url"] : nil;
+        NSString *published = [newest isKindOfClass:NSDictionary.class] ? newest[@"published_at"] : nil;
+        if (![newTag isKindOfClass:NSString.class] || ![page isKindOfClass:NSString.class]) return;
+        BOOL newer;
+        if (tag.length) {
+            newer = ![newTag isEqual:tag];
+        } else {
+            // A build from before tags were stamped: newer when it was
+            // published days after this one was built (yyyy.mm.dd).
+            NSString *day = [published isKindOfClass:NSString.class] && published.length >= 10
+                ? [[published substringToIndex:10] stringByReplacingOccurrencesOfString:@"-" withString:@"."] : nil;
+            NSDateFormatter *format = [NSDateFormatter new];
+            format.dateFormat = @"yyyy.MM.dd";
+            format.timeZone = [NSTimeZone timeZoneWithName:@"UTC"];
+            NSDate *a = built ? [format dateFromString:built] : nil, *b = day ? [format dateFromString:day] : nil;
+            newer = a && b && [b timeIntervalSinceDate:a] > 2 * 86400;
+        }
+        if (!newer) return;
+        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf showRelease:newTag url:page]; });
+    }] resume];
+}
+- (void)showRelease:(NSString *)tag url:(NSString *)url {
+    self.releaseURL = url;
+    NSTextField *note = self.builtNote;
+    note.stringValue = [NSString stringWithFormat:@"%@ is available.", tag];
+    [note sizeToFit];
+    NSRect frame = self.releaseButton.frame;
+    frame.origin = NSMakePoint(NSMaxX(note.frame) + 8, note.frame.origin.y - 3);
+    self.releaseButton.frame = frame;
+    self.releaseButton.hidden = NO;
+}
+- (void)openRelease:(id)sender {
+    if (self.releaseURL) [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:self.releaseURL]];
+}
 - (void)openLogs:(id)sender {
     [NSFileManager.defaultManager createDirectoryAtPath:self.app.logs withIntermediateDirectories:YES attributes:nil error:nil];
     [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:self.app.logs]];
@@ -1207,8 +1265,15 @@ static void selectObject(NSPopUpButton *popup, id object) {
     }
     self.y += 30;
     NSString *built = mtimeText(app.game);
-    [self note:built ? [NSString stringWithFormat:@"Game built %@.", built]
-                     : [NSString stringWithFormat:@"The game isn't built yet (%@).", app.game] x:0];
+    self.builtNote = [self note:built ? [NSString stringWithFormat:@"Game built %@.", built]
+                                      : [NSString stringWithFormat:@"The game isn't built yet (%@).", app.game] x:0];
+    self.releaseButton = [NSButton buttonWithTitle:@"Release Page" target:self action:@selector(openRelease:)];
+    self.releaseButton.controlSize = NSControlSizeSmall;
+    self.releaseButton.font = [NSFont systemFontOfSize:11];
+    [self.releaseButton sizeToFit];
+    self.releaseButton.hidden = YES;
+    [self.view addSubview:self.releaseButton];
+    [self checkForRelease];
 
     [self.view setFrameSize:NSMakeSize(kWidth, self.y)];
     [self startChanged:nil];

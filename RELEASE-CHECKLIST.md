@@ -66,7 +66,7 @@ Release decisions:
 - [ ] **Remove `crates/updater` from the workspace.** It is never built for a release, but deleting it ends the question.
 - [ ] **NEON/portable SIMD** for `render_anim/src/anim/xmodel_pose.rs`, which has SSE for x86_64 only (arm64 uses the scalar path). Only worth doing if it shows up in profiles.
 - [ ] **Graphics presets** tuned for the M5 Max.
-- [ ] **A "new version available" link** in the launcher. It only opens the release page and never downloads (no auto-updates).
+- [x] **A "new version available" link** in the launcher. It only opens the release page and never downloads (no auto-updates).
 - [ ] **A DMG** with an Applications shortcut, in place of the zip.
 
 ## P3 Later

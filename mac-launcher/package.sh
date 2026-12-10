@@ -7,6 +7,8 @@
 #   ./package.sh --arch arm64        Apple Silicon only (cross-builds on an Intel Mac)
 #   ./package.sh --no-build          use existing binaries from target/macos-package/
 #   ./package.sh --ffmpeg <path>     ffmpeg for Future Warfare's XMA audio
+#   ./package.sh --tag v0.2.0-alpha.2  the GitHub release tag: names the zip and
+#                                    lets the launcher tell a newer release apart
 #                                    (must cover the chosen arch)
 #
 # What goes in, and what never does:
@@ -21,13 +23,14 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 DIST="$ROOT/dist"
-ARCH="native"; BUILD=1; FFMPEG=""
+ARCH="native"; BUILD=1; FFMPEG=""; TAG=""
 PACKAGE_TARGET="$ROOT/target/macos-package"
 while [ $# -gt 0 ]; do
   case "$1" in
     --arch) ARCH="$2"; shift 2 ;;
     --no-build) BUILD=0; shift ;;
     --ffmpeg) FFMPEG="$2"; shift 2 ;;
+    --tag) TAG="$2"; shift 2 ;;
     *) sed -n 2,20p "$0"; exit 1 ;;
   esac
 done
@@ -73,7 +76,7 @@ done
 
 bash "$HERE/build.sh" --release
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$HERE/build/release/jmod.app/Contents/Info.plist")"
-OUT="$DIST/jmod-$VERSION-macos-$ARCH"
+OUT="$DIST/jmod-${TAG:-$VERSION}-macos-$ARCH"
 rm -rf "$OUT"; mkdir -p "$OUT"
 
 put_binary() {  # name dest
@@ -93,6 +96,7 @@ licenses() {  # dest dir
 for app in "jmod" "Future Warfare"; do
   src="$HERE/build/release/$app.app"; dst="$OUT/$app.app"
   ditto "$src" "$dst"
+  [ -n "${TAG:-}" ] && /usr/libexec/PlistBuddy -c "Add :JmodReleaseTag string $TAG" "$dst/Contents/Info.plist"
   put_binary iw4l "$dst/Contents/MacOS/iw4l"
   put_binary iw4l-master "$dst/Contents/MacOS/iw4l-master"
   maps="$dst/Contents/Resources/iw4l-artifacts/sandbox/maps"
