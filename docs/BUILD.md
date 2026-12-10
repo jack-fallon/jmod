@@ -21,13 +21,7 @@ Upstream list (other distros, GPU Vulkan drivers): Bevy
 [`linux_dependencies.md`](https://github.com/bevyengine/bevy/blob/main/docs/linux_dependencies.md).
 
 What is **not** needed for a native Linux build: `clang` / `llvm` / `lld` /
-`glibc-static` — plain `gcc-c++` links it. `llvm` (the `llvm-lib` tool) is
-only required for the Windows cross build:
-
-```bash
-sudo dnf install llvm        # Fedora: provides llvm-lib
-make setup-windows           # rustup target + cargo-xwin, once
-```
+`glibc-static` — plain `gcc-c++` links it.
 
 macOS needs only the Xcode command line tools (`xcode-select --install`)
 and rustup: winit, wgpu (Metal), CoreAudio and gilrs link system frameworks,
@@ -39,5 +33,4 @@ Game data: the Windows depot of a Steam copy, `steamcmd
 <user> +app_update 10190 +quit`, then `IW4L_GAMES=~/Games`.
 
 Then follow [Install and play](SETUP.md): copy `.env.example`, set
-`IW4L_GAMES`, `make map mp_boneyard`. Portable Windows is
-[`WINDOWS.md`](WINDOWS.md).
+`IW4L_GAMES`, `make map mp_boneyard`.

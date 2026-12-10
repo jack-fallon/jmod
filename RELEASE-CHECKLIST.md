@@ -63,7 +63,7 @@ Release decisions:
 
 - [ ] **Developer ID signing and notarization** ($99 a year). With it, players skip the Gatekeeper steps. Sign `iw4l`, `iw4l-master` and `ffmpeg` one by one with `--options runtime --timestamp`, then sign the bundle (no `--deep`), then `notarytool submit` and `stapler staple`.
 - [ ] **Skate 3 in the release apps.** Release mode has no `.env`, so skating is off. It needs a picker for the extracted `default.xex` plus the converter; or keep it a developer-only feature.
-- [ ] **Remove `crates/updater` from the workspace.** It is never built for a release, but deleting it ends the question.
+- [x] **Remove `crates/updater` from the workspace.** Deleted, with the Windows release pipeline.
 - [ ] **NEON/portable SIMD** for `render_anim/src/anim/xmodel_pose.rs`, which has SSE for x86_64 only (arm64 uses the scalar path). Only worth doing if it shows up in profiles.
 - [ ] **Graphics presets** tuned for the M5 Max.
 - [x] **A "new version available" link** in the launcher. It only opens the release page and never downloads (no auto-updates).
@@ -85,7 +85,7 @@ Release decisions:
 | MW2 main menu background and cloud overlay | `screens/jmod.rs`, read from the player's MW2 files | Keep: no logo in it and not shipped. Could be replaced with jmod's own art later (P2) |
 | Game names as labels ("MW2 MAPS", "BLACK OPS MAPS", Create-a-Class game headers, the launcher's game list) | `ui/src/screens.rs`, `class_setup.rs`, `launcher.m` | Keep: they only say which game content comes from |
 | "Call of Duty …" folder names used to find Steam installs | `asset_transport/src/discover.rs`, `first_run.rs` | Keep: these are only used to find folders |
-| App icon | `jmod-launcher/AppIcon.icns` (a "J") | Keep: it is jmod's own |
+| App icon | `mac-launcher/icons/jmod.icns` (a "J") | Keep: it is jmod's own |
 | Windows first-run title "2010 Rust Rewrite Mashup" | `crates/launcher/src/first_run.rs` (Windows only) | Rename for the Windows release (P3) |
 
 ## Known issues for the release notes

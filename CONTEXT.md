@@ -208,8 +208,7 @@ opened `context/` can live with.
 **History.** Unpushed commits are the research path. Soft-reset them onto
 `origin/master` and make one commit whose message is the effect, not the
 investigation. Fixes, probes, reverts and "try this" do not survive as
-separate objects. History that has already been pushed is not rewritten —
-[`docs/DEPLOY.md`](docs/DEPLOY.md).
+separate objects. History that has already been pushed is not rewritten.
 
 **Tests.** Keep regression and upstream tests. Remove temporary diagnostic
 probes after reviewing their output.

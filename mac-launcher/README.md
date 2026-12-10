@@ -43,7 +43,7 @@ For a release, the packaging step copies `iw4l` and `iw4l-master` into `Contents
 - add an arm64 `ffmpeg` as `Contents/Resources/ffmpeg` for Future Warfare;
 - sign the bundle.
 
-For now the jmod icon is the existing `jmod-launcher/AppIcon.icns`; packaging decides the final one.
+Icons are in `icons/` (`.icns` for the bundle, `.png` for Finder).
 
 ## Flags
 
@@ -51,4 +51,3 @@ For now the jmod icon is the existing `jmod-launcher/AppIcon.icns`; packaging de
 - `--preview=out.png` / `--setup-preview=out.png`: draw the dialog or the first-run panel into a PNG and quit. Nothing is shown and nothing is started.
 - `JMOD_SUPPORT_DIR=<dir>`: use this folder in place of Application Support, for tests.
 
-The Tk launcher in `jmod-launcher/` stays as the developer tool (rebuild, console commands, sandbox sky).

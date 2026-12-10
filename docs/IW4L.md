@@ -70,7 +70,6 @@ make help                     # every recipe
 
 Live runs use `[profile.play]`, a development build with optimizations turned
 on. `PROFILE=release` builds the real release binary.
-[`docs/WINDOWS.md`](WINDOWS.md) covers Windows.
 
 ## Documentation
 
@@ -87,8 +86,6 @@ Implementation notes live under `docs/`, one short file per area. Start at
 | [`docs/ENTITIES.md`](ENTITIES.md) | simulation data flow and entity taxonomy              |
 | [`docs/SIM-STEP.md`](SIM-STEP.md) | simulation step architecture                          |
 | [`docs/ANIM.md`](ANIM.md)         | animation system                                      |
-| [`docs/WINDOWS.md`](WINDOWS.md)   | portable Windows build                                |
-| [`docs/DEPLOY.md`](DEPLOY.md)     | release, publishing and deployment                    |
 | [`docs/MASTER.md`](MASTER.md)     | running your own master server                        |
 
 ## Contributing and support

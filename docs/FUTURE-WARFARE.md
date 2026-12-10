@@ -41,8 +41,8 @@ Keep local `.env`, `IW4L_SETTINGS_PATH` and `iw4l-artifacts` in this checkout,
 independent of JMOD. Game data may be shared read-only.
 
 Build: `cargo build --profile play -p launcher --jobs 2`.
-Run: `./play.sh` (menu, memory guard, bundled FFmpeg) or the Dock app in
-[fw-launcher](../fw-launcher/README.md). Choose Multiplayer → Create Local Lobby;
+Run: `./play.sh` (menu, memory guard, bundled FFmpeg) or **Future Warfare.app** from
+`mac-launcher/build.sh`. Choose Multiplayer → Create Local Lobby;
 Game Setup selects the map, mode and bot count. Create-a-Class: Primary →
 nx1:ASSAULT RIFLES → ECR Phoenix, then up to two attachments.
 Escape / controller Start → Return to Lobby preserves the local match setup.

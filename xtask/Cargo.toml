@@ -9,8 +9,6 @@ description = "Trace gates, the ship commands (release/publish/provision/master)
 [dependencies]
 master_protocol.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
-zip.workspace = true
 
 [lints]
 workspace = true

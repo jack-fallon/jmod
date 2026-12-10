@@ -68,9 +68,9 @@ PLIST
   echo "built $app"
 }
 
-make_app "jmod" "jmod" "local.jmod.game" "jmod" "$ROOT/jmod-launcher/AppIcon.icns" \
+make_app "jmod" "jmod" "local.jmod.game" "jmod" "$HERE/icons/jmod.icns" \
   jmod.png
 make_app "Future Warfare" "FutureWarfare" "local.jmod.futurewarfare" "fw" \
-  "$ROOT/fw-launcher/Future Warfare.app/Contents/Resources/AppIcon.icns" \
+  "$HERE/icons/future-warfare.icns" \
   future-warfare.png
 rm -f "$OUT/launcher"

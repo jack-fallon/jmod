@@ -1,6 +1,6 @@
 # Install and play
 
-Get the macOS ZIP from [JMOD Releases](https://github.com/jack-fallon/jmod/releases). Windows and Linux are build-from-source and unverified for this alpha.
+Get the macOS ZIP from [JMOD Releases](https://github.com/jack-fallon/jmod/releases). jmod is made for macOS; Linux may build from source but is untested.
 
 ## Game files
 
@@ -33,11 +33,7 @@ Other supported games work the same way: use their Windows files.
 
 If macOS blocks the app on first open, see the [macOS player instructions](../mac-launcher/README-PLAYERS.md#install). Those instructions also cover settings, saves, and [LAN play in JMOD](../mac-launcher/README-PLAYERS.md#lan-play).
 
-## Windows
-
-Follow the [Windows build instructions](BUILD.md) and the [portable launcher instructions](WINDOWS.md) to build and extract a Windows ZIP. Create a Windows shortcut in the extracted folder pointing to your MW2 installation folder or executable, then open `iw4launcher.exe`. Optional games can be added the same way.
-
-## Linux or a source build
+## Building from source
 
 1. Install the dependencies for your operating system from the [build guide](BUILD.md).
 2. Copy `.env.example` to `.env` in the checkout and set `IW4L_GAMES` to the directory containing your games.

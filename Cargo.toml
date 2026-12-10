@@ -74,7 +74,6 @@ members = [
     "crates/sim",
     "crates/trace_iw4",
     "crates/ui",
-    "crates/updater",
     "crates/weapon_iw4",
     "crates/xmodel_runtime",
     "xtask",
@@ -204,8 +203,7 @@ assertions_on_constants = "deny"
 # Live recipes (`make map` / `play` / `bench` / `bench-live` / …) do not use this profile.
 # Fat LTO: `PROFILE=release` on a live target when the number must match the
 # LTO binary's.
-# Fat LTO + one codegen unit stay on this profile only. `make deploy` does not
-# select it; that is `PROFILE=release`.
+# Fat LTO + one codegen unit stay on this profile only (`PROFILE=release`).
 [profile.release]
 lto = true
 codegen-units = 1

@@ -12,9 +12,7 @@ use master_protocol::Channel;
 
 use crate::certs::{Ca, San};
 use crate::dotenv::Env;
-use crate::release::build_master;
 use crate::shell::{Res, Ssh, Step, capture, require_tools};
-use crate::windows;
 
 /// Where the binary and its certificates land on the VPS. `/usr/local/lib`
 /// rather than `/usr/local/bin`: nobody runs this by hand, systemd does.
@@ -134,7 +132,7 @@ fn remote_ca() -> String {
 /// Build the static binary and put it on the VPS. `crt-static` is why the
 /// glibc version over there does not have to match this machine's.
 fn upload_binary(root: &Path, env: &Env, ssh: &Ssh) -> Res<()> {
-    let profile = windows::profile(env)?;
+    let profile = profile(env)?;
     let bin = build_master(root, &profile)?;
     let step = Step::start("master.upload", ssh.target());
     ssh.run(&format!("install -d -m 0755 '{REMOTE_LIB}'"))?;
@@ -312,4 +310,88 @@ pub fn run_cli(root: &Path, env: &Env, args: &[String]) -> Res<()> {
             "unknown master verb {other}; expected install|update|status|logs|uninstall"
         )),
     }
+}
+
+// Building the Linux master (once part of the Windows release pipeline).
+
+pub const LINUX_TARGET: &str = "x86_64-unknown-linux-gnu";
+
+/// The three profiles in `Cargo.toml` a shippable binary may come from.
+pub fn require_profile(profile: &str) -> Res<()> {
+    match profile {
+        "play" | "release" | "perf" => Ok(()),
+        other => Err(format!(
+            "PROFILE must be play, release, or perf (got {other:?})"
+        )),
+    }
+}
+
+pub fn profile(env: &Env) -> Res<String> {
+    let profile = env.get("PROFILE").unwrap_or_else(|| "play".to_string());
+    require_profile(&profile)?;
+    Ok(profile)
+}
+
+/// The last `compiler-artifact` message naming `bin_name` wins, as in the
+/// script: a rebuild of the same target emits the fresh path last.
+pub fn cargo_json_bin(messages: &str, bin_name: &str) -> Res<PathBuf> {
+    let mut found = None;
+    for line in messages.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Ok(message) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        if message["reason"] != "compiler-artifact" {
+            continue;
+        }
+        let target = &message["target"];
+        if target["name"] != bin_name {
+            continue;
+        }
+        let is_bin = target["kind"]
+            .as_array()
+            .is_some_and(|kinds| kinds.iter().any(|kind| kind == "bin"));
+        if !is_bin {
+            continue;
+        }
+        if let Some(exe) = message["executable"].as_str() {
+            found = Some(PathBuf::from(exe));
+        }
+    }
+    let path = found.ok_or_else(|| format!("cargo JSON has no bin executable named {bin_name}"))?;
+    if !path.is_file() {
+        return Err(format!(
+            "cargo named {} but it is not there",
+            path.display()
+        ));
+    }
+    Ok(path)
+}
+
+pub fn build_master(root: &Path, profile: &str) -> Res<PathBuf> {
+    require_profile(profile)?;
+    require_tools(&["cargo"])?;
+    let step = Step::start("build.master", &format!("profile={profile} crt-static"));
+    let rustflags = format!(
+        "{} -C target-feature=+crt-static",
+        std::env::var("RUSTFLAGS").unwrap_or_else(|_| String::new())
+    );
+    let messages = capture(
+        Command::new("cargo")
+            .current_dir(root)
+            .args(["build", "--profile", profile, "--locked", "--target"])
+            .arg(LINUX_TARGET)
+            .args([
+                "-p",
+                "iw4l-master",
+                "--message-format=json-render-diagnostics",
+            ])
+            .env("RUSTFLAGS", rustflags.trim()),
+    )?;
+    let bin = cargo_json_bin(&messages, "iw4l-master")?;
+    step.done(&format!("bin={}", bin.display()));
+    Ok(bin)
 }

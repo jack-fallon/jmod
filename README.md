@@ -64,7 +64,7 @@ Bring your own game files. The download contains the runtime and built-in Sandbo
 | Call of Duty: Black Ops II | Optional for JMOD | Imported weapons and fonts, plus experimental maps. |
 | Future Warfare (NX1) | Required for the Future Warfare edition, alongside MW2 | NX1 maps, weapons, HUD, fonts, and starter classes for local play. |
 
-Map, mode, and attachment coverage varies by game. See [Windows file compatibility](docs/WINDOWS.md) and [NX1 map support](docs/NX1-MAPS.md).
+Map, mode, and attachment coverage varies by game. See [NX1 map support](docs/NX1-MAPS.md).
 
 ## Features and requirements
 
@@ -85,7 +85,7 @@ Map, mode, and attachment coverage varies by game. See [Windows file compatibili
 JMOD requires the PC game files from **Modern Warfare 2 (2009)**. Future Warfare also needs your own **NX1** files. Game files are supplied separately.
 
 - **macOS:** Unzip the Apple Silicon or Intel build for your Mac, open the app, and choose your game folders.
-- **Windows and Linux:** Build from source. Both have documented build paths and are unverified for this alpha.
+- **Linux:** may build from source ([build guide](docs/BUILD.md)); untested. There is no Windows version.
 
 [Setup by platform](docs/SETUP.md) · [LAN setup for JMOD](mac-launcher/README-PLAYERS.md#lan-play) · [Sandbox controls](docs/SANDBOX.md) · [Future Warfare setup](docs/FUTURE-WARFARE.md)
 

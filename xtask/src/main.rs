@@ -34,12 +34,7 @@ const REPO_TOOLS: &[&str] = &[
 /// Everything that leaves this machine. These read `.env` for the host, the
 /// root and the CA; none of them touch an engine crate.
 const SHIP_TOOLS: &[&str] = &[
-    "windows [build|setup]",
     "certs <host>",
-    "release <prod|dev|bundles>",
-    "publish <prod|dev>",
-    "provision",
-    "logs <prod|dev> [--since 2h]",
     "master <install|update|status|logs|uninstall> user@host [--channel prod] [--since 10min]",
     "loc",
 ];
@@ -118,23 +113,15 @@ fn repo(cmd: &str, rest: &[String]) -> Option<Res<()>> {
 
 /// `None` when `cmd` is not a ship command, so the trace gates get their turn.
 fn ship(cmd: &str, rest: &[String]) -> Option<Res<()>> {
-    if cmd == "bundle-zip" {
-        return Some(xtask::bundle_zip::run(rest.to_vec()));
-    }
     if !matches!(
         cmd,
-        "windows" | "certs" | "release" | "publish" | "provision" | "logs" | "master" | "loc"
+        "certs" | "master" | "loc"
     ) {
         return None;
     }
     let root = repo_root();
     Some(Env::load(&root).and_then(|env| match cmd {
-        "windows" => xtask::windows::run_cli(&env, rest),
         "certs" => xtask::certs::run_cli(&env, rest),
-        "release" => xtask::release::run_cli(&root, &env, rest),
-        "publish" => xtask::publish::run_cli(&root, &env, rest),
-        "provision" => xtask::provision::run_cli(&root, &env, rest),
-        "logs" => xtask::publish::logs(&env, rest),
         "master" => xtask::master::run_cli(&root, &env, rest),
         "loc" => xtask::loc::run_cli(&root),
         other => Err(format!("unknown command: {other}")),

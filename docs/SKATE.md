@@ -94,7 +94,7 @@ counter shows both sticks, the flick stick with a fading trail.
 
 ## Building
 
-Build IW4L as usual ([`BUILD.md`](BUILD.md), [`WINDOWS.md`](WINDOWS.md)). The
+Build IW4L as usual ([`BUILD.md`](BUILD.md)). The
 skate crates are plain path dependencies.
 
 A release folder is:
