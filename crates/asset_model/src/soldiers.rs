@@ -123,8 +123,10 @@ fn is_head_model(name: &str) -> bool {
         || (name.starts_with("mp_nx_") && name.contains("_head_"))
 }
 
+/// First-person arms: NX1's `viewmodel_*_arms` and the faction sleeves of
+/// MW2, MW3 and Black Ops (`viewhands_tf141`, `viewhands_militia`).
 pub fn is_arms_model(name: &str) -> bool {
-    name.starts_with("viewmodel_") && name.ends_with("_arms")
+    (name.starts_with("viewmodel_") && name.ends_with("_arms")) || name.starts_with("viewhands_")
 }
 
 pub fn is_body_model(name: &str) -> bool {
@@ -266,15 +268,15 @@ fn choose_arms(body: &str, arms: &[&str], side: Option<Side>) -> Option<String> 
         })
         .max_by(|left, right| {
             (
-                arms_overlap(left, &body_tokens, &body_class),
+                arms_overlap(left, body, &body_tokens, &body_class),
                 std::cmp::Reverse(*left),
             )
                 .cmp(&(
-                    arms_overlap(right, &body_tokens, &body_class),
+                    arms_overlap(right, body, &body_tokens, &body_class),
                     std::cmp::Reverse(*right),
                 ))
         })
-        .filter(|name| arms_overlap(name, &body_tokens, &body_class) > 0)
+        .filter(|name| arms_overlap(name, body, &body_tokens, &body_class) > 0)
         .map(str::to_owned)
 }
 
@@ -283,7 +285,9 @@ fn class_tokens(name: &str) -> impl Iterator<Item = &str> {
         .filter(|token| matches!(*token, "standard" | "armor" | "camo" | "flak" | "utility"))
 }
 
-fn arms_overlap(name: &str, body_tokens: &[&str], body_class: &[&str]) -> i32 {
+fn arms_overlap(name: &str, body: &str, body_tokens: &[&str], body_class: &[&str]) -> i32 {
+    // MW2 spells the faction `opforce` on bodies and `op_force` on arms.
+    let name = &name.replace("op_force", "opforce");
     let family = distinctive_tokens(name)
         .filter(|token| *token != "viewmodel" && *token != "arms")
         .filter(|token| body_tokens.contains(token))
@@ -291,7 +295,12 @@ fn arms_overlap(name: &str, body_tokens: &[&str], body_class: &[&str]) -> i32 {
     let class = class_tokens(name)
         .filter(|token| body_class.contains(token))
         .count() as i32;
-    family + class * 4
+    // Sniper and ghillie sleeves are for those bodies alone.
+    let special = name
+        .split('_')
+        .filter(|token| matches!(*token, "sniper" | "ghillie") && !body.split('_').any(|b| b == *token))
+        .count() as i32;
+    family + class * 4 - special * 2
 }
 
 /// The head that goes with `body`: the family's, else the one sharing most
@@ -350,6 +359,41 @@ pub fn body_has_own_head(name: &str) -> bool {
 
 pub fn arms_for_body(body: &str, arms: &[&str]) -> Option<String> {
     choose_arms(body, arms, classify(body))
+}
+
+#[cfg(test)]
+mod arms_tests {
+    use super::arms_for_body;
+
+    const MW2: [&str; 6] = [
+        "viewhands_tf141",
+        "viewhands_militia",
+        "viewhands_op_force",
+        "viewhands_us_army",
+        "viewhands_udt",
+        "viewhands_arctic",
+    ];
+
+    #[test]
+    fn mw2_bodies_get_their_factions_sleeves() {
+        let pick = |body| arms_for_body(body, &MW2);
+        assert_eq!(pick("mp_body_tf141_lmg").as_deref(), Some("viewhands_tf141"));
+        assert_eq!(pick("mp_body_militia_smg_aa_blk").as_deref(), Some("viewhands_militia"));
+        assert_eq!(pick("mp_body_opforce_arab_assault_a").as_deref(), Some("viewhands_op_force"));
+        assert_eq!(pick("mp_body_us_army_assault").as_deref(), Some("viewhands_us_army"));
+        assert_eq!(pick("mp_body_seal_udt_smg").as_deref(), Some("viewhands_udt"));
+        assert_eq!(pick("mp_body_opforce_arctic_lmg").as_deref(), Some("viewhands_arctic"));
+        assert_eq!(pick("body_tf141_ghost").as_deref(), Some("viewhands_tf141"));
+        let desert = ["viewhands_tf141", "viewhands_sniper_tf141_desert"];
+        assert_eq!(
+            arms_for_body("mp_body_tf141_desert_assault_a", &desert).as_deref(),
+            Some("viewhands_tf141")
+        );
+        assert_eq!(
+            arms_for_body("mp_body_tf141_desert_sniper", &desert).as_deref(),
+            Some("viewhands_sniper_tf141_desert")
+        );
+    }
 }
 
 fn distinctive_tokens(name: &str) -> impl Iterator<Item = &str> {

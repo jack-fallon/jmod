@@ -7461,6 +7461,37 @@ impl WeaponBuild {
         fpv: &crate::FpvMeshCatalog,
         bodies: &asset_model::BodyMeshCatalog,
     ) {
+        self.resolve_fpv_hands_worn(fpv, bodies, None);
+    }
+
+    /// [`Self::resolve_fpv_hands`], with the arms of `worn` (the body this
+    /// player wears in Sandbox) on both sides when the map has sleeves for it.
+    pub fn resolve_fpv_hands_worn(
+        &mut self,
+        fpv: &crate::FpvMeshCatalog,
+        bodies: &asset_model::BodyMeshCatalog,
+        worn: Option<&str>,
+    ) {
+        let usable = |ns: crate::AssetNamespace, name: &str| {
+            fpv.index_by_name(ns, name)
+                .and_then(|index| fpv.get_at(index))
+                .is_some_and(|entry| {
+                    entry.skel.pose.is_some()
+                        && entry.skel.bone_names.iter().any(|bone| bone == "tag_weapon")
+                })
+        };
+        let worn_kit = |map_ns: crate::AssetNamespace| -> Option<asset_model::SoldierKit> {
+            let body = worn?;
+            let arms: Vec<&str> =
+                fpv.names_in(map_ns).filter(|name| asset_model::is_arms_model(name)).collect();
+            let arms = asset_model::arms_for_body(body, &arms).filter(|name| usable(map_ns, name))?;
+            Some(asset_model::SoldierKit {
+                body: body.to_owned(),
+                head: None,
+                arms: Some(arms),
+                nx1_arms: None,
+            })
+        };
         for row in &mut self.registry.rows {
             let map_ns = fpv.map_namespace.unwrap_or(row.namespace.content());
             let hand_name = row
@@ -7491,15 +7522,19 @@ impl WeaponBuild {
                 row.fpv_hands = [own_hands.clone(), own_hands];
                 continue;
             }
+            let worn = worn_kit(map_ns);
             row.fpv_hands = std::array::from_fn(|side| {
-                let kit = bodies.kits().kit(side == 1);
-                let choice = asset_model::FpvHands::resolve(
-                    fpv,
-                    map_ns,
-                    kit,
-                    hand_name,
-                    row.namespace.content(),
-                );
+                let kit = worn.as_ref().or_else(|| bodies.kits().kit(side == 1));
+                let resolve = |kit| {
+                    asset_model::FpvHands::resolve(fpv, map_ns, kit, hand_name, row.namespace.content())
+                };
+                let mut choice = resolve(kit);
+                // Sleeves that cannot hold a gun fall back to the weapon's own hands.
+                if matches!(choice, asset_model::FpvHands::FromKit { .. })
+                    && choice.key().is_some_and(|(ns, name)| !usable(ns, name))
+                {
+                    choice = resolve(None);
+                }
                 let (ns, name) = choice.key()?;
                 let index = fpv.index_by_name(ns, name)?;
                 let skel = &fpv.get_at(index)?.skel;

@@ -281,6 +281,10 @@ impl FpvMeshBuild {
         self.capture_ns = ns;
     }
 
+    pub fn capture_namespace(&self) -> AssetNamespace {
+        self.capture_ns
+    }
+
     pub fn set_capture_zone(&mut self, zone: crate::ZoneOwner) {
         self.capture_zone = zone;
     }
@@ -401,6 +405,43 @@ impl FpvMeshBuild {
             self.catalog.zones.push(self.capture_zone);
             self.catalog.entries.push(entry);
         }
+    }
+
+    /// Takes out the models whose names `keep` wants, as a build of their own.
+    pub fn take_where(&mut self, keep: &dyn Fn(&str) -> bool) -> Self {
+        let mut out = Self {
+            catalog: FpvMeshCatalog::default(),
+            capture_zone: self.capture_zone,
+            strings: ScriptStrings::default(),
+            capture_ns: self.capture_ns,
+        };
+        for (i, key) in self.catalog.order.iter().enumerate() {
+            let entry = &self.catalog.entries[i];
+            if keep(&entry.skel.name) {
+                out.capture_zone = self.catalog.zones.get(i).copied().unwrap_or(self.capture_zone);
+                out.retain(key.clone(), entry.clone());
+            }
+        }
+        out.capture_zone = self.capture_zone;
+        out
+    }
+
+    /// Adds `other`'s models that this one does not have yet.
+    pub fn absorb_missing(&mut self, mut other: Self) -> usize {
+        let order = std::mem::take(&mut other.catalog.order);
+        let entries = std::mem::take(&mut other.catalog.entries);
+        let saved = self.capture_zone;
+        let mut added = 0;
+        for (i, (key, entry)) in order.into_iter().zip(entries).enumerate() {
+            if self.catalog.indices.contains_key(&key) {
+                continue;
+            }
+            self.capture_zone = other.catalog.zones.get(i).copied().unwrap_or(other.capture_zone);
+            self.retain(key, entry);
+            added += 1;
+        }
+        self.capture_zone = saved;
+        added
     }
 
     pub fn absorb(&mut self, mut other: Self) -> usize {

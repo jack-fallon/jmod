@@ -201,7 +201,7 @@ pub(super) async fn walk_prepared_match(
         }
     }
     let donor_materials = match donors {
-        Some(donors) => donors.join(&mut bodies, &mut report),
+        Some(donors) => donors.join(&mut bodies, &mut fpv_meshes, &mut report),
         None => Vec::new(),
     };
     world
@@ -312,7 +312,28 @@ pub(super) async fn walk_prepared_match(
     let map_fpv_added = fpv_meshes.absorb(map_fpv);
     fpv_meshes.set_map_namespace(map_namespace);
     weapons.resolve_fpv_mesh_edges(&fpv_meshes);
-    weapons.resolve_fpv_hands(&fpv_meshes, &bodies);
+    let worn = crate::sandbox::skins::worn();
+    weapons.resolve_fpv_hands_worn(&fpv_meshes, &bodies, worn.as_deref());
+    {
+        let arms: Vec<String> = fpv_meshes
+            .names_in(map_namespace.unwrap_or(crate::AssetNamespace::Iw4))
+            .filter(|name| asset_model::is_arms_model(name))
+            .map(str::to_owned)
+            .collect();
+        let names: Vec<&str> = arms.iter().map(String::as_str).collect();
+        let worn_arms = worn.as_deref().and_then(|body| asset_model::arms_for_body(body, &names));
+        if let Some(body) = &worn {
+            report.push(format!("sandbox skin {body}: sleeves {}", worn_arms.as_deref().unwrap_or("(team's)")));
+        }
+        crate::sandbox::skins::set_loaded_arms(arms.clone(), worn_arms);
+        let side = |axis: bool| {
+            (1..weapons.len() as u32)
+                .find_map(|id| weapons.fpv_hands_of(id, axis))
+                .and_then(|(hands, _)| hands.key().map(|(_, name)| name.to_owned()))
+                .unwrap_or_else(|| "(none)".into())
+        };
+        report.push(format!("FPV hands: allies={} axis={} (sleeves here: {})", side(false), side(true), names.join(" ")));
+    }
     let assembly_started = std::time::Instant::now();
     let assemblies = weapons.resolve_fpv_assemblies(&fpv_meshes, &xanims);
     report.push(format!(

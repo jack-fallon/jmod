@@ -2921,6 +2921,7 @@ fn skin_command(
             );
         }
         Some("reset" | "team") => {
+            reload |= skin.body.is_some() && assets::sandbox::skins::body_changes_arms(None);
             skin.body = None;
             skin.head = None;
             "sandbox skin: team default".to_owned()
@@ -2990,6 +2991,8 @@ fn skin_command(
             let here = bodies.map(|bodies| bodies.wearable_bodies()).unwrap_or_default();
             match find_model(want, here, &elsewhere(false)) {
                 Ok(Found::Here(name)) => {
+                    // Sleeves are picked at load: a body with other ones loads the map again.
+                    reload |= assets::sandbox::skins::body_changes_arms(Some(&name));
                     let message = format!("sandbox skin: wearing {name}");
                     skin.body = Some(name);
                     skin.head = None;
@@ -2997,6 +3000,7 @@ fn skin_command(
                 }
                 Ok(Found::Elsewhere(name, zone)) => {
                     reload |= skin.borrow(&name);
+                    reload |= assets::sandbox::skins::body_changes_arms(Some(&name));
                     let message = if reload {
                         format!("sandbox skin: wearing {name} from {zone} — the map loads again to bring it")
                     } else {
@@ -3033,10 +3037,12 @@ pub(crate) fn publish_wardrobe(
     } else {
         Vec::new()
     };
-    let both = [wanted.clone(), vec![String::new()], garage.clone()].concat();
+    let worn = if sandbox { skin.body.clone() } else { None };
+    let both = [wanted.clone(), vec![String::new()], garage.clone(), vec![String::new()], worn.clone().into_iter().collect()].concat();
     if published.as_ref() != Some(&both) {
         assets::sandbox::skins::set_wardrobe(wanted);
         assets::sandbox::skins::set_garage(garage);
+        assets::sandbox::skins::set_worn(worn);
         *published = Some(both);
     }
 }

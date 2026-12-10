@@ -1441,6 +1441,8 @@ pub(crate) struct SoldierDonor {
     /// The static models kept (borrowed Sandbox vehicles), their surface
     /// materials indexing `materials`.
     pub models: Vec<(String, asset_world::MapXModelSceneAsset)>,
+    /// First-person sleeves for the kept bodies `arms_for` names.
+    pub arms: asset_model::FpvMeshBuild,
     pub report: Vec<String>,
 }
 
@@ -1453,6 +1455,17 @@ pub(crate) fn walk_soldier_donor(
     path: &Path,
     seed: crate::MaterialCatalog,
     keep: &dyn Fn(&str) -> bool,
+) -> Result<SoldierDonor, String> {
+    walk_soldier_donor_with_arms(path, seed, keep, &[])
+}
+
+/// [`walk_soldier_donor`], also keeping the first-person sleeves that go with
+/// each body in `arms_for` (the one a Sandbox player wears).
+pub(crate) fn walk_soldier_donor_with_arms(
+    path: &Path,
+    seed: crate::MaterialCatalog,
+    keep: &dyn Fn(&str) -> bool,
+    arms_for: &[String],
 ) -> Result<SoldierDonor, String> {
     let started = std::time::Instant::now();
     let image = crate::open_zone_shared(path).map_err(|error| format!("open: {error}"))?;
@@ -1508,6 +1521,18 @@ pub(crate) fn walk_soldier_donor(
         .map(str::to_owned)
         .collect();
     let bodies = sink.bodies.take_where(keep);
+    let zone_arms: Vec<String> = sink
+        .fpv_meshes
+        .names_in(sink.fpv_meshes.capture_namespace())
+        .filter(|name| asset_model::is_arms_model(name))
+        .map(str::to_owned)
+        .collect();
+    let arm_refs: Vec<&str> = zone_arms.iter().map(String::as_str).collect();
+    let wanted_arms: Vec<String> = arms_for
+        .iter()
+        .filter_map(|body| asset_model::arms_for_body(body, &arm_refs))
+        .collect();
+    let arms = sink.fpv_meshes.take_where(&|name| wanted_arms.iter().any(|arm| arm == name));
     let vehicles: Vec<String> = sink
         .map_xmodels
         .scene_assets()
@@ -1559,6 +1584,11 @@ pub(crate) fn walk_soldier_donor(
         .map(|key| key.name.as_str().to_owned())
         .collect();
     wanted.extend(model_material_names);
+    for index in 0..arms.len() {
+        if let Some(entry) = arms.get_at(index) {
+            wanted.extend(entry.material_keys.iter().flatten().map(|key| key.name.as_str().to_owned()));
+        }
+    }
     // Where each walked material lands once pruned (pruning keeps order).
     let mut kept = 0usize;
     let remap: Vec<Option<usize>> = materials
@@ -1593,9 +1623,10 @@ pub(crate) fn walk_soldier_donor(
     let stage = progress.begin_scoped(StageId::Images, "skin donor", None);
     match decode_material_color_maps(path, &mut materials, &stage, crate::session_load::load_pool()) {
         Ok(stats) => report.push(format!(
-            "{} bodies, {} models, {} materials, images {}/{} decoded ({} missing); walk {walk_ms:.0}ms, total {:.0}ms",
+            "{} bodies, {} models, {} sleeves, {} materials, images {}/{} decoded ({} missing); walk {walk_ms:.0}ms, total {:.0}ms",
             bodies.len(),
             models.len(),
+            arms.len(),
             materials.materials.len(),
             stats.decoded,
             stats.requested,
@@ -1612,6 +1643,7 @@ pub(crate) fn walk_soldier_donor(
         vehicles,
         props,
         models,
+        arms,
         report,
     })
 }

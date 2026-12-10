@@ -455,6 +455,38 @@ pub fn wardrobe() -> Vec<String> {
     WARDROBE.lock().unwrap_or_else(|poison| poison.into_inner()).clone()
 }
 
+static WORN: Mutex<Option<String>> = Mutex::new(None);
+static LOADED_ARMS: Mutex<(Vec<String>, Option<String>)> = Mutex::new((Vec::new(), None));
+
+/// The body this player wears in Sandbox (None: the team's), so the next
+/// load holds its guns in that body's sleeves. Another game's body is named
+/// `game:body`.
+pub fn set_worn(body: Option<String>) {
+    *WORN.lock().unwrap_or_else(|poison| poison.into_inner()) = body;
+}
+
+/// The worn body, without its game.
+pub fn worn() -> Option<String> {
+    let worn = WORN.lock().unwrap_or_else(|poison| poison.into_inner()).clone()?;
+    Some(worn.split_once(':').map_or(worn.clone(), |(_, body)| body.to_owned()))
+}
+
+/// What the last load had: the sleeves it could hold guns in, and the ones
+/// the worn body got (None: the team's).
+pub fn set_loaded_arms(arms: Vec<String>, worn_arms: Option<String>) {
+    *LOADED_ARMS.lock().unwrap_or_else(|poison| poison.into_inner()) = (arms, worn_arms);
+}
+
+/// Whether wearing `body` needs a load for its sleeves: they differ from the
+/// ones the loaded map holds guns in now.
+pub fn body_changes_arms(body: Option<&str>) -> bool {
+    let (arms, current) = LOADED_ARMS.lock().unwrap_or_else(|poison| poison.into_inner()).clone();
+    let names: Vec<&str> = arms.iter().map(String::as_str).collect();
+    let body = body.map(|body| body.split_once(':').map_or(body, |(_, b)| b));
+    let wanted = body.and_then(|body| asset_model::arms_for_body(body, &names));
+    wanted != current
+}
+
 /// The vehicles the next load borrows (empty outside Sandbox).
 pub fn set_garage(names: Vec<String>) {
     *GARAGE.lock().unwrap_or_else(|poison| poison.into_inner()) = names;
@@ -636,16 +668,23 @@ pub(crate) fn start_donors(
         return None;
     }
     let seed = seed.clone();
+    // The worn body's sleeves come with it from its zone.
+    let worn = worn();
     let handle = std::thread::Builder::new()
         .name("skin donors".into())
         .spawn(move || {
             walks
                 .into_iter()
                 .map(|(zone, path, names)| {
+                    let arms_for: Vec<String> =
+                        worn.iter().filter(|body| names.contains(body)).cloned().collect();
                     let walked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        crate::lane::iw4::walk_soldier_donor(&path, seed.clone(), &|name| {
-                            names.iter().any(|n| n == name)
-                        })
+                        crate::lane::iw4::walk_soldier_donor_with_arms(
+                            &path,
+                            seed.clone(),
+                            &|name| names.iter().any(|n| n == name),
+                            &arms_for,
+                        )
                     }))
                     .unwrap_or_else(|_| Err("walk panicked".to_owned()));
                     (zone, walked)
@@ -668,6 +707,7 @@ impl DonorJobs {
     pub(crate) fn join(
         self,
         bodies: &mut crate::BodyMeshBuild,
+        fpv: &mut asset_model::FpvMeshBuild,
         report: &mut Vec<String>,
     ) -> Vec<(crate::MaterialCatalog, Vec<(String, crate::MapXModelSceneAsset)>)> {
         let mut materials = Vec::new();
@@ -684,6 +724,7 @@ impl DonorJobs {
                     for (name, entry) in donor.bodies {
                         bodies.insert_extra(name, entry);
                     }
+                    fpv.absorb_missing(donor.arms);
                     materials.push((donor.materials, donor.models));
                 }
                 Err(error) => report.push(format!("skin donor {zone}: {error}")),
