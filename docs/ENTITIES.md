@@ -13,7 +13,7 @@ pub fn step(world: &mut SimWorld, tick: Tick, input: &TickInput,
 
 Headless, prediction and replay call exactly this one.
 `msec` is the step length; time enters **only** as an argument. The shape of
-the funnel is [`SIM-STEP.md`](SIM-STEP.md), the code `crates/sim/src/lib.rs`.
+the funnel is [`SIM-STEP.md`](SIM-STEP.md), the code `crates/game/sim/src/lib.rs`.
 
 ## What can be an entity at all — fixed by the data (`entity_iw4`)
 

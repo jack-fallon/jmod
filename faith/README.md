@@ -8,7 +8,7 @@ Upstream added the [MIT license](https://github.com/tnrjns/faith-runner/commit/2
 on 2026-10-15. See [LICENSE](LICENSE) for the copyright and license text.
 JMOD modifies the greybox and Rooftops course code.
 
-IW4L drives it from `crates/render_anim/src/faith.rs` (the `faith` command, Sandbox spawn menu and
+IW4L drives it from `crates/graphics/render_anim/src/faith.rs` (the `faith` command, Sandbox spawn menu and
 N menu): IW4's player collision answers its `World` sweeps, and the camera and player position come
 back from it. Only the movement crate is used: the Mirror's Edge body, animations and sounds
 (`faith_anim`, `me_assets`) need a Mirror's Edge install and are not included.

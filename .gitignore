@@ -9,7 +9,7 @@
 **/target/
 /dist/
 
-# A player's jmod folder: a dev checkout is one (crates/diag/src/home.rs), and
+# A player's jmod folder: a dev checkout is one (crates/app/diag/src/home.rs), and
 # tests write theirs inside their crate. Before 2026-12: iw4l-artifacts.
 /Maps/
 /Screenshots/

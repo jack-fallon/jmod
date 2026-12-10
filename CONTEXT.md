@@ -190,7 +190,7 @@ Out:
   block kept just in case, a feature flag whose only user was the probe.
 
 Owner-approved end-to-end scenarios live in
-[`crates/approved_tests`](crates/approved_tests/README.md). Keep regression tests
+[`crates/app/approved_tests`](crates/app/approved_tests/README.md). Keep regression tests
 with the code they cover and preserve tests bundled with third-party source.
 Keep reusable diagnostic probes in local research artifacts.
 

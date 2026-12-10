@@ -20,7 +20,7 @@ Rust libraries such as Bevy/wgpu/winit and the Windows allocator.
 | Perfetto flush / session | C session; Rust wrapper | Rust wrapper owns opaque C handle | Until SDK drop; process static retains it | SDK calls C destroy on drop | Create may return null, checked | Timeout is `uint32_t`; SDK 1.1.1 discards C flush `bool` status | C ABI and scalar types match |
 | Global allocator adapter | System / Windows MiMalloc | Rust allocation consumer | Until deallocation or successful reallocation | Same backing allocator with matching `Layout` | Allocation can fail with null | Layout and new size forwarded unchanged | Rust `GlobalAlloc`; native ABI handled by backing library |
 
-All dynamic debug strings in `crates/perf/src/event.rs` pass through `str_arg`.
+All dynamic debug strings in `crates/app/perf/src/event.rs` pass through `str_arg`.
 Master-protocol map names accept length-bounded UTF-8, including interior NUL.
 `observe_master_bridge` → `follow_master_match` → `request_zone` →
 `perf::swap` can therefore supply such a string before any map file is opened.

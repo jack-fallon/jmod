@@ -1,0 +1,46 @@
+[package]
+name = "console"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Our console: input, parsing, execution, cvar storage, coverage report."
+
+[dependencies]
+outfits.workspace = true
+diag.workspace = true
+math_iw4.workspace = true
+dpvs_iw4.workspace = true
+bevy.workspace = true
+frame.workspace = true
+ui.workspace = true
+assets = { path = "../../content/assets" }
+asset_transport = { path = "../../content/asset_transport" }
+audio = { path = "../../game/audio" }
+input_iw4.workspace = true
+playerstate_iw4.workspace = true
+net = { path = "../../network/net" }
+render = { path = "../../graphics/render" }
+render_frontend.workspace = true
+render_material.workspace = true
+render_scene.workspace = true
+render_anim.workspace = true
+session = { path = "../../app/session" }
+render_fx.workspace = true
+lighting_iw4.workspace = true
+png.workspace = true
+replay = { path = "../../game/replay" }
+sim = { path = "../../game/sim" }
+gamemode_iw4.workspace = true
+bots = { path = "../../game/bots" }
+hud = { path = "../hud" }
+entity_iw4.workspace = true
+perf.workspace = true
+rfd = "0.17"
+bevy_egui = { version = "0.42", default-features = false, features = ["render", "default_fonts", "manage_clipboard"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+
+[lints]
+workspace = true

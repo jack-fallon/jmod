@@ -10,7 +10,7 @@ pub fn step(
 ) -> Snapshot
 ```
 
-`crates/sim/src/carrier.rs`. Everything able to change the authoritative world
+`crates/game/sim/src/carrier.rs`. Everything able to change the authoritative world
 enters through `TickInput` and leaves through `Snapshot`. There is no second
 door.
 
@@ -44,7 +44,7 @@ A human at a keyboard and a bot both arrive as entries in `TickInput.cmds`.
 ## Coming back the other way
 
 `adopt_snapshot` installs an authoritative snapshot; `adopt_prediction_snapshot`
-reconciles the local client against one. Both live in `crates/sim/src/adopt.rs`
+reconciles the local client against one. Both live in `crates/game/sim/src/adopt.rs`
 and answer with an `AdoptReport`.
 
 Snapshot entity taxonomy: [`ENTITIES.md`](ENTITIES.md).

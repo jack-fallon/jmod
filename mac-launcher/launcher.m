@@ -370,7 +370,7 @@ static NSString *originalBundlePath(void) {
 }
 
 // The jmod folder holds the apps and everything a player keeps: Maps,
-// Screenshots, Logs, Settings and Data (crates/diag/src/home.rs). An app
+// Screenshots, Logs, Settings and Data (crates/app/diag/src/home.rs). An app
 // copied loose into Applications uses Applications/jmod; a folder it cannot
 // write to, Application Support.
 - (NSString *)jmodFolder {

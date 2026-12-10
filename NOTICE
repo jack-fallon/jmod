@@ -15,16 +15,16 @@ Both fonts below are compiled into the IW4L binary with `include_bytes!`, so
 they are redistributed with every build. Any archive that ships an IW4L binary
 ships these two licence texts with it.
 
-Oxanium (crates/ui/assets/Oxanium-Regular.ttf)
+Oxanium (crates/interface/ui/assets/Oxanium-Regular.ttf)
   Copyright 2019 The Oxanium Project Authors
   https://github.com/sevmeyer/oxanium
-  SIL Open Font License 1.1 — full text in crates/ui/assets/OFL-Oxanium.txt
+  SIL Open Font License 1.1 — full text in crates/interface/ui/assets/OFL-Oxanium.txt
 
-GNU FreeFont (crates/console/assets/FreeMono.otf)
+GNU FreeFont (crates/interface/console/assets/FreeMono.otf)
   Copyright (C) 2002-2012 Free Software Foundation, Inc.
   https://www.gnu.org/software/freefont/
   GNU General Public License v3 or later, with the GNU font exception — full
-  text in crates/console/assets/COPYING-FreeFont.txt. The exception is what
+  text in crates/interface/console/assets/COPYING-FreeFont.txt. The exception is what
   makes embedding the font in an Apache-2.0 binary possible: a document or
   program that merely uses the font is not thereby covered by the GPL. The
   font itself is unmodified and remains under the GPL.

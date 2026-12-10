@@ -84,12 +84,12 @@ counter shows both sticks, the flick stick with a fading trail.
 | piece | where | what |
 |---|---|---|
 | skate simulation | [`skate/crates`](../skate/crates) | Skate 3 physics, animation graph and grind code from [SK8-ENGINE/skate-3-rust-engine](https://github.com/SK8-ENGINE/skate-3-rust-engine) at `cb79689`, run as a worker the soldier hands control to |
-| skate mode | [`crates/render_anim/src/skate.rs`](../crates/render_anim/src/skate.rs) | toggling, feeding MW2 map collision to the skate world, posing the soldier from the skater. One session loads at launch (~25 s, in the menus); each map only swaps in its collision and rails (`Job::Map`, a few seconds) |
-| grind rails | [`crates/render_anim/src/skate/rails.rs`](../crates/render_anim/src/skate/rails.rs) | finds grindable lips in any map's collision: walkable edges where the ground drops away and nothing rises, merged and chained into rails. The probes run on every core (Terminal: 31 s → 3.4 s) |
-| HUD | [`crates/console/src/debug_move.rs`](../crates/console/src/debug_move.rs) | the controls bar and the stick display (`update_skate_sticks`) |
-| retarget | [`crates/render_anim/src/skate/rig.rs`](../crates/render_anim/src/skate/rig.rs) | maps Skate 3 bones onto the MW2 soldier skeleton |
-| board | [`crates/assets/src/skate_board.rs`](../crates/assets/src/skate_board.rs) | derives `board.json` and `rig.json` from the converted skater model on first run |
-| setup | [`crates/launcher/src/first_run.rs`](../crates/launcher/src/first_run.rs) | the double-click flow: find MW2, pick `default.xex`, run the converter, write `.env` |
+| skate mode | [`crates/graphics/render_anim/src/skate.rs`](../crates/graphics/render_anim/src/skate.rs) | toggling, feeding MW2 map collision to the skate world, posing the soldier from the skater. One session loads at launch (~25 s, in the menus); each map only swaps in its collision and rails (`Job::Map`, a few seconds) |
+| grind rails | [`crates/graphics/render_anim/src/skate/rails.rs`](../crates/graphics/render_anim/src/skate/rails.rs) | finds grindable lips in any map's collision: walkable edges where the ground drops away and nothing rises, merged and chained into rails. The probes run on every core (Terminal: 31 s → 3.4 s) |
+| HUD | [`crates/interface/console/src/debug_move.rs`](../crates/interface/console/src/debug_move.rs) | the controls bar and the stick display (`update_skate_sticks`) |
+| retarget | [`crates/graphics/render_anim/src/skate/rig.rs`](../crates/graphics/render_anim/src/skate/rig.rs) | maps Skate 3 bones onto the MW2 soldier skeleton |
+| board | [`crates/content/assets/src/skate_board.rs`](../crates/content/assets/src/skate_board.rs) | derives `board.json` and `rig.json` from the converted skater model on first run |
+| setup | [`crates/app/launcher/src/first_run.rs`](../crates/app/launcher/src/first_run.rs) | the double-click flow: find MW2, pick `default.xex`, run the converter, write `.env` |
 | converter | [`skate/converter`](../skate/converter) | `iw4l-skate-convert.exe`: runs only the skate engine's core and skater exports on the player's own `default.xex` |
 
 ## Building

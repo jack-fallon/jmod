@@ -17,7 +17,7 @@ scenario`, `chaos`, `bench` ([`BENCH.md`](BENCH.md)), `bench-live`, `lifecycle-*
 **Controls are frozen until the match starts.** `sim::step` allows movement only
 in `MatchPhase::Playing`; `hold +attack`, `+forward` and `move` do nothing before
 then. You wait out `PLAYER_WAIT_MS` 15 s + `MATCH_START_MS` 5 s
-(`crates/gamemode_iw4/src/prematch.rs`) — bots (≥ 2 live players) cut the first
+(`crates/game/gamemode_iw4/src/prematch.rs`) — bots (≥ 2 live players) cut the first
 timer short, a single-player script waits the full 20 s. The verb is shorter:
 `wait world; spawn assault; force_match_start; wait 1s; …`, and a script
 involving firing, hits or decals **lies with a zero without it**.
@@ -30,7 +30,7 @@ until a matching presented pose, `force_match_start` until `Playing`,
 observation windows. The `&` suffix is a loud refusal to wait (`map mp_rust &`),
 `!` jumps the queue (in bash write `disconnect !`, or history expansion bites).
 The 120 s gate timeout aborts the rest with an echo; parsing is
-`crates/console/src/`. Hand-typed `dump`/`clip`/`screenshot` pass through any
+`crates/interface/console/src/`. Hand-typed `dump`/`clip`/`screenshot` pass through any
 wait while preserving the queue, which inside `--cmds` takes an explicit `!`.
 A hand-typed `quit`/`exit`/`disconnect` goes further: it jumps **every** hold,
 `wait 60s` included, and releases it. A `quit` written into `--cmds` does not —

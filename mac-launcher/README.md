@@ -22,7 +22,7 @@ Each app shows a native Mac dialog with its icon and name, then **Play** / **Qui
   - Games are identified by the version in their zone files, not by folder names.
   - Steam libraries, including CrossOver bottles, are offered when found.
   - If every game is in one folder, that folder is passed as `JMOD_GAMES`. Otherwise `Data/games/` in the jmod folder gets a link to each game.
-- **The jmod folder** (beside the apps; a dev build: the checkout) is the game's working folder: Maps, Screenshots, Logs, Settings, Data (`crates/diag/src/home.rs`). Future Warfare uses `Future Warfare/` inside it and shares Maps. An old install's `~/Library/Application Support/<app>` and `~/.config/iw4l` move in on first start (`jmod-game --migrate-home`).
+- **The jmod folder** (beside the apps; a dev build: the checkout) is the game's working folder: Maps, Screenshots, Logs, Settings, Data (`crates/app/diag/src/home.rs`). Future Warfare uses `Future Warfare/` inside it and shares Maps. An old install's `~/Library/Application Support/<app>` and `~/.config/iw4l` move in on first start (`jmod-game --migrate-home`).
 - **Choices** are saved in `Settings/launcher.plist`. On a first run they are seeded from the other edition's choices, the checkout's `.env`, and the old Python launcher's last picks.
 - **Display settings** are written into `Settings/settings.cfg`. Only the keys shown in the dialog are changed.
 - **LAN hosting:**

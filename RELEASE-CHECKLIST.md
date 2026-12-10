@@ -71,7 +71,7 @@ Release decisions:
 
 ## P3 Later
 
-- [ ] Windows build: `crates/launcher/src/first_run.rs` still has upstream's dialog title "2010 Rust Rewrite Mashup" and only looks for MW2.
+- [ ] Windows build: `crates/app/launcher/src/first_run.rs` still has upstream's dialog title "2010 Rust Rewrite Mashup" and only looks for MW2.
 - [ ] Linux build.
 - [ ] An in-game front end (Games on and off, LAN browser) replacing parts of the launcher dialog.
 - [ ] LinkedIn posts and the demo video. A separate chat handles these: the Mac-ports post first, the jmod post at release.
@@ -80,13 +80,13 @@ Release decisions:
 
 | Found | Where | Proposal |
 |---|---|---|
-| Call of Duty logo (`logo_cod2`) on the title screen | `crates/ui/src/screens/jmod.rs` | Already removed in jmod |
-| Window title "iw4l" | `crates/diag/src/edition.rs` | Done: now "jmod" |
+| Call of Duty logo (`logo_cod2`) on the title screen | `crates/interface/ui/src/screens/jmod.rs` | Already removed in jmod |
+| Window title "iw4l" | `crates/app/diag/src/edition.rs` | Done: now "jmod" |
 | MW2 main menu background and cloud overlay | `screens/jmod.rs`, read from the player's MW2 files | Keep: no logo in it and not shipped. Could be replaced with jmod's own art later (P2) |
 | Game names as labels ("MW2 MAPS", "BLACK OPS MAPS", Create-a-Class game headers, the launcher's game list) | `ui/src/screens.rs`, `class_setup.rs`, `launcher.m` | Keep: they only say which game content comes from |
 | "Call of Duty …" folder names used to find Steam installs | `asset_transport/src/discover.rs`, `first_run.rs` | Keep: these are only used to find folders |
 | App icon | `mac-launcher/icons/jmod.icns` (a "J") | Keep: it is jmod's own |
-| Windows first-run title "2010 Rust Rewrite Mashup" | `crates/launcher/src/first_run.rs` (Windows only) | Rename for the Windows release (P3) |
+| Windows first-run title "2010 Rust Rewrite Mashup" | `crates/app/launcher/src/first_run.rs` (Windows only) | Rename for the Windows release (P3) |
 
 ## Known issues for the release notes
 

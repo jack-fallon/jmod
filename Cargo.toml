@@ -9,73 +9,73 @@ resolver = "3"
 exclude = ["skate", "third_party/minecraftoss"]
 members = [
     "faith/faith_move",
-    "crates/anim_iw4",
-    "crates/approved_tests",
-    "crates/asset_core",
-    "crates/asset_anim",
-    "crates/asset_audio",
-    "crates/asset_game",
-    "crates/asset_iw4",
-    "crates/asset_material",
-    "crates/asset_model",
-    "crates/asset_transport",
-    "crates/asset_world",
-    "crates/assets",
-    "crates/bootstrap",
-    "crates/audio",
-    "crates/bots",
-    "crates/clipmap_iw4",
-    "crates/console",
-    "crates/d3d9_decl",
-    "crates/d3d9_sm3",
-    "crates/dxbc_sm5",
-    "crates/d3d9_state",
-    "crates/diag",
-    "crates/dpvs_iw4",
-    "crates/entity_iw4",
-    "crates/fastfile_iw4",
-    "crates/fastfile_nx1",
-    "crates/fastfile_t5",
-    "crates/fastfile_iw3",
-    "crates/fastfile_iw5",
-    "crates/fastfile_t6",
-    "crates/frame",
-    "crates/fx",
-    "crates/fx_iw4",
-    "crates/gamemode_iw4",
-    "crates/hud",
-    "crates/hud_iw4",
-    "crates/killcam_iw4",
-    "crates/sound_iw4",
-    "crates/input_iw4",
-    "crates/launcher",
-    "crates/minecraft_terrain",
-    "crates/lighting_iw4",
-    "crates/marks_iw4",
-    "crates/master_protocol",
-    "crates/math_iw4",
-    "crates/movement_iw4",
-    "crates/net",
-    "crates/outfits",
-    "crates/jmod-master",
-    "crates/perf",
-    "crates/playerstate_iw4",
-    "crates/render",
-    "crates/render_anim",
-    "crates/render_backend",
-    "crates/render_frame",
-    "crates/render_frontend",
-    "crates/render_fx",
-    "crates/render_gpu",
-    "crates/render_material",
-    "crates/render_scene",
-    "crates/replay",
-    "crates/session",
-    "crates/sim",
-    "crates/trace_iw4",
-    "crates/ui",
-    "crates/weapon_iw4",
-    "crates/xmodel_runtime",
+    "crates/game/anim_iw4",
+    "crates/app/approved_tests",
+    "crates/content/asset_core",
+    "crates/content/asset_anim",
+    "crates/content/asset_audio",
+    "crates/content/asset_game",
+    "crates/formats/asset_iw4",
+    "crates/content/asset_material",
+    "crates/content/asset_model",
+    "crates/content/asset_transport",
+    "crates/content/asset_world",
+    "crates/content/assets",
+    "crates/app/bootstrap",
+    "crates/game/audio",
+    "crates/game/bots",
+    "crates/game/clipmap_iw4",
+    "crates/interface/console",
+    "crates/formats/d3d9_decl",
+    "crates/formats/d3d9_sm3",
+    "crates/formats/dxbc_sm5",
+    "crates/formats/d3d9_state",
+    "crates/app/diag",
+    "crates/graphics/dpvs_iw4",
+    "crates/game/entity_iw4",
+    "crates/formats/fastfile_iw4",
+    "crates/formats/fastfile_nx1",
+    "crates/formats/fastfile_t5",
+    "crates/formats/fastfile_iw3",
+    "crates/formats/fastfile_iw5",
+    "crates/formats/fastfile_t6",
+    "crates/app/frame",
+    "crates/graphics/fx",
+    "crates/graphics/fx_iw4",
+    "crates/game/gamemode_iw4",
+    "crates/interface/hud",
+    "crates/interface/hud_iw4",
+    "crates/game/killcam_iw4",
+    "crates/game/sound_iw4",
+    "crates/game/input_iw4",
+    "crates/app/launcher",
+    "crates/game/minecraft_terrain",
+    "crates/graphics/lighting_iw4",
+    "crates/graphics/marks_iw4",
+    "crates/network/master_protocol",
+    "crates/game/math_iw4",
+    "crates/game/movement_iw4",
+    "crates/network/net",
+    "crates/content/outfits",
+    "crates/network/jmod-master",
+    "crates/app/perf",
+    "crates/game/playerstate_iw4",
+    "crates/graphics/render",
+    "crates/graphics/render_anim",
+    "crates/graphics/render_backend",
+    "crates/graphics/render_frame",
+    "crates/graphics/render_frontend",
+    "crates/graphics/render_fx",
+    "crates/graphics/render_gpu",
+    "crates/graphics/render_material",
+    "crates/graphics/render_scene",
+    "crates/game/replay",
+    "crates/app/session",
+    "crates/game/sim",
+    "crates/game/trace_iw4",
+    "crates/interface/ui",
+    "crates/game/weapon_iw4",
+    "crates/game/xmodel_runtime",
     "xtask",
 ]
 
@@ -118,69 +118,69 @@ serde_json = "1"
 async-lock = "3"
 sha2 = "0.10"
 png = "0.18"
-anim_iw4 = { path = "crates/anim_iw4" }
-asset_iw4 = { path = "crates/asset_iw4" }
-asset_core = { path = "crates/asset_core" }
-asset_anim = { path = "crates/asset_anim" }
-asset_audio = { path = "crates/asset_audio" }
-asset_game = { path = "crates/asset_game" }
-asset_transport = { path = "crates/asset_transport" }
-asset_material = { path = "crates/asset_material" }
-asset_model = { path = "crates/asset_model" }
-asset_world = { path = "crates/asset_world" }
-assets = { path = "crates/assets" }
-audio = { path = "crates/audio" }
-bots = { path = "crates/bots" }
-clipmap_iw4 = { path = "crates/clipmap_iw4" }
-console = { path = "crates/console" }
-d3d9_decl = { path = "crates/d3d9_decl" }
-d3d9_sm3 = { path = "crates/d3d9_sm3" }
-dxbc_sm5 = { path = "crates/dxbc_sm5" }
-d3d9_state = { path = "crates/d3d9_state" }
-diag = { path = "crates/diag" }
-dpvs_iw4 = { path = "crates/dpvs_iw4" }
-entity_iw4 = { path = "crates/entity_iw4" }
-fastfile_iw4 = { path = "crates/fastfile_iw4" }
-fastfile_nx1 = { path = "crates/fastfile_nx1" }
-fastfile_t5 = { path = "crates/fastfile_t5" }
-fastfile_iw3 = { path = "crates/fastfile_iw3" }
-fastfile_iw5 = { path = "crates/fastfile_iw5" }
-fastfile_t6 = { path = "crates/fastfile_t6" }
-frame = { path = "crates/frame" }
-fx = { path = "crates/fx" }
-fx_iw4 = { path = "crates/fx_iw4" }
-gamemode_iw4 = { path = "crates/gamemode_iw4" }
-hud = { path = "crates/hud" }
-hud_iw4 = { path = "crates/hud_iw4" }
-killcam_iw4 = { path = "crates/killcam_iw4" }
-sound_iw4 = { path = "crates/sound_iw4" }
-input_iw4 = { path = "crates/input_iw4" }
-launcher = { path = "crates/launcher" }
-lighting_iw4 = { path = "crates/lighting_iw4" }
-marks_iw4 = { path = "crates/marks_iw4" }
-math_iw4 = { path = "crates/math_iw4" }
-master_protocol = { path = "crates/master_protocol" }
-movement_iw4 = { path = "crates/movement_iw4" }
-net = { path = "crates/net" }
-perf = { path = "crates/perf" }
-playerstate_iw4 = { path = "crates/playerstate_iw4" }
-render = { path = "crates/render" }
-render_anim = { path = "crates/render_anim" }
-render_backend = { path = "crates/render_backend" }
-render_frame = { path = "crates/render_frame" }
-render_frontend = { path = "crates/render_frontend" }
-render_fx = { path = "crates/render_fx" }
-render_gpu = { path = "crates/render_gpu" }
-render_material = { path = "crates/render_material" }
-render_scene = { path = "crates/render_scene" }
-session = { path = "crates/session" }
-replay = { path = "crates/replay" }
-outfits = { path = "crates/outfits" }
-sim = { path = "crates/sim" }
-trace_iw4 = { path = "crates/trace_iw4" }
-ui = { path = "crates/ui" }
-weapon_iw4 = { path = "crates/weapon_iw4" }
-xmodel_runtime = { path = "crates/xmodel_runtime" }
+anim_iw4 = { path = "crates/game/anim_iw4" }
+asset_iw4 = { path = "crates/formats/asset_iw4" }
+asset_core = { path = "crates/content/asset_core" }
+asset_anim = { path = "crates/content/asset_anim" }
+asset_audio = { path = "crates/content/asset_audio" }
+asset_game = { path = "crates/content/asset_game" }
+asset_transport = { path = "crates/content/asset_transport" }
+asset_material = { path = "crates/content/asset_material" }
+asset_model = { path = "crates/content/asset_model" }
+asset_world = { path = "crates/content/asset_world" }
+assets = { path = "crates/content/assets" }
+audio = { path = "crates/game/audio" }
+bots = { path = "crates/game/bots" }
+clipmap_iw4 = { path = "crates/game/clipmap_iw4" }
+console = { path = "crates/interface/console" }
+d3d9_decl = { path = "crates/formats/d3d9_decl" }
+d3d9_sm3 = { path = "crates/formats/d3d9_sm3" }
+dxbc_sm5 = { path = "crates/formats/dxbc_sm5" }
+d3d9_state = { path = "crates/formats/d3d9_state" }
+diag = { path = "crates/app/diag" }
+dpvs_iw4 = { path = "crates/graphics/dpvs_iw4" }
+entity_iw4 = { path = "crates/game/entity_iw4" }
+fastfile_iw4 = { path = "crates/formats/fastfile_iw4" }
+fastfile_nx1 = { path = "crates/formats/fastfile_nx1" }
+fastfile_t5 = { path = "crates/formats/fastfile_t5" }
+fastfile_iw3 = { path = "crates/formats/fastfile_iw3" }
+fastfile_iw5 = { path = "crates/formats/fastfile_iw5" }
+fastfile_t6 = { path = "crates/formats/fastfile_t6" }
+frame = { path = "crates/app/frame" }
+fx = { path = "crates/graphics/fx" }
+fx_iw4 = { path = "crates/graphics/fx_iw4" }
+gamemode_iw4 = { path = "crates/game/gamemode_iw4" }
+hud = { path = "crates/interface/hud" }
+hud_iw4 = { path = "crates/interface/hud_iw4" }
+killcam_iw4 = { path = "crates/game/killcam_iw4" }
+sound_iw4 = { path = "crates/game/sound_iw4" }
+input_iw4 = { path = "crates/game/input_iw4" }
+launcher = { path = "crates/app/launcher" }
+lighting_iw4 = { path = "crates/graphics/lighting_iw4" }
+marks_iw4 = { path = "crates/graphics/marks_iw4" }
+math_iw4 = { path = "crates/game/math_iw4" }
+master_protocol = { path = "crates/network/master_protocol" }
+movement_iw4 = { path = "crates/game/movement_iw4" }
+net = { path = "crates/network/net" }
+perf = { path = "crates/app/perf" }
+playerstate_iw4 = { path = "crates/game/playerstate_iw4" }
+render = { path = "crates/graphics/render" }
+render_anim = { path = "crates/graphics/render_anim" }
+render_backend = { path = "crates/graphics/render_backend" }
+render_frame = { path = "crates/graphics/render_frame" }
+render_frontend = { path = "crates/graphics/render_frontend" }
+render_fx = { path = "crates/graphics/render_fx" }
+render_gpu = { path = "crates/graphics/render_gpu" }
+render_material = { path = "crates/graphics/render_material" }
+render_scene = { path = "crates/graphics/render_scene" }
+session = { path = "crates/app/session" }
+replay = { path = "crates/game/replay" }
+outfits = { path = "crates/content/outfits" }
+sim = { path = "crates/game/sim" }
+trace_iw4 = { path = "crates/game/trace_iw4" }
+ui = { path = "crates/interface/ui" }
+weapon_iw4 = { path = "crates/game/weapon_iw4" }
+xmodel_runtime = { path = "crates/game/xmodel_runtime" }
 glam = "0.32.1"
 
 # Transcribing a retail constant at full precision is the requirement, not a

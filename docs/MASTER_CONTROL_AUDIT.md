@@ -14,10 +14,10 @@ or network compatibility.
 ## Handler map before the repair
 
 The shared codec is
-[master_protocol](https://github.com/vladtrc/iw4L/blob/ff7369ffa64eaa2ad41be0fe9f0879424a98afec/crates/master_protocol/src/lib.rs).
+[master_protocol](https://github.com/vladtrc/iw4L/blob/ff7369ffa64eaa2ad41be0fe9f0879424a98afec/crates/network/master_protocol/src/lib.rs).
 The receiving paths are
 [master service](https://github.com/vladtrc/iw4L/blob/ff7369ffa64eaa2ad41be0fe9f0879424a98afec/crates/iw4l-master/src/main.rs)
-and [client bridge](https://github.com/vladtrc/iw4L/blob/ff7369ffa64eaa2ad41be0fe9f0879424a98afec/crates/net/src/transport/master.rs).
+and [client bridge](https://github.com/vladtrc/iw4L/blob/ff7369ffa64eaa2ad41be0fe9f0879424a98afec/crates/network/net/src/transport/master.rs).
 In the tables, integers are unsigned and big endian; IDs are fixed 16-byte
 arrays; `s48`, for example, means a one-byte byte length followed by at most 48
 UTF-8 bytes. `reason` is one byte, with two additional u64 values for content,
@@ -155,9 +155,9 @@ changed despite the session rejecting the event. The service's `enter_match`
 also permits a room host to forward these stale fields to an existing member.
 This is a confirmed premature state mutation, not a claim that a whole match
 can be entered: downstream relay admission has additional bootstrap checks.
-See [bridge event handling](https://github.com/vladtrc/iw4L/blob/ff7369ffa64eaa2ad41be0fe9f0879424a98afec/crates/net/src/transport/master.rs#L2670),
-[bootstrap stores](https://github.com/vladtrc/iw4L/blob/ff7369ffa64eaa2ad41be0fe9f0879424a98afec/crates/net/src/transport/bootstrap.rs#L247),
-and [session epoch guard](https://github.com/vladtrc/iw4L/blob/ff7369ffa64eaa2ad41be0fe9f0879424a98afec/crates/net/src/session_core.rs#L1157).
+See [bridge event handling](https://github.com/vladtrc/iw4L/blob/ff7369ffa64eaa2ad41be0fe9f0879424a98afec/crates/network/net/src/transport/master.rs#L2670),
+[bootstrap stores](https://github.com/vladtrc/iw4L/blob/ff7369ffa64eaa2ad41be0fe9f0879424a98afec/crates/network/net/src/transport/bootstrap.rs#L247),
+and [session epoch guard](https://github.com/vladtrc/iw4L/blob/ff7369ffa64eaa2ad41be0fe9f0879424a98afec/crates/network/net/src/session_core.rs#L1157).
 
 ## Selected repair and static checks
 
@@ -190,7 +190,7 @@ RoomView paths already use `encode_room_view` with the same predicates. No
 other network receiver directly constructs these decoded requests.
 
 The repository has no service protocol unit tests or fixtures. Its
-[approved test policy](https://github.com/vladtrc/iw4L/blob/ff7369ffa64eaa2ad41be0fe9f0879424a98afec/crates/approved_tests/README.md)
+[approved test policy](https://github.com/vladtrc/iw4L/blob/ff7369ffa64eaa2ad41be0fe9f0879424a98afec/crates/app/approved_tests/README.md)
 permits only named owner-approved gameplay scenarios and forbids permanent
 unit tests elsewhere. The examples above preserve minimal regression inputs
 without adding or running a new scenario. Validation is limited to source

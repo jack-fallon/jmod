@@ -63,7 +63,7 @@ if [ "$BUILD" = 1 ]; then
   fi
   encoded_flags+="${sep}--remap-path-prefix=$ROOT=/build/jmod"
   for a in "${ARCHES[@]}"; do
-    # -p names only the two game binaries; crates/updater is never built or shipped.
+    # -p names only the two game binaries.
     # shellcheck disable=SC2046
     CARGO_ENCODED_RUSTFLAGS="$encoded_flags" cargo build --locked --target-dir "$PACKAGE_TARGET" --profile play $(target_flag "$a") -p launcher -p jmod-master
   done
@@ -93,7 +93,7 @@ put_binary() {  # name dest
 licenses() {  # dest dir
   mkdir -p "$1"
   cp LICENSE NOTICE "$1/"
-  cp crates/ui/assets/OFL-Oxanium.txt crates/console/assets/COPYING-FreeFont.txt "$1/"
+  cp crates/interface/ui/assets/OFL-Oxanium.txt crates/interface/console/assets/COPYING-FreeFont.txt "$1/"
   cp faith/LICENSE "$1/Faith-Runner-MIT.txt"
 }
 

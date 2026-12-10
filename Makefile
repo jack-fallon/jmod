@@ -255,7 +255,7 @@ XTASK = cd $(ROOT) && $(CARGO) run --quiet -p xtask --
 #                         Empty / dir / non-rs refuse: `cargo fmt --all`
 #                         rewrites files this branch does not own.
 FILES ?=
-# The one owner-approved end-to-end scenario (crates/approved_tests/README.md).
+# The one owner-approved end-to-end scenario (crates/app/approved_tests/README.md).
 # Cold cache by default; ARGS='--seed N' | '--replay <run.json>' | '--cache shared'.
 approved: require-games
 	cd $(ROOT) && $(CARGO) build --profile play -p launcher
@@ -287,7 +287,7 @@ clean:
 	 df -h $(ROOT) | tail -1
 
 help:
-	@echo "make map <zone>   run crates/launcher, zone e.g. mp_boneyard"
+	@echo "make map <zone>   run crates/app/launcher, zone e.g. mp_boneyard"
 	@echo "                  make map ZONE=iw5:mp_overwatch  (colon cannot be a make goal)"
 	@echo "                  add CMDS='spawn assault; hold +attack' to script it"
 	@echo "                  sync-by-default: map/demo/disconnect/spawn block the FIFO"
