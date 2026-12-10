@@ -1,0 +1,61 @@
+name: Bug report
+description: Something broken, crashing or looking wrong
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release you downloaded, for example v0.2.0-alpha.1, or the commit for a source build.
+    validations:
+      required: true
+  - type: dropdown
+    id: edition
+    attributes:
+      label: App
+      options:
+        - jmod
+        - Future Warfare
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS version
+      description: For example "MacBook Air M2, 16 GB, macOS 15.3". Apple menu → About This Mac.
+    validations:
+      required: true
+  - type: checkboxes
+    id: games
+    attributes:
+      label: Installed games
+      description: The game folders the launcher found.
+      options:
+        - label: Modern Warfare 2
+        - label: Modern Warfare 3
+        - label: Call of Duty 4
+        - label: World at War
+        - label: Black Ops
+        - label: Black Ops II
+        - label: NX1
+        - label: Skate 3
+  - type: input
+    id: map
+    attributes:
+      label: Map and mode
+      description: For example "mp_rust, Sandbox".
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Screenshots help (F12 saves one).
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Attach `game-stdout.log`. In the launcher, click **Logs…**, or open
+        `~/Library/Application Support/jmod/iw4l-artifacts/logs/` in Finder (Go → Go to Folder).
+        Future Warfare's is under `Future Warfare/` instead of `jmod/`. Drag the file into this box.

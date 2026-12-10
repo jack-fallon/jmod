@@ -93,11 +93,16 @@ Press **F12** to save a screenshot to `iw4l-artifacts/screenshots`.
 
 ## Known issues
 
-- The skateboard is invisible on some maps.
+- The skateboard is invisible on some maps. Faith Runner doesn't step up kerbs or stairs.
+- Hands can be wrong with some games' weapons. BO2 weapons have some gloss issues.
+- Skate 3 Industrial: the quarry textures are wrong.
+- Future Warfare: the HUD shows no ammo count in the G3's launcher mode.
 - JMOD can leave the player stuck after dying in Free-for-All on Nuked (`mp_nuked`). Demolition bots may stand still after switching matches.
 - In JMOD, **Change Class Now** and **Next Life** can apply at the wrong time. WaW headshot killfeed behavior and original WaW Create-a-Class artwork are still being checked.
 - MW2-style sniper hold breath and Chopper Gunner sounds are incomplete.
 - BO2 maps are experimental. Player Card, prestige, and controller options changes are still being playtested.
+
+Found something else? [Report a bug](https://github.com/jack-fallon/jmod/issues/new?template=bug_report.yml) with your log attached.
 
 ## Credits
 

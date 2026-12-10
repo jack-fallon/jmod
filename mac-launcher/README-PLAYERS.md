@@ -15,8 +15,9 @@ Activision, Infinity Ward, Treyarch, or any other rights holder.
 ## Requirements
 
 - macOS 12 or later. Apple Silicon or Intel (check what this download is built for).
-- The PC (Windows) version of Modern Warfare 2's game files, from Steam for example.
-  Copying the Windows depot onto the Mac is enough.
+- The PC (Windows) version of Modern Warfare 2's game files. There is no Mac version;
+  [Getting MW2's files on a Mac](https://github.com/jack-fallon/jmod/blob/main/docs/SETUP.md#getting-mw2s-files-on-a-mac)
+  shows how to download them with SteamCMD or CrossOver.
 - **Memory:** loading a map peaks at around 14–16 GB, so 16 GB of RAM is the minimum and
   24 GB or more is recommended.
 
@@ -65,6 +66,11 @@ a few minutes on older Intel Macs. Later launches are faster.
 
 Nothing is written inside the app, so you can replace it with a newer version without
 losing anything. The apps never update themselves.
+
+## Reporting a bug
+
+Click **Logs…** in the app's window and attach `game-stdout.log` to a
+[bug report](https://github.com/jack-fallon/jmod/issues/new?template=bug_report.yml).
 
 ## LAN play
 

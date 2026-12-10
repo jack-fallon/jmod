@@ -1,12 +1,28 @@
 # Install and play
 
-Get the macOS ZIP from [JMOD Releases](https://github.com/jack-fallon/jmod/releases) when available. Windows and Linux are build-from-source and unverified for this alpha.
+Get the macOS ZIP from [JMOD Releases](https://github.com/jack-fallon/jmod/releases). Windows and Linux are build-from-source and unverified for this alpha.
 
 ## Game files
 
-- **JMOD:** Install the PC version of **Call of Duty: Modern Warfare 2 (2009)**, including multiplayer. The installation should contain a multiplayer fastfile such as `zone/english/common_mp.ff`. On a Mac, you can copy that installation over from a Windows machine or use the Steam Windows depot. See [the build guide](BUILD.md) for the SteamCMD method.
+- **JMOD:** The PC (Windows) version of **Call of Duty: Modern Warfare 2 (2009)**, including multiplayer. The folder should contain a multiplayer fastfile such as `zone/english/common_mp.ff`. See [Getting MW2's files on a Mac](#getting-mw2s-files-on-a-mac).
 - **Future Warfare:** Bring the same MW2 files and your own NX1 folder containing the map fastfiles. The macOS launcher asks for both.
 - **Optional:** JMOD can pick up additional Call of Duty game folders. The skateboard requires the extracted Xbox 360 version of Skate 3 and a controller. The first Minecraft session downloads the files it needs.
+
+## Getting MW2's files on a Mac
+
+There is no Mac version of MW2, so jmod reads the Windows files. Any of these works:
+
+- **SteamCMD** (free, no Windows needed). Install it with [Homebrew](https://brew.sh) (`brew install --cask steamcmd`), then download the Windows depot of your Steam copy:
+
+  ```bash
+  steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir ~/Games/MW2 +login <your Steam username> +app_update 10190 validate +quit
+  ```
+
+  SteamCMD asks for your password and Steam Guard code itself. Then choose `~/Games/MW2` in the launcher.
+- **CrossOver:** install Windows Steam in a bottle and install MW2 there. The launcher finds CrossOver Steam libraries on its own.
+- **A Windows PC:** copy the whole `Call of Duty Modern Warfare 2` folder from `steamapps/common` onto the Mac.
+
+Other supported games work the same way: use their Windows files.
 
 ## macOS
 
@@ -44,5 +60,11 @@ In JMOD, choose **Minecraft** from the main menu or run `map minecraft:overworld
 | J | Toggle Skate 3 mode if available |
 
 ## Settings and screenshots
+
+## Troubleshooting
+
+- **Logs:** click **Logs…** in the launcher, or open `~/Library/Application Support/jmod/iw4l-artifacts/logs/` (Future Warfare: `Future Warfare/` instead of `jmod/`). `game-stdout.log` is the one to attach to a [bug report](https://github.com/jack-fallon/jmod/issues/new?template=bug_report.yml).
+- **The first map load is slow:** shaders compile on the first launch after installing or updating. Later loads are faster. Turning off games you don't need under **Games** in the launcher also shortens loads.
+- **A game isn't found:** use **Game Folders…** and choose the game's own folder, the one containing `zone/`.
 
 The game writes settings, logs, screenshots, and Sandbox maps to its own profile and artifacts folders. Press **F12** for a PNG screenshot. On macOS, **Fn + F12** can send the function key if F12 is set to control volume.
