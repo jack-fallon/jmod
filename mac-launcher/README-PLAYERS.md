@@ -67,6 +67,12 @@ a few minutes on older Intel Macs. Later launches are faster.
 Nothing is written inside the app, so you can replace it with a newer version without
 losing anything. The apps never update themselves.
 
+## Sharing maps
+
+In the map editor, **File → Export map pack** saves the map and its picture as one
+`.jmodmap` file. To play someone else's, double-click their `.jmodmap` or use
+**Import Map…** in the app's window; it appears in the Sandbox map list.
+
 ## Reporting a bug
 
 Click **Logs…** in the app's window and attach `game-stdout.log` to a

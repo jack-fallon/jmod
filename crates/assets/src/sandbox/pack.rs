@@ -51,7 +51,40 @@ pub fn export(name: &str) -> Result<std::path::PathBuf, String> {
     let path = dir.join(format!("{name}.{PACK_EXTENSION}"));
     let text = serde_json::to_string(&pack).map_err(|e| e.to_string())?;
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+    // Made here, so not one to import at the next start.
+    let _ = std::fs::write(path.with_extension("imported"), name);
     Ok(path)
+}
+
+/// Unpacks every pack in the packs folder that is new or newer than its
+/// map (a pack the launcher was handed, or one dropped there): the maps'
+/// names, and the packs that failed with why.
+pub fn import_new() -> (Vec<String>, Vec<String>) {
+    let mut done = Vec::new();
+    let mut failed = Vec::new();
+    for pack_name in list_packs() {
+        let pack_path = packs_dir().join(format!("{pack_name}.{PACK_EXTENSION}"));
+        let modified = |path: &std::path::Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
+        let Some(pack_time) = modified(&pack_path) else { continue };
+        // The map inside may be named differently from the file; the
+        // stamp beside the pack remembers the last import.
+        let stamp = pack_path.with_extension("imported");
+        if modified(&stamp).is_some_and(|at| at >= pack_time) {
+            continue;
+        }
+        match import(&pack_name) {
+            Ok(name) => {
+                let _ = std::fs::write(&stamp, &name);
+                done.push(name);
+            }
+            Err(error) => {
+                // Not tried again until the pack changes.
+                let _ = std::fs::write(&stamp, "");
+                failed.push(format!("{pack_name}: {error}"));
+            }
+        }
+    }
+    (done, failed)
 }
 
 /// Unpacks a pack into the maps folder (a map of the same name is kept as
@@ -114,6 +147,25 @@ fn decode(text: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_pack_is_imported_once() {
+        let name = "pack_import_new_test";
+        let map = layout::SandboxMap { title: "shared".into(), ..Default::default() };
+        layout::save(name, &map).unwrap();
+        let path = export(name).unwrap();
+        // Exported here: nothing to import.
+        assert!(!import_new().0.contains(&name.to_owned()));
+        // Handed over from elsewhere: imported once.
+        std::fs::remove_file(path.with_extension("imported")).unwrap();
+        std::fs::remove_file(layout::sandbox_map_path(name)).unwrap();
+        assert!(import_new().0.contains(&name.to_owned()));
+        assert_eq!(layout::load(name).unwrap().title, "shared");
+        assert!(!import_new().0.contains(&name.to_owned()));
+        let _ = std::fs::remove_file(layout::sandbox_map_path(name));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("imported"));
+    }
 
     #[test]
     fn a_map_packs_and_unpacks() {

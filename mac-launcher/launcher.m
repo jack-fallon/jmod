@@ -621,6 +621,56 @@ static NSString *nx1Title(NSString *stem) {
     return mapTitle(stem);
 }
 
+// --- map packs ---
+// A .jmodmap is one Sandbox map and its picture (the map editor's File →
+// Export map pack). Unpacked here into the maps folder (a map of the same
+// name is kept as .json.bak), and copied into the packs folder with the
+// stamp the game reads, so it is not unpacked again at the next start.
+static NSString *unpackMap(NSString *artifacts, NSURL *url, NSString **error) {
+    NSData *data = [NSData dataWithContentsOfURL:url];
+    id pack = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    NSDictionary *map = [pack isKindOfClass:NSDictionary.class] ? pack[@"map"] : nil;
+    NSString *name = [pack isKindOfClass:NSDictionary.class] ? pack[@"name"] : nil;
+    if (![map isKindOfClass:NSDictionary.class] || ![name isKindOfClass:NSString.class]) {
+        *error = [NSString stringWithFormat:@"%@ isn't a map pack.", url.lastPathComponent];
+        return nil;
+    }
+    name = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    NSCharacterSet *bad = [[NSCharacterSet characterSetWithCharactersInString:
+        @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"] invertedSet];
+    if (!name.length || [name rangeOfCharacterFromSet:bad].location != NSNotFound) {
+        *error = [NSString stringWithFormat:@"%@ has an unusable map name.", url.lastPathComponent];
+        return nil;
+    }
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSString *maps = [artifacts stringByAppendingPathComponent:@"sandbox/maps"];
+    NSString *packs = [artifacts stringByAppendingPathComponent:@"sandbox/packs"];
+    [files createDirectoryAtPath:maps withIntermediateDirectories:YES attributes:nil error:nil];
+    [files createDirectoryAtPath:packs withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString *target = [maps stringByAppendingPathComponent:[name stringByAppendingPathExtension:@"json"]];
+    if ([files fileExistsAtPath:target]) {
+        NSString *bak = [target stringByAppendingPathExtension:@"bak"];
+        [files removeItemAtPath:bak error:nil];
+        [files copyItemAtPath:target toPath:bak error:nil];
+    }
+    NSData *json = [NSJSONSerialization dataWithJSONObject:map options:NSJSONWritingPrettyPrinted error:nil];
+    if (![json writeToFile:target atomically:YES]) {
+        *error = [NSString stringWithFormat:@"Couldn't write %@.", target];
+        return nil;
+    }
+    NSString *picture = [pack[@"picture"] isKindOfClass:NSString.class] ? pack[@"picture"] : nil;
+    NSData *png = picture.length ? [[NSData alloc] initWithBase64EncodedString:picture options:0] : nil;
+    if (png) [png writeToFile:[target.stringByDeletingPathExtension stringByAppendingPathExtension:@"png"] atomically:YES];
+    NSString *kept = [packs stringByAppendingPathComponent:url.lastPathComponent];
+    if (![kept isEqual:url.path]) {
+        [files removeItemAtPath:kept error:nil];
+        [files copyItemAtPath:url.path toPath:kept error:nil];
+    }
+    [name writeToFile:[kept.stringByDeletingPathExtension stringByAppendingPathExtension:@"imported"]
+           atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    return name;
+}
+
 @interface Launcher : NSObject
 @property App *app;
 @property SettingsFile *settings;
@@ -969,6 +1019,35 @@ static void selectObject(NSPopUpButton *popup, id object) {
     }
     [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[[NSURL fileURLWithPath:[self.app.lanDir stringByAppendingPathComponent:@"ca.pem"]]]];
 }
+- (void)importURLs:(NSArray<NSURL *> *)urls {
+    NSMutableArray *names = [NSMutableArray array], *errors = [NSMutableArray array];
+    for (NSURL *url in urls) {
+        NSString *error = nil;
+        NSString *name = unpackMap(self.app.artifacts, url, &error);
+        if (name) [names addObject:name];
+        else if (error) [errors addObject:error];
+    }
+    if (names.count && !self.app.fw) {
+        selectTitle(self.start, @"Sandbox");
+        [self startChanged:nil];
+        selectObject(self.map, names.lastObject);
+        [self mapChanged:nil];
+    }
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = names.count == 1 ? [NSString stringWithFormat:@"Imported %@", names[0]]
+                      : names.count ? [NSString stringWithFormat:@"Imported %lu maps", (unsigned long)names.count]
+                                    : @"Nothing imported";
+    alert.informativeText = [errors componentsJoinedByString:@"\n"];
+    [alert beginSheetModalForWindow:self.alert.window completionHandler:nil];
+}
+- (void)importMap:(id)sender {
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.allowedFileTypes = @[@"jmodmap"];
+    panel.allowsMultipleSelection = YES;
+    panel.message = @"Choose .jmodmap map packs";
+    if ([panel runModal] != NSModalResponseOK) return;
+    [self importURLs:panel.URLs];
+}
 - (void)openLogs:(id)sender {
     [NSFileManager.defaultManager createDirectoryAtPath:self.app.logs withIntermediateDirectories:YES attributes:nil error:nil];
     [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:self.app.logs]];
@@ -1119,7 +1198,7 @@ static void selectObject(NSPopUpButton *popup, id object) {
     self.y += 34;
 
     CGFloat x = 0;
-    for (NSArray *button in @[@[@"Game Folders…", @"changeFolders:"], @[@"Logs…", @"openLogs:"], @[@"Show LAN Key…", @"showLanKey:"]]) {
+    for (NSArray *button in @[@[@"Game Folders…", @"changeFolders:"], @[@"Import Map…", @"importMap:"], @[@"Logs…", @"openLogs:"], @[@"Show LAN Key…", @"showLanKey:"]]) {
         NSButton *b = [NSButton buttonWithTitle:button[0] target:self action:NSSelectorFromString(button[1])];
         [b sizeToFit];
         b.frame = NSMakeRect(x, self.y, b.frame.size.width, 24);
@@ -1445,6 +1524,18 @@ static void writePreview(NSAlert *alert, NSString *path) {
     [[flat representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:path atomically:YES];
 }
 
+// Opening a .jmodmap from Finder hands it to the launcher on screen.
+static Launcher *gLauncher;
+static NSMutableArray<NSURL *> *gPendingOpens;
+@interface OpenDelegate : NSObject <NSApplicationDelegate>
+@end
+@implementation OpenDelegate
+- (void)application:(NSApplication *)sender openURLs:(NSArray<NSURL *> *)urls {
+    if (gLauncher) [gLauncher importURLs:urls];
+    else [gPendingOpens addObjectsFromArray:urls];
+}
+@end
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         BOOL bypass = NO;
@@ -1455,6 +1546,10 @@ int main(int argc, char **argv) {
             if (!strncmp(argv[i], "--setup-preview=", 16)) setupPreview = @(argv[i] + 16);
         }
         [NSApplication sharedApplication];
+        OpenDelegate *openDelegate = [OpenDelegate new];
+        gPendingOpens = [NSMutableArray array];
+        NSApp.delegate = openDelegate;
+        [NSApp finishLaunching];
         if (preview || setupPreview) {
             NSApp.activationPolicy = NSApplicationActivationPolicyProhibited;
         } else {
@@ -1480,7 +1575,14 @@ int main(int argc, char **argv) {
                 writePreview(launcher.alert, preview);
                 return 0;
             }
+            gLauncher = launcher;
+            if (gPendingOpens.count) {
+                NSArray *pending = [gPendingOpens copy];
+                [gPendingOpens removeAllObjects];
+                dispatch_async(dispatch_get_main_queue(), ^{ [launcher importURLs:pending]; });
+            }
             NSModalResponse response = [launcher.alert runModal];
+            gLauncher = nil;
             if (response == kFolders) {
                 [launcher.alert.window orderOut:nil];
                 runSetup(app);
