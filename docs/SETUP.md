@@ -45,6 +45,10 @@ Follow the [Windows build instructions](BUILD.md) and the [portable launcher ins
 
 For a Future Warfare source build, set `IW4L_NX1_ASSETS` to the NX1 folder and run `IW4L_EDITION=fw make menu`. See [Future Warfare development](FUTURE-WARFARE.md) for supported maps and modes.
 
+## Custom maps (usermaps)
+
+Put each map's folder (`<map>/<map>.ff`, with its `.iwd` if it has one) in a `usermaps` folder inside a game folder, such as `Call of Duty Modern Warfare 2/usermaps/mp_mymap/`. MW2 (IW4x) and Call of Duty 4 usermaps load; they show in the map list under that game. A map needs a spawn point; textures from a game you don't have are drawn as a checkerboard.
+
 ## Minecraft
 
 In JMOD, choose **Minecraft** from the main menu or run `map minecraft:overworld` in the console. The first session needs an internet connection to retrieve the world files from Mojang. Afterward it can run offline.
