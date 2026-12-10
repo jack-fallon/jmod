@@ -12,13 +12,14 @@
 //
 // Info.plist keys (all optional):
 //   JmodEdition  "jmod" (default) or "fw"
-//   JmodRoot     the game's working folder (dev builds: the iw4L checkout);
-//                default ~/Library/Application Support/<app name>
+//   JmodRoot     the game's working folder (dev builds: the checkout);
+//                default the jmod folder beside the apps
 //   JmodGame     the game executable; default Contents/MacOS/jmod-game
 //
 // Flags: --no-launcher (straight into the game with the saved choices),
-//        --preview=<png> / --setup-preview=<png> (draw the dialog or the
-//        first-run panel to a file and quit; nothing is shown or started).
+//        --preview=<png> / --setup-preview=<png> / --welcome-preview=<png>
+//        (draw the dialog, the game folder panel or the welcome to a file
+//        and quit; nothing is shown or started).
 //
 // Build: ./build.sh (clang, universal arm64 + x86_64). No Python.
 
@@ -333,6 +334,7 @@ static NSString *originalBundlePath(void) {
 @property NSString *configPath;
 @property NSMutableDictionary *config;  // games{key:path}, nx1, prefs{}
 @property NSDictionary *dotenv;    // the dev checkout's .env, if any
+@property BOOL movedOld;           // an older install's files were moved in at this start
 @end
 
 @implementation App
@@ -398,6 +400,7 @@ static NSString *originalBundlePath(void) {
         [files createDirectoryAtPath:self.configPath.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
         if (dev) [files copyItemAtPath:oldPlist toPath:self.configPath error:nil];
         else [files moveItemAtPath:oldPlist toPath:self.configPath error:nil];
+        self.movedOld = YES;
     }
     NSString *old = [self.support stringByAppendingPathComponent:@"iw4l-artifacts"];
     if (dev || !isDir(old)) old = [self.root stringByAppendingPathComponent:@"iw4l-artifacts"];
@@ -414,7 +417,10 @@ static NSString *originalBundlePath(void) {
     env[@"JMOD_MAPS_DIR"] = self.maps;
     if (self.fw) env[@"JMOD_EDITION"] = @"fw";
     task.environment = env;
-    if ([task launchAndReturnError:nil]) [task waitUntilExit];
+    if ([task launchAndReturnError:nil]) {
+        [task waitUntilExit];
+        self.movedOld = YES;
+    }
 }
 
 // A release bundle carries jmod's own defaults: the starter Sandbox maps in
@@ -1365,6 +1371,78 @@ static NSAlert *setupAlert(App *app, NSArray *found, BOOL again) {
     return alert;
 }
 
+// Shown once: what jmod is, where its folder is and what goes in it. Comes
+// before the game folder panel on a new install, and once after an update.
+static NSAlert *welcomeAlert(App *app) {
+    NSAlert *alert = [NSAlert new];
+    alert.icon = NSApp.applicationIconImage;
+    alert.messageText = [NSString stringWithFormat:@"Welcome to %@", app.name];
+    alert.informativeText = app.fw
+        ? @"Future Warfare plays NX1's maps and guns in jmod's engine. It needs your own copy of "
+           "Modern Warfare 2 and NX1's files."
+        : @"jmod plays Modern Warfare 2 in a new engine, with maps and guns from other Call of Duty "
+           "games, Sandbox and Minecraft. It needs your own copy of Modern Warfare 2; the other games are optional.";
+    CGFloat width = 400;
+    __block CGFloat y = 0;
+    FlippedView *box = [[FlippedView alloc] initWithFrame:NSMakeRect(0, 0, width, 10)];
+    void (^add)(NSTextField *, CGFloat) = ^(NSTextField *label, CGFloat gap) {
+        y += gap;
+        CGFloat height = [label.cell cellSizeForBounds:NSMakeRect(0, 0, width, 1000)].height;
+        label.frame = NSMakeRect(0, y, width, height);
+        [box addSubview:label];
+        y += height;
+    };
+    if (app.movedOld)
+        add(makeLabel(@"Your maps, settings and logs from the last version were moved into this folder.", 11, NO), 0);
+    NSTextField *heading = makeLabel(@"Your jmod folder", 12, NO);
+    heading.font = [NSFont boldSystemFontOfSize:12];
+    add(heading, app.movedOld ? 10 : 0);
+    NSTextField *path = makeLabel(app.jmod.stringByAbbreviatingWithTildeInPath, 11, YES);
+    path.font = [NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular];
+    path.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    add(path, 2);
+    NSArray *rows = app.fw ? @[
+        @[@"Maps", @"Sandbox maps, shared with jmod. Put maps people send you here."],
+        @[@"Future Warfare", @"Its own Screenshots (F12 in game), Logs and Settings."],
+    ] : @[
+        @[@"Maps", @"Sandbox maps. Put maps people send you here."],
+        @[@"Screenshots", @"Press F12 in game."],
+        @[@"Logs", @"Attach game-stdout.log to a bug report."],
+        @[@"Settings", @"Your settings, classes and LAN keys."],
+    ];
+    for (NSArray *row in rows) {
+        NSTextField *line = makeLabel(@"", 11, NO);
+        NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:[row[0] stringByAppendingString:@"  "]
+            attributes:@{NSFontAttributeName: [NSFont boldSystemFontOfSize:11], NSForegroundColorAttributeName: NSColor.labelColor}];
+        [text appendAttributedString:[[NSAttributedString alloc] initWithString:row[1]
+            attributes:@{NSFontAttributeName: [NSFont systemFontOfSize:11], NSForegroundColorAttributeName: NSColor.secondaryLabelColor}]];
+        line.attributedStringValue = text;
+        add(line, 6);
+    }
+    add(makeLabel(@"Keep the apps in this folder. To update, replace just the apps.", 11, YES), 10);
+    add(makeLabel(@"The first match takes a few minutes while shaders compile. Later ones start faster.", 11, YES), 6);
+    box.frame = NSMakeRect(0, 0, width, y);
+    alert.accessoryView = box;
+    [alert addButtonWithTitle:[app ready] ? @"Continue" : @"Find My Games…"];
+    [alert addButtonWithTitle:@"Show in Finder"];
+    [alert addButtonWithTitle:@"Quit"];
+    return alert;
+}
+
+// NO if the player quits. Show in Finder leaves the welcome up.
+static BOOL runWelcome(App *app) {
+    while (YES) {
+        NSModalResponse response = [welcomeAlert(app) runModal];
+        if (response == NSAlertFirstButtonReturn) {
+            app.prefs[@"welcomed"] = @YES;
+            return YES;
+        }
+        if (response != NSAlertSecondButtonReturn) return NO;
+        [NSFileManager.defaultManager createDirectoryAtPath:app.maps withIntermediateDirectories:YES attributes:nil error:nil];
+        [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:app.jmod]];
+    }
+}
+
 static void tell(NSString *title, NSString *text) {
     NSAlert *alert = [NSAlert new];
     alert.messageText = title;
@@ -1600,14 +1678,15 @@ static void writePreview(NSAlert *alert, NSString *path) {
 int main(int argc, char **argv) {
     @autoreleasepool {
         BOOL bypass = NO;
-        NSString *preview = nil, *setupPreview = nil;
+        NSString *preview = nil, *setupPreview = nil, *welcomePreview = nil;
         for (int i = 1; i < argc; i++) {
             if (!strcmp(argv[i], "--no-launcher")) bypass = YES;
             if (!strncmp(argv[i], "--preview=", 10)) preview = @(argv[i] + 10);
             if (!strncmp(argv[i], "--setup-preview=", 16)) setupPreview = @(argv[i] + 16);
+            if (!strncmp(argv[i], "--welcome-preview=", 18)) welcomePreview = @(argv[i] + 18);
         }
         [NSApplication sharedApplication];
-        if (preview || setupPreview) {
+        if (preview || setupPreview || welcomePreview) {
             NSApp.activationPolicy = NSApplicationActivationPolicyProhibited;
         } else {
             NSApp.activationPolicy = NSApplicationActivationPolicyRegular;
@@ -1617,6 +1696,15 @@ int main(int argc, char **argv) {
         if (setupPreview) {
             writePreview(setupAlert(app, steamFolders(), NO), setupPreview);
             return 0;
+        }
+        if (welcomePreview) {
+            if (NSProcessInfo.processInfo.environment[@"JMOD_PREVIEW_MOVED"]) app.movedOld = YES;
+            writePreview(welcomeAlert(app), welcomePreview);
+            return 0;
+        }
+        if (!preview && !bypass && ![app.prefs[@"welcomed"] boolValue]) {
+            if (!runWelcome(app)) return 0;
+            [app save];
         }
         if (!preview && ![app ready] && !runSetup(app)) return 0;
         [app save];

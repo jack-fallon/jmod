@@ -42,7 +42,10 @@ Activision, Infinity Ward, Treyarch, or any other rights holder.
 
 ## First launch
 
-The app asks where your games are:
+A welcome window shows where your jmod folder is and what goes in it (**Show in Finder**
+opens it). It appears once, and once more after updating.
+
+Then the app asks where your games are:
 
 - choose **one folder that holds them all**, or
 - choose **each game's own folder**. A Steam install can stay where it is.
