@@ -457,7 +457,7 @@ fn menu_bar(ui: &mut Ui, editor: &mut Editor, catalog: Option<&SandboxPropCatalo
                 *action = Some(FileAction::Build(None));
             }
             ui.separator();
-            if ui.button("Export map pack").on_hover_text("This map and its picture as one .jmodmap file, to give someone (saves first)").clicked() {
+            if ui.button("Export map pack").on_hover_text("This map and its picture as one .jmod file, to give someone (saves first)").clicked() {
                 if let Err(e) = editor.write(None, catalog) {
                     editor.status = e;
                 } else if let Some(name) = editor.map.clone() {
@@ -473,7 +473,7 @@ fn menu_bar(ui: &mut Ui, editor: &mut Editor, catalog: Option<&SandboxPropCatalo
             ui.menu_button("Import map pack", |ui| {
                 let packs = assets::sandbox::pack::list_packs();
                 if packs.is_empty() {
-                    ui.label(egui::RichText::new("No packs: put .jmodmap files in the packs folder.").weak());
+                    ui.label(egui::RichText::new("No packs: put .jmod files in the packs folder.").weak());
                 }
                 for pack in packs {
                     if ui.button(&pack).clicked() {

@@ -622,7 +622,7 @@ static NSString *nx1Title(NSString *stem) {
 }
 
 // --- map packs ---
-// A .jmodmap is one Sandbox map and its picture (the map editor's File →
+// A .jmod (Public Alpha 1: .jmodmap) is one Sandbox map and its picture (the map editor's File →
 // Export map pack). Unpacked here into the maps folder (a map of the same
 // name is kept as .json.bak), and copied into the packs folder with the
 // stamp the game reads, so it is not unpacked again at the next start.
@@ -1045,9 +1045,9 @@ static void selectObject(NSPopUpButton *popup, id object) {
 }
 - (void)importMap:(id)sender {
     NSOpenPanel *panel = [NSOpenPanel openPanel];
-    panel.allowedFileTypes = @[@"jmodmap"];
+    panel.allowedFileTypes = @[@"jmod", @"jmodmap"];
     panel.allowsMultipleSelection = YES;
-    panel.message = @"Choose .jmodmap map packs";
+    panel.message = @"Choose .jmod map packs";
     if ([panel runModal] != NSModalResponseOK) return;
     [self importURLs:panel.URLs];
 }
@@ -1589,7 +1589,7 @@ static void writePreview(NSAlert *alert, NSString *path) {
     [[flat representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:path atomically:YES];
 }
 
-// Opening a .jmodmap from Finder hands it to the launcher on screen.
+// Opening a .jmod from Finder hands it to the launcher on screen.
 static Launcher *gLauncher;
 static NSMutableArray<NSURL *> *gPendingOpens;
 @interface OpenDelegate : NSObject <NSApplicationDelegate>

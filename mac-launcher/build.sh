@@ -33,7 +33,7 @@ make_app() {
   cp "$icon" "$app/Contents/Resources/AppIcon.icns"
   local doc=""
   if [ "$edition" != "fw" ]; then
-    # Opens .jmodmap map packs (the map editor's export) from Finder.
+    # Opens map packs (the map editor's export) from Finder: .jmod, and Public Alpha 1's .jmodmap.
     doc="  <key>CFBundleDocumentTypes</key><array><dict>
     <key>CFBundleTypeName</key><string>jmod map pack</string>
     <key>CFBundleTypeRole</key><string>Viewer</string>
@@ -44,7 +44,7 @@ make_app() {
     <key>UTTypeIdentifier</key><string>com.jmod.mappack</string>
     <key>UTTypeDescription</key><string>jmod map pack</string>
     <key>UTTypeConformsTo</key><array><string>public.json</string></array>
-    <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>jmodmap</string></array></dict>
+    <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>jmod</string><string>jmodmap</string></array></dict>
   </dict></array>"
   fi
   local dev=""

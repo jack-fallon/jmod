@@ -400,11 +400,11 @@ swimming).
 - **Loose props** (`loose: true`): start un-frozen in play (held while the editor has the match).
 - **Starting guns** (`settings.primary` / `secondary`): replace each class's primary / secondary at
   spawn, in every mode (Match rules in the inspector).
-- **Map packs** (`sandbox/pack.rs`): File → Export map pack writes `<map>.jmodmap` (the map file and
+- **Map packs** (`sandbox/pack.rs`): File → Export map pack writes `<map>.jmod` (the map file and
   its picture) to `iw4l-artifacts/sandbox/packs/`; File → Import map pack lists that folder and
   unpacks into the maps folder (an existing map goes to `.json.bak`). A pack that is new or newer
   than its `<pack>.imported` stamp is unpacked when the game starts (`pack::import_new`), and the
-  macOS launcher unpacks packs itself: **Import Map…**, or a `.jmodmap` opened from Finder.
+  macOS launcher unpacks packs itself: **Import Map…**, or a `.jmod` opened from Finder.
 - **Top view** (T): straight down on the selection. **Map pictures**: View → "Use this view as
   the map's picture" writes `<map>.png` beside the map file; jmod.app shows it beside the map list.
 - **LAN map sharing** (`sandbox/share.rs`): a LAN host serves its current match snapshot on port 4434.

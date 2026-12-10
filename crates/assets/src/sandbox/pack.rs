@@ -1,4 +1,4 @@
-//! One-file map packs: a map's file and its picture as one `.jmodmap`
+//! One-file map packs: a map's file and its picture as one `.jmod`
 //! (JSON) in `iw4l-artifacts/sandbox/packs/`, to hand to someone; a pack
 //! dropped there is taken into the maps folder.
 
@@ -6,7 +6,17 @@ use serde::{Deserialize, Serialize};
 
 use super::layout;
 
-pub const PACK_EXTENSION: &str = "jmodmap";
+pub const PACK_EXTENSION: &str = "jmod";
+/// What Public Alpha 1 named packs; still read.
+pub const OLD_PACK_EXTENSION: &str = "jmodmap";
+
+/// A pack's file in the packs folder, under either extension.
+fn pack_path(pack_name: &str) -> std::path::PathBuf {
+    let dir = packs_dir();
+    let new = dir.join(format!("{pack_name}.{PACK_EXTENSION}"));
+    let old = dir.join(format!("{pack_name}.{OLD_PACK_EXTENSION}"));
+    if !new.exists() && old.exists() { old } else { new }
+}
 
 #[derive(Serialize, Deserialize)]
 struct Pack {
@@ -30,10 +40,12 @@ pub fn list_packs() -> Vec<String> {
         .flatten()
         .filter_map(|e| {
             let path = e.path();
-            (path.extension()? == PACK_EXTENSION).then(|| path.file_stem()?.to_str().map(str::to_owned))?
+            let ext = path.extension()?;
+            (ext == PACK_EXTENSION || ext == OLD_PACK_EXTENSION).then(|| path.file_stem()?.to_str().map(str::to_owned))?
         })
         .collect();
     names.sort();
+    names.dedup();
     names
 }
 
@@ -63,7 +75,7 @@ pub fn import_new() -> (Vec<String>, Vec<String>) {
     let mut done = Vec::new();
     let mut failed = Vec::new();
     for pack_name in list_packs() {
-        let pack_path = packs_dir().join(format!("{pack_name}.{PACK_EXTENSION}"));
+        let pack_path = pack_path(&pack_name);
         let modified = |path: &std::path::Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
         let Some(pack_time) = modified(&pack_path) else { continue };
         // The map inside may be named differently from the file; the
@@ -90,7 +102,7 @@ pub fn import_new() -> (Vec<String>, Vec<String>) {
 /// Unpacks a pack into the maps folder (a map of the same name is kept as
 /// `.json.bak`): the map's name.
 pub fn import(pack_name: &str) -> Result<String, String> {
-    let path = packs_dir().join(format!("{pack_name}.{PACK_EXTENSION}"));
+    let path = pack_path(pack_name);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let pack: Pack = serde_json::from_str(&text).map_err(|e| format!("{}: not a map pack ({e})", path.display()))?;
     let name = pack.name.trim().to_owned();
@@ -148,8 +160,31 @@ fn decode(text: &str) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
+    /// The tests share the maps and packs folders.
+    static FOLDERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn an_alpha_1_jmodmap_still_imports() {
+        let _folders = FOLDERS.lock().unwrap_or_else(|p| p.into_inner());
+        let name = "pack_old_extension_test";
+        let map = layout::SandboxMap { title: "old".into(), ..Default::default() };
+        layout::save(name, &map).unwrap();
+        let new = export(name).unwrap();
+        let old = new.with_extension(OLD_PACK_EXTENSION);
+        std::fs::rename(&new, &old).unwrap();
+        std::fs::remove_file(new.with_extension("imported")).unwrap();
+        std::fs::remove_file(layout::sandbox_map_path(name)).unwrap();
+        assert!(list_packs().contains(&name.to_owned()));
+        assert!(import_new().0.contains(&name.to_owned()));
+        assert_eq!(layout::load(name).unwrap().title, "old");
+        let _ = std::fs::remove_file(layout::sandbox_map_path(name));
+        let _ = std::fs::remove_file(&old);
+        let _ = std::fs::remove_file(old.with_extension("imported"));
+    }
+
     #[test]
     fn a_new_pack_is_imported_once() {
+        let _folders = FOLDERS.lock().unwrap_or_else(|p| p.into_inner());
         let name = "pack_import_new_test";
         let map = layout::SandboxMap { title: "shared".into(), ..Default::default() };
         layout::save(name, &map).unwrap();
@@ -169,6 +204,7 @@ mod tests {
 
     #[test]
     fn a_map_packs_and_unpacks() {
+        let _folders = FOLDERS.lock().unwrap_or_else(|p| p.into_inner());
         let dir = layout::sandbox_maps_dir();
         let made = !dir.exists();
         let name = "pack_round_trip_test";
@@ -184,6 +220,7 @@ mod tests {
         let _ = std::fs::remove_file(layout::sandbox_map_path(name));
         let _ = std::fs::remove_file(layout::sandbox_map_path(name).with_extension("png"));
         let _ = std::fs::remove_file(packs_dir().join(format!("{name}.{PACK_EXTENSION}")));
+        let _ = std::fs::remove_file(packs_dir().join(format!("{name}.imported")));
         if made && let Some(top) = dir.ancestors().find(|a| a.parent() == Some(std::path::Path::new(""))) {
             let _ = std::fs::remove_dir_all(top);
         }

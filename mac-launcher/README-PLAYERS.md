@@ -71,7 +71,7 @@ window says so and **Release Page** opens it.
 ## Sharing maps
 
 In the map editor, **File → Export map pack** saves the map and its picture as one
-`.jmodmap` file. To play someone else's, double-click their `.jmodmap` or use
+`.jmod` file. To play someone else's, double-click their `.jmod` or use
 **Import Map…** in the app's window; it appears in the Sandbox map list.
 
 ## Reporting a bug
