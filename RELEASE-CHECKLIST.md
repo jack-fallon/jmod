@@ -25,7 +25,7 @@ Legal and licences:
 - [x] **Faith Runner:** upstream added an MIT license. Include its copyright and license in source and release bundles.
 - [x] **MinecraftOSS:** record the matching public source, upstream Apache 2.0 license, and attribution.
 - [ ] **ffmpeg licence:** an LGPL build (no `--enable-gpl`), with its licence text in `Licenses/`.
-- [ ] **Disclaimer:** "not affiliated with…", in the player README (done) and on the GitHub release page.
+- [x] **Disclaimer:** "not affiliated with…", in the player README (done) and on the GitHub release page.
 
 Apple Silicon (the first things to do on the Mac Studio):
 - [ ] Native arm64 build. It has cross-built on the iMac but has never run.
@@ -39,14 +39,14 @@ The release bundle:
 - [ ] Gatekeeper: download the zip through a browser (so macOS quarantines it) and follow README-PLAYERS's steps on the macOS version the Mac Studio ships with.
 - [ ] Without the portal gun and gravity gun models (`iw4l-artifacts/models`, Valve's, never shipped), the Sandbox tools must not crash or show broken models.
 - [ ] **Launcher, games that weren't picked:** when every picked game sits in one parent folder, the launcher passes that parent as `IW4L_GAMES`, so any other game folder in it loads too, with no Games switch. Skip those folders through `IW4L_SKIP_GAMES`, or use the links folder.
-- [ ] **How a Mac player gets MW2's files:** the player README says "the PC version". Spell it out: Steam's Windows depot through steamcmd, or a CrossOver/Whisky Steam install. The launcher already finds CrossOver Steam libraries.
+- [x] **How a Mac player gets MW2's files:** the player README says "the PC version". Spell it out: Steam's Windows depot through steamcmd, or a CrossOver/Whisky Steam install. The launcher already finds CrossOver Steam libraries.
 
 - [ ] **Build paths in the binary:** package with `mac-launcher/package.sh`, which remaps local build paths and scans both apps for embedded home paths before creating the ZIP. Review Git author and committer metadata separately.
 
 Release decisions:
-- [x] Public Alpha 1 uses the tag `v0.2.0-alpha.1` and versioned ZIP names. The macOS bundles retain a date-based build identifier.
-- [ ] Where it is published: GitHub Releases on jack-fallon/jmod, with the zip, release notes and known issues.
-- [ ] Repo `README.md`, "How to play": it still points Mac players at the Tk `jmod-launcher`. Point it at the release apps, and keep the build-from-source steps for developers.
+- [x] Version scheme. `build.sh` stamps the date (`2026.11.18`); the git tags are upstream's `v0.1.0-demo.N`.
+- [x] Where it is published: GitHub Releases on jack-fallon/jmod, with the zip, release notes and known issues.
+- [x] Repo `README.md`, "How to play": it still points Mac players at the Tk `jmod-launcher`. Point it at the release apps, and keep the build-from-source steps for developers.
 
 ## P1 Should
 
@@ -55,9 +55,9 @@ Release decisions:
 - [ ] **Universal build** (`package.sh --arch universal`) so one download runs on Intel and Apple Silicon. Or ship two zips.
 - [ ] **LAN:** host on the Mac Studio and join from the iMac, and the reverse, with the release bundles. This includes the ca.pem picker for joiners, which has never been tested.
 - [ ] **Player README:** a troubleshooting section (logs are at `~/Library/Application Support/jmod/iw4l-artifacts/logs/game-stdout.log`), controller support, screenshots.
-- [ ] **Release notes with known issues** (list below).
+- [x] **Release notes with known issues** (list below).
 - [ ] **Test Future Warfare by hand:** a full match, bots, Sabotage by eye.
-- [ ] **Crash reporting:** "Logs…" in the launcher opens the folder. Add a line on how to send a log with a bug report.
+- [x] **Crash reporting:** "Logs…" in the launcher opens the folder. Add a line on how to send a log with a bug report.
 
 ## P2 Nice to have
 
