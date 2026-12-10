@@ -318,7 +318,7 @@ pub(crate) fn capture_frame(
     };
 
     let pipelines_ready =
-        !facts.has_world || working.as_ref().is_some_and(|set| set.hits > 0 && set.pipeline_not_ready == 0);
+        !facts.has_world || working.as_ref().is_some_and(|set| set.ready());
     if facts.content_up() && !pipelines_ready && !queue.pending.is_empty() {
         let front = queue.pending.front().expect("pending is not empty");
         if front.waited_frames % 300 == 1 {

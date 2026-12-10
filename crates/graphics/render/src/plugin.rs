@@ -75,7 +75,10 @@ fn extract_gpu_load_progress(
 ) {
     use render_frontend::prepare::scene::world_gpu::{GpuLoadProgress, OverlayWarmup};
 
-    *main_world.resource_mut::<render_gpu::ColourWorkingSet>() = *working_set;
+    *main_world.resource_mut::<render_gpu::ColourWorkingSet>() = render_gpu::ColourWorkingSet {
+        waiting_pipelines: pipelines.waiting_pipelines().count() as u32,
+        ..*working_set
+    };
     let Some(mut progress) = main_world.get_resource_mut::<GpuLoadProgress>() else {
         return;
     };

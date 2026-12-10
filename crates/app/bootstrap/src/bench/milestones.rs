@@ -160,7 +160,7 @@ pub(crate) fn poll(
         .map(|stats| (stats.submitted_batches, stats.g0_world_surfs.len() as u32));
     let ready_now = working
         .as_ref()
-        .is_some_and(|set| set.hits > 0 && set.pipeline_not_ready == 0);
+        .is_some_and(|set| set.ready());
     // Per-frame state, so `frames.csv` can say what was true of a slow frame
     // rather than leaving the reader to guess from its position in the run.
     perf::frames::set_state(perf::frames::flag::LOADING, overlay_now);

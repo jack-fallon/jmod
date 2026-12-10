@@ -67,7 +67,7 @@ pub(super) fn draw_exact_colour(
     let _colour_submit = perf::Span::RenderColourSubmitMs.enter();
     let census_on = perf::recording();
 
-    *working_set = crate::ColourWorkingSet::default();
+    *working_set = crate::ColourWorkingSet { ran: true, ..Default::default() };
     if pipeline.ports.is_empty() {
         emit_focused_owner_submit(
             &products,
@@ -519,6 +519,8 @@ pub(super) fn draw_exact_colour(
         hits: ready_draws.saturating_add(refused_draws),
         pipeline_not_ready,
         pipeline_failed: cam.pipeline_failed,
+        ran: true,
+        waiting_pipelines: 0,
     };
 
     if census_on {

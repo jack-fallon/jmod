@@ -32,6 +32,23 @@ pub struct ColourWorkingSet {
 
     pub pipeline_not_ready: u32,
     pub pipeline_failed: u32,
+    /// The exact colour pass has run. A Sandbox map is drawn without it,
+    /// so `hits` stays 0 there for good.
+    pub ran: bool,
+    /// Pipelines still compiling in bevy's cache (main-world copy only).
+    pub waiting_pipelines: u32,
+}
+
+impl ColourWorkingSet {
+    /// The picture is fully drawn: the colour pass drew with every pipeline
+    /// ready or, where the colour pass doesn't run, nothing is still compiling.
+    pub fn ready(&self) -> bool {
+        if self.ran {
+            self.hits > 0 && self.pipeline_not_ready == 0
+        } else {
+            self.waiting_pipelines == 0
+        }
+    }
 }
 
 #[derive(Resource, Debug, Default, Clone, Copy)]
