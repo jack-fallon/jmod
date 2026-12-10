@@ -122,7 +122,7 @@ for app in "jmod" "Future Warfare"; do
   codesign -s - --force --deep "$dst"
 done
 licenses "$OUT/Licenses"
-cp "$HERE/README-PLAYERS.md" "$OUT/README.md"
+cp "$HERE/../docs/players/GUIDE.md" "$OUT/README.md"
 
 # Nothing from a game may be in here.
 if find "$OUT" -type f \( -iname '*.ff' -o -iname '*.iwd' -o -iname '*.xpak' -o -iname '*.iwi' \

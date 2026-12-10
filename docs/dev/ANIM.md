@@ -51,4 +51,4 @@ gap, not "ordinary blending".
   material. Remote kits (`PreparedRemoteKits`: models, hide bits, shared DObj)
   and dropped items are composed at install, not on first sight.
 
-To watch it live: `JMOD_PERF=1` / [`PERF.md`](PERF.md).
+To watch it live: `JMOD_PERF=1` / [`TRACING.md`](TRACING.md).

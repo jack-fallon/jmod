@@ -1,7 +1,7 @@
 # Skate 3 in MW2
 
-Skate 3 skating inside [IW4L](https://github.com/vladtrc/iw4L), the from-scratch
-Rust Modern Warfare 2 runtime. Walk around any MW2 map as a soldier, pick
+Skate 3 skating inside jmod (first made for upstream
+[IW4L](https://github.com/vladtrc/iw4L)). Walk around any MW2 map as a soldier, pick
 **Skateboard** from the mod menu (N) or the Sandbox spawn menu (Tab), and drop onto a board driven by Skate 3's own physics, tricks and grinds.
 
 No game files ship with this repository or its releases. You bring your own
@@ -37,7 +37,10 @@ Skate 3/
 
 **ISO files themselves do not work.** Only the extracted `default.xex`.
 
-## Install and play (Windows)
+## Install and play (upstream IW4L's Windows release)
+
+jmod's Mac apps don't ship this; it is how upstream IW4L's Windows build works.
+
 
 1. Download `IW4L-Skate-windows-x64.zip` from
    [Releases](../../../releases/latest). Extract it into its own folder,
@@ -83,21 +86,20 @@ counter shows both sticks, the flick stick with a fading trail.
 
 | piece | where | what |
 |---|---|---|
-| skate simulation | [`skate/crates`](../skate/crates) | Skate 3 physics, animation graph and grind code from [SK8-ENGINE/skate-3-rust-engine](https://github.com/SK8-ENGINE/skate-3-rust-engine) at `cb79689`, run as a worker the soldier hands control to |
-| skate mode | [`crates/graphics/render_anim/src/skate.rs`](../crates/graphics/render_anim/src/skate.rs) | toggling, feeding MW2 map collision to the skate world, posing the soldier from the skater. One session loads at launch (~25 s, in the menus); each map only swaps in its collision and rails (`Job::Map`, a few seconds) |
-| grind rails | [`crates/graphics/render_anim/src/skate/rails.rs`](../crates/graphics/render_anim/src/skate/rails.rs) | finds grindable lips in any map's collision: walkable edges where the ground drops away and nothing rises, merged and chained into rails. The probes run on every core (Terminal: 31 s → 3.4 s) |
-| HUD | [`crates/interface/console/src/debug_move.rs`](../crates/interface/console/src/debug_move.rs) | the controls bar and the stick display (`update_skate_sticks`) |
-| retarget | [`crates/graphics/render_anim/src/skate/rig.rs`](../crates/graphics/render_anim/src/skate/rig.rs) | maps Skate 3 bones onto the MW2 soldier skeleton |
-| board | [`crates/content/assets/src/skate_board.rs`](../crates/content/assets/src/skate_board.rs) | derives `board.json` and `rig.json` from the converted skater model on first run |
-| setup | [`crates/app/launcher/src/first_run.rs`](../crates/app/launcher/src/first_run.rs) | the double-click flow: find MW2, pick `default.xex`, run the converter, write `.env` |
-| converter | [`skate/converter`](../skate/converter) | `iw4l-skate-convert.exe`: runs only the skate engine's core and skater exports on the player's own `default.xex` |
+| skate simulation | [`skate/crates`](../../skate/crates) | Skate 3 physics, animation graph and grind code from [SK8-ENGINE/skate-3-rust-engine](https://github.com/SK8-ENGINE/skate-3-rust-engine) at `cb79689`, run as a worker the soldier hands control to |
+| skate mode | [`crates/graphics/render_anim/src/skate.rs`](../../crates/graphics/render_anim/src/skate.rs) | toggling, feeding MW2 map collision to the skate world, posing the soldier from the skater. One session loads at launch (~25 s, in the menus); each map only swaps in its collision and rails (`Job::Map`, a few seconds) |
+| grind rails | [`crates/graphics/render_anim/src/skate/rails.rs`](../../crates/graphics/render_anim/src/skate/rails.rs) | finds grindable lips in any map's collision: walkable edges where the ground drops away and nothing rises, merged and chained into rails. The probes run on every core (Terminal: 31 s → 3.4 s) |
+| HUD | [`crates/interface/console/src/debug_move.rs`](../../crates/interface/console/src/debug_move.rs) | the controls bar and the stick display (`update_skate_sticks`) |
+| retarget | [`crates/graphics/render_anim/src/skate/rig.rs`](../../crates/graphics/render_anim/src/skate/rig.rs) | maps Skate 3 bones onto the MW2 soldier skeleton |
+| board | [`crates/content/assets/src/skate_board.rs`](../../crates/content/assets/src/skate_board.rs) | derives `board.json` and `rig.json` from the converted skater model on first run |
+| converter | [`skate/converter`](../../skate/converter) | `iw4l-skate-convert.exe`: runs only the skate engine's core and skater exports on the player's own `default.xex` |
 
 ## Building
 
-Build IW4L as usual ([`BUILD.md`](BUILD.md)). The
+Build jmod as usual ([`BUILD.md`](BUILD.md)). The
 skate crates are plain path dependencies.
 
-A release folder is:
+Upstream's Windows release folder is:
 
 ```text
 IW4L-Skate/

@@ -28,7 +28,7 @@ Each map's own sky cubemap is decoded onto the donor's sky shader.
 Local spot/omni lights use MW2's linear falloff. Exact sky, source normal/specular
 maps, multiply decals, glows, godrays, animated screens and vertex modulation stay
 simplified or missing. Static props and unconditional scripted objects use
-IW4L's model path at their first LOD, lit from a bounded source SH volume;
+jmod's model path at their first LOD, lit from a bounded source SH volume;
 uncovered points keep reported donor lighting. LOD selection and full prop
 collision remain open; some visible props are not solid yet. Bullets hit props'
 render triangles inside the source collision boxes (solid boxes made invisible

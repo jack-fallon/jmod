@@ -31,15 +31,15 @@ Other supported games work the same way: use their Windows files.
 3. Open the app and select the folder containing your installed games, or select the individual game folders. Use **Game Folders…** to change these later.
 4. Select **Main Menu** and click **Play**. In JMOD, choose **Sandbox** or **Create Game**. In Future Warfare, choose **Multiplayer → Create Local Lobby**.
 
-If macOS blocks the app on first open, see the [macOS player instructions](../mac-launcher/README-PLAYERS.md#install). Those instructions also cover settings, saves, and [LAN play in JMOD](../mac-launcher/README-PLAYERS.md#lan-play).
+If macOS blocks the app on first open, see the [macOS player instructions](GUIDE.md#install). Those instructions also cover settings, saves, and [LAN play in JMOD](GUIDE.md#lan-play).
 
 ## Building from source
 
-1. Install the dependencies for your operating system from the [build guide](BUILD.md).
+1. Install the dependencies for your operating system from the [build guide](../dev/BUILD.md).
 2. Copy `.env.example` to `.env` in the checkout and set `JMOD_GAMES` to the directory containing your games.
 3. Run `make menu` from the checkout.
 
-For a Future Warfare source build, set `JMOD_NX1_ASSETS` to the NX1 folder and run `JMOD_EDITION=fw make menu`. See [Future Warfare development](FUTURE-WARFARE.md) for supported maps and modes.
+For a Future Warfare source build, set `JMOD_NX1_ASSETS` to the NX1 folder and run `JMOD_EDITION=fw make menu`. See [Future Warfare development](../dev/FUTURE-WARFARE.md) for supported maps and modes.
 
 ## Custom maps (usermaps)
 

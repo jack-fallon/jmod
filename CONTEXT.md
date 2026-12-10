@@ -14,7 +14,7 @@ picking up the repository finds it. It is not the project's contribution
 interface: fixing the runtime needs none of it — no `make mr`, no iteration
 naming, no `context/` at all. `CONTRIBUTING.md` is that door.
 
-Read in this order: this file → `AGENT.md` → `docs/INDEX.md`.
+Read in this order: this file → `AGENT.md` → `docs/README.md`.
 
 ## Layout
 
@@ -137,7 +137,7 @@ next: what comes next # required for planned / active / blocked
 
 One line about what this is.
 
-Current slice: [12-CLIENT-UX-READY](12-CLIENT-UX-READY/README.md).
+Current slice: 12-CLIENT-UX-READY.
 ```
 
 `status` is the artifact's lifecycle; the suffix is whose move it is. They

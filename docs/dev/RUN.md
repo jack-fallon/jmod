@@ -1,6 +1,6 @@
 # Run and poke the live game
 
-How to touch the live process. Observation is [`PERF.md`](PERF.md).
+How to touch the live process. Observation is [`TRACING.md`](TRACING.md).
 
 ```bash
 set -a; . ./.env; set +a          # JMOD_GAMES; DISPLAY=:0 if the session has none

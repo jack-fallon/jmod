@@ -67,4 +67,4 @@ some ECR world-flash layers, shell ejection and the ECR fire-screen flipbook
 are not fully imported. Some generic pickup/putaway sound aliases are unavailable.
 Source sound falloff curves and shared graphics-archive references are imported
 for positional explosion playback.
-These are native IW4L weapons; no original process or UDP renderer is used.
+These are native jmod weapons; no original process or UDP renderer is used.

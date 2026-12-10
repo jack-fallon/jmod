@@ -49,7 +49,7 @@ Campaign / Spec Ops maps (the level script never runs):
 ## Faith Runner (Mirror's Edge movement)
 
 `faith` (N menu, or spawn menu > Weapons > Special) hands the local player to the vendored
-[faith-runner](../faith/README.md) controller (`render_anim::faith`): external motion like Skate,
+[faith-runner](../../faith/README.md) controller (`render_anim::faith`): external motion like Skate,
 its own camera (head bob, roll, speed FOV), keys Space / Shift (or C, Ctrl) / Q / F (pad A / B /
 Y / X), mouse through IW4's look settings. Its sweeps go to `sim::PlayerClip::trace_exact`: IW4's
 player collision with brushes swept as exact boxes (`trace_iw4::with_exact_boxes`; IW4's capsule

@@ -50,7 +50,7 @@ maps change, and `PublishedRenderFrame` every frame. `d3d9_decl` / `d3d9_sm3` /
 `d3d9_state` carry D3D9 semantics with no word about IW4; the only D3D9 → `wgpu`
 crossing is the adapter inside `render`, while `session` stands the match up and
 `assets` owns the bytes. No live `r_*` dvars: env vars (`JMOD_SINGLE_CELL`,
-`JMOD_SUN_SHADOW_*`, …) and Perfetto (`JMOD_PERF=1`, [`PERF.md`](PERF.md)).
+`JMOD_SUN_SHADOW_*`, …) and Perfetto (`JMOD_PERF=1`, [`TRACING.md`](TRACING.md)).
 
 Film vision presets come out of the map and common fastfiles; `visionSetNaked` and
 `visionReset` on the console drive `FilmVisionView` between them over a transition.

@@ -1,7 +1,7 @@
 # Build dependencies
 
 Rust stable via rustup (`rust-toolchain.toml` pins it), plus a C toolchain
-and the Bevy system libs. IW4L enables both `x11` and `wayland`
+and the Bevy system libs. jmod enables both `x11` and `wayland`
 (`Cargo.toml`), so the Wayland headers stay required. Gamepad input and
 rumble (`bevy_gilrs`) link libudev, so the udev headers (`systemd-devel` /
 `libudev-dev`) are required too.
@@ -32,5 +32,5 @@ Game data: the Windows depot of a Steam copy, `steamcmd
 +@sSteamCmdForcePlatformType windows +force_install_dir ~/Games/MW2 +login
 <user> +app_update 10190 +quit`, then `JMOD_GAMES=~/Games`.
 
-Then follow [Install and play](SETUP.md): copy `.env.example`, set
+Then follow [Install and play](../players/SETUP.md): copy `.env.example`, set
 `JMOD_GAMES`, `make map mp_boneyard`.

@@ -19,7 +19,7 @@ how much of the window that stage was the only thing running. It is **not** a
 bound on what deleting it would save. A stage's RSS delta is the whole process,
 so the deltas do not add up. Match audio is split by decoder, in worker time.
 
-**[2/3] Frame time** — every typed span from [`PERF.md`](PERF.md) as a tree, for
+**[2/3] Frame time** — every typed span from [`TRACING.md`](TRACING.md) as a tree, for
 the frames *after* the first playable one, then the rows: first seconds against
 steady state (exact percentiles), the worst frames, and `unclassified` — wall
 minus the **union** of the frame's declared top-level spans, so two threads

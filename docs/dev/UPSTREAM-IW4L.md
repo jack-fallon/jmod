@@ -1,8 +1,8 @@
 # IW4L
 
 <p align="center">
-  <img src="docs/screenshots/bomb-plant.jpg" width="49%">
-  <img src="docs/screenshots/tanker-explosion.jpg" width="49%">
+  <img src="../screenshots/bomb-plant.jpg" width="49%">
+  <img src="../screenshots/tanker-explosion.jpg" width="49%">
 </p>
 
 IW4L is a Call of Duty runtime written from scratch in Rust, on
@@ -41,8 +41,8 @@ Retail protocols, the original ABI and patched executables are out of scope.
 IW4L clients talk to IW4L clients.
 
 <p align="center">
-  <img src="docs/screenshots/terminal-sniper.jpg" width="49%">
-  <img src="docs/screenshots/jungle-crossbow.jpg" width="49%">
+  <img src="../screenshots/terminal-sniper.jpg" width="49%">
+  <img src="../screenshots/jungle-crossbow.jpg" width="49%">
 </p>
 
 ## Game data
@@ -57,7 +57,7 @@ writes anything back; caches, settings, demos and logs land in
 
 ## Build and run
 
-System packages first: [`docs/BUILD.md`](BUILD.md) (Fedora / Debian /
+System packages first: [`docs/dev/BUILD.md`](BUILD.md) (Fedora / Debian /
 Arch — compiler, ALSA, udev, X11/Wayland headers; macOS — Xcode command line
 tools).
 
@@ -74,26 +74,26 @@ on. `PROFILE=release` builds the real release binary.
 ## Documentation
 
 Implementation notes live under `docs/`, one short file per area. Start at
-[`docs/INDEX.md`](INDEX.md).
+[`docs/README.md`](../README.md).
 
 | file | about |
 | ---- | ----- |
-| [`docs/BUILD.md`](BUILD.md)         | system packages per distro, macOS, Windows cross prerequisites |
-| [`docs/RUN.md`](RUN.md)           | running the game, console scripts, commands and traps |
-| [`docs/PERF.md`](PERF.md)         | Perfetto tracing and performance analysis             |
-| [`docs/RENDER.md`](RENDER.md)     | rendering pipeline                                    |
-| [`docs/MAP-LOAD.md`](MAP-LOAD.md) | map loading and asset installation                    |
-| [`docs/ENTITIES.md`](ENTITIES.md) | simulation data flow and entity taxonomy              |
-| [`docs/SIM-STEP.md`](SIM-STEP.md) | simulation step architecture                          |
-| [`docs/ANIM.md`](ANIM.md)         | animation system                                      |
-| [`docs/MASTER.md`](MASTER.md)     | running your own master server                        |
+| [`docs/dev/BUILD.md`](BUILD.md)         | system packages per distro, macOS, Windows cross prerequisites |
+| [`docs/dev/RUN.md`](RUN.md)           | running the game, console scripts, commands and traps |
+| [`docs/dev/TRACING.md`](TRACING.md)         | Perfetto tracing and performance analysis             |
+| [`docs/dev/RENDER.md`](RENDER.md)     | rendering pipeline                                    |
+| [`docs/dev/MAP-LOAD.md`](MAP-LOAD.md) | map loading and asset installation                    |
+| [`docs/dev/ENTITIES.md`](ENTITIES.md) | simulation data flow and entity taxonomy              |
+| [`docs/dev/SIM-STEP.md`](SIM-STEP.md) | simulation step architecture                          |
+| [`docs/dev/ANIM.md`](ANIM.md)         | animation system                                      |
+| [`docs/dev/MASTER.md`](MASTER.md)     | running your own master server                        |
 
 ## Contributing and support
 
 A personal, experimental project. Bug reports are welcome and get no promised
-fix date. [`CONTRIBUTING.md`](CONTRIBUTING.md) says what a useful report
+fix date. [`CONTRIBUTING.md`](../../CONTRIBUTING.md) says what a useful report
 contains and how changes get reviewed; security reports go to
-[`SECURITY.md`](SECURITY.md).
+[`SECURITY.md`](../../SECURITY.md).
 
 ## Acknowledgements
 
@@ -111,14 +111,14 @@ IW4L ships none of the code below. It was read against all of it.
   original binaries were read with.
 
 <p align="center">
-  <img src="docs/screenshots/industrial-daylight.jpg" width="49%">
-  <img src="docs/screenshots/domination-capture.jpg" width="49%">
+  <img src="../screenshots/industrial-daylight.jpg" width="49%">
+  <img src="../screenshots/domination-capture.jpg" width="49%">
 </p>
 
 ## License
 
-IW4L is licensed under the [Apache License 2.0](LICENSE), and
-[`NOTICE`](NOTICE) holds the copyright notices, the licences of the projects
+IW4L is licensed under the [Apache License 2.0](../../LICENSE), and
+[`NOTICE`](../../NOTICE) holds the copyright notices, the licences of the projects
 above and the bundled fonts. That licence covers IW4L's own source code. Call
 of Duty, Modern Warfare, Black Ops and the related assets, trademarks and
 intellectual property belong to their respective owners.

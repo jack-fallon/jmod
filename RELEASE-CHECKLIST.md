@@ -11,7 +11,7 @@ priority:
 
 ## Done in the first pass
 
-- [x] `mac-launcher/package.sh` makes `dist/jmod-<date>-macos-<arch>/` containing `jmod.app`, `Future Warfare.app`, `Licenses/`, `README.md` (from `mac-launcher/README-PLAYERS.md`) and a zip.
+- [x] `mac-launcher/package.sh` makes `dist/jmod-<date>-macos-<arch>/` containing `jmod.app`, `Future Warfare.app`, `Licenses/`, `README.md` (from `docs/players/GUIDE.md`) and a zip.
 - [x] The game (`jmod-game`, `jmod-master`) sits inside `Contents/MacOS`. The working folder is the jmod folder beside the apps (Maps, Screenshots, Logs, Settings, Data).
 - [x] On first run, the launcher asks for the game folders (`launcher.m`). It seeds the starter sandbox maps from `Contents/Resources/Data` without overwriting anything.
 - [x] No game files: `package.sh` fails if any `.ff/.iwd/.xpak/.iwi/.sabs/.sabl/.pak/.xex` file ends up in the output.
@@ -36,7 +36,7 @@ Apple Silicon (the first things to do on the Mac Studio):
 
 The release bundle:
 - [ ] `./mac-launcher/package.sh` on the Mac Studio. Then, in a fresh user account: the first-run picker with **only MW2** installed, Play into a map, quit, relaunch, then Game Folders….
-- [ ] Gatekeeper: download the zip through a browser (so macOS quarantines it) and follow README-PLAYERS's steps on the macOS version the Mac Studio ships with.
+- [ ] Gatekeeper: download the zip through a browser (so macOS quarantines it) and follow the player guide's (docs/players/GUIDE.md) steps on the macOS version the Mac Studio ships with.
 - [ ] Without the portal gun and gravity gun models (`Data/models`, Valve's, never shipped), the Sandbox tools must not crash or show broken models.
 - [ ] **Launcher, games that weren't picked:** when every picked game sits in one parent folder, the launcher passes that parent as `JMOD_GAMES`, so any other game folder in it loads too, with no Games switch. Skip those folders through `JMOD_SKIP_GAMES`, or use the links folder.
 - [x] **How a Mac player gets MW2's files:** the player README says "the PC version". Spell it out: Steam's Windows depot through steamcmd, or a CrossOver/Whisky Steam install. The launcher already finds CrossOver Steam libraries.

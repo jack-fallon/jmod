@@ -4,7 +4,7 @@ JMOD is a Sandbox and multiplayer project built on [IW4L](https://github.com/vla
 
 **Public Alpha 1 · `v0.2.0-alpha.1`**
 
-[Get started](docs/SETUP.md) · [Supported games](#supported-games) · [Releases](https://github.com/jack-fallon/jmod/releases) · [Known issues](#known-issues)
+[Get started](docs/players/SETUP.md) · [Supported games](#supported-games) · [Releases](https://github.com/jack-fallon/jmod/releases) · [Known issues](#known-issues)
 
 ## Sandbox
 
@@ -26,7 +26,7 @@ Build on existing maps or make your own in the map editor. Place props, move and
 
 *Skateboarding in Industrial requires the Xbox 360 Skate 3 files.*
 
-Sandbox also includes Mirror’s Edge–style parkour through **Faith Runner** and a [Minecraft map](docs/SETUP.md#minecraft) that generates terrain and mobs.
+Sandbox also includes Mirror’s Edge–style parkour through **Faith Runner** and a [Minecraft map](docs/players/SETUP.md#minecraft) that generates terrain and mobs.
 
 ## Multiplayer and customization
 
@@ -64,7 +64,7 @@ Bring your own game files. The download contains the runtime and built-in Sandbo
 | Call of Duty: Black Ops II | Optional for JMOD | Imported weapons and fonts, plus experimental maps. |
 | Future Warfare (NX1) | Required for the Future Warfare edition, alongside MW2 | NX1 maps, weapons, HUD, fonts, and starter classes for local play. |
 
-Map, mode, and attachment coverage varies by game. See [NX1 map support](docs/NX1-MAPS.md).
+Map, mode, and attachment coverage varies by game. See [NX1 map support](docs/dev/NX1-MAPS.md).
 
 ## Features and requirements
 
@@ -85,9 +85,9 @@ Map, mode, and attachment coverage varies by game. See [NX1 map support](docs/NX
 JMOD requires the PC game files from **Modern Warfare 2 (2009)**. Future Warfare also needs your own **NX1** files. Game files are supplied separately.
 
 - **macOS:** Unzip the Apple Silicon or Intel build for your Mac, open the app, and choose your game folders.
-- **Linux:** may build from source ([build guide](docs/BUILD.md)); untested. There is no Windows version.
+- **Linux:** may build from source ([build guide](docs/dev/BUILD.md)); untested. There is no Windows version.
 
-[Setup by platform](docs/SETUP.md) · [LAN setup for JMOD](mac-launcher/README-PLAYERS.md#lan-play) · [Sandbox controls](docs/SANDBOX.md) · [Future Warfare setup](docs/FUTURE-WARFARE.md)
+[Setup by platform](docs/players/SETUP.md) · [LAN setup for JMOD](docs/players/GUIDE.md#lan-play) · [Sandbox controls](docs/dev/SANDBOX.md) · [Future Warfare setup](docs/dev/FUTURE-WARFARE.md)
 
 Press **F12** to save a screenshot to the jmod folder's **Screenshots**.
 
