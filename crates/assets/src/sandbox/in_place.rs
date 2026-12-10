@@ -339,16 +339,27 @@ fn apply_changes(clip: &mut ClipCollision, changes: Changes) {
         }
     }
     let added = add.len();
-    // Each leaf's brush list, with each added brush in the leaves its box
-    // reaches.
-    let mut lists: Vec<Vec<u16>> = clip
-        .leaves
-        .iter()
-        .map(|leaf| {
-            let start = leaf.first_brush as usize;
-            clip.leafbrushes.get(start..start + usize::from(leaf.num_brushes)).map_or_else(Vec::new, <[u16]>::to_vec)
-        })
-        .collect();
+    let skipped = add_brushes(clip, add);
+    diag::info!(
+        World,
+        "map edits: collision: {} brushes and {} mesh triangles emptied, {} brushes added{}",
+        hide.len(),
+        hide_tris.len(),
+        added - skipped,
+        if skipped > 0 { format!(" ({skipped} skipped)") } else { String::new() }
+    );
+}
+
+/// Appends `add` to the clip and links each into the leaves its box reaches.
+/// Returns how many did not fit (no bounds, or past the 16-bit brush index).
+pub(crate) fn add_brushes(clip: &mut ClipCollision, add: Vec<ClipBrush>) -> usize {
+    if add.is_empty() {
+        return 0;
+    }
+    // The added brushes each leaf gets. A leaf that gets any has its list
+    // copied to the end with them; the old entries stay where they are, as
+    // cmodels (props, doors, submodels) point into the same table.
+    let mut extra: std::collections::HashMap<usize, Vec<u16>> = std::collections::HashMap::new();
     let mut skipped = 0usize;
     for brush in add {
         let Some((lo, hi)) = brush_bounds(&brush).or_else(|| plane_bounds(&brush)) else {
@@ -361,28 +372,26 @@ fn apply_changes(clip: &mut ClipCollision, changes: Changes) {
         };
         clip.brushes.push(brush);
         for leaf in leaves_touching(clip, lo, hi) {
-            if let Some(list) = lists.get_mut(leaf)
-                && list.len() < usize::from(u16::MAX)
-            {
-                list.push(index);
-            }
+            extra.entry(leaf).or_default().push(index);
         }
     }
-    let mut flat = Vec::with_capacity(lists.iter().map(Vec::len).sum());
-    for (leaf, list) in clip.leaves.iter_mut().zip(&lists) {
-        leaf.first_brush = flat.len() as u32;
+    let mut leaves: Vec<usize> = extra.keys().copied().collect();
+    leaves.sort_unstable();
+    for leaf_index in leaves {
+        let Some(leaf) = clip.leaves.get_mut(leaf_index) else { continue };
+        let start = leaf.first_brush as usize;
+        let mut list = clip
+            .leafbrushes
+            .get(start..start + usize::from(leaf.num_brushes))
+            .map_or_else(Vec::new, <[u16]>::to_vec);
+        list.extend(&extra[&leaf_index]);
+        list.truncate(usize::from(u16::MAX));
+        let Ok(first) = u32::try_from(clip.leafbrushes.len()) else { break };
+        leaf.first_brush = first;
         leaf.num_brushes = list.len() as u16;
-        flat.extend_from_slice(list);
+        clip.leafbrushes.extend(list);
     }
-    clip.leafbrushes = flat;
-    diag::info!(
-        World,
-        "map edits: collision: {} brushes and {} mesh triangles emptied, {} brushes added{}",
-        hide.len(),
-        hide_tris.len(),
-        added - skipped,
-        if skipped > 0 { format!(" ({skipped} skipped)") } else { String::new() }
-    );
+    skipped
 }
 
 /// A brush with no axial planes: a box round the corners its planes make

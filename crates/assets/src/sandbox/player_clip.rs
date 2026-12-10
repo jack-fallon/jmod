@@ -23,6 +23,14 @@ const CELL: f32 = 256.0;
 /// Clip left over drawn geometry, so a foot on a railing's top does not
 /// sink into its mesh.
 const MARGIN: f32 = 1.0;
+/// Width of the columns a long brush is cut into, so each part is only as
+/// tall as what is drawn under it: one tall building inside a map-edge
+/// brush must not hold the whole brush up over open ground.
+const COLUMN: f32 = 64.0;
+/// Most columns one brush is cut into; longer brushes get wider columns.
+const MAX_COLUMNS: usize = 256;
+/// Highest brush index the collision tables can hold.
+const MAX_BRUSHES: usize = u16::MAX as usize;
 
 /// How the player clip was cut, for the log.
 #[derive(Debug, Default)]
@@ -30,6 +38,8 @@ pub struct Trimmed {
     pub brushes: usize,
     pub lowered: usize,
     pub removed: usize,
+    /// Brushes cut into columns of different heights.
+    pub split: usize,
 }
 
 /// Cuts every player-clip-only brush of `clip` down to the drawn geometry
@@ -39,7 +49,10 @@ pub fn trim(
     world: &PreparedWorld,
     sky_material: &dyn Fn(usize) -> bool,
 ) -> Trimmed {
+    // One target per column of each player-clip-only brush; a brush's
+    // columns are consecutive, listed in `columns` as (brush, first, count).
     let mut targets: Vec<(usize, [f32; 3], [f32; 3])> = Vec::new();
+    let mut columns: Vec<(usize, usize, usize)> = Vec::new();
     for (index, brush) in clip.brushes.iter().enumerate() {
         if brush.contents & CONTENTS_PLAYERCLIP == 0 || brush.contents & OTHER_PLAYER_SOLID != 0 {
             continue;
@@ -47,10 +60,18 @@ pub fn trim(
         let Some((min, max)) = axial_bounds(&brush.planes) else {
             continue;
         };
-        targets.push((index, min, max));
+        let first = targets.len();
+        // A sloped top (a ramp over stairs) stays whole: cut to what is
+        // drawn, its columns would turn the ramp back into steps.
+        if flat_topped(&brush.planes) {
+            targets.extend(column_boxes(min, max).into_iter().map(|(lo, hi)| (index, lo, hi)));
+        } else {
+            targets.push((index, min, max));
+        }
+        columns.push((index, first, targets.len() - first));
     }
     let mut report = Trimmed {
-        brushes: targets.len(),
+        brushes: columns.len(),
         ..Trimmed::default()
     };
     if targets.is_empty() {
@@ -108,22 +129,118 @@ pub fn trim(
     }
     static_model_triangles(world, &targets, &mut visit);
 
-    for (slot, (index, min, max)) in targets.iter().enumerate() {
-        let brush = &mut clip.brushes[*index];
-        match tops[slot] {
-            Some(top) if top + MARGIN >= max[2] => {}
-            Some(top) if top + MARGIN > min[2] + MARGIN => {
-                set_top(&mut brush.planes, top + MARGIN);
-                report.lowered += 1;
+    let mut added: Vec<asset_world::ClipBrush> = Vec::new();
+    let existing = clip.brushes.len();
+    for &(index, first, count) in &columns {
+        let cut = |slot: usize| cut_height(tops[slot], targets[slot].1[2], targets[slot].2[2]);
+        let heights: Vec<Option<f32>> = (first..first + count).map(cut).collect();
+        let whole_max = targets[first..first + count].iter().map(|t| t.2[2]).fold(f32::MIN, f32::max);
+        let tallest = heights.iter().flatten().copied().reduce(f32::max);
+        let even = heights.iter().all(|h| *h == heights[0]);
+        let brush = &mut clip.brushes[index];
+        let no_room = existing + added.len() + count > MAX_BRUSHES;
+        if count == 1 || even || no_room {
+            // One height for the whole brush.
+            match tallest {
+                Some(top) if top >= whole_max => {}
+                Some(top) => {
+                    set_top(&mut brush.planes, top);
+                    report.lowered += 1;
+                }
+                None => {
+                    brush.contents &= !CONTENTS_PLAYERCLIP;
+                    report.removed += 1;
+                }
             }
-            // Nothing drawn inside, or only the ground under it.
-            _ => {
-                brush.contents &= !CONTENTS_PLAYERCLIP;
-                report.removed += 1;
+            continue;
+        }
+        // Columns of different heights: the brush goes and each standing
+        // column (runs of equal height merged) takes its place.
+        let template = brush.clone();
+        brush.contents &= !CONTENTS_PLAYERCLIP;
+        report.split += 1;
+        let mut run: Option<(usize, Option<f32>)> = None;
+        let flush = |from: usize, to: usize, height: Option<f32>, added: &mut Vec<asset_world::ClipBrush>| {
+            let Some(top) = height else { return };
+            let lo = targets[first + from].1;
+            let hi = targets[first + to].2;
+            let mut part = template.clone();
+            set_box(&mut part.planes, [lo[0], lo[1], lo[2]], [hi[0], hi[1], top.min(hi[2])]);
+            added.push(part);
+        };
+        let row_of = |i: usize| targets[first + i].1[1].to_bits();
+        for i in 0..count {
+            match run {
+                Some((start, h)) if h == heights[i] && row_of(start) == row_of(i) => {}
+                Some((start, h)) => {
+                    flush(start, i - 1, h, &mut added);
+                    run = Some((i, heights[i]));
+                }
+                None => run = Some((i, heights[i])),
+            }
+        }
+        if let Some((start, h)) = run {
+            flush(start, count - 1, h, &mut added);
+        }
+    }
+    let skipped = super::in_place::add_brushes(clip, added);
+    if skipped > 0 {
+        diag::warn!(World, "sandbox: player clip: {skipped} column brushes did not fit");
+    }
+    report
+}
+
+/// Where a column's clip ends: `None` when nothing drawn stands in it (or
+/// only the ground under it), else the top of what is drawn (capped at the
+/// brush's own top).
+fn cut_height(top: Option<f32>, min_z: f32, max_z: f32) -> Option<f32> {
+    match top {
+        Some(top) if top + MARGIN >= max_z => Some(max_z),
+        Some(top) if top + MARGIN > min_z + MARGIN => Some(top + MARGIN),
+        _ => None,
+    }
+}
+
+/// A box's columns, at most [`MAX_COLUMNS`], in rows of increasing y.
+fn column_boxes(min: [f32; 3], max: [f32; 3]) -> Vec<([f32; 3], [f32; 3])> {
+    let (dx, dy) = (max[0] - min[0], max[1] - min[1]);
+    let mut width = COLUMN;
+    let count = |w: f32| ((dx / w).ceil().max(1.0) as usize, (dy / w).ceil().max(1.0) as usize);
+    while {
+        let (nx, ny) = count(width);
+        nx * ny > MAX_COLUMNS
+    } {
+        width *= 2.0;
+    }
+    let (nx, ny) = count(width);
+    let mut out = Vec::with_capacity(nx * ny);
+    for j in 0..ny {
+        let y0 = min[1] + j as f32 * width;
+        let y1 = if j + 1 == ny { max[1] } else { y0 + width };
+        for i in 0..nx {
+            let x0 = min[0] + i as f32 * width;
+            let x1 = if i + 1 == nx { max[0] } else { x0 + width };
+            out.push(([x0, y0, min[2]], [x1, y1, max[2]]));
+        }
+    }
+    out
+}
+
+/// Whether the only plane facing up is the box's own top.
+fn flat_topped(planes: &[[f32; 4]]) -> bool {
+    planes.iter().skip(6).all(|p| p[2] <= 0.01)
+}
+
+/// Sets a brush's six box planes to `min`..`max`.
+fn set_box(planes: &mut [[f32; 4]], min: [f32; 3], max: [f32; 3]) {
+    for plane in planes.iter_mut().take(6) {
+        for a in 0..3 {
+            let axial = (0..3).all(|k| (plane[k].abs() > 0.9999) == (k == a));
+            if axial {
+                plane[3] = if plane[a] > 0.0 { max[a] } else { -min[a] };
             }
         }
     }
-    report
 }
 
 /// A brush's axis-aligned bounds: its first six planes are the box.
@@ -325,7 +442,42 @@ fn mesh_triangles(mesh: &Mesh) -> Option<(Vec<[f32; 3]>, Vec<[u32; 3]>)> {
 
 #[cfg(test)]
 mod tests {
-    use super::highest_inside;
+    use super::{column_boxes, cut_height, highest_inside, set_box, MAX_COLUMNS};
+
+    #[test]
+    fn long_brush_is_cut_into_columns_that_cover_it() {
+        let cols = column_boxes([0.0, 0.0, 0.0], [1000.0, 32.0, 512.0]);
+        assert_eq!(cols.len(), 16);
+        assert_eq!(cols[0].0, [0.0, 0.0, 0.0]);
+        assert_eq!(cols[15].1, [1000.0, 32.0, 512.0]);
+        for w in cols.windows(2) {
+            assert_eq!(w[0].1[0], w[1].0[0]);
+        }
+        let huge = column_boxes([0.0; 3], [100_000.0, 100_000.0, 10.0]);
+        assert!(huge.len() <= MAX_COLUMNS);
+    }
+
+    #[test]
+    fn column_height_follows_what_is_drawn() {
+        assert_eq!(cut_height(None, 0.0, 512.0), None);
+        assert_eq!(cut_height(Some(0.0), 0.0, 512.0), None);
+        assert_eq!(cut_height(Some(100.0), 0.0, 512.0), Some(101.0));
+        assert_eq!(cut_height(Some(600.0), 0.0, 512.0), Some(512.0));
+    }
+
+    #[test]
+    fn set_box_moves_all_six_planes() {
+        let mut planes = vec![
+            [1.0, 0.0, 0.0, 10.0],
+            [-1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 10.0],
+            [0.0, -1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 10.0],
+            [0.0, 0.0, -1.0, 0.0],
+        ];
+        set_box(&mut planes, [2.0, 3.0, 4.0], [5.0, 6.0, 7.0]);
+        assert_eq!(super::axial_bounds(&planes), Some(([2.0, 3.0, 4.0], [5.0, 6.0, 7.0])));
+    }
 
     #[test]
     fn roof_above_brush_does_not_hold_up_player_clip() {

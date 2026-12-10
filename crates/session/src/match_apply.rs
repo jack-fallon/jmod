@@ -1415,10 +1415,11 @@ fn preflight_match_install(
         };
         diag::info!(
             Sim,
-            "sandbox: player clip {} brushes: {} lowered to what is drawn, {} removed",
+            "sandbox: player clip {} brushes: {} lowered to what is drawn, {} removed, {} cut into columns",
             trimmed.brushes,
             trimmed.lowered,
-            trimmed.removed
+            trimmed.removed,
+            trimmed.split
         );
         prepared.clip = Some(Arc::new(clip));
         prepared.world.sandbox_props = props;
