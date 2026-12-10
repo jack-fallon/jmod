@@ -34,7 +34,7 @@ const LOAD_LIMIT_SECS: f64 = 150.0;
 const NEAR_SPOT: f32 = 4.0;
 
 pub(crate) fn thumbs_dir() -> PathBuf {
-    layout::sandbox_maps_dir().parent().map_or_else(|| "thumbs".into(), |dir| dir.join("thumbs"))
+    layout::sandbox_data_dir().join("thumbs")
 }
 
 fn thumb_path(model: &str) -> PathBuf {

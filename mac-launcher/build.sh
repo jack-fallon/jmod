@@ -31,22 +31,6 @@ make_app() {
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
   cp "$OUT/launcher" "$app/Contents/MacOS/$exe"
   cp "$icon" "$app/Contents/Resources/AppIcon.icns"
-  local doc=""
-  if [ "$edition" != "fw" ]; then
-    # Opens map packs (the map editor's export) from Finder: .jmod, and Public Alpha 1's .jmodmap.
-    doc="  <key>CFBundleDocumentTypes</key><array><dict>
-    <key>CFBundleTypeName</key><string>jmod map pack</string>
-    <key>CFBundleTypeRole</key><string>Viewer</string>
-    <key>LSHandlerRank</key><string>Owner</string>
-    <key>LSItemContentTypes</key><array><string>com.jmod.mappack</string></array>
-  </dict></array>
-  <key>UTExportedTypeDeclarations</key><array><dict>
-    <key>UTTypeIdentifier</key><string>com.jmod.mappack</string>
-    <key>UTTypeDescription</key><string>jmod map pack</string>
-    <key>UTTypeConformsTo</key><array><string>public.json</string></array>
-    <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>jmod</string><string>jmodmap</string></array></dict>
-  </dict></array>"
-  fi
   local dev=""
   if [ "$MODE" != "--release" ]; then
     dev="  <key>JmodRoot</key><string>$ROOT</string>
@@ -69,7 +53,6 @@ make_app() {
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>JmodEdition</key><string>$edition</string>
-$doc
 $dev
 </dict>
 </plist>

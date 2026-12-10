@@ -457,39 +457,11 @@ fn menu_bar(ui: &mut Ui, editor: &mut Editor, catalog: Option<&SandboxPropCatalo
                 *action = Some(FileAction::Build(None));
             }
             ui.separator();
-            if ui.button("Export map pack").on_hover_text("This map and its picture as one .jmod file, to give someone (saves first)").clicked() {
-                if let Err(e) = editor.write(None, catalog) {
-                    editor.status = e;
-                } else if let Some(name) = editor.map.clone() {
-                    editor.status = match assets::sandbox::pack::export(&name) {
-                        Ok(path) => {
-                            let _ = std::process::Command::new("open").arg("-R").arg(&path).spawn();
-                            format!("packed `{name}` to {}", path.display())
-                        }
-                        Err(e) => e,
-                    };
-                }
+            if ui.button("Open Maps folder").on_hover_text("Your maps (.json) and their pictures (Thumbnails); copy a map's file to give it to someone").clicked() {
+                let dir = layout::sandbox_maps_dir();
+                let _ = std::fs::create_dir_all(&dir);
+                let _ = std::process::Command::new("open").arg(&dir).spawn();
             }
-            ui.menu_button("Import map pack", |ui| {
-                let packs = assets::sandbox::pack::list_packs();
-                if packs.is_empty() {
-                    ui.label(egui::RichText::new("No packs: put .jmod files in the packs folder.").weak());
-                }
-                for pack in packs {
-                    if ui.button(&pack).clicked() {
-                        match assets::sandbox::pack::import(&pack) {
-                            Ok(name) => *action = Some(FileAction::Open(name)),
-                            Err(e) => editor.status = e,
-                        }
-                    }
-                }
-                ui.separator();
-                if ui.button("Open the packs folder").clicked() {
-                    let dir = assets::sandbox::pack::packs_dir();
-                    let _ = std::fs::create_dir_all(&dir);
-                    let _ = std::process::Command::new("open").arg(&dir).spawn();
-                }
-            });
             ui.separator();
             if editor.playtest.is_some() {
                 if ui.add(egui::Button::new("Stop test / play").shortcut_text("F5")).clicked() {
@@ -1984,7 +1956,7 @@ fn map_picture(editor: &mut Editor) {
     let selection = std::mem::take(&mut editor.selection);
     editor.prefab_shot = Some(super::thumbs::PrefabShot {
         name: format!("map:{name}"),
-        path: Some(layout::sandbox_map_path(&name).with_extension("png")),
+        path: Some(layout::sandbox_map_picture_path(&name)),
         since: None,
         selection,
         done: Default::default(),

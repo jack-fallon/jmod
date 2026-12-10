@@ -148,8 +148,7 @@ pub fn library() -> Vec<String> {
 }
 
 fn index_path() -> PathBuf {
-    let maps = crate::sandbox::layout::sandbox_maps_dir();
-    maps.parent().unwrap_or(&maps).join("skin_index.json")
+    crate::sandbox::layout::sandbox_data_dir().join("skin_index.json")
 }
 
 /// The index, read from disk the first time; None until one is built.
@@ -330,8 +329,7 @@ static OTHER_INDEX: RwLock<Option<Arc<SkinIndex>>> = RwLock::new(None);
 static OTHER_BUILDING: Mutex<Option<(usize, usize)>> = Mutex::new(None);
 
 fn other_index_path() -> PathBuf {
-    let maps = crate::sandbox::layout::sandbox_maps_dir();
-    maps.parent().unwrap_or(&maps).join("outfit_index_other.json")
+    crate::sandbox::layout::sandbox_data_dir().join("outfit_index_other.json")
 }
 
 /// The MW3 and Black Ops soldier index; None until one is built.

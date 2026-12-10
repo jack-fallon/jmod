@@ -740,7 +740,7 @@ struct Prefs {
 }
 
 fn prefs_path() -> std::path::PathBuf {
-    layout::sandbox_maps_dir().parent().map_or_else(|| "editor.cfg".into(), |dir| dir.join("editor.cfg"))
+    layout::sandbox_data_dir().join("editor.cfg")
 }
 
 impl Editor {
@@ -1841,7 +1841,7 @@ pub(crate) fn retail_zones(menu: Option<&ui::MenuMapList>) -> Vec<String> {
 }
 
 fn favourites_path() -> std::path::PathBuf {
-    layout::sandbox_maps_dir().parent().map_or_else(|| "favourites.txt".into(), |dir| dir.join("favourites.txt"))
+    layout::sandbox_data_dir().join("favourites.txt")
 }
 
 fn load_favourites() -> std::collections::BTreeSet<String> {
@@ -1862,10 +1862,7 @@ const AUTOSAVE_SECONDS: f64 = 60.0;
 
 /// Where a map's unsaved work is kept: `iw4l-artifacts/sandbox/autosave/`.
 pub(crate) fn autosave_path(name: &str) -> std::path::PathBuf {
-    layout::sandbox_maps_dir()
-        .parent()
-        .map_or_else(|| "autosave".into(), |dir| dir.join("autosave"))
-        .join(format!("{name}.json"))
+    layout::sandbox_data_dir().join("autosave").join(format!("{name}.json"))
 }
 
 pub(crate) fn built_from_code(name: &str) -> bool {
@@ -2502,7 +2499,7 @@ fn script(editor: &mut Editor, args: &[String], catalog: Option<&assets::sandbox
                 let selection = std::mem::take(&mut editor.selection);
                 editor.prefab_shot = Some(thumbs::PrefabShot {
                     name: format!("map:{name}"),
-                    path: Some(layout::sandbox_map_path(&name).with_extension("png")),
+                    path: Some(layout::sandbox_map_picture_path(&name)),
                     since: None,
                     selection,
                     done: Default::default(),

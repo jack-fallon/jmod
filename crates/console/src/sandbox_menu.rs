@@ -2816,8 +2816,7 @@ pub(crate) fn follow_appearance(mut skin: ResMut<SkinChoice>, mut checked: Local
 }
 
 fn skin_path(file: &str) -> std::path::PathBuf {
-    let maps = assets::sandbox::layout::sandbox_maps_dir();
-    maps.parent().unwrap_or(&maps).join(file)
+    assets::sandbox::layout::sandbox_data_dir().join(file)
 }
 
 /// Where a wanted model is: on this map, or borrowed from another.

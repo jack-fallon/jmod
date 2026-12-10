@@ -4,7 +4,12 @@ Sandbox maps, Campaign & Spec Ops (`asset_transport::list_sp_maps`, names in
 files are under `IW4L_GAMES`) and Other (every other map the menu lists). A group's list (`sandbox_list_*` screens) picks a map on the first click
 (`GameSetupDraft::sandbox_pick`, previewed); START or clicking it again loads it in
 the `Sandbox` mode. `map sandbox_<name>` loads
-`iw4l-artifacts/sandbox/maps/<name>.json` (`map sandbox` = flatgrass; built-ins write theirs).
+`Maps/<name>.json` (`map sandbox` = flatgrass; built-ins write theirs). The folder is
+`IW4L_MAPS_DIR` (the launcher's: `Maps` beside the apps), else `Maps` in the working folder;
+pictures are `Maps/Thumbnails/<name>.png`, a game map's edits `Maps/Edits/<zone>.json`
+(`asset_transport::discover::sandbox_map_path`). Maps in Public Alpha 1's
+`iw4l-artifacts/sandbox/maps/` move there at start (`migrate_legacy_sandbox_maps`, and the
+launcher's `moveOldMaps`).
 Sandbox mode: no timer, score limit or class select; players spawn empty-handed
 (`sim::SANDBOX_UNARMED_CLASS`). Map scripts don't run, so SP maps have no enemies; they
 spawn at `info_player_start`. Also `sandbox map <zone>` / `IW4L_GAMETYPE=sandbox`.
@@ -400,13 +405,9 @@ swimming).
 - **Loose props** (`loose: true`): start un-frozen in play (held while the editor has the match).
 - **Starting guns** (`settings.primary` / `secondary`): replace each class's primary / secondary at
   spawn, in every mode (Match rules in the inspector).
-- **Map packs** (`sandbox/pack.rs`): File → Export map pack writes `<map>.jmod` (the map file and
-  its picture) to `iw4l-artifacts/sandbox/packs/`; File → Import map pack lists that folder and
-  unpacks into the maps folder (an existing map goes to `.json.bak`). A pack that is new or newer
-  than its `<pack>.imported` stamp is unpacked when the game starts (`pack::import_new`), and the
-  macOS launcher unpacks packs itself: **Import Map…**, or a `.jmod` opened from Finder.
+- **Sharing maps**: a map is its `.json` (and its picture); File → Open Maps folder shows them.
 - **Top view** (T): straight down on the selection. **Map pictures**: View → "Use this view as
-  the map's picture" writes `<map>.png` beside the map file; jmod.app shows it beside the map list.
+  the map's picture" writes `Thumbnails/<map>.png` in the maps folder; jmod.app shows it beside the map list.
 - **LAN map sharing** (`sandbox/share.rs`): a LAN host serves its current match snapshot on port 4434.
   The guest verifies the host certificate and loads the snapshot in memory. Models borrowed from other
   maps need the guest's own prop index (built when its editor first opens).

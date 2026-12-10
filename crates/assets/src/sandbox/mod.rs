@@ -8,7 +8,6 @@ pub mod host_models;
 pub mod gameplay;
 pub mod in_place;
 pub mod layout;
-pub mod pack;
 pub mod share;
 mod piece;
 pub mod player_clip;

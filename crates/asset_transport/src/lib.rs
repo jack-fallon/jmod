@@ -21,7 +21,7 @@ pub use discover::{
     folder_holds_game, game_install_root, game_root_for_zone, games_content_report,
     games_root_from_env, games_root_report, group_mp_maps, is_sandbox_zone, list_mp_maps,
     list_sp_maps, sp_map_title, list_sandbox_maps, load_dotenv, map_load_title,
-    peek_zone_version, sandbox_host_zone, sandbox_map_name, sandbox_map_path, sandbox_maps_dir,
+    peek_zone_version, sandbox_host_zone, sandbox_map_name, sandbox_map_path, sandbox_maps_dir, sandbox_data_dir, legacy_sandbox_maps_dir, sandbox_map_picture_path, migrate_legacy_sandbox_maps,
     sandbox_zone_for_map, set_game_folders, split_zone_key, zone_game_for_path, zone_version,
 };
 pub use ipak::{IPak, ipak_name_hash};

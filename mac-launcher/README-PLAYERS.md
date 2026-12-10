@@ -23,8 +23,8 @@ Activision, Infinity Ward, Treyarch, or any other rights holder.
 
 ## Install
 
-1. Unzip and drag **jmod.app** (and **Future Warfare.app**, if you want it) into
-   **Applications**.
+1. Unzip and drag the **jmod** folder into **Applications** (or anywhere you like). Keep
+   the apps in that folder: your maps go in its **Maps** folder, beside them.
 2. These builds are not signed with an Apple Developer ID yet, so macOS stops them the
    first time:
    - **macOS 15 (Sequoia) and later:** open the app; it is blocked. Then go to
@@ -35,7 +35,7 @@ Activision, Infinity Ward, Treyarch, or any other rights holder.
    - **Terminal alternative** (any version): remove the download quarantine flag:
 
      ```bash
-     xattr -dr com.apple.quarantine /Applications/jmod.app
+     xattr -dr com.apple.quarantine /Applications/jmod
      ```
 
    You only need to do this once per app.
@@ -60,19 +60,37 @@ a few minutes on older Intel Macs. Later launches are faster.
 
 | What | Where |
 |---|---|
-| Launcher choices, logs, sandbox maps, classes, LAN keys | `~/Library/Application Support/jmod/` (or `Future Warfare/`) |
+| Sandbox maps | `Maps` in the jmod folder (see [Maps](#maps)) |
+| Launcher choices, logs, classes, LAN keys | `~/Library/Application Support/jmod/` (or `Future Warfare/`) |
 | Game settings | `~/.config/iw4l/settings.cfg` (Future Warfare: `future-warfare-settings.cfg`) |
 | Minecraft's files (downloaded from Mojang on first use) | `~/Library/Application Support/jmod/iw4l-artifacts/minecraft-26.3` |
 
-Nothing is written inside the app, so you can replace it with a newer version without
-losing anything. The apps never update themselves; when a newer release is out, the app's
+To update, replace **jmod.app** and **Future Warfare.app** in the jmod folder with the new
+ones. Don't replace the whole folder, or its **Maps** folder goes with it. The apps never update themselves; when a newer release is out, the app's
 window says so and **Release Page** opens it.
 
-## Sharing maps
+## Maps
 
-In the map editor, **File → Export map pack** saves the map and its picture as one
-`.jmod` file. To play someone else's, double-click their `.jmod` or use
-**Import Map…** in the app's window; it appears in the Sandbox map list.
+Sandbox maps are `.json` files in the **Maps** folder (**Maps Folder…** in the app's window
+opens it):
+
+```text
+jmod/
+  jmod.app
+  Future Warfare.app
+  Maps/
+    rooftops.json          a Sandbox map
+    Thumbnails/
+      rooftops.png         its picture in the map list (optional, same name)
+    Edits/
+      mp_rust.json         your changes to a game's own map
+```
+
+To share a map, send its `.json` (and its picture, if it has one). To add someone else's,
+put it in **Maps** (and the picture in **Maps/Thumbnails**). It shows up in the Sandbox
+map list the next time the app opens.
+
+A map made from a game's props needs that game installed to play it.
 
 ## Reporting a bug
 

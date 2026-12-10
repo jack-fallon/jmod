@@ -1,4 +1,4 @@
-//! Sandbox map files: `iw4l-artifacts/sandbox/maps/<name>.json`. A map is a
+//! Sandbox map files: `Maps/<name>.json` (see `sandbox_maps_dir`). A map is a
 //! host zone (sky, sun, materials), boxes of world geometry, props placed at
 //! start, and spawns. Missing fields take their defaults, so a file can be as
 //! small as `{"blocks": [...]}`.
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 pub use asset_transport::{
     SANDBOX_DEFAULT_HOST, SANDBOX_DEFAULT_MAP, list_sandbox_maps, sandbox_map_name,
-    sandbox_map_path, sandbox_maps_dir, sandbox_zone_for_map,
+    sandbox_map_path, sandbox_maps_dir, sandbox_data_dir, sandbox_map_picture_path, migrate_legacy_sandbox_maps, sandbox_zone_for_map,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -2144,7 +2144,7 @@ impl Prefab {
 }
 
 pub fn prefabs_dir() -> std::path::PathBuf {
-    sandbox_maps_dir().parent().map_or_else(|| "prefabs".into(), |dir| dir.join("prefabs"))
+    sandbox_data_dir().join("prefabs")
 }
 
 /// The saved prefabs' names, sorted: `name`, or `folder/name` for one in a

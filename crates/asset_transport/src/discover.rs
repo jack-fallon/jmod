@@ -612,12 +612,78 @@ pub fn sandbox_zone_for_map(name: &str) -> String {
     }
 }
 
+/// Players' maps: `IW4L_MAPS_DIR` (the launcher's `Maps` folder, beside the
+/// apps), else `Maps` in the working folder. Layout:
+///
+/// ```text
+/// Maps/<name>.json              a Sandbox map
+/// Maps/Thumbnails/<name>.png    its picture (optional)
+/// Maps/Edits/<zone>.json        changes made to a game's own map
+/// Maps/Edits/Thumbnails/<zone>.png
+/// ```
 pub fn sandbox_maps_dir() -> PathBuf {
-    Path::new("iw4l-artifacts").join("sandbox").join("maps")
+    std::env::var_os("IW4L_MAPS_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map_or_else(|| PathBuf::from("Maps"), PathBuf::from)
 }
 
+/// The game's own Sandbox files (prefabs, autosaves, skins, editor settings).
+pub fn sandbox_data_dir() -> PathBuf {
+    Path::new("iw4l-artifacts").join("sandbox")
+}
+
+/// Where maps were kept before they moved to `Maps` (Public Alpha 1).
+pub fn legacy_sandbox_maps_dir() -> PathBuf {
+    sandbox_data_dir().join("maps")
+}
+
+/// A map file. `edits_<zone>` names a game map's changes, in `Edits/<zone>`.
 pub fn sandbox_map_path(name: &str) -> PathBuf {
-    sandbox_maps_dir().join(format!("{name}.json"))
+    match name.strip_prefix("edits_").filter(|zone| !zone.is_empty()) {
+        Some(zone) => sandbox_maps_dir().join("Edits").join(format!("{zone}.json")),
+        None => sandbox_maps_dir().join(format!("{name}.json")),
+    }
+}
+
+/// A map's picture, in the `Thumbnails` folder beside its file.
+pub fn sandbox_map_picture_path(name: &str) -> PathBuf {
+    let file = sandbox_map_path(name);
+    let stem = file.file_stem().map(ToOwned::to_owned).unwrap_or_default();
+    let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    dir.join("Thumbnails").join(stem).with_extension("png")
+}
+
+/// Moves maps from the old folder into `Maps` (pictures into `Thumbnails`,
+/// `edits_<zone>` into `Edits`). A file already in `Maps` is never replaced;
+/// its old copy stays where it was. Returns how many files moved.
+pub fn migrate_legacy_sandbox_maps() -> usize {
+    let old = legacy_sandbox_maps_dir();
+    let Ok(entries) = std::fs::read_dir(&old) else { return 0 };
+    let mut moved = 0;
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        let (Some(stem), Some(ext)) = (
+            path.file_stem().and_then(|s| s.to_str()),
+            path.extension().and_then(|s| s.to_str()),
+        ) else {
+            continue;
+        };
+        let target = match ext {
+            "json" => sandbox_map_path(stem),
+            "png" => sandbox_map_picture_path(stem),
+            _ => continue,
+        };
+        if target.exists() {
+            continue;
+        }
+        if let Some(dir) = target.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let done = std::fs::rename(&path, &target).is_ok()
+            || (std::fs::copy(&path, &target).is_ok() && std::fs::remove_file(&path).is_ok());
+        moved += usize::from(done);
+    }
+    moved
 }
 
 /// Saved sandbox maps, by file stem.
@@ -1197,4 +1263,21 @@ fn language_archive(
         .ok_or("language prefix")?;
     let dir = chosen.parent().ok_or("language directory")?;
     Ok((dir.to_path_buf(), prefix.to_owned()))
+}
+
+#[cfg(test)]
+mod maps_folder_tests {
+    use super::*;
+
+    #[test]
+    fn maps_edits_and_pictures_have_their_own_folders() {
+        // SAFETY: no other test in this crate reads IW4L_MAPS_DIR.
+        unsafe { std::env::set_var("IW4L_MAPS_DIR", "/m") };
+        assert_eq!(sandbox_map_path("rooftops"), Path::new("/m/rooftops.json"));
+        assert_eq!(sandbox_map_picture_path("rooftops"), Path::new("/m/Thumbnails/rooftops.png"));
+        assert_eq!(sandbox_map_path("edits_mp_rust"), Path::new("/m/Edits/mp_rust.json"));
+        assert_eq!(sandbox_map_picture_path("edits_mp_rust"), Path::new("/m/Edits/Thumbnails/mp_rust.png"));
+        assert_eq!(sandbox_map_path("edits_"), Path::new("/m/edits_.json"));
+        unsafe { std::env::remove_var("IW4L_MAPS_DIR") };
+    }
 }

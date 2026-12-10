@@ -76,8 +76,12 @@ done
 
 bash "$HERE/build.sh" --release
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$HERE/build/release/jmod.app/Contents/Info.plist")"
-OUT="$DIST/jmod-${TAG:-$VERSION}-macos-$ARCH"
-rm -rf "$OUT"; mkdir -p "$OUT"
+# The zip is named for the version; inside it is one folder, jmod, that
+# players keep whole (the apps find their Maps folder beside them).
+BASE="jmod-${TAG:-$VERSION}-macos-$ARCH"
+STAGE="$DIST/$BASE"
+OUT="$STAGE/jmod"
+rm -rf "$STAGE"; mkdir -p "$OUT"
 
 put_binary() {  # name dest
   local inputs=() a
@@ -99,7 +103,7 @@ for app in "jmod" "Future Warfare"; do
   [ -n "${TAG:-}" ] && /usr/libexec/PlistBuddy -c "Add :JmodReleaseTag string $TAG" "$dst/Contents/Info.plist"
   put_binary iw4l "$dst/Contents/MacOS/iw4l"
   put_binary iw4l-master "$dst/Contents/MacOS/iw4l-master"
-  maps="$dst/Contents/Resources/iw4l-artifacts/sandbox/maps"
+  maps="$dst/Contents/Resources/Maps"
   mkdir -p "$maps"
   cp "$HERE/defaults/sandbox/maps/"*.json "$maps/"
   licenses "$dst/Contents/Resources/Licenses"
@@ -133,9 +137,9 @@ while IFS= read -r -d '' file; do
   fi
 done < <(find "$OUT" -type f -print0)
 
-(cd "$DIST" && rm -f "$(basename "$OUT").zip" && ditto -c -k --norsrc --noextattr --noqtn --keepParent "$(basename "$OUT")" "$(basename "$OUT").zip")
+(cd "$STAGE" && rm -f "$DIST/$BASE.zip" && ditto -c -k --norsrc --noextattr --noqtn --keepParent jmod "$DIST/$BASE.zip")
 echo
 for app in "jmod" "Future Warfare"; do
   printf '%-16s %s  [%s]\n' "$app.app" "$(du -sh "$OUT/$app.app" | cut -f1)" "$(lipo -archs "$OUT/$app.app/Contents/MacOS/iw4l")"
 done
-echo "zip: $DIST/$(basename "$OUT").zip ($(du -h "$DIST/$(basename "$OUT").zip" | cut -f1))"
+echo "zip: $DIST/$BASE.zip ($(du -h "$DIST/$BASE.zip" | cut -f1))"

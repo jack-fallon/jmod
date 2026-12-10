@@ -11,6 +11,9 @@
 
 # Runtime output next to the binary / cwd.
 iw4l-artifacts
+# Players' maps (a dev checkout's own, and what tests write).
+/Maps/
+/crates/*/Maps/
 
 # Agent working memory. None of it is the product: the artifacts, the externals,
 # the agent clones and the RE tooling and its bases all stay on this machine.

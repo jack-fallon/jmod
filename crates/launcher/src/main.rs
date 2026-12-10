@@ -43,13 +43,10 @@ fn main() {
     }
     let artifacts = ensure_artifacts_dir().unwrap_or_else(|e| diag::exit_launch_error(&e));
     announce_log(diag::init_log(&artifacts));
-    // Map packs handed to the launcher (or dropped in the packs folder).
-    let (imported, failed) = assets::sandbox::pack::import_new();
-    for name in imported {
-        diag::info!(World, "map pack: imported `{name}`");
-    }
-    for line in failed {
-        diag::warn!(World, "map pack: {line}");
+    // Maps kept in Public Alpha 1's folder move to `Maps`.
+    let moved = assets::sandbox::layout::migrate_legacy_sandbox_maps();
+    if moved > 0 {
+        diag::info!(World, "maps: moved {moved} files to {}", assets::sandbox::layout::sandbox_maps_dir().display());
     }
     let (mode, acceptance) =
         bootstrap::parse_cli(args.into_iter()).unwrap_or_else(|e| diag::exit_launch_error(&e));
