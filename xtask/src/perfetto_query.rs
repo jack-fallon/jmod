@@ -266,7 +266,7 @@ fn resolve_trace_path(root: &Path, arg: Option<&Path>) -> Result<PathBuf, String
                 return Ok(abs);
             }
             let as_run = root
-                .join("iw4l-artifacts/runs")
+                .join("Data/runs")
                 .join(path)
                 .join("trace.pftrace");
             if as_run.is_file() {
@@ -275,7 +275,7 @@ fn resolve_trace_path(root: &Path, arg: Option<&Path>) -> Result<PathBuf, String
             Err(format!("no such trace: {}", path.display()))
         }
         None => newest_trace(root).ok_or_else(|| {
-            "no trace.pftrace under iw4l-artifacts/runs — record with IW4L_PERF=1 (docs/PERF.md)"
+            "no trace.pftrace under Data/runs — record with JMOD_PERF=1 (docs/PERF.md)"
                 .into()
         }),
     }?;
@@ -299,7 +299,7 @@ pub fn ensure_trace_health(root: &Path, processor: &Path, trace: &Path) -> Resul
 }
 
 fn newest_trace(root: &Path) -> Option<PathBuf> {
-    let dir = root.join("iw4l-artifacts").join("runs");
+    let dir = root.join("Data").join("runs");
     let mut best: Option<(SystemTime, PathBuf)> = None;
     for run in std::fs::read_dir(dir).ok()?.flatten() {
         let trace = run.path().join("trace.pftrace");
@@ -381,7 +381,7 @@ fn require_manifest_focus(trace: &Path) -> Result<(), String> {
     match value.get("focus").and_then(serde_json::Value::as_str) {
         Some(focus) if !focus.is_empty() => Ok(()),
         _ => Err(format!(
-            "MISSING manifest focus: render_owner.sql requires a run recorded with IW4L_PERF_FOCUS=script_model:<id> ({})",
+            "MISSING manifest focus: render_owner.sql requires a run recorded with JMOD_PERF_FOCUS=script_model:<id> ({})",
             path.display()
         )),
     }
@@ -403,7 +403,7 @@ pub fn resolve_processor(root: &Path) -> Result<PathBuf, String> {
             return Ok(path);
         }
     }
-    let cached = root.join("iw4l-artifacts/tools/trace_processor");
+    let cached = root.join("Data/tools/trace_processor");
     if cached.is_file() {
         return Ok(cached);
     }

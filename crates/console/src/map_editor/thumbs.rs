@@ -1,7 +1,7 @@
 //! Asset browser thumbnails: each prop photographed in the game's own
 //! renderer. "Make thumbnails" places the props one by one high above the
 //! map, points the editor camera at each, captures the frame, and keeps the
-//! middle of the view as a small PNG in `iw4l-artifacts/sandbox/thumbs/`.
+//! middle of the view as a small PNG in `Data/sandbox/thumbs/`.
 //! The browser shows a prop's picture once it has one.
 
 use std::collections::HashMap;

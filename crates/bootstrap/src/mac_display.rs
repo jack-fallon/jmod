@@ -66,7 +66,7 @@ pub(crate) fn track_display(
         };
         if !*launch_positioned {
             *launch_positioned = true;
-            if let Some(id) = std::env::var("IW4L_MONITOR_ID")
+            if let Some(id) = std::env::var("JMOD_MONITOR_ID")
                 .ok()
                 .and_then(|id| id.parse().ok())
             {

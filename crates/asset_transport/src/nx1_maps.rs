@@ -84,9 +84,9 @@ pub fn installed_campaign_maps() -> Vec<String> {
 
 pub fn map_path(key: &str) -> Result<PathBuf, String> {
     let stem = map_stem(key).ok_or_else(|| format!("invalid NX1 map key `{key}`"))?;
-    let root = std::env::var_os("IW4L_NX1_ASSETS")
+    let root = std::env::var_os("JMOD_NX1_ASSETS")
         .map(PathBuf::from)
-        .ok_or("set IW4L_NX1_ASSETS to the directory containing NX1 map fastfiles")?;
+        .ok_or("set JMOD_NX1_ASSETS to the directory containing NX1 map fastfiles")?;
     zone_path(&root, stem)
 }
 
@@ -104,7 +104,7 @@ pub fn zone_path(root: &Path, stem: &str) -> Result<PathBuf, String> {
 }
 
 pub fn host_zone() -> String {
-    std::env::var("IW4L_NX1_HOST")
+    std::env::var("JMOD_NX1_HOST")
         .ok()
         .filter(|host| host.starts_with("iw4:mp_") && !host.contains(['/', '\\']))
         .unwrap_or_else(|| "iw4:mp_rust".to_owned())

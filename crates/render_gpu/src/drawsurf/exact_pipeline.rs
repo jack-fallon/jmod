@@ -267,7 +267,7 @@ fn build_port(
         .into_iter()
         .map(|(slot, plan)| (slot, scoped_gpu_build(device, &plan.label, || build_pipeline(device, &shader, &plan))))
         .collect();
-    if std::env::var_os("IW4L_PIPELINE_TIMING").is_some() {
+    if std::env::var_os("JMOD_PIPELINE_TIMING").is_some() {
         diag::info!(
             World,
             "pipeline build: {label} module_ms={module_ms:.1} pipelines={n} total_ms={:.1}",

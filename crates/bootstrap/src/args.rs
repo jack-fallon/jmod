@@ -43,7 +43,7 @@ fn parse_acceptance_flag(
                 }
                 _ => {
                     return Err(format!(
-                        "usage: iw4l --render-acceptance <artifact-dir> map <zone>\n\
+                        "usage: jmod-game --render-acceptance <artifact-dir> map <zone>\n\
                          env alternative: {env}=<artifact-dir>\n\
                          expected maps later: {maps}",
                         env = ACCEPTANCE_ENV,
@@ -72,29 +72,29 @@ fn parse_acceptance_flag(
     Ok((out, acceptance))
 }
 
-const USAGE: &str = "usage: iw4l [--cmds '<script>'] map <zone> | menu | play <demo>\n       iw4l editor [sandbox map]\n       iw4l export-gltf <zone>\n       iw4l --help";
+const USAGE: &str = "usage: jmod-game [--cmds '<script>'] map <zone> | menu | play <demo>\n       jmod-game editor [sandbox map]\n       jmod-game export-gltf <zone>\n       jmod-game --help";
 
 pub fn parse_launch_args(mut args: impl Iterator<Item = String>) -> Result<LaunchMode, String> {
     match args.next().as_deref() {
         Some("--help") | Some("-h") => Err(USAGE.into()),
         Some("map") => {
             let Some(zone) = args.next().filter(|z| !z.is_empty()) else {
-                return Err("usage: iw4l map <zone> [--cmds '<script>']".into());
+                return Err("usage: jmod-game map <zone> [--cmds '<script>']".into());
             };
             Ok(LaunchMode::Map(zone))
         }
         Some("export-gltf") => {
             let Some(zone) = args.next().filter(|zone| !zone.is_empty()) else {
-                return Err("usage: iw4l export-gltf <zone>".into());
+                return Err("usage: jmod-game export-gltf <zone>".into());
             };
             if args.next().is_some() {
-                return Err("usage: iw4l export-gltf <zone>".into());
+                return Err("usage: jmod-game export-gltf <zone>".into());
             }
             Ok(LaunchMode::ExportGltf(zone))
         }
         Some("menu") => {
             if args.next().is_some() {
-                return Err("usage: iw4l menu [--cmds '<script>']".into());
+                return Err("usage: jmod-game menu [--cmds '<script>']".into());
             }
             Ok(LaunchMode::Menu)
         }
@@ -107,7 +107,7 @@ pub fn parse_launch_args(mut args: impl Iterator<Item = String>) -> Result<Launc
 }
 
 fn parse_play_args(args: impl Iterator<Item = String>) -> Result<LaunchMode, String> {
-    let usage = "usage: iw4l play <demo> [--zone <zone>] [--cmds '<script>']";
+    let usage = "usage: jmod-game play <demo> [--zone <zone>] [--cmds '<script>']";
     let mut name = None;
     let mut zone_override = None;
     let mut iter = args.peekable();

@@ -78,7 +78,7 @@ fn parse_args(root: &Path) -> Result<Args, String> {
         seed: None,
         replay: None,
         cache: CacheMode::Cold,
-        bin: root.join("target/play/iw4l"),
+        bin: root.join("target/play/jmod-game"),
     };
     while let Some(flag) = it.next() {
         let mut value = || it.next().ok_or(format!("{flag} needs a value"));
@@ -244,7 +244,7 @@ fn run(root: &Path, args: &Args) -> Result<bool, String> {
         .any(|m| m.split_once(':').is_some_and(|(_, z)| z == SCENARIO.map_a));
 
     let run_id = format!("{}-{seed:016x}", utc_stamp());
-    let run_dir = root.join("iw4l-artifacts/approved-tests").join(&run_id);
+    let run_dir = root.join("Data/approved-tests").join(&run_id);
     std::fs::create_dir_all(run_dir.parent().expect("has parent"))
         .map_err(|e| format!("create run root: {e}"))?;
     std::fs::create_dir(&run_dir).map_err(|e| format!("create {}: {e}", run_dir.display()))?;
@@ -320,8 +320,8 @@ fn run(root: &Path, args: &Args) -> Result<bool, String> {
         cwd: &run_dir,
         args: child_args,
         env: vec![
-            ("IW4L_PERF", "1".into()),
-            ("IW4L_GAMETYPE", SCENARIO.gametype.into()),
+            ("JMOD_PERF", "1".into()),
+            ("JMOD_GAMETYPE", SCENARIO.gametype.into()),
         ],
         phase_timeout: Duration::from_secs(SCENARIO.phase_timeout_secs),
         quit_timeout: Duration::from_secs(SCENARIO.quit_timeout_secs),
@@ -338,7 +338,7 @@ fn run(root: &Path, args: &Args) -> Result<bool, String> {
 }
 
 fn prepare_cache(root: &Path, run_dir: &Path, mode: CacheMode) -> Result<Value, String> {
-    let child_artifacts = run_dir.join("iw4l-artifacts");
+    let child_artifacts = run_dir.join("Data");
     let child_cache = child_artifacts.join("cache");
     let uncontrolled = json!([
         "OS page cache",
@@ -352,13 +352,13 @@ fn prepare_cache(root: &Path, run_dir: &Path, mode: CacheMode) -> Result<Value, 
                 "mode": "cold",
                 "cold_load": cold,
                 "root": child_cache.display().to_string(),
-                "reset": ["every IW4L-managed loading product: iw4l-artifacts/cache (localize, mips, nav, wgsl, xwma_pcm) starts empty in the run directory"],
-                "kept": ["the repository's iw4l-artifacts/cache, untouched", ".env and the games root"],
+                "reset": ["every jmod-managed loading product: Data/cache (localize, mips, nav, wgsl, xwma_pcm) starts empty in the run directory"],
+                "kept": ["the repository's Data/cache, untouched", ".env and the games root"],
                 "not_controlled": uncontrolled,
             }))
         }
         CacheMode::Shared => {
-            let shared = root.join("iw4l-artifacts/cache");
+            let shared = root.join("Data/cache");
             std::fs::create_dir_all(&child_artifacts)
                 .map_err(|e| format!("create {}: {e}", child_artifacts.display()))?;
             std::os::unix::fs::symlink(&shared, &child_cache)
@@ -368,7 +368,7 @@ fn prepare_cache(root: &Path, run_dir: &Path, mode: CacheMode) -> Result<Value, 
                 "cold_load": false,
                 "root": shared.display().to_string(),
                 "reset": [],
-                "kept": ["the repository's iw4l-artifacts/cache, reused and written to"],
+                "kept": ["the repository's Data/cache, reused and written to"],
                 "not_controlled": uncontrolled,
             }))
         }

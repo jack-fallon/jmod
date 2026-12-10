@@ -439,7 +439,7 @@ fn load(root: &Path, trace: &Path) -> Result<Vec<Row>, String> {
     )?;
     if table.rows.is_empty() {
         return Err(
-            "no player_tick events — recording off (need IW4L_PERF=1) or PublishSnapshot never ran"
+            "no player_tick events — recording off (need JMOD_PERF=1) or PublishSnapshot never ran"
                 .into(),
         );
     }

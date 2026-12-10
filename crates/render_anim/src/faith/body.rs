@@ -43,7 +43,7 @@ impl BodyAnims {
     /// The tree's indices; `None` until MW2's animation tree is compiled.
     pub(super) fn resolve(tree: &assets::CompiledAnimTreeDefinition) -> Option<Self> {
         let find = |names: &[&str]| names.iter().find_map(|n| tree.index_of(n));
-        if std::env::var_os("IW4L_FAITH_ANIMS").is_some() {
+        if std::env::var_os("JMOD_FAITH_ANIMS").is_some() {
             let names: Vec<&str> = (0..tree.node_count() as u16)
                 .filter_map(|i| tree.node(i).map(|n| n.name.as_str()))
                 .filter(|n| ["prone", "crawl", "fall", "jump", "air", "dive", "swim", "climb", "ladder", "death", "pain", "flip", "roll", "hang"].iter().any(|k| n.contains(k)))
@@ -196,11 +196,11 @@ enum AirTrick {
 const LANDING_TIME: f32 = 0.7;
 const LANDING_AFTER: f32 = 1.5;
 
-/// `IW4L_SPIDER_LANDING_AFTER` overrides the fall a landing needs (tests).
+/// `JMOD_SPIDER_LANDING_AFTER` overrides the fall a landing needs (tests).
 fn landing_after() -> f32 {
     static AFTER: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     *AFTER.get_or_init(|| {
-        std::env::var("IW4L_SPIDER_LANDING_AFTER").ok().and_then(|v| v.parse().ok()).unwrap_or(LANDING_AFTER)
+        std::env::var("JMOD_SPIDER_LANDING_AFTER").ok().and_then(|v| v.parse().ok()).unwrap_or(LANDING_AFTER)
     })
 }
 

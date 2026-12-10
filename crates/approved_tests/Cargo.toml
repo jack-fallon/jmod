@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 publish = false
-description = "The owner-approved end-to-end scenarios, run against a real iw4l process. Nothing else."
+description = "The owner-approved end-to-end scenarios, run against a real jmod-game process. Nothing else."
 
 [dependencies]
 asset_transport.workspace = true

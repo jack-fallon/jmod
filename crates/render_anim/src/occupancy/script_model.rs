@@ -177,7 +177,7 @@ impl RenderFocus {
     }
 }
 
-const PERF_FOCUS_ENV: &str = "IW4L_PERF_FOCUS";
+const PERF_FOCUS_ENV: &str = "JMOD_PERF_FOCUS";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RenderFocusSelector {
@@ -200,7 +200,7 @@ impl RenderFocusSelect {
         };
         if !perf::recording() {
             return Err(format!(
-                "{PERF_FOCUS_ENV} requires IW4L_PERF=1; focused facts exist only in .pftrace"
+                "{PERF_FOCUS_ENV} requires JMOD_PERF=1; focused facts exist only in .pftrace"
             ));
         }
         let (kind, id) = raw.split_once(':').ok_or_else(|| {

@@ -14,7 +14,7 @@
 //   JmodEdition  "jmod" (default) or "fw"
 //   JmodRoot     the game's working folder (dev builds: the iw4L checkout);
 //                default ~/Library/Application Support/<app name>
-//   JmodGame     the game executable; default Contents/MacOS/iw4l
+//   JmodGame     the game executable; default Contents/MacOS/jmod-game
 //
 // Flags: --no-launcher (straight into the game with the saved choices),
 //        --preview=<png> / --setup-preview=<png> (draw the dialog or the
@@ -239,6 +239,11 @@ static NSDictionary<NSString *, NSString *> *readDotenv(NSString *path) {
         if ([key hasPrefix:@"export "]) key = [[key substringFromIndex:7] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
         NSString *value = [[line substringFromIndex:eq.location + 1] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
         value = [value stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"\""]];
+        // Settings were IW4L_* before they were JMOD_*; an old .env still counts.
+        if ([key hasPrefix:@"IW4L_"]) {
+            key = [@"JMOD_" stringByAppendingString:[key substringFromIndex:5]];
+            if (env[key]) continue;
+        }
         env[key] = value;
     }
     return env;
@@ -319,11 +324,12 @@ static NSString *originalBundlePath(void) {
 @interface App : NSObject
 @property BOOL fw;
 @property NSString *name;          // "jmod" / "Future Warfare"
-@property NSString *support;       // ~/Library/Application Support/<name>
-@property NSString *root;          // the game's working folder
-@property NSString *maps;          // players' maps: Maps beside the apps
+@property NSString *support;       // ~/Library/Application Support/<name> (Public Alpha 1's place)
+@property NSString *jmod;          // the jmod folder: beside the apps (dev: the checkout)
+@property NSString *root;          // the game's working folder (jmod, or jmod/Future Warfare)
+@property NSString *maps;          // players' maps: jmod/Maps
 @property NSString *game;          // the game executable
-@property NSString *master;        // iw4l-master beside it
+@property NSString *master;        // jmod-master beside it
 @property NSString *configPath;
 @property NSMutableDictionary *config;  // games{key:path}, nx1, prefs{}
 @property NSDictionary *dotenv;    // the dev checkout's .env, if any
@@ -340,72 +346,83 @@ static NSString *originalBundlePath(void) {
         _support = scratch.length ? [scratch stringByAppendingPathComponent:_name]
             : [[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support"] stringByAppendingPathComponent:_name];
         NSString *root = [bundle objectForInfoDictionaryKey:@"JmodRoot"];
-        _root = root.length ? root.stringByExpandingTildeInPath : _support;
+        BOOL dev = root.length > 0;
+        _jmod = dev ? root.stringByExpandingTildeInPath : [self jmodFolder];
+        // Future Warfare keeps its own settings, logs and data in a folder of its
+        // own inside the jmod folder; maps are shared.
+        _root = _fw && !dev ? [_jmod stringByAppendingPathComponent:_name] : _jmod;
+        NSString *customMaps = NSProcessInfo.processInfo.environment[@"JMOD_MAPS_DIR"];
+        _maps = customMaps.length ? customMaps.stringByExpandingTildeInPath : [_jmod stringByAppendingPathComponent:@"Maps"];
         NSString *game = [bundle objectForInfoDictionaryKey:@"JmodGame"];
-        _game = game.length ? game.stringByExpandingTildeInPath : [bundle.executablePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"iw4l"];
-        _master = [_game.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"iw4l-master"];
-        _configPath = [_support stringByAppendingPathComponent:@"launcher.plist"];
+        _game = game.length ? game.stringByExpandingTildeInPath : [bundle.executablePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"jmod-game"];
+        _master = [_game.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"jmod-master"];
+        _configPath = [[_root stringByAppendingPathComponent:@"Settings"] stringByAppendingPathComponent:@"launcher.plist"];
         _dotenv = readDotenv([_root stringByAppendingPathComponent:@".env"]);
+        [self moveOldInstall];
         NSDictionary *saved = [NSDictionary dictionaryWithContentsOfFile:_configPath];
         _config = saved ? [saved mutableCopy] : [NSMutableDictionary dictionary];
         _config[@"games"] = [(_config[@"games"] ?: @{}) mutableCopy];
         _config[@"prefs"] = [(_config[@"prefs"] ?: @{}) mutableCopy];
-        _maps = [self mapsFolder];
         if (!saved) [self seed];
-        [self moveOldMaps];
         [self seedArtifacts];
     }
     return self;
 }
 
-// Players' maps live in a Maps folder beside the apps (the jmod folder), where
-// they are easy to find, add and share. A dev build uses Maps in its checkout.
-// An app copied loose into Applications uses Applications/jmod/Maps; a folder
-// it cannot write to, Maps in Application Support.
-- (NSString *)mapsFolder {
-    NSString *custom = NSProcessInfo.processInfo.environment[@"IW4L_MAPS_DIR"];
-    if (custom.length) return custom.stringByExpandingTildeInPath;
-    if ([[NSBundle.mainBundle objectForInfoDictionaryKey:@"JmodRoot"] length])
-        return [self.root stringByAppendingPathComponent:@"Maps"];
+// The jmod folder holds the apps and everything a player keeps: Maps,
+// Screenshots, Logs, Settings and Data (crates/diag/src/home.rs). An app
+// copied loose into Applications uses Applications/jmod; a folder it cannot
+// write to, Application Support.
+- (NSString *)jmodFolder {
     NSString *folder = originalBundlePath().stringByDeletingLastPathComponent;
     if ([folder.lastPathComponent isEqual:@"Applications"])
         folder = [folder stringByAppendingPathComponent:@"jmod"];
-    NSString *maps = [folder stringByAppendingPathComponent:@"Maps"];
     NSFileManager *files = NSFileManager.defaultManager;
-    [files createDirectoryAtPath:maps withIntermediateDirectories:YES attributes:nil error:nil];
-    if ([files isWritableFileAtPath:maps]) return maps;
-    return [self.support stringByAppendingPathComponent:@"Maps"];
+    [files createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
+    if ([files isWritableFileAtPath:folder]) return folder;
+    return self.support;
 }
 
-// Public Alpha 1 kept maps in iw4l-artifacts/sandbox/maps (edits_<zone>.json
-// for a game map's changes, <name>.png pictures). Moved into Maps once; a
-// file already there is never replaced.
-- (void)moveOldMaps {
+// Public Alpha 1 kept the launcher's choices and an iw4l-artifacts folder in
+// Application Support (a dev build: iw4l-artifacts in the checkout), and the
+// game settings in ~/.config/iw4l. The game sorts the old folder into the jmod
+// folder's layout (jmod-game --migrate-home), so this launcher finds its LAN
+// keys and logs where they now are.
+- (void)moveOldInstall {
     NSFileManager *files = NSFileManager.defaultManager;
-    NSString *old = [self.artifacts stringByAppendingPathComponent:@"sandbox/maps"];
-    for (NSString *path in children(old)) {
-        NSString *file = path.lastPathComponent, *ext = file.pathExtension;
-        NSString *stem = file.stringByDeletingPathExtension, *folder = self.maps;
-        if (![ext isEqual:@"json"] && ![ext isEqual:@"png"]) continue;
-        if ([stem hasPrefix:@"edits_"] && stem.length > 6) {
-            folder = [folder stringByAppendingPathComponent:@"Edits"];
-            stem = [stem substringFromIndex:6];
-        }
-        if ([ext isEqual:@"png"]) folder = [folder stringByAppendingPathComponent:@"Thumbnails"];
-        NSString *to = [folder stringByAppendingPathComponent:[stem stringByAppendingPathExtension:ext]];
-        if ([files fileExistsAtPath:to]) continue;
-        [files createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
-        if (![files moveItemAtPath:path toPath:to error:nil] && [files copyItemAtPath:path toPath:to error:nil])
-            [files removeItemAtPath:path error:nil];
+    // A dev build only ever copies from Application Support: an installed
+    // release may still be using it.
+    BOOL dev = [[NSBundle.mainBundle objectForInfoDictionaryKey:@"JmodRoot"] length] > 0;
+    NSString *oldPlist = [self.support stringByAppendingPathComponent:@"launcher.plist"];
+    if (![oldPlist isEqual:self.configPath] && [files fileExistsAtPath:oldPlist] && ![files fileExistsAtPath:self.configPath]) {
+        [files createDirectoryAtPath:self.configPath.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+        if (dev) [files copyItemAtPath:oldPlist toPath:self.configPath error:nil];
+        else [files moveItemAtPath:oldPlist toPath:self.configPath error:nil];
     }
+    NSString *old = [self.support stringByAppendingPathComponent:@"iw4l-artifacts"];
+    if (dev || !isDir(old)) old = [self.root stringByAppendingPathComponent:@"iw4l-artifacts"];
+    NSString *oldSettings = [NSHomeDirectory() stringByAppendingPathComponent:
+        self.fw ? @".config/iw4l/future-warfare-settings.cfg" : @".config/iw4l/settings.cfg"];
+    BOOL settings = [files fileExistsAtPath:oldSettings] && ![files fileExistsAtPath:self.settingsPath];
+    if ((!isDir(old) && !settings) || ![files isExecutableFileAtPath:self.game]) return;
+    [files createDirectoryAtPath:self.root withIntermediateDirectories:YES attributes:nil error:nil];
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:self.game];
+    task.arguments = @[@"--migrate-home", old];
+    task.currentDirectoryURL = [NSURL fileURLWithPath:self.root];
+    NSMutableDictionary *env = [NSProcessInfo.processInfo.environment mutableCopy];
+    env[@"JMOD_MAPS_DIR"] = self.maps;
+    if (self.fw) env[@"JMOD_EDITION"] = @"fw";
+    task.environment = env;
+    if ([task launchAndReturnError:nil]) [task waitUntilExit];
 }
 
 // A release bundle carries jmod's own defaults: the starter Sandbox maps in
-// Contents/Resources/Maps, anything else in Contents/Resources/iw4l-artifacts. Each file is copied into the working
+// Contents/Resources/Maps, anything else in Contents/Resources/Data. Each file is copied into the working
 // folder once, only when it is missing there, so players' edits are kept.
 - (void)seedArtifacts {
-    [self seedFrom:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"iw4l-artifacts"]
-                to:[self.root stringByAppendingPathComponent:@"iw4l-artifacts"]];
+    [self seedFrom:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"Data"]
+                to:[self.root stringByAppendingPathComponent:@"Data"]];
     [self seedFrom:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"Maps"] to:self.maps];
 }
 - (void)seedFrom:(NSString *)from to:(NSString *)to {
@@ -428,17 +445,20 @@ static NSString *originalBundlePath(void) {
 // A first run that can find the games without asking: the other edition's
 // choices, or a dev checkout's .env.
 - (void)seed {
-    // Beside this edition's folder (so a JMOD_SUPPORT_DIR test stays inside it).
-    NSString *other = [[self.support.stringByDeletingLastPathComponent
-        stringByAppendingPathComponent:self.fw ? @"jmod" : @"Future Warfare"] stringByAppendingPathComponent:@"launcher.plist"];
-    NSDictionary *theirs = [NSDictionary dictionaryWithContentsOfFile:other];
+    // jmod's Settings, or Future Warfare's inside the jmod folder; else the
+    // other edition's old Application Support (a JMOD_SUPPORT_DIR test stays inside it).
+    NSString *otherRoot = self.fw ? self.jmod : [self.jmod stringByAppendingPathComponent:@"Future Warfare"];
+    NSString *other = [[otherRoot stringByAppendingPathComponent:@"Settings"] stringByAppendingPathComponent:@"launcher.plist"];
+    NSDictionary *theirs = [NSDictionary dictionaryWithContentsOfFile:other] ?: [NSDictionary dictionaryWithContentsOfFile:
+        [[self.support.stringByDeletingLastPathComponent stringByAppendingPathComponent:self.fw ? @"jmod" : @"Future Warfare"]
+            stringByAppendingPathComponent:@"launcher.plist"]];
     NSMutableDictionary *games = [NSMutableDictionary dictionary];
     NSString *nx1 = nil;
     for (NSString *key in theirs[@"games"]) if (isDir(theirs[@"games"][key])) games[key] = theirs[@"games"][key];
     if (isDir(theirs[@"nx1"])) nx1 = theirs[@"nx1"];
     NSMutableArray *picks = [NSMutableArray array];
-    if (self.dotenv[@"IW4L_GAMES"]) [picks addObject:self.dotenv[@"IW4L_GAMES"]];
-    if (self.dotenv[@"IW4L_NX1_ASSETS"]) [picks addObject:self.dotenv[@"IW4L_NX1_ASSETS"]];
+    if (self.dotenv[@"JMOD_GAMES"]) [picks addObject:self.dotenv[@"JMOD_GAMES"]];
+    if (self.dotenv[@"JMOD_NX1_ASSETS"]) [picks addObject:self.dotenv[@"JMOD_NX1_ASSETS"]];
     if (picks.count) classifyPicks(picks, games, &nx1);
     [self.games addEntriesFromDictionary:games];
     if (nx1) self.config[@"nx1"] = nx1;
@@ -460,22 +480,21 @@ static NSString *originalBundlePath(void) {
 }
 
 - (void)save {
-    [NSFileManager.defaultManager createDirectoryAtPath:self.support withIntermediateDirectories:YES attributes:nil error:nil];
+    [NSFileManager.defaultManager createDirectoryAtPath:self.configPath.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     [self.config writeToFile:self.configPath atomically:YES];
 }
 
 - (NSString *)settingsPath {
-    if (self.fw) return [NSHomeDirectory() stringByAppendingPathComponent:@".config/iw4l/future-warfare-settings.cfg"];
-    NSString *custom = NSProcessInfo.processInfo.environment[@"IW4L_SETTINGS_PATH"];
-    return custom.length ? custom : [NSHomeDirectory() stringByAppendingPathComponent:@".config/iw4l/settings.cfg"];
+    NSString *custom = NSProcessInfo.processInfo.environment[@"JMOD_SETTINGS_PATH"];
+    return custom.length ? custom : [self.root stringByAppendingPathComponent:@"Settings/settings.cfg"];
 }
 
-- (NSString *)artifacts { return [self.root stringByAppendingPathComponent:@"iw4l-artifacts"]; }
-- (NSString *)logs { return [self.artifacts stringByAppendingPathComponent:@"logs"]; }
-- (NSString *)lanDir { return [self.artifacts stringByAppendingPathComponent:@"lan/ca"]; }
+- (NSString *)artifacts { return [self.root stringByAppendingPathComponent:@"Data"]; }
+- (NSString *)logs { return [self.root stringByAppendingPathComponent:@"Logs"]; }
+- (NSString *)lanDir { return [self.root stringByAppendingPathComponent:@"Settings/LAN/ca"]; }
 
-// The games folder the game is given (IW4L_GAMES) and the folder names of
-// the games switched off in it (IW4L_SKIP_GAMES). When every game sits in
+// The games folder the game is given (JMOD_GAMES) and the folder names of
+// the games switched off in it (JMOD_SKIP_GAMES). When every game sits in
 // one folder that folder is used as it is; otherwise a folder of links to
 // each game's own folder is made, so Steam installs can stay where they are.
 - (NSString *)gamesRootSkipping:(NSArray<NSString *> *)off skip:(NSArray<NSString *> **)skip {
@@ -488,7 +507,7 @@ static NSString *originalBundlePath(void) {
         return parents.anyObject;
     }
     NSFileManager *files = NSFileManager.defaultManager;
-    NSString *links = [self.support stringByAppendingPathComponent:@"games"];
+    NSString *links = [self.artifacts stringByAppendingPathComponent:@"games"];
     [files createDirectoryAtPath:links withIntermediateDirectories:YES attributes:nil error:nil];
     for (NSString *path in children(links))
         if ([[files attributesOfItemAtPath:path error:nil].fileType isEqual:NSFileTypeSymbolicLink])
@@ -514,7 +533,7 @@ static NSString *originalBundlePath(void) {
 @end
 
 // ---------------------------------------------------------------------------
-// LAN play: the host runs iw4l-master on this Mac; every game connects to it.
+// LAN play: the host runs jmod-master on this Mac; every game connects to it.
 // The master's certificate names the fixed label iw4l-prod, never an
 // address. The master answers LAN discovery (--lan-ca), so joiners' FIND
 // LOBBIES lists it and trusts ca.pem after the player compares its pairing
@@ -894,7 +913,7 @@ static void selectObject(NSPopUpButton *popup, id object) {
         if ([self.nx1Stems containsObject:@"pitstop"]) [self addMap:@"Pitstop (NX1)" value:@"nx_pitstop"];
     } else if ([start isEqual:@"Map editor"]) {
         // Sandbox maps, then MW2's own maps, which the editor changes in place
-        // (only tested on MW2's maps). Values are what `iw4l editor` takes.
+        // (only tested on MW2's maps). Values are what `jmod-game editor` takes.
         NSArray *own = self.sandboxMaps;
         [self addHeader:@"Sandbox maps"];
         for (NSString *name in own) [self addMap:mapTitle(name) value:name];
@@ -1404,7 +1423,7 @@ static BOOL runSetup(App *app) {
 static BOOL gameRunning(void) {
     NSTask *task = [NSTask new];
     task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/pgrep"];
-    task.arguments = @[@"-x", @"iw4l"];
+    task.arguments = @[@"-x", @"jmod-game"];
     task.standardOutput = NSFileHandle.fileHandleWithNullDevice;
     if (![task launchAndReturnError:nil]) return NO;
     [task waitUntilExit];
@@ -1425,8 +1444,8 @@ static int launch(App *app, NSDictionary *prefs) {
 
     NSMutableDictionary *env = [NSProcessInfo.processInfo.environment mutableCopy];
     for (NSString *key in env.allKeys)
-        if ([key hasPrefix:@"IW4L_GAMETYPE"] || [key hasPrefix:@"IW4L_SKIP_GAMES"] || [key hasPrefix:@"IW4L_MASTER_HOST_NAME"]
-            || [key hasPrefix:@"IW4L_EDITOR"] || [key isEqual:@"IW4L_ORIGINAL_MAP"] || [key isEqual:@"IW4L_LOCAL_DRAFT"])
+        if ([key hasPrefix:@"JMOD_GAMETYPE"] || [key hasPrefix:@"JMOD_SKIP_GAMES"] || [key hasPrefix:@"JMOD_MASTER_HOST_NAME"]
+            || [key hasPrefix:@"JMOD_EDITOR"] || [key isEqual:@"JMOD_ORIGINAL_MAP"] || [key isEqual:@"JMOD_LOCAL_DRAFT"])
             [env removeObjectForKey:key];
     NSArray *off = app.fw ? @[] : (prefs[@"games_off"] ?: @[]);
     if (app.fw) {
@@ -1435,25 +1454,25 @@ static int launch(App *app, NSDictionary *prefs) {
         off = others;
     }
     NSArray *skip = nil;
-    env[@"IW4L_GAMES"] = [app gamesRootSkipping:off skip:&skip];
-    env[@"IW4L_MAPS_DIR"] = app.maps;
-    if (skip.count) env[@"IW4L_SKIP_GAMES"] = [skip componentsJoinedByString:@","];
-    if (app.nx1) env[@"IW4L_NX1_ASSETS"] = app.nx1;
+    env[@"JMOD_GAMES"] = [app gamesRootSkipping:off skip:&skip];
+    env[@"JMOD_MAPS_DIR"] = app.maps;
+    if (skip.count) env[@"JMOD_SKIP_GAMES"] = [skip componentsJoinedByString:@","];
+    if (app.nx1) env[@"JMOD_NX1_ASSETS"] = app.nx1;
     if (app.fw) {
-        env[@"IW4L_EDITION"] = @"fw";
-        if (!env[@"IW4L_NX1_HOST"]) env[@"IW4L_NX1_HOST"] = @"iw4:mp_rust";
-        if (!env[@"IW4L_PRESENT_MODE"]) env[@"IW4L_PRESENT_MODE"] = @"Fifo";
+        env[@"JMOD_EDITION"] = @"fw";
+        if (!env[@"JMOD_NX1_HOST"]) env[@"JMOD_NX1_HOST"] = @"iw4:mp_rust";
+        if (!env[@"JMOD_PRESENT_MODE"]) env[@"JMOD_PRESENT_MODE"] = @"Fifo";
         NSString *ffmpeg = app.ffmpeg;
-        if (ffmpeg && !env[@"IW4L_FFMPEG"]) env[@"IW4L_FFMPEG"] = ffmpeg;
+        if (ffmpeg && !env[@"JMOD_FFMPEG"]) env[@"JMOD_FFMPEG"] = ffmpeg;
     } else {
-        [env removeObjectForKey:@"IW4L_EDITION"];
+        [env removeObjectForKey:@"JMOD_EDITION"];
     }
-    env[@"IW4L_SETTINGS_PATH"] = app.settingsPath;
-    [env removeObjectForKey:@"IW4L_MONITOR_ID"];
+    env[@"JMOD_SETTINGS_PATH"] = app.settingsPath;
+    [env removeObjectForKey:@"JMOD_MONITOR_ID"];
     for (NSScreen *screen in NSScreen.screens) {
         NSNumber *number = screenNumber(screen);
         if ([number isEqual:prefs[@"monitor"]]) {
-            env[@"IW4L_MONITOR_ID"] = number.stringValue;
+            env[@"JMOD_MONITOR_ID"] = number.stringValue;
             break;
         }
     }
@@ -1486,7 +1505,7 @@ static int launch(App *app, NSDictionary *prefs) {
     if ([start isEqual:@"Minecraft"]) {
         [args addObjectsFromArray:@[@"map", @"minecraft:overworld"]];
     } else if ([start isEqual:@"Map editor"]) {
-        // `iw4l editor <map>` opens a sandbox map, or edits a retail map in place.
+        // `jmod-game editor <map>` opens a sandbox map, or edits a retail map in place.
         NSString *name = [map hasPrefix:@"edit:"] ? [map substringFromIndex:5] : map;
         [args addObjectsFromArray:@[@"editor", name.length ? name : app.fw ? @"nx_sandstorm" : @"flatgrass"]];
     } else if ([start isEqual:@"Sandbox"]) {
@@ -1494,12 +1513,12 @@ static int launch(App *app, NSDictionary *prefs) {
             (!map.length || [map isEqual:@"flatgrass"]) ? @"sandbox" : [@"sandbox_" stringByAppendingString:map];
         [args addObjectsFromArray:@[@"map", zone]];
         // A sandbox map with objectives plays as Domination, Demolition…
-        env[@"IW4L_GAMETYPE"] = gametype ?: @"sandbox";
+        env[@"JMOD_GAMETYPE"] = gametype ?: @"sandbox";
         if (bots > 0) [cmds addObjectsFromArray:@[@"wait world", [NSString stringWithFormat:@"bot add %ld", (long)bots]]];
     } else if (([start isEqual:@"Multiplayer map"] || [start isEqual:@"Map"]) && map.length) {
         [args addObjectsFromArray:@[@"map", map]];
-        env[@"IW4L_GAMETYPE"] = gametype ?: @"dm";
-        if ([prefs[@"original_map"] boolValue]) env[@"IW4L_ORIGINAL_MAP"] = @"1";
+        env[@"JMOD_GAMETYPE"] = gametype ?: @"dm";
+        if ([prefs[@"original_map"] boolValue]) env[@"JMOD_ORIGINAL_MAP"] = @"1";
         if (bots > 0) [cmds addObjectsFromArray:@[@"wait world", [NSString stringWithFormat:@"bot add %ld", (long)bots]]];
     } else {
         [args addObject:@"menu"];
@@ -1515,8 +1534,8 @@ static int launch(App *app, NSDictionary *prefs) {
             NSString *error = nil;
             if (!startMaster(app, &error)) return fail(@"Couldn't host the LAN game", error);
             NSString *name = [[[SettingsFile alloc] initWithPath:app.settingsPath] get:@"player_name" fallback:app.name];
-            env[@"IW4L_MASTER_ADDR"] = [NSString stringWithFormat:@"127.0.0.1:%d", kLanPort];
-            env[@"IW4L_MASTER_HOST_NAME"] = [NSString stringWithFormat:@"%@'s game", name];
+            env[@"JMOD_MASTER_ADDR"] = [NSString stringWithFormat:@"127.0.0.1:%d", kLanPort];
+            env[@"JMOD_MASTER_HOST_NAME"] = [NSString stringWithFormat:@"%@'s game", name];
         } else {
             NSString *address = prefs[@"lan_addr"] ?: @"";
             if (![address containsString:@":"]) address = [NSString stringWithFormat:@"%@:%d", address, kLanPort];
@@ -1531,10 +1550,10 @@ static int launch(App *app, NSDictionary *prefs) {
                 if (![files copyItemAtPath:panel.URL.path toPath:ca error:&error])
                     return fail(@"Couldn't copy the LAN key", error.localizedDescription);
             }
-            env[@"IW4L_MASTER_ADDR"] = address;
+            env[@"JMOD_MASTER_ADDR"] = address;
         }
-        env[@"IW4L_MASTER_SERVER_NAME"] = kLanServerName;
-        env[@"IW4L_MASTER_CA_CERT"] = ca;
+        env[@"JMOD_MASTER_SERVER_NAME"] = kLanServerName;
+        env[@"JMOD_MASTER_CA_CERT"] = ca;
     }
 
     // The game's own log gets everything but a crash's last words: keep its

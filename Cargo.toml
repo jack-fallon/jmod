@@ -57,7 +57,7 @@ members = [
     "crates/movement_iw4",
     "crates/net",
     "crates/outfits",
-    "crates/iw4l-master",
+    "crates/jmod-master",
     "crates/perf",
     "crates/playerstate_iw4",
     "crates/render",

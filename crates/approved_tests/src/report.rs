@@ -242,7 +242,7 @@ impl Assertions {
 }
 
 pub fn finish(run_dir: &Path, manifest: &mut Value, phases: &[Phase], outcome: &Outcome) -> bool {
-    let child = run_dir.join("iw4l-artifacts");
+    let child = run_dir.join("Data");
     let (log, unphased) = read_log(&child.join("logs/latest.log"));
     let marks = &outcome.marks;
     let lifecycle = &outcome.lifecycle;

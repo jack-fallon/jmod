@@ -344,14 +344,14 @@ pub(crate) fn load_class_store(
     } else {
         "classes.txt"
     };
-    let path = identity.artifacts.join("profile").join(name);
+    let path = diag::home::profile_beside(&identity.artifacts).join(name);
     file.loaded = true;
     let look_name = if diag::edition::is_future_warfare() {
         "appearance-future-warfare.txt"
     } else {
         "appearance.txt"
     };
-    let look_path = identity.artifacts.join("profile").join(look_name);
+    let look_path = diag::home::profile_beside(&identity.artifacts).join(look_name);
     let mut legacy_look = None;
     match std::fs::read_to_string(&path) {
         Ok(text) => match decode_slots(&text) {

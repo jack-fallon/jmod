@@ -6,7 +6,7 @@
 //! in the tree feeds both — so there is no second set of call sites to keep in
 //! step.
 //!
-//! Off unless `IW4L_BENCH` is set, and off it costs one relaxed load per
+//! Off unless `JMOD_BENCH` is set, and off it costs one relaxed load per
 //! begin/end. On, it costs two `Instant::now()` and a handful of relaxed atomic
 //! adds per span instance: no allocation, no lock, nothing to flush.
 //!
@@ -25,7 +25,7 @@ use std::time::Instant;
 
 use crate::vocabulary_types::{Counter, Origin, Span, Unit};
 
-const ENV: &str = "IW4L_BENCH";
+const ENV: &str = "JMOD_BENCH";
 
 /// Sub-buckets per octave, as a shift. Four bits is sixteen buckets per octave.
 const SUB_BITS: u32 = 4;
@@ -159,7 +159,7 @@ static MIGRATED: AtomicU64 = AtomicU64::new(0);
 /// The zero of the recorder's clock, fixed by [`arm`] before the first span.
 static BASE: OnceLock<Instant> = OnceLock::new();
 
-/// Read `IW4L_BENCH` once, before the first span. Until this is called nothing
+/// Read `JMOD_BENCH` once, before the first span. Until this is called nothing
 /// is recorded.
 pub fn arm() {
     let _ = BASE.set(Instant::now());

@@ -8,7 +8,9 @@ use bevy::{
 
 use crate::{BindButton, KeyBinds, display_button};
 
-const SETTINGS_HEADER: &str = "// IW4L user settings v5";
+const SETTINGS_HEADER: &str = "// jmod user settings v5";
+/// The same version as written before the rename.
+const OLD_SETTINGS_HEADER: &str = "// IW4L user settings v5";
 
 #[derive(Resource, Default)]
 pub(crate) struct PendingMenuBinding {
@@ -216,16 +218,10 @@ pub(crate) fn save_user_settings(
 }
 
 pub(crate) fn settings_path(artifacts: &std::path::Path) -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("IW4L_SETTINGS_PATH") {
+    if let Some(path) = std::env::var_os("JMOD_SETTINGS_PATH") {
         return Some(PathBuf::from(path));
     }
-    if cfg!(windows) {
-        return Some(artifacts.join("settings.cfg"));
-    }
-    std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|path| PathBuf::from(path).join(".config")))
-        .map(|path| path.join("iw4l/settings.cfg"))
+    Some(diag::home::beside(artifacts, diag::home::SETTINGS).join("settings.cfg"))
 }
 
 fn serialize_settings(settings: &frame::GameSettings, binds: &KeyBinds) -> String {
@@ -631,7 +627,7 @@ fn parse_settings(source: &str, settings: &mut frame::GameSettings, binds: &mut 
         binds.set(BindButton::Key(KeyCode::Digit5), 15);
     }
     let screenshot_key = BindButton::Key(KeyCode::F12);
-    if !source.lines().any(|line| line.trim() == SETTINGS_HEADER)
+    if !source.lines().any(|line| line.trim() == SETTINGS_HEADER || line.trim() == OLD_SETTINGS_HEADER)
         && binds.get(screenshot_key).is_none()
         && !binds.iter_all().any(|(_, id)| id == ui::SCREENSHOT_BIND)
     {

@@ -672,10 +672,10 @@ fn publish_client_action_input(
     {
         prompt.pad = false;
     }
-    // IW4L_PAD_PROMPTS=1 pins controller prompts (for checking the icons
+    // JMOD_PAD_PROMPTS=1 pins controller prompts (for checking the icons
     // without a pad in hand).
     static FORCE_PAD_PROMPTS: std::sync::LazyLock<bool> =
-        std::sync::LazyLock::new(|| std::env::var_os("IW4L_PAD_PROMPTS").is_some_and(|v| v == "1"));
+        std::sync::LazyLock::new(|| std::env::var_os("JMOD_PAD_PROMPTS").is_some_and(|v| v == "1"));
     prompt.pad |= *FORCE_PAD_PROMPTS;
     // The HUD Style can pin keys (PC) or a console's buttons over the device.
     let shows_pad = settings.hud_shows_pad(prompt.pad);

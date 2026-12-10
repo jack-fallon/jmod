@@ -3,7 +3,7 @@
 //! shipped with jmod). Each MW2 car is matched to a Vice City one by name;
 //! anything else, or no file, gets a plain car sized from its model.
 //!
-//! `IW4L_HANDLING_CFG` points at another file. The file is read again each
+//! `JMOD_HANDLING_CFG` points at another file. The file is read again each
 //! time a car is entered, so an edited line is felt on the next E.
 
 use std::path::PathBuf;
@@ -169,7 +169,7 @@ impl Handling {
 
 /// Where handling.cfg is looked for.
 pub fn cfg_path() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("IW4L_HANDLING_CFG") {
+    if let Some(path) = std::env::var_os("JMOD_HANDLING_CFG") {
         return Some(PathBuf::from(path));
     }
     let home = std::env::var_os("HOME")?;

@@ -2,8 +2,8 @@
 # usage: swingshots.sh <prefix> — three web swings from the Rooftops start
 # (hold web, release, fall), then the landing; contact sheet at $SP/<prefix>.png.
 HERE=${0:A:h}
-SP=${IW4L_TEST_DIR:-$HOME/.cache/iw4l-tests}; mkdir -p $SP
-A=$HERE/../../iw4l-artifacts
+SP=${JMOD_TEST_DIR:-$HOME/.cache/jmod-tests}; mkdir -p $SP
+A=$HERE/../../Data
 P=$1
 caffeinate -u -t 300 &
 ( for i in $(seq 1 50); do sleep 2; PID=$(pgrep -n iw4l); [ -n "$PID" ] && osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $PID) to true" >/dev/null 2>&1; done ) &

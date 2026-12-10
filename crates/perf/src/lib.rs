@@ -28,9 +28,9 @@ pub use event::{
 pub use session::{RunMetadata, enabled, flush, start};
 pub use switch::on as switch;
 
-/// Whether *any* recorder is listening: the Perfetto session (`IW4L_PERF`) or
-/// the in-process bench statistics (`IW4L_BENCH`). Census code that only asked
-/// [`enabled`] was silently free on a `IW4L_BENCH=1` run, which left the bench
+/// Whether *any* recorder is listening: the Perfetto session (`JMOD_PERF`) or
+/// the in-process bench statistics (`JMOD_BENCH`). Census code that only asked
+/// [`enabled`] was silently free on a `JMOD_BENCH=1` run, which left the bench
 /// report's counter tables empty and indistinguishable from a workload that
 /// genuinely never drew anything.
 #[inline]

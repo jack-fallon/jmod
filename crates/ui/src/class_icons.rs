@@ -370,7 +370,7 @@ fn attachment_caption(attachment: &str) -> String {
     .to_owned()
 }
 
-/// Test hook (`IW4L_CAC_ICON_AUDIT=1`): once every game's weapons are in,
+/// Test hook (`JMOD_CAC_ICON_AUDIT=1`): once every game's weapons are in,
 /// resolve the picture of every weapon and attachment Create a Class offers
 /// the way the menu does, and log each row's offers and every picture that
 /// comes back blank (`cac audit:` lines).
@@ -392,7 +392,7 @@ pub fn audit_cac_icons(
         }
         return;
     }
-    if !catalog.loaded || std::env::var_os("IW4L_CAC_ICON_AUDIT").is_none() {
+    if !catalog.loaded || std::env::var_os("JMOD_CAC_ICON_AUDIT").is_none() {
         return;
     }
     let mw2_root = root.0.clone();

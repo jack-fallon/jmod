@@ -23,7 +23,7 @@ impl AudioSilent {
     pub fn active() -> bool {
         static SILENT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         *SILENT.get_or_init(|| {
-            std::env::var("IW4L_SOUND").is_ok_and(|value| matches!(value.as_str(), "off" | "0"))
+            std::env::var("JMOD_SOUND").is_ok_and(|value| matches!(value.as_str(), "off" | "0"))
         })
     }
 }
@@ -66,7 +66,7 @@ fn prepared_sample_bytes() -> u64 {
 
 pub(crate) fn register(app: &mut App) {
     if AudioSilent::active() {
-        diag::info!(Audio, "audio: Silent (IW4L_SOUND=off)");
+        diag::info!(Audio, "audio: Silent (JMOD_SOUND=off)");
         app.insert_resource(AudioSilent);
     }
     app.init_resource::<AudioReady>()

@@ -2149,7 +2149,7 @@ impl DrawRefusalCensus {
         if !self.on {
             return;
         }
-        if std::env::var_os("IW4L_REFUSAL_LOG").is_some()
+        if std::env::var_os("JMOD_REFUSAL_LOG").is_some()
             && let MaterialRefusal::MissingCodeConstant { stage, index, .. } = cause
         {
             static SEEN: std::sync::Mutex<BTreeSet<(String, u16)>> = std::sync::Mutex::new(BTreeSet::new());

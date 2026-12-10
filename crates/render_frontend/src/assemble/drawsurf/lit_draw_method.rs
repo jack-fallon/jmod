@@ -62,5 +62,5 @@ pub fn colour_lit_technique(
 
 fn force_dir_light() -> bool {
     static FORCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *FORCE.get_or_init(|| std::env::var_os("IW4L_LIT_FORCE_DIR").is_some())
+    *FORCE.get_or_init(|| std::env::var_os("JMOD_LIT_FORCE_DIR").is_some())
 }

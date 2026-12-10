@@ -1044,7 +1044,7 @@ pub(crate) fn make_t5_material_batches(
 }
 
 fn t5_lightmap_flat() -> Option<(u8, u8)> {
-    let raw = std::env::var("IW4L_T5_LIGHTMAP_FLAT").ok()?;
+    let raw = std::env::var("JMOD_T5_LIGHTMAP_FLAT").ok()?;
     let mut parts = raw.split(',');
     let primary = parts.next().and_then(|v| v.parse().ok()).unwrap_or(8u8);
     let secondary = parts.next().and_then(|v| v.parse().ok()).unwrap_or(128u8);

@@ -137,7 +137,7 @@ fn new_mr(root: &Path, name: &str) -> Res<()> {
     }
     let env_file = root.join(".env");
     if !env_file.is_file() {
-        return Err("root has no .env — copy .env.example to .env and set IW4L_GAMES first".into());
+        return Err("root has no .env — copy .env.example to .env and set JMOD_GAMES first".into());
     }
     for (rel, required) in SHARED {
         if required == Required::Yes && !root.join(rel).is_dir() {
@@ -166,9 +166,9 @@ fn new_mr(root: &Path, name: &str) -> Res<()> {
     for rel in re_data(root)? {
         link_shared(root, &clone, &rel, Required::Yes)?;
     }
-    if root.join("iw4l-artifacts").is_dir() {
-        link_shared(root, &clone, "iw4l-artifacts", Required::No)?;
-        linked.push("iw4l-artifacts".to_string());
+    if root.join("Data").is_dir() {
+        link_shared(root, &clone, "Data", Required::No)?;
+        linked.push("Data".to_string());
     }
 
     // A regular file, not a symlink: agents read "already set up" off a real
@@ -178,8 +178,8 @@ fn new_mr(root: &Path, name: &str) -> Res<()> {
     std::fs::copy(&env_file, &clone_env).map_err(|error| format!("copying .env: {error}"))?;
     let env_text =
         std::fs::read_to_string(&clone_env).map_err(|error| format!("reading .env: {error}"))?;
-    if !env_text.lines().any(|line| line.starts_with("IW4L_GAMES=")) {
-        return Err("clone .env has no IW4L_GAMES=".into());
+    if !env_text.lines().any(|line| line.starts_with("JMOD_GAMES=")) {
+        return Err("clone .env has no JMOD_GAMES=".into());
     }
 
     install_hook(&clone)?;
@@ -193,7 +193,7 @@ fn new_mr(root: &Path, name: &str) -> Res<()> {
         println!("    {rel} -> the shared tree (symlink; not in git)");
     }
     println!("    context/re/ tools are checked out; the bases are symlinks to the root's");
-    println!("    .env copied from root (IW4L_GAMES; gitignored)");
+    println!("    .env copied from root (JMOD_GAMES; gitignored)");
     println!("    do not recreate .env or the shared trees — they are already here");
     println!("    ship:  cargo xtask mr ship {name}     # from the repo root, after git commit:");
     println!("           rebase → rustfmt touched .rs + commit → FF → rm clone");
@@ -500,7 +500,7 @@ fn remove(root: &Path, clone: &Path, name: &str) -> Res<()> {
         .iter()
         .map(|(rel, required)| ((*rel).to_string(), *required))
         .collect();
-    shared.push(("iw4l-artifacts".to_string(), Required::No));
+    shared.push(("Data".to_string(), Required::No));
     for rel in re_data(root)? {
         shared.push((rel, Required::No));
     }

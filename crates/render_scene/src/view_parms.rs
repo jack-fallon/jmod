@@ -315,14 +315,14 @@ pub fn prepare_scene_view(
 
 fn no_frustum_env() -> bool {
     matches!(
-        std::env::var("IW4L_NO_FRUSTUM").as_deref(),
+        std::env::var("JMOD_NO_FRUSTUM").as_deref(),
         Ok("1") | Ok("true") | Ok("yes")
     )
 }
 
 fn frustum_nearfar_env() -> bool {
     matches!(
-        std::env::var("IW4L_FRUSTUM_NEARFAR").as_deref(),
+        std::env::var("JMOD_FRUSTUM_NEARFAR").as_deref(),
         Ok("1") | Ok("true") | Ok("yes")
     )
 }

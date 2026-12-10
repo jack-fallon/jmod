@@ -44,11 +44,11 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use crate::vocabulary_types::{Counter, Origin, Span, Unit};
 
-/// Rows kept unless `IW4L_BENCH_FRAMES` says otherwise. Ten minutes at 60 fps,
+/// Rows kept unless `JMOD_BENCH_FRAMES` says otherwise. Ten minutes at 60 fps,
 /// which is longer than any bench run so far and about 17 MiB of table.
 const DEFAULT_CAPACITY: usize = 36_000;
 
-const ENV_CAPACITY: &str = "IW4L_BENCH_FRAMES";
+const ENV_CAPACITY: &str = "JMOD_BENCH_FRAMES";
 
 /// What was true of the frame beyond its timings. Sticky bits are set by
 /// whoever knows — the loading overlay, the capture queue — and read out when
@@ -301,7 +301,7 @@ pub fn thread_names() -> Vec<String> {
 /// environment has been read; `on` is whether the bench recorder is running at
 /// all, because a per-frame row is worthless without the spans that fill it.
 ///
-/// `IW4L_BENCH_FRAMES=0` turns the table off and leaves the rest of the bench
+/// `JMOD_BENCH_FRAMES=0` turns the table off and leaves the rest of the bench
 /// alone — the escape hatch for measuring the recorder's own cost.
 pub(crate) fn arm(on: bool) {
     let capacity = match std::env::var(ENV_CAPACITY) {

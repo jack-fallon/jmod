@@ -1,5 +1,5 @@
 pub fn dump_pass_wgsl(vertex_name: &str, pixel_name: &str, source: &str) {
-    let Ok(want) = std::env::var("IW4L_WGSL_DUMP") else {
+    let Ok(want) = std::env::var("JMOD_WGSL_DUMP") else {
         return;
     };
     if !vertex_name.contains(&want) && !pixel_name.contains(&want) {
@@ -10,11 +10,11 @@ pub fn dump_pass_wgsl(vertex_name: &str, pixel_name: &str, source: &str) {
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
             .collect::<String>()
     };
-    let directory = std::path::Path::new("iw4l-artifacts/wgsl");
+    let directory = std::path::Path::new("Data/wgsl");
     if let Err(error) = std::fs::create_dir_all(directory) {
         crate::warn!(
             World,
-            "IW4L_WGSL_DUMP: cannot create {directory:?}: {error}"
+            "JMOD_WGSL_DUMP: cannot create {directory:?}: {error}"
         );
         return;
     }
@@ -26,9 +26,9 @@ pub fn dump_pass_wgsl(vertex_name: &str, pixel_name: &str, source: &str) {
     match std::fs::write(&path, source) {
         Ok(()) => crate::warn!(
             World,
-            "IW4L_WGSL_DUMP: wrote {} bytes of {vertex_name} / {pixel_name} to {path:?}",
+            "JMOD_WGSL_DUMP: wrote {} bytes of {vertex_name} / {pixel_name} to {path:?}",
             source.len()
         ),
-        Err(error) => crate::warn!(World, "IW4L_WGSL_DUMP: cannot write {path:?}: {error}"),
+        Err(error) => crate::warn!(World, "JMOD_WGSL_DUMP: cannot write {path:?}: {error}"),
     }
 }

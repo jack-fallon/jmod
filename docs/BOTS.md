@@ -44,7 +44,7 @@ baked support per sector around the threat, checked for line of fire and
 exposure, then reached through the ordinary route executor — reachability is
 never inferred from a component label.
 
-Skill follows BO1's Combat Training (`skill.rs`; Bot Setup or `IW4L_BOT_DIFFICULTY`):
+Skill follows BO1's Combat Training (`skill.rs`; Bot Setup or `JMOD_BOT_DIFFICULTY`):
 reaction, FOV, turn rate, a settling aim error, lead, bursts, ADS, crouch,
 strafe, sprint and knife range. Bots hear gunfire, know who hit them and roam
 toward the middle; `decision()` and the aggregate read live ([`RUN.md`](RUN.md)).

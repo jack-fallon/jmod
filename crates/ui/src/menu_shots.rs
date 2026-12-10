@@ -31,7 +31,7 @@ pub struct MenuShotPlan {
 
 impl MenuShotPlan {
     pub fn from_env() -> Option<Self> {
-        let dir = std::env::var_os("IW4L_MENU_SHOT_DIR")?;
+        let dir = std::env::var_os("JMOD_MENU_SHOT_DIR")?;
         Some(Self {
             dir: PathBuf::from(dir),
         })
@@ -126,9 +126,9 @@ pub(crate) fn run_menu_shots(
 
     match machine.step {
         0 => {
-            // `IW4L_MENU_SHOT_PRIMARY` shows another gun's class rows and
+            // `JMOD_MENU_SHOT_PRIMARY` shows another gun's class rows and
             // attachments, such as `nx1:weapon/scar_mp`.
-            scratch.slots[0].primary = std::env::var("IW4L_MENU_SHOT_PRIMARY")
+            scratch.slots[0].primary = std::env::var("JMOD_MENU_SHOT_PRIMARY")
                 .unwrap_or_else(|_| "iw4:weapon/ak47_mp".into());
             scratch.slots[0].primary_attachments.clear();
             machine.wait = MENU_SHOT_SETTLE;
@@ -358,8 +358,8 @@ pub(crate) fn run_menu_shots(
             machine.capture_pending = true;
         }
         30 => {
-            // `IW4L_MENU_SHOT_GAME` opens another game, such as `iw3`.
-            let game = std::env::var("IW4L_MENU_SHOT_GAME")
+            // `JMOD_MENU_SHOT_GAME` opens another game, such as `iw3`.
+            let game = std::env::var("JMOD_MENU_SHOT_GAME")
                 .ok()
                 .and_then(|name| assets::AssetNamespace::parse(&name))
                 .unwrap_or(assets::AssetNamespace::T4);

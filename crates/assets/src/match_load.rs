@@ -175,7 +175,7 @@ fn start_match_load(
             let map = map.as_mut().ok_or("The host did not publish this sandbox map")?;
             if local {
                 // Includes the existing host override and the built-in map host rules.
-                let host_override = std::env::var("IW4L_SANDBOX_HOST").ok()
+                let host_override = std::env::var("JMOD_SANDBOX_HOST").ok()
                     .map(|host| host.trim().to_owned())
                     .filter(|host| !host.is_empty() && !sandbox::is_sandbox_zone(host));
                 if let Some(host) = host_override {

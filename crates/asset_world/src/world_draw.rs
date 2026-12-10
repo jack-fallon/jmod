@@ -1240,7 +1240,7 @@ fn decode_lightmap_images(
     secondary_rgba.extend_from_slice(&ambient_rgba);
     secondary_rgba.extend_from_slice(&directional_rgba);
 
-    if std::env::var_os("IW4L_LIGHTMAP_FLAT").is_some() {
+    if std::env::var_os("JMOD_LIGHTMAP_FLAT").is_some() {
         for (index, byte) in secondary_rgba.iter_mut().enumerate() {
             *byte = if index % 4 == 3 { 128 } else { 96 };
         }

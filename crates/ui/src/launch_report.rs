@@ -19,7 +19,7 @@ pub fn publish_gap_hud(
 
     let mut body = vec![
         format!("role: {}", identity.role_label),
-        format!("IW4L_GAMES: {}", identity.games_root.display()),
+        format!("JMOD_GAMES: {}", identity.games_root.display()),
         format!("artifacts: {}", identity.artifacts.display()),
         format!("zone request: {}", report.zone),
         format!(

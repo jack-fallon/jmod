@@ -109,7 +109,7 @@ impl Default for GameSetupDraft {
             map_page: 0,
             map_tab: None,
             // Future Warfare's lobby always opens on Free-for-all; jmod
-            // starts on the launch's `IW4L_GAMETYPE`.
+            // starts on the launch's `JMOD_GAMETYPE`.
             selected_mode: if diag::edition::is_future_warfare() {
                 sim::HostGameModeSelection::from_token("dm").unwrap()
             } else {

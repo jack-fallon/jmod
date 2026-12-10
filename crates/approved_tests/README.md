@@ -25,14 +25,14 @@ scenario-owned PNG incomplete under load.
 ```sh
 make approved                                  # cold cache, fresh seed
 make approved ARGS='--seed 1234'               # fixed seed
-make approved ARGS='--replay iw4l-artifacts/approved-tests/<run>/run.json'
+make approved ARGS='--replay Data/approved-tests/<run>/run.json'
 make approved ARGS='--cache shared'            # reuse the repo cache (not cold)
 ```
 
-The runner builds nothing; `make approved` builds `target/play/iw4l` first.
-Each run owns one directory, `iw4l-artifacts/approved-tests/<run-id>/`. The
+The runner builds nothing; `make approved` builds `target/play/jmod-game` first.
+Each run owns one directory, `Data/approved-tests/<run-id>/`. The
 game is started with that directory as its working directory, so everything
-IW4L writes (`iw4l-artifacts/cache`, logs, perf run, dumps, screenshots) lands
+jmod writes (`Data/cache`, logs, perf run, dumps, screenshots) lands
 under it. With `--cache cold` that cache starts empty; with `--cache shared`
 it is a symlink to the repository's cache.
 
@@ -51,7 +51,7 @@ selection cannot move a replayed scene.
   `02_after_disconnect.{png,dump.txt}`, `03_second_map_gameplay.{png,dump.txt}`
   when the run got that far.
 - `child_stdout.txt`, `child_stderr.txt`, and the game's own
-  `iw4l-artifacts/logs/latest.log` and `iw4l-artifacts/runs/<id>/` perf run.
+  `Logs/latest.log` and `Data/runs/<id>/` perf run.
 
 Assertions are liveness only: the map loaded, the players exist, simulation
 advanced, the authority applied the scene's movement commands to the local

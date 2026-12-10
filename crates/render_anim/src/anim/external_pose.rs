@@ -80,7 +80,7 @@ pub(crate) fn reach_arms(dobj: &assets::DObj, world: &mut [Mat4], pose: &Externa
         for matrix in world.iter_mut().take(count) {
             matrix.w_axis += shift;
         }
-        if std::env::var_os("IW4L_FAITH_DEBUG").is_some() {
+        if std::env::var_os("JMOD_FAITH_DEBUG").is_some() {
             let at = |name: &str| find(name).map(|j| world[j].w_axis.truncate().round());
             diag::info!(
                 World,

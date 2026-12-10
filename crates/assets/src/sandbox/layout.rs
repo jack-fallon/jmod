@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 pub use asset_transport::{
     SANDBOX_DEFAULT_HOST, SANDBOX_DEFAULT_MAP, list_sandbox_maps, sandbox_map_name,
-    sandbox_map_path, sandbox_maps_dir, sandbox_data_dir, sandbox_map_picture_path, migrate_legacy_sandbox_maps, sandbox_zone_for_map,
+    sandbox_map_path, sandbox_maps_dir, sandbox_data_dir, sandbox_map_picture_path, migrate_legacy_sandbox_maps, migrate_sandbox_maps_from, sandbox_zone_for_map,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1517,10 +1517,10 @@ pub fn rooftops() -> SandboxMap {
 /// The part of Skate's Industrial district the map keeps ([`industrial`]).
 pub const INDUSTRIAL_CROP: [f32; 4] = [-830.0, -500.0, -12.0, 115.0];
 
-/// `IW4L_SKATE_FULL_MAP=1`: Industrial keeps the whole district (the forested
+/// `JMOD_SKATE_FULL_MAP=1`: Industrial keeps the whole district (the forested
 /// hill and the ridge too) instead of [`INDUSTRIAL_CROP`].
 pub fn skate_full_map() -> bool {
-    std::env::var("IW4L_SKATE_FULL_MAP").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+    std::env::var("JMOD_SKATE_FULL_MAP").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
 }
 
 pub fn industrial() -> SandboxMap {
@@ -1559,7 +1559,7 @@ pub fn industrial() -> SandboxMap {
             // The district's streets and buildings, west of the forested
             // hill (whose converted trees and terrain do not survive the
             // trip to host materials) and south of the ridge.
-            // IW4L_SKATE_FULL_MAP=1 keeps the whole district, unwalled.
+            // JMOD_SKATE_FULL_MAP=1 keeps the whole district, unwalled.
             crop: (!skate_full_map()).then_some(INDUSTRIAL_CROP),
         }],
     }
@@ -2077,7 +2077,7 @@ mod shape_tests {
 }
 
 /// A saved group of pieces to place again in any map
-/// (`iw4l-artifacts/sandbox/prefabs/<name>.json`): positions are relative
+/// (`Data/sandbox/prefabs/<name>.json`): positions are relative
 /// to the bottom middle of the group.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Prefab {
@@ -2144,7 +2144,7 @@ impl Prefab {
 }
 
 pub fn prefabs_dir() -> std::path::PathBuf {
-    sandbox_data_dir().join("prefabs")
+    sandbox_maps_dir().join("Prefabs")
 }
 
 /// The saved prefabs' names, sorted: `name`, or `folder/name` for one in a

@@ -71,7 +71,7 @@ pub(crate) fn editor_ui(
         let hit = from.z - t.fraction * 8192.0;
         diag::info!(Console, "editor: trace down from ({:.0} {:.0} {:.0}) hits z={hit:.1} (fraction {:.4})", from.x, from.y, from.z, t.fraction);
     }
-    editor.lan_players = std::env::var_os("IW4L_MASTER_HOST_NAME")
+    editor.lan_players = std::env::var_os("JMOD_MASTER_HOST_NAME")
         .and(authority.as_deref())
         .map(|world| world.0.client_count());
     if editor.show_collision

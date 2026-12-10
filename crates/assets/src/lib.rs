@@ -554,7 +554,7 @@ pub use asset_material::{material_alpha_test, t5_smodel_camera_emits};
 pub mod image_handles;
 
 /// Test builds only: an allocator that stops the process once it holds more
-/// than `IW4L_TEST_MEM_LIMIT_MB` (default 6144), printing where the
+/// than `JMOD_TEST_MEM_LIMIT_MB` (default 6144), printing where the
 /// allocation that crossed the line came from. A misread zone count can ask
 /// for tens of gigabytes faster than any outside watchdog reacts.
 #[cfg(test)]
@@ -579,7 +579,7 @@ mod test_alloc_guard {
         if READING.swap(true, Ordering::SeqCst) {
             return usize::MAX;
         }
-        let mb = std::env::var("IW4L_TEST_MEM_LIMIT_MB")
+        let mb = std::env::var("JMOD_TEST_MEM_LIMIT_MB")
             .ok()
             .and_then(|v| v.parse::<usize>().ok())
             .unwrap_or(6144);
@@ -632,11 +632,11 @@ mod test_alloc_guard {
     static GLOBAL: Capped = Capped;
 }
 
-/// Games the launcher's Games tab switched off: an `IW4L_SKIP_GAMES` folder
+/// Games the launcher's Games tab switched off: an `JMOD_SKIP_GAMES` folder
 /// under the games root that holds that game's zones. Create-a-Class names
 /// them apart from games that are not installed at all.
 pub fn switched_off_games() -> Vec<ZoneGame> {
-    let Ok(skipped) = std::env::var("IW4L_SKIP_GAMES") else {
+    let Ok(skipped) = std::env::var("JMOD_SKIP_GAMES") else {
         return Vec::new();
     };
     let Ok(root) = asset_transport::games_root_from_env() else {

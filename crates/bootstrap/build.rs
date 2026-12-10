@@ -17,37 +17,37 @@ use std::process::Command;
 
 fn main() {
     let root = workspace_root();
-    emit("IW4L_BUILD_GIT_SHA", git(&root, &["rev-parse", "HEAD"]));
+    emit("JMOD_BUILD_GIT_SHA", git(&root, &["rev-parse", "HEAD"]));
     emit(
-        "IW4L_BUILD_GIT_DESCRIBE",
+        "JMOD_BUILD_GIT_DESCRIBE",
         git(&root, &["describe", "--always", "--dirty", "--tags"]),
     );
-    emit("IW4L_BUILD_GIT_DIRTY", git_dirty(&root));
+    emit("JMOD_BUILD_GIT_DIRTY", git_dirty(&root));
     // A dirty flag says the tree differed from the revision; it does not say
     // whether two dirty runs differed from it in the *same* way. This does:
     // the same patch hash on two runs means the same uncommitted diff. Empty
     // on a clean tree, where `git` prints nothing and the field stays null —
     // "no patch", which `git_dirty` already said.
     emit(
-        "IW4L_BUILD_GIT_PATCH_HASH",
+        "JMOD_BUILD_GIT_PATCH_HASH",
         git(&root, &["diff", "HEAD"]).map(|diff| fnv1a_hex(&diff)),
     );
-    emit("IW4L_BUILD_RUSTC", rustc_version());
+    emit("JMOD_BUILD_RUSTC", rustc_version());
     // Two different answers, and the report needs the first one. `PROFILE` is
     // only ever `debug` or `release` — a build script cannot see that this is
     // `[profile.play]`, which inherits release and is the binary `make bench`
     // actually runs. The target directory carries the real name.
-    emit("IW4L_BUILD_PROFILE", profile_dir());
-    emit("IW4L_BUILD_PROFILE_KIND", std::env::var("PROFILE").ok());
-    emit("IW4L_BUILD_TARGET", std::env::var("TARGET").ok());
-    emit("IW4L_BUILD_OPT_LEVEL", std::env::var("OPT_LEVEL").ok());
+    emit("JMOD_BUILD_PROFILE", profile_dir());
+    emit("JMOD_BUILD_PROFILE_KIND", std::env::var("PROFILE").ok());
+    emit("JMOD_BUILD_TARGET", std::env::var("TARGET").ok());
+    emit("JMOD_BUILD_OPT_LEVEL", std::env::var("OPT_LEVEL").ok());
 
     let lock = root.join("Cargo.lock");
     let lock_text = std::fs::read_to_string(&lock).ok();
-    emit("IW4L_BUILD_LOCK_HASH", lock_text.as_deref().map(fnv1a_hex));
+    emit("JMOD_BUILD_LOCK_HASH", lock_text.as_deref().map(fnv1a_hex));
     for package in ["bevy", "wgpu"] {
         emit(
-            &format!("IW4L_BUILD_{}_VERSION", package.to_uppercase()),
+            &format!("JMOD_BUILD_{}_VERSION", package.to_uppercase()),
             lock_text
                 .as_deref()
                 .and_then(|text| locked_version(text, package)),

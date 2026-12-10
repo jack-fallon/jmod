@@ -4,10 +4,10 @@ use perfetto_sdk::track_event::{EventContext, TrackEventCounter, TrackEventTrack
 
 perfetto_sdk::track_event_categories! {
     pub(crate) mod vocabulary_te_ns {
-        ("iw4l.frame", "IW4L iw4l.frame events", ["iw4l"]),
-        ("iw4l.fx", "IW4L iw4l.fx events", ["iw4l"]),
-        ("iw4l.render", "IW4L iw4l.render events", ["iw4l"]),
-        ("iw4l.sim", "IW4L iw4l.sim events", ["iw4l"]),
+        ("jmod.frame", "jmod frame events", ["jmod"]),
+        ("jmod.fx", "jmod fx events", ["jmod"]),
+        ("jmod.render", "jmod render events", ["jmod"]),
+        ("jmod.sim", "jmod sim events", ["jmod"]),
     }
 }
 
@@ -90,45 +90,45 @@ impl Span {
             };
         }
         match self {
-            Self::FixedTocAdvance => begin!("iw4l.sim", "Advance"),
-            Self::FixedTocBookkeeping => begin!("iw4l.sim", "Bookkeeping"),
-            Self::FixedTocFanout => begin!("iw4l.sim", "Fanout"),
-            Self::FixedTocGather => begin!("iw4l.sim", "Gather"),
-            Self::FixedTocIngress => begin!("iw4l.sim", "Ingress"),
-            Self::FixedTocSnapshot => begin!("iw4l.sim", "Snapshot"),
-            Self::FixedTocStep => begin!("iw4l.sim", "Step"),
-            Self::FramesDiagMs => begin!("iw4l.sim", "Diag"),
-            Self::FramesEffectsMs => begin!("iw4l.sim", "Effects"),
-            Self::FramesFixedMs => begin!("iw4l.sim", "FixedUpdate"),
-            Self::FramesPostupdateMs => begin!("iw4l.frame", "PostUpdate"),
-            Self::FramesPredictMs => begin!("iw4l.sim", "Predict"),
-            Self::FramesPresentMs => begin!("iw4l.sim", "Present"),
-            Self::FramesPreupdateMs => begin!("iw4l.frame", "PreUpdate"),
-            Self::FramesUpdateMs => begin!("iw4l.sim", "Update"),
-            Self::FramesWallFrameMs => begin!("iw4l.frame", "wall"),
-            Self::HostFxPresentCpuMs => begin!("iw4l.fx", "fx_present"),
-            Self::HostFxUpdateCpuMs => begin!("iw4l.fx", "fx_update"),
-            Self::HostPostExecuteMs => begin!("iw4l.render", "post_execute"),
-            Self::HostPostRebuildMs => begin!("iw4l.render", "post_rebuild"),
-            Self::HostSkinModelMs => begin!("iw4l.render", "skin_model"),
-            Self::HostStaticSunFxMs => begin!("iw4l.render", "static_sun_fx"),
-            Self::HostStaticSunMs => begin!("iw4l.render", "static_sun"),
-            Self::RenderColourPrepareMs => begin!("iw4l.render", "colour_prepare"),
-            Self::RenderColourSubmitMs => begin!("iw4l.render", "colour_submit"),
-            Self::RenderCullCpuMs => begin!("iw4l.render", "cull"),
-            Self::RenderPrepareCameraMs => begin!("iw4l.render", "prepare_camera"),
-            Self::RenderPrepareShadowMs => begin!("iw4l.render", "prepare_shadow"),
-            Self::RenderReceiveWorldMs => begin!("iw4l.render", "receive_render_world"),
-            Self::RenderExtractBodyMs => begin!("iw4l.render", "extract_body"),
-            Self::RenderDispatchWorldMs => begin!("iw4l.render", "dispatch_render_world"),
-            Self::RenderRenderRenderMs => begin!("iw4l.render", "render_render"),
-            Self::RenderRenderThreadMs => begin!("iw4l.render", "render_thread"),
-            Self::TocInput => begin!("iw4l.sim", "Input"),
-            Self::TocLoad => begin!("iw4l.sim", "Load"),
-            Self::TocReceive => begin!("iw4l.sim", "Receive"),
-            Self::TocReconcile => begin!("iw4l.sim", "Reconcile"),
-            Self::TocSend => begin!("iw4l.sim", "Send"),
-            Self::TocUi => begin!("iw4l.sim", "Ui"),
+            Self::FixedTocAdvance => begin!("jmod.sim", "Advance"),
+            Self::FixedTocBookkeeping => begin!("jmod.sim", "Bookkeeping"),
+            Self::FixedTocFanout => begin!("jmod.sim", "Fanout"),
+            Self::FixedTocGather => begin!("jmod.sim", "Gather"),
+            Self::FixedTocIngress => begin!("jmod.sim", "Ingress"),
+            Self::FixedTocSnapshot => begin!("jmod.sim", "Snapshot"),
+            Self::FixedTocStep => begin!("jmod.sim", "Step"),
+            Self::FramesDiagMs => begin!("jmod.sim", "Diag"),
+            Self::FramesEffectsMs => begin!("jmod.sim", "Effects"),
+            Self::FramesFixedMs => begin!("jmod.sim", "FixedUpdate"),
+            Self::FramesPostupdateMs => begin!("jmod.frame", "PostUpdate"),
+            Self::FramesPredictMs => begin!("jmod.sim", "Predict"),
+            Self::FramesPresentMs => begin!("jmod.sim", "Present"),
+            Self::FramesPreupdateMs => begin!("jmod.frame", "PreUpdate"),
+            Self::FramesUpdateMs => begin!("jmod.sim", "Update"),
+            Self::FramesWallFrameMs => begin!("jmod.frame", "wall"),
+            Self::HostFxPresentCpuMs => begin!("jmod.fx", "fx_present"),
+            Self::HostFxUpdateCpuMs => begin!("jmod.fx", "fx_update"),
+            Self::HostPostExecuteMs => begin!("jmod.render", "post_execute"),
+            Self::HostPostRebuildMs => begin!("jmod.render", "post_rebuild"),
+            Self::HostSkinModelMs => begin!("jmod.render", "skin_model"),
+            Self::HostStaticSunFxMs => begin!("jmod.render", "static_sun_fx"),
+            Self::HostStaticSunMs => begin!("jmod.render", "static_sun"),
+            Self::RenderColourPrepareMs => begin!("jmod.render", "colour_prepare"),
+            Self::RenderColourSubmitMs => begin!("jmod.render", "colour_submit"),
+            Self::RenderCullCpuMs => begin!("jmod.render", "cull"),
+            Self::RenderPrepareCameraMs => begin!("jmod.render", "prepare_camera"),
+            Self::RenderPrepareShadowMs => begin!("jmod.render", "prepare_shadow"),
+            Self::RenderReceiveWorldMs => begin!("jmod.render", "receive_render_world"),
+            Self::RenderExtractBodyMs => begin!("jmod.render", "extract_body"),
+            Self::RenderDispatchWorldMs => begin!("jmod.render", "dispatch_render_world"),
+            Self::RenderRenderRenderMs => begin!("jmod.render", "render_render"),
+            Self::RenderRenderThreadMs => begin!("jmod.render", "render_thread"),
+            Self::TocInput => begin!("jmod.sim", "Input"),
+            Self::TocLoad => begin!("jmod.sim", "Load"),
+            Self::TocReceive => begin!("jmod.sim", "Receive"),
+            Self::TocReconcile => begin!("jmod.sim", "Reconcile"),
+            Self::TocSend => begin!("jmod.sim", "Send"),
+            Self::TocUi => begin!("jmod.sim", "Ui"),
         }
     }
     #[inline]
@@ -160,11 +160,11 @@ impl Span {
             | Self::TocReceive
             | Self::TocReconcile
             | Self::TocSend
-            | Self::TocUi => end!("iw4l.sim"),
+            | Self::TocUi => end!("jmod.sim"),
             Self::FramesPostupdateMs | Self::FramesPreupdateMs | Self::FramesWallFrameMs => {
-                end!("iw4l.frame")
+                end!("jmod.frame")
             }
-            Self::HostFxPresentCpuMs | Self::HostFxUpdateCpuMs => end!("iw4l.fx"),
+            Self::HostFxPresentCpuMs | Self::HostFxUpdateCpuMs => end!("jmod.fx"),
             Self::HostPostExecuteMs
             | Self::HostPostRebuildMs
             | Self::HostSkinModelMs
@@ -179,7 +179,7 @@ impl Span {
             | Self::RenderExtractBodyMs
             | Self::RenderDispatchWorldMs
             | Self::RenderRenderRenderMs
-            | Self::RenderRenderThreadMs => end!("iw4l.render"),
+            | Self::RenderRenderThreadMs => end!("jmod.render"),
         }
     }
     #[inline]
@@ -274,9 +274,9 @@ impl Counter {
             }};
         }
         match self.category() {
-            CounterCategory::Frame => emit!("iw4l.frame"),
-            CounterCategory::Fx => emit!("iw4l.fx"),
-            CounterCategory::Render => emit!("iw4l.render"),
+            CounterCategory::Frame => emit!("jmod.frame"),
+            CounterCategory::Fx => emit!("jmod.fx"),
+            CounterCategory::Render => emit!("jmod.render"),
         }
     }
 }

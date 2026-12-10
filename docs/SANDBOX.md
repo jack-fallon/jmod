@@ -1,18 +1,18 @@
 **SANDBOX** on the main menu first offers four groups (`ui::screens::sandbox_categories`):
 Sandbox maps, Campaign & Spec Ops (`asset_transport::list_sp_maps`, names in
 `sp_map_title`), MW2 Multiplayer (base + DLC), MW3 Multiplayer (`iw5:` maps, when MW3's
-files are under `IW4L_GAMES`) and Other (every other map the menu lists). A group's list (`sandbox_list_*` screens) picks a map on the first click
+files are under `JMOD_GAMES`) and Other (every other map the menu lists). A group's list (`sandbox_list_*` screens) picks a map on the first click
 (`GameSetupDraft::sandbox_pick`, previewed); START or clicking it again loads it in
 the `Sandbox` mode. `map sandbox_<name>` loads
 `Maps/<name>.json` (`map sandbox` = flatgrass; built-ins write theirs). The folder is
-`IW4L_MAPS_DIR` (the launcher's: `Maps` beside the apps), else `Maps` in the working folder;
+`JMOD_MAPS_DIR` (the launcher's: `Maps` beside the apps), else `Maps` in the working folder;
 pictures are `Maps/Thumbnails/<name>.png`, a game map's edits `Maps/Edits/<zone>.json`
 (`asset_transport::discover::sandbox_map_path`). Maps in Public Alpha 1's
-`iw4l-artifacts/sandbox/maps/` move there at start (`migrate_legacy_sandbox_maps`, and the
+`Data/sandbox/maps/` move there at start (`migrate_legacy_sandbox_maps`, and the
 launcher's `moveOldMaps`).
 Sandbox mode: no timer, score limit or class select; players spawn empty-handed
 (`sim::SANDBOX_UNARMED_CLASS`). Map scripts don't run, so SP maps have no enemies; they
-spawn at `info_player_start`. Also `sandbox map <zone>` / `IW4L_GAMETYPE=sandbox`.
+spawn at `info_player_start`. Also `sandbox map <zone>` / `JMOD_GAMETYPE=sandbox`.
 
 Campaign / Spec Ops maps (the level script never runs):
 - The picker loads `iw4:<zone>`; a namespaced name resolves to that exact zone, so
@@ -26,8 +26,8 @@ Campaign / Spec Ops maps (the level script never runs):
 - Static model boxes stored inverted (campaign `estate`) are turned the right way out
   instead of refusing the map, and so is the world model's Z range (`arcadia`,
   `ending`) when the entity sector tree is built (it only splits on X and Y).
-- Debug: `blocking` names what stops you walking where you look; `IW4L_PERF=1
-  IW4L_REFUSAL_LOG=1` logs refused draw classes and missing code constants.
+- Debug: `blocking` names what stops you walking where you look; `JMOD_PERF=1
+  JMOD_REFUSAL_LOG=1` logs refused draw classes and missing code constants.
 - NX1 CAMPAIGN lists Future Warfare's ten campaign zones (`nx1_maps::CAMPAIGN_STEMS`)
   as `nx1:nx_<level>`; only the prefixed key works, since `map nx_border` is the MP Border.
   They go through the NX1 map import on the MW2 donor (`fastfile_nx1` reads
@@ -69,7 +69,7 @@ buildings round it. City pieces that would stand there are still drawn from the 
 sequence and dropped, so the rest of the city does not move.
 
 Skate parks (`assets/src/sandbox/skatepark.rs`): a map's `parks` (`skate`, `origin`, `yaw`) place
-converted Skate 3 maps (`<IW4L_SKATE_ASSETS>/../maps/<name>.skate`). Their visible triangles become
+converted Skate 3 maps (`<JMOD_SKATE_ASSETS>/../maps/<name>.skate`). Their visible triangles become
 merged sandbox surfaces in host looks chosen from the name each Skate material keeps in its retail
 definition (`sur_Concrete_GL_ID_Crackground_01_…` → concrete; only the base before the `_NN`
 variant counts, the rest names a decal), else from its texture's colour, mapped with the Skate UVs
@@ -95,7 +95,7 @@ map `industrial` (`layout::industrial`, host `mp_quarry`) is the Industrial dist
 origin with `fill: false` (its terrain is the ground; holes in it are drawn from the lowest solid,
 `uncovered_ground`) and `crop: INDUSTRIAL_CROP`: only the streets west of the forested hill and
 south of the ridge are kept (visuals by centroid, collision a metre past), walled in by concrete
-`crop_walls` that follow the ground along each side. ~480k visible / 507k solid triangles. `IW4L_SKATE_FULL_MAP=1` drops the crop and walls: the whole district, hill and ridge as bare dirt (no trees), ~720k visible / 768k solid, edges open to the void. Faith's step-up does not climb mesh kerbs and stairs yet (mesh traces stay capsules). `faith check` there compares IW4's answers with
+`crop_walls` that follow the ground along each side. ~480k visible / 507k solid triangles. `JMOD_SKATE_FULL_MAP=1` drops the crop and walls: the whole district, hill and ridge as bare dirt (no trees), ~720k visible / 768k solid, edges open to the void. Faith's step-up does not climb mesh kerbs and stairs yet (mesh traces stay capsules). `faith check` there compares IW4's answers with
 Faith's own boxes; `faith_key <key> 1|0` holds keys for scripts.
 
 Body (`render_anim/src/faith/body.rs`): Mirror's Edge's animations need its install, so each move
@@ -116,7 +116,7 @@ grips; in first person the running hands swing up into the bottom of the view. O
 spine is turned back ~20° (`ExternalBodyPose::straighten`) out of MW2's rifle hunch. Faith Runner
 is unarmed only: `SimWorld::holster` every frame (the weapons stay owned and come back when it is
 off; the physics gun is dropped), "UNARMED ONLY" if something is put in hand, and the ammo HUD
-hides. `faith third [degrees]` puts the camera over the shoulder, orbited round the body. `IW4L_FAITH_DEBUG=1` logs bones, arm
+hides. `faith third [degrees]` puts the camera over the shoulder, orbited round the body. `JMOD_FAITH_DEBUG=1` logs bones, arm
 reaches and body surfaces.
 
 ## Web swinging (`swing`)
@@ -186,7 +186,7 @@ solid; props and other players do not go through yet.
 
 ## Map files (`assets/src/sandbox/layout.rs`)
 
-JSON, one entry per line: `host` (MW2 zone lending sky, sun, materials; `IW4L_SANDBOX_HOST`
+JSON, one entry per line: `host` (MW2 zone lending sky, sun, materials; `JMOD_SANDBOX_HOST`
 overrides), `blocks` (`min`, `max`, `look`: `grass`, `concrete`, `plaster`, `metal`, `brick`,
 `wood`, `asphalt`, `dirt`, `water` or a host material; `ramp: "+x"|…` slopes the top),
 `props` (`model`, `origin`, `yaw`), `spawns`, `pieces` (`from`, `to`, `offset`: a box of
@@ -196,8 +196,8 @@ Props keep their tilt and size in the file (`pitch`, `roll`, `scale`; left out w
 
 ### Map editor (`console/src/map_editor/`)
 
-A traditional editor over a Sandbox match: `iw4l editor [map]` (Flat Grass by default; sets
-`IW4L_GAMETYPE=sandbox` and opens the editor on spawn), or F6 / `editor` in a Sandbox match. The
+A traditional editor over a Sandbox match: `jmod-game editor [map]` (Flat Grass by default; sets
+`JMOD_GAMETYPE=sandbox` and opens the editor on spawn), or F6 / `editor` in a Sandbox match. The
 view goes to a free camera (`SimCamera` off, local cmds gated off, `sandbox unarm`) and egui
 (`bevy_egui` 0.42, its own `Camera2d` at order 400 with `PrimaryEguiContext`) docks panels around
 the game's own render: menu bar (File New/Open/Save/Save As/Build/Play, Edit, Create, View, Help),
@@ -235,7 +235,7 @@ block|prop|spawn <n> [add]|select none|nudge x y z|tool select|move|rotate|scale
 z|place spawn x y z [yaw]|place prop <model> x y z|cam x y z [yaw pitch]|delete|duplicate|undo|
 redo|frame`.
 
-While the editor is up (and from launch with `iw4l editor`, and through rebuilds)
+While the editor is up (and from launch with `jmod-game editor`, and through rebuilds)
 `frame::EditorMode.active` mutes match sounds and music (`audio` drops alias plays, UI sounds and
 menu music) and keeps the map's ambience at the editor's level (View → Ambience, the 🔊 slider; 0
 while a play test runs); the game's HUD is off (`UiDraw(false)`, restored when the editor closes);
@@ -245,9 +245,9 @@ view. Alt + left drag orbits the selection (or what is in the middle of the view
 the orbit; View → "Right mouse orbits the selection" (toolbar Orbit) makes right mouse orbit when
 something is selected. The field of view (toolbar FOV, horizontal degrees) drives `FpvLens`.
 Preferences (FOV, speed, ambience, grid, angle step, snap, orbit, outlines, spawns) are kept in
-`iw4l-artifacts/sandbox/editor.cfg`.
+`Data/sandbox/editor.cfg`.
 
-Play (F5, ▶) saves and starts a second game process on the map (`iw4l map sandbox_<name>`,
+Play (F5, ▶) saves and starts a second game process on the map (`jmod-game map sandbox_<name>`,
 Sandbox, no editor) in its own window; ■ Stop or closing that window comes back. "Play here" in
 File builds and hands this match over. Saving keeps one backup, `<name>.json.bak`. Opening or
 making another map with unsaved changes asks first (save / don't save / cancel). Ctrl+C / X / V
@@ -300,7 +300,7 @@ or selected ones are listed under "Map geometry"; selected ones draw their faces
 lengths), press again to keep going. `editor findgeo <material>` finds the next piece of a
 material.
 
-Retail maps themselves (`in_place.rs`): `iw4l editor mp_rust`, or File → New → "Edit an MW2 map
+Retail maps themselves (`in_place.rs`): `jmod-game editor mp_rust`, or File → New → "Edit an MW2 map
 itself", edits the map for every mode. The edits are a map file `edits_<zone>` (not listed as a
 sandbox map) holding only `host_edits`; when a non-sandbox IW4 zone loads and that file exists (or
 the editor was started on it), `match_load` applies it where the map stands: hidden faces collapse
@@ -341,20 +341,20 @@ swimming).
 
 - **Gameplay pieces** (`layout::Objective/Pickup/Volume`, `sandbox/gameplay.rs`, `sim/src/map_pieces.rs`):
   Domination flags (2+), bomb sites (exactly 2) and the S&D bomb become the triggers and site crates
-  the modes read, so a sandbox map plays as dom/dd/sd (`IW4L_GAMETYPE` on a sandbox zone; the
+  the modes read, so a sandbox map plays as dom/dd/sd (`JMOD_GAMETYPE` on a sandbox zone; the
   launcher's Sandbox start has a mode). Weapon pickups respawn (max 10). Kill, teleport and jump-pad
   volumes; ladder blocks (`SURF_LADDER`); spawns with a team. On an MW2 map edited in place, 2+ flags
   or 2 sites replace the map's own; fewer join them.
 - **Lights** (`layout::Light`, `render_fx::MapDlights`): omni lights drawn as dynamic lights, live
   while editing; the 4 nearest show (MW2's limit).
 - **Shapes**: `shape` stairs / cylinder / arch, per-side looks (`sides`), `texture_scale`.
-- **Prefabs**: `iw4l-artifacts/sandbox/prefabs/<name>.json`, Edit → Save selection as prefab, Assets → Prefabs.
-- **Thumbnails**: `iw4l-artifacts/sandbox/thumbs/<model>.png`, made by photographing each prop in game
+- **Prefabs**: `Data/sandbox/prefabs/<name>.json`, Edit → Save selection as prefab, Assets → Prefabs.
+- **Thumbnails**: `Data/sandbox/thumbs/<model>.png`, made by photographing each prop in game
   (Make thumbnails; "every map" opens each MW2 map in turn). Shared by all maps.
 - **Edits in place with blocks**: blocks draw as models with collision added to the existing map.
 - **Test / Play**: Test (F5) opens a second window in Sandbox rules, no countdown, cheats on;
   Shift+F5 or right-click → Test from here spawns there (`force_spawn at`). Play uses the toolbar's
-  mode and bots. Both start muted unless View → Sound in Test / Play windows (`IW4L_MUTE=1`).
+  mode and bots. Both start muted unless View → Sound in Test / Play windows (`JMOD_MUTE=1`).
 - **Selections**: wires (long thin faces) are pieces of their own; a piece wider than 1024 units is
   cut on a 1024 grid (G takes in the next part). Older edits of map geometry named for the old
   pieces are skipped.
@@ -363,7 +363,7 @@ swimming).
   piece unclickable in the view.
 - **No Build button needed**: Auto builds 2 s (View: delay) after changes to blocks or map
   geometry rest; lights, props and gameplay pieces were already live.
-- **Autosave** every 60 s of unsaved work to `iw4l-artifacts/sandbox/autosave/`; a newer autosave is
+- **Autosave** every 60 s of unsaved work to `Data/sandbox/autosave/`; a newer autosave is
   offered on open. **History** (Ctrl+H) lists undo steps; click one to go back or forward to it.
 
 #### Editor additions, round 2 (2026-11-24)
@@ -416,7 +416,7 @@ swimming).
 
 - **Fix: big maps quit while loading** (Boneyard, Abandon with every game on): Bevy's GPU pass
   timing allocated Metal counter sample buffers until the device was lost. On Metal, timestamp and
-  pipeline-statistics queries default to off. Set `IW4L_GPU_TIMING=1` to enable them (`bootstrap/src/plugins.rs`).
+  pipeline-statistics queries default to off. Set `JMOD_GPU_TIMING=1` to enable them (`bootstrap/src/plugins.rs`).
 - Map sharing only fetches from a LAN address (private, loopback, link-local or `.local`), never
   in the editor: `.env`'s internet master is not a map host.
 - **Bot paths**: volume kinds `bot_link` (a box at the take-off, `to` the landing, `both_ways`) and
@@ -446,7 +446,7 @@ swimming).
   `render_material::EDITOR_GREY_IMAGE`); with `render_material::UNTEXTURED` set, a colour-map
   sampler (semantic 2) binds it instead (`render_gpu` `resolve_uploaded_texture_binds`), and the
   flag is part of `BoundTextureKey` so cached binds never mix.
-- **NX1 campaign maps in the editor**: `iw4l editor nx1:nx_<stem>`; their edits are
+- **NX1 campaign maps in the editor**: `jmod-game editor nx1:nx_<stem>`; their edits are
   `edits_nx1sp_<stem>.json` (a file name has no `:`, and `edits_nx_<stem>` is the multiplayer
   map's). `in_place::zone_of` maps the name back. Future Warfare.app's Map editor lists them under
   "Campaign maps".
@@ -456,9 +456,9 @@ swimming).
   maps; the every-map run waits for the new map's own prop list and skips a map not loaded in
   150 s. Long runs can wedge after a failed load; one game launch per map (`editor thumbs` with the
   map opened directly) is the reliable way. All NX1 multiplayer maps are done.
-- **Faster editor loads**: `iw4l editor` leaves MW3's and BO2's weapon bundles out
-  (`IW4L_IW5_WEAPONS=0`, new `IW4L_T6_WEAPONS=0`) unless they are set; Test and Play windows get
-  them back (`IW4L_EDITOR_GUNS_OFF` marks it). With every game on they were most of a big map's
+- **Faster editor loads**: `jmod-game editor` leaves MW3's and BO2's weapon bundles out
+  (`JMOD_IW5_WEAPONS=0`, new `JMOD_T6_WEAPONS=0`) unless they are set; Test and Play windows get
+  them back (`JMOD_EDITOR_GUNS_OFF` marks it). With every game on they were most of a big map's
   minute-long open.
 - **GPU loading**: wait while pipeline builds are pending. A terminal shader or pipeline build failure
   is recorded as a failed pipeline stage and the surviving draws can still render.
@@ -530,7 +530,7 @@ swimming).
   the moving props of its folder (`moves`) going, as a trigger does on entry
   (`sim::MapVolumeKind::Button`, handled in `movers::advance`). Verified: use pressed in a button
   set a folder's mover going.
-- **Other games' maps in place**: `iw4l editor t5:mp_cracked` (and `iw3:`, `t4:`, `iw5:`, `t6:`).
+- **Other games' maps in place**: `jmod-game editor t5:mp_cracked` (and `iw3:`, `t4:`, `iw5:`, `t6:`).
   Their edits are `edits_<game>_<map>.json` (`in_place::edits_name` / `zone_of`, `OTHER_GAMES`).
   Such a map loads by its bare name, so `match_load` puts its game back from the zone file's version
   (`edit_zone`) before looking for edits, and the editor matches it by bare name. jmod.app's Map
@@ -550,7 +550,7 @@ swimming).
 
 #### Editing with others watching (LAN, 2026-11-27)
 
-"Host edits, others watch": launcher Start in → Map editor with LAN → Host runs `iw4l editor <map>`
+"Host edits, others watch": launcher Start in → Map editor with LAN → Host runs `jmod-game editor <map>`
 as a LAN host (the master and map sharing start as for any hosted map). Friends join from the main
 menu (FIND LOBBIES, then JOIN) and walk around or play in the map while the host edits:
 
@@ -567,14 +567,14 @@ menu (FIND LOBBIES, then JOIN) and walk around or play in the map while the host
 
 #### Future Warfare (NX1) maps in the editor (2026-11-24)
 
-- `iw4l editor nx_<stem>` (or `nx1:mp_nx_<stem>`) edits an NX1 map in place, like an MW2 map:
+- `jmod-game editor nx_<stem>` (or `nx1:mp_nx_<stem>`) edits an NX1 map in place, like an MW2 map:
   `edits_nx_<stem>.json`, applied after `nx1_map::build` in every mode (`match_load.rs`).
 - The map's own static models become live props (`asset_world::nx1_rigid_skel`: the drawn mesh as
   a rigid one-bone model with its map-local materials), so the asset browser lists them beside the
   MW2 donor's and they can be placed, copied and moved (Pitstop: 267 added, 346 in all). An NX1
   objective model the donor lacked now draws with the map's own model.
 - Future Warfare.app: Start in → Map editor lists every NX1 map (marked "(edited)" once it has
-  edits) and runs `iw4l editor nx_<stem>`; the map picture shows beside the list.
+  edits) and runs `jmod-game editor nx_<stem>`; the map picture shows beside the list.
 
 ## Vacant After Hours
 
@@ -620,8 +620,8 @@ every holder. **WEAPONS → Special → Physics Gun** uses MW2's P90, with a blu
 tint that brightens when it holds a prop. **Portal Gun (on / off)** uses MW2's M79.
 Left click opens blue, right click opens orange, and `portalgun clear` clears both.
 JMOD loads both meshes and their colour maps from the local MW2 installation.
-The tools still work if their models are unavailable. `IW4L_PHYSGUN_MODEL` and
-`IW4L_PORTALGUN_MODEL` can point to optional local OBJ folders.
+The tools still work if their models are unavailable. `JMOD_PHYSGUN_MODEL` and
+`JMOD_PORTALGUN_MODEL` can point to optional local OBJ folders.
 
 Sandbox also: no "Modern Warfare 2" title logo (`rewrite_main` drops `logo_cod2`), no gametype
 announcer or intro dialog (`audio` `policy/music.rs`), and players can leave the map: every
@@ -652,10 +652,10 @@ The pick is a `SandboxOp::Skin` of name hashes (`sim::sandbox_skin_hash`, FNV-1a
 held per player in `sandbox_skins` and sent in the snapshot. The renderer looks it up in the
 map's models (`render_anim::anim::remote_body::KitKey`), falling back to the team's kit; a skin
 is prepared per weapon in hand the first time it shows (~0.1 ms). The pick is kept in
-`iw4l-artifacts/sandbox/skin.txt` and worn again in each Sandbox match (`sync_skin`).
+`Data/sandbox/skin.txt` and worn again in each Sandbox match (`sync_skin`).
 
 Soldiers from elsewhere (`assets::sandbox::skins`): each MW2 zone carries only its own factions,
-so the index (`iw4l-artifacts/sandbox/skin_index.json`, built once in the background by
+so the index (`Data/sandbox/skin_index.json`, built once in the background by
 `sandbox skin index` or the SKINS tile: 73 zones, 291 bodies, ~75 s) says which zone holds each
 model. Picking one adds it to the wardrobe (`wardrobe.txt`, newest first, six at most) and
 reloads the map; a Sandbox load then walks each model's smallest source zone beside the map
@@ -670,7 +670,7 @@ Campaign skeletons lack multiplayer's `pelvis`, `torso_stabilizer`, `back_low` a
 played with multiplayer animations their torso folded backwards. `DObj` now evaluates those
 tracks as virtual bones and composes them into `j_mainroot`, `j_spinelower`, `j_spineupper`
 and `j_spine4` (`xmodel_runtime::dobj::SpineFold`), with multiplayer's bind poses derived from
-the shared bones. First-person arms and hit boxes stay the team's. `IW4L_SKIN_DEBUG=1` logs each
+the shared bones. First-person arms and hit boxes stay the team's. `JMOD_SKIN_DEBUG=1` logs each
 posed body and head.
 
 ## Third-person free look
@@ -689,8 +689,8 @@ the third-person camera stays at least 85 units off the wall, and any Faith thir
 is swept against the world so it never ends up inside a building. Each web picks a style (one
 hand, both hands, a leg split), each release a trick (dive, spread, tuck, reach; off a fast web
 a front flip, corkscrew or backflip), and a fall of 1.5 s or a trick ending near a stop lands in
-a three-point superhero landing (`IW4L_SPIDER_LANDING_AFTER` overrides the fall, for tests).
-`faith status` reports `Spider crawl` / `Spider wall run`; `IW4L_CRAWL_DEBUG=1` logs the posed
+a three-point superhero landing (`JMOD_SPIDER_LANDING_AFTER` overrides the fall, for tests).
+`faith status` reports `Spider crawl` / `Spider wall run`; `JMOD_CRAWL_DEBUG=1` logs the posed
 limbs in the body's frame.
 
 ## How a map becomes a world
@@ -733,22 +733,22 @@ reload|new|unarm|carry|npc add|dummy|hold|here`; `r_renderscale <0.4..1>`,
   indices, HUD tess, skinned smodels, physgun) go through one `wgpu::util::StagingBelt`
   submitted right after `RenderSystems::Prepare`, instead of `Queue::write_buffer`,
   which makes wgpu create and free a staging buffer per call (a kernel round trip on
-  macOS). `IW4L_NO_UPLOAD_BELT=1` turns it off.
+  macOS). `JMOD_NO_UPLOAD_BELT=1` turns it off.
 - The Skate session load and map collision build run at utility QoS (macOS) while the
   player is in a map, so they don't take cores from the render thread; in the main
   menu, on the loading screen and while the player waits on the board they are boosted
   back to normal (`render_anim::skate::set_boost`, a QoS override on the worker).
   Terminal: preload 23 s, board ready about 2 s after spawning.
-- `IW4L_STAGE_MARKS=1` logs a per-stage breakdown of every render frame over 25 ms.
+- `JMOD_STAGE_MARKS=1` logs a per-stage breakdown of every render frame over 25 ms.
 - This AMD Metal GPU cannot time passes (no timestamp queries inside passes), so the
   bench's `gpu_*` rows stay MISS here; lower render scale is the GPU-side lever.
 
 ## MW3 files
 
-`IW4L_GAMES` is the folder holding the game trees (here `assets/`, with `mw2_game_files_macos` and
+`JMOD_GAMES` is the folder holding the game trees (here `assets/`, with `mw2_game_files_macos` and
 `mw3_game_files`); each game is found by its own `common_mp.ff` version and reads its own `main/`.
 MW3 needs only its `zone/` and `main/` (16 GB, copied from the Windows Steam install). With MW3
 present every map also loads MW3's `common_mp` as a weapon bundle (MW3 guns anywhere): an MW2
-map's load goes from ~10 s to ~19 s warm. `IW4L_IW5_WEAPONS=0` leaves it out. A map's first load
+map's load goes from ~10 s to ~19 s warm. `JMOD_IW5_WEAPONS=0` leaves it out. A map's first load
 compiles its GPU pipelines cold (Seatown: about a minute), later loads hit the cache.
 

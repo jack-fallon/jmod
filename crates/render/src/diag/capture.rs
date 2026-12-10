@@ -48,7 +48,7 @@ pub struct CaptureRequest {
 
 impl CaptureRequest {
     pub fn from_env() -> Option<CaptureRequest> {
-        let path = std::env::var_os("IW4L_SCREENSHOT")?;
+        let path = std::env::var_os("JMOD_SCREENSHOT")?;
         Some(CaptureRequest {
             path: PathBuf::from(path),
             exit_after_capture: false,

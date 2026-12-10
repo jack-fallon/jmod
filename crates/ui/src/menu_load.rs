@@ -439,10 +439,10 @@ fn install_menu_strings_prepare(
     loc.absorb(built);
 }
 
-/// Test hook: `IW4L_MENU_START=iw3:mp_shipment,iw5:mp_hillside_ss` starts
+/// Test hook: `JMOD_MENU_START=iw3:mp_shipment,iw5:mp_hillside_ss` starts
 /// each map in turn through the menu's own path (Game Setup → `PendingMenuMap`
 /// → lobby bots), once the main menu is up with no match, as a Start Game
-/// click would. `IW4L_MENU_START_BOTS` is the lobby bot count (default 9).
+/// click would. `JMOD_MENU_START_BOTS` is the lobby bot count (default 9).
 /// Scripts pair it with `--cmds 'wait world; spawn …; disconnect; …'`.
 fn scripted_menu_start(
     mut queue: Local<Option<std::collections::VecDeque<String>>>,
@@ -454,7 +454,7 @@ fn scripted_menu_start(
 
 ) {
     let queue = queue.get_or_insert_with(|| {
-        std::env::var("IW4L_MENU_START")
+        std::env::var("JMOD_MENU_START")
             .unwrap_or_default()
             .split(',')
             .map(str::trim)
@@ -479,7 +479,7 @@ fn scripted_menu_start(
         return;
     };
     setup.selected_mode = sim::HostGameModeSelection::ALL[0];
-    setup.bot_count = std::env::var("IW4L_MENU_START_BOTS")
+    setup.bot_count = std::env::var("JMOD_MENU_START_BOTS")
         .ok()
         .and_then(|n| n.trim().parse().ok())
         .unwrap_or(9);

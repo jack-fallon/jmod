@@ -322,9 +322,9 @@ fn occupy_remote_scene_ents(
         let first_person_body = client == local.0 && faith.as_ref().is_some_and(|f| f.active && !f.third_person);
         if client == local.0
             && faith.as_ref().is_some_and(|f| f.active && !f.third_person)
-            && std::env::var_os("IW4L_FAITH_SHOW_HEAD").is_none()
+            && std::env::var_os("JMOD_FAITH_SHOW_HEAD").is_none()
         {
-            if std::env::var_os("IW4L_FAITH_DEBUG").is_some() {
+            if std::env::var_os("JMOD_FAITH_DEBUG").is_some() {
                 for model in &kit_models {
                     for (surface, bits) in model.skel.surface_part_bits.iter().enumerate() {
                         let bones: Vec<&str> = (0..model.skel.bone_names.len())
@@ -956,7 +956,7 @@ impl<'a> RemotePoseFrame<'a> {
                 reused: reuse,
             } = advanced;
             let model_set = select_remote_models(bodies, weapons, world_weapons, axis, weapon)?;
-            if std::env::var_os("IW4L_SKIN_DEBUG").is_some() {
+            if std::env::var_os("JMOD_SKIN_DEBUG").is_some() {
                 diag::info!(World, "SKIN_DEBUG pose key={persist_key} body={} head={} kit={axis:?}", model_set.body_name, model_set.head_name);
             }
             if let Some(gap) = model_set.world_gun_gap.clone() {
@@ -1013,7 +1013,7 @@ impl<'a> RemotePoseFrame<'a> {
             if let Some(pose) = &external {
                 crate::anim::external_pose::reach_arms(dobj, &mut world, pose);
             }
-            if std::env::var_os("IW4L_CRAWL_DEBUG").is_some() && external.is_some() {
+            if std::env::var_os("JMOD_CRAWL_DEBUG").is_some() && external.is_some() {
                 let at = |name: &str| {
                     dobj.find(name)
                         .and_then(|i| world.get(i))

@@ -1,6 +1,6 @@
 //! jmod's map editor: a traditional editor laid over a Sandbox match.
 //!
-//! `iw4l editor [map]` (or F6 / `editor` in a Sandbox match) hands the view
+//! `jmod-game editor [map]` (or F6 / `editor` in a Sandbox match) hands the view
 //! to a free camera and docks editor panels around it: a menu bar and tool
 //! bar, the outliner (every block, prop and spawn), the inspector (the
 //! selection's numbers), the asset browser (props to place, block looks) and
@@ -245,7 +245,7 @@ impl EditorCamera {
 #[derive(Resource)]
 pub(crate) struct Editor {
     pub active: bool,
-    /// Asked for at launch (`iw4l editor`): turn on once in the match.
+    /// Asked for at launch (`jmod-game editor`): turn on once in the match.
     pub open_on_spawn: bool,
     /// The sandbox map being edited.
     pub map: Option<String>,
@@ -260,7 +260,7 @@ pub(crate) struct Editor {
     /// medium, large).
     pub asset_sort: u8,
     pub asset_size: u8,
-    /// Starred props (kept in `iw4l-artifacts/sandbox/favourites.txt`).
+    /// Starred props (kept in `Settings/Sandbox/favourites.txt`).
     pub favourites: std::collections::BTreeSet<String>,
     /// Props picked lately, last first.
     pub recent_props: Vec<String>,
@@ -722,7 +722,7 @@ pub(crate) struct Orbit {
     pub button: MouseButton,
 }
 
-/// Editor settings kept between runs (`iw4l-artifacts/sandbox/editor.cfg`).
+/// Editor settings kept between runs (`Settings/Sandbox/editor.cfg`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Prefs {
     fov: f32,
@@ -740,7 +740,7 @@ struct Prefs {
 }
 
 fn prefs_path() -> std::path::PathBuf {
-    layout::sandbox_data_dir().join("editor.cfg")
+    diag::home::sandbox_settings().join("editor.cfg")
 }
 
 impl Editor {
@@ -848,18 +848,18 @@ impl Editor {
                 (PLAY_MODES[self.play_mode.min(PLAY_MODES.len() - 1)].1, cmds)
             }
         };
-        command.arg("--cmds").arg(cmds.join("; ")).arg("map").arg(zone).env("IW4L_GAMETYPE", gametype).env("IW4L_LOCAL_DRAFT", draft);
+        command.arg("--cmds").arg(cmds.join("; ")).arg("map").arg(zone).env("JMOD_GAMETYPE", gametype).env("JMOD_LOCAL_DRAFT", draft);
         // Every game's guns again, when only the editor left them out.
-        if std::env::var_os("IW4L_EDITOR_GUNS_OFF").is_some() {
-            command.env_remove("IW4L_IW5_WEAPONS").env_remove("IW4L_T6_WEAPONS").env_remove("IW4L_EDITOR_GUNS_OFF");
+        if std::env::var_os("JMOD_EDITOR_GUNS_OFF").is_some() {
+            command.env_remove("JMOD_IW5_WEAPONS").env_remove("JMOD_T6_WEAPONS").env_remove("JMOD_EDITOR_GUNS_OFF");
         }
         if !self.test_sound {
-            command.env("IW4L_MUTE", "1");
+            command.env("JMOD_MUTE", "1");
         }
         let child = command
-            .env_remove("IW4L_EDITOR")
-            .env_remove("IW4L_EDITOR_ZONE")
-            .env_remove("IW4L_ORIGINAL_MAP")
+            .env_remove("JMOD_EDITOR")
+            .env_remove("JMOD_EDITOR_ZONE")
+            .env_remove("JMOD_ORIGINAL_MAP")
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .spawn();
@@ -890,7 +890,7 @@ impl Editor {
         file.props.extend(self.pending_library.iter().cloned());
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
             .map_err(|error| error.to_string())?;
-        let dir = std::env::temp_dir().join(format!("iw4l-draft-{}-{}", std::process::id(), now.as_nanos()));
+        let dir = std::env::temp_dir().join(format!("jmod-draft-{}-{}", std::process::id(), now.as_nanos()));
         std::fs::create_dir(&dir).map_err(|error| format!("Could not create playtest draft: {error}"))?;
         let path = dir.join(format!("{name}.json"));
         if let Err(error) = layout::write_atomic(&path, layout::to_text(&file).as_bytes()) {
@@ -952,7 +952,7 @@ impl Default for Editor {
     fn default() -> Self {
         Self {
             active: false,
-            open_on_spawn: std::env::var_os("IW4L_EDITOR").is_some_and(|v| v == "1"),
+            open_on_spawn: std::env::var_os("JMOD_EDITOR").is_some_and(|v| v == "1"),
             map: None,
             blocks: Vec::new(),
             spawns: Vec::new(),
@@ -1841,7 +1841,7 @@ pub(crate) fn retail_zones(menu: Option<&ui::MenuMapList>) -> Vec<String> {
 }
 
 fn favourites_path() -> std::path::PathBuf {
-    layout::sandbox_data_dir().join("favourites.txt")
+    diag::home::sandbox_settings().join("favourites.txt")
 }
 
 fn load_favourites() -> std::collections::BTreeSet<String> {
@@ -1860,7 +1860,7 @@ pub(crate) fn save_favourites(favourites: &std::collections::BTreeSet<String>) {
 /// Seconds between autosaves of unsaved work.
 const AUTOSAVE_SECONDS: f64 = 60.0;
 
-/// Where a map's unsaved work is kept: `iw4l-artifacts/sandbox/autosave/`.
+/// Where a map's unsaved work is kept: `Data/sandbox/autosave/`.
 pub(crate) fn autosave_path(name: &str) -> std::path::PathBuf {
     layout::sandbox_data_dir().join("autosave").join(format!("{name}.json"))
 }
@@ -3118,7 +3118,7 @@ pub(crate) fn keep_watchers_in_place(
     mut request_ids: ResMut<net::ActionRequestIds>,
     time: Res<Time<Real>>,
 ) {
-    if !editor.active || std::env::var_os("IW4L_MASTER_HOST_NAME").is_none() {
+    if !editor.active || std::env::var_os("JMOD_MASTER_HOST_NAME").is_none() {
         return;
     }
     let now = time.elapsed_secs_f64();

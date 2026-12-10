@@ -9,14 +9,14 @@ promised fix date. A single maintainer reads the reports.
 
 ## What is in scope
 
-IW4L is an experimental runtime and its network is meant for arranged playtests
+jmod is an experimental runtime and its network is meant for arranged playtests
 between people who agreed to play. Reports are most useful where a problem
 reaches past that:
 
-* code execution or file writes outside `iw4l-artifacts/` from map data, a
+* code execution or file writes outside `Data/` from map data, a
   replay, a demo file or another client's traffic
 * anything that writes to, patches or deletes files in an original game
-  installation — IW4L reads those, and only reads them
+  installation — jmod reads those, and only reads them
 * the update path: a way for something other than the release host to deliver a
   binary that the launcher accepts
 * leaking the machine's files, credentials or private keys to a peer or to the
@@ -28,7 +28,7 @@ reaches past that:
   different releases failing to talk to each other is expected.
 * The master relays between clients and vouches for nobody. Connecting to a
   match means trusting who you are playing with, as stated in `README.md`.
-* IW4L parses game data that a local user chose to supply. Malformed data from
+* jmod parses game data that a local user chose to supply. Malformed data from
   your own install crashing the runtime is a bug, not a vulnerability.
 
 ## What a report needs

@@ -7,8 +7,8 @@
 //! built-in icons (`button_glyphs`), and the rest spell out the console's
 //! button names.
 //!
-//! The pack is looked up in `IW4L_PROMPTS`, `~/.config/iw4l/prompts`, and
-//! `iw4l-artifacts/prompts/kenney` above the executable or working directory.
+//! The pack is looked up in `JMOD_PROMPTS`, `~/.config/iw4l/prompts`, and
+//! `Data/prompts/kenney` above the executable or working directory.
 
 use std::path::PathBuf;
 use std::sync::RwLock;
@@ -87,7 +87,7 @@ pub(crate) fn spell_missing(text: &str) -> std::borrow::Cow<'_, str> {
 
 fn pack_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
-    if let Some(dir) = std::env::var_os("IW4L_PROMPTS") {
+    if let Some(dir) = std::env::var_os("JMOD_PROMPTS") {
         roots.push(PathBuf::from(dir));
     }
     if let Some(home) = std::env::var_os("HOME") {
@@ -96,7 +96,7 @@ fn pack_roots() -> Vec<PathBuf> {
     let starts = [std::env::current_exe().ok(), std::env::current_dir().ok()];
     for start in starts.into_iter().flatten() {
         for dir in start.ancestors() {
-            roots.push(dir.join("iw4l-artifacts/prompts/kenney"));
+            roots.push(dir.join("Data/prompts/kenney"));
         }
     }
     roots

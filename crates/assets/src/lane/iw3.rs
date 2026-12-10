@@ -1124,7 +1124,7 @@ fn bake_waw_sky(
     let Some(mut pixels) = asset_world::sky_bake::bake_dome_cubemap(&dome_layers, SIZE) else {
         return format!("no readable layer ({} surfaces)", dome.surfaces().len());
     };
-    if let Some(fog) = fog.filter(|_| std::env::var_os("IW4L_WAW_FLAT_FOG").is_none()) {
+    if let Some(fog) = fog.filter(|_| std::env::var_os("JMOD_WAW_FLAT_FOG").is_none()) {
         asset_world::sky_bake::fog_cubemap(&mut pixels, SIZE, fog.color_rgb, |ray| {
             waw_sky_fog(fog, ray.z)
         });
@@ -1517,8 +1517,8 @@ impl ZoneLane for Iw3Lane {
                     .filter(|key| walk.film_visions.contains_key(key))
                     .unwrap_or_else(|| format!("vision/{stem}.vision"));
                 let film_vision = match walk.film_visions.get(&vision_key) {
-                    // IW4L_NO_FILM_VISION: the map without its grading (diagnostics).
-                    _ if std::env::var_os("IW4L_NO_FILM_VISION").is_some() => None,
+                    // JMOD_NO_FILM_VISION: the map without its grading (diagnostics).
+                    _ if std::env::var_os("JMOD_NO_FILM_VISION").is_some() => None,
                     Some(Ok(vision)) => Some(vision.clone()),
                     _ => None,
                 };
@@ -2030,8 +2030,8 @@ fn light_static_models(
             })
         })
         .flatten();
-    // IW4L_SKIP_SMODEL_LIGHT: leave the props unlit (diagnostics).
-    let owned = owned.filter(|_| std::env::var_os("IW4L_SKIP_SMODEL_LIGHT").is_none());
+    // JMOD_SKIP_SMODEL_LIGHT: leave the props unlit (diagnostics).
+    let owned = owned.filter(|_| std::env::var_os("JMOD_SKIP_SMODEL_LIGHT").is_none());
     let Some(owned) = owned else {
         report.push("smodel lighting: none (no light grid tables)".into());
         return (Vec::new(), None);

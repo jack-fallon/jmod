@@ -277,7 +277,7 @@ fn celestial_image(packs: &PackStack) -> anyhow::Result<image::RgbaImage> {
 }
 
 fn seed() -> i64 {
-    if let Some(seed) = std::env::var("IW4L_MINECRAFT_SEED")
+    if let Some(seed) = std::env::var("JMOD_MINECRAFT_SEED")
         .ok()
         .and_then(|s| s.parse().ok())
     {
@@ -349,7 +349,7 @@ fn update(
                 runtime.day = DayCycle::default();
                 // Game ticks since sunrise to start at: 6000 noon, 13000
                 // dusk, 18000 midnight.
-                if let Some(ticks) = std::env::var("IW4L_MINECRAFT_TIME")
+                if let Some(ticks) = std::env::var("JMOD_MINECRAFT_TIME")
                     .ok()
                     .and_then(|t| t.trim().parse::<f64>().ok())
                 {

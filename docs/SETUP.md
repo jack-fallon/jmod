@@ -36,10 +36,10 @@ If macOS blocks the app on first open, see the [macOS player instructions](../ma
 ## Building from source
 
 1. Install the dependencies for your operating system from the [build guide](BUILD.md).
-2. Copy `.env.example` to `.env` in the checkout and set `IW4L_GAMES` to the directory containing your games.
+2. Copy `.env.example` to `.env` in the checkout and set `JMOD_GAMES` to the directory containing your games.
 3. Run `make menu` from the checkout.
 
-For a Future Warfare source build, set `IW4L_NX1_ASSETS` to the NX1 folder and run `IW4L_EDITION=fw make menu`. See [Future Warfare development](FUTURE-WARFARE.md) for supported maps and modes.
+For a Future Warfare source build, set `JMOD_NX1_ASSETS` to the NX1 folder and run `JMOD_EDITION=fw make menu`. See [Future Warfare development](FUTURE-WARFARE.md) for supported maps and modes.
 
 ## Custom maps (usermaps)
 
@@ -63,7 +63,7 @@ In JMOD, choose **Minecraft** from the main menu or run `map minecraft:overworld
 
 ## Troubleshooting
 
-- **Logs:** click **Logs…** in the launcher, or open `~/Library/Application Support/jmod/iw4l-artifacts/logs/` (Future Warfare: `Future Warfare/` instead of `jmod/`). `game-stdout.log` is the one to attach to a [bug report](https://github.com/jack-fallon/jmod/issues/new?template=bug_report.yml).
+- **Logs:** click **Logs…** in the launcher, or open **Logs** in the jmod folder (Future Warfare: **Future Warfare/Logs**). `game-stdout.log` is the one to attach to a [bug report](https://github.com/jack-fallon/jmod/issues/new?template=bug_report.yml).
 - **The first map load is slow:** shaders compile on the first launch after installing or updating. Later loads are faster. Turning off games you don't need under **Games** in the launcher also shortens loads.
 - **A game isn't found:** use **Game Folders…** and choose the game's own folder, the one containing `zone/`.
 

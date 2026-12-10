@@ -7,8 +7,8 @@ have run scripted or test matches. Never loaded: bom, contact, leg_crash,
 leg_over, leg_term, monorail, shipyard, subyard, ugvcontact, ugvhh, whiteout.
 Direct launch: `map nx_<name>` (e.g. `nx_galleria`) or `map nx1:mp_<stem>`.
 Existing MW2 gameplay remains the runtime; no recompiled Xbox process runs.
-`IW4L_NX1_ASSETS` points to the original `.ffm` or `.ff` files (`.ffm` wins).
-`IW4L_NX1_HOST` picks an MW2 donor map (`iw4:mp_rust` by default), which provides
+`JMOD_NX1_ASSETS` points to the original `.ffm` or `.ff` files (`.ffm` wins).
+`JMOD_NX1_HOST` picks an MW2 donor map (`iw4:mp_rust` by default), which provides
 gameplay assets and temporary material shaders. NX1 geometry, base collision,
 spawns and breakable glass replace the donor level in the normal install.
 

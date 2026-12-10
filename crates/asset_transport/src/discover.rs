@@ -23,6 +23,11 @@ pub struct ZoneFile {
 }
 
 pub fn load_dotenv() {
+    load_dotenv_file();
+    diag::adopt_legacy_env();
+}
+
+fn load_dotenv_file() {
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
@@ -49,12 +54,12 @@ pub fn load_dotenv() {
 
 pub fn games_root_from_env() -> Result<GamesRoot, String> {
     load_dotenv();
-    let path = match std::env::var_os("IW4L_GAMES") {
+    let path = match std::env::var_os("JMOD_GAMES") {
         Some(raw) => PathBuf::from(raw),
         None => default_games_root()?,
     };
     if !path.is_dir() {
-        return Err(format!("IW4L_GAMES is not a directory: {}", path.display()));
+        return Err(format!("JMOD_GAMES is not a directory: {}", path.display()));
     }
     Ok(GamesRoot(path))
 }
@@ -65,13 +70,13 @@ fn default_games_root() -> Result<PathBuf, String> {
         .ok()
         .and_then(|path| path.parent().map(Path::to_path_buf))
         .ok_or_else(|| {
-            "IW4L_GAMES is unset and the portable launcher directory is unavailable".to_owned()
+            "JMOD_GAMES is unset and the portable launcher directory is unavailable".to_owned()
         })
 }
 
 #[cfg(not(windows))]
 fn default_games_root() -> Result<PathBuf, String> {
-    Err("IW4L_GAMES is not set — copy .env.example to .env and set the games root".to_owned())
+    Err("JMOD_GAMES is not set — copy .env.example to .env and set the games root".to_owned())
 }
 
 /// Install folders of the other titles as Steam names them. One of them next
@@ -265,14 +270,17 @@ const NOT_GAME_DIRS: [&str; 6] = [
     "iw4l-artifacts",
 ];
 
-/// Game folders the player switched off: `IW4L_SKIP_GAMES`, folder names
+/// jmod's own folders, matched exactly: a game may have a `data` folder of its own.
+const JMOD_DIRS: [&str; 5] = ["Data", "Logs", "Screenshots", "Settings", "Maps"];
+
+/// Game folders the player switched off: `JMOD_SKIP_GAMES`, folder names
 /// separated by commas (`mw3_game_files,bo2_game_files`). No search enters
 /// them, so that game's maps and weapons are absent exactly as if its files
 /// were not installed.
 fn skipped_game_dirs() -> &'static [String] {
     static SKIPPED: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     SKIPPED.get_or_init(|| {
-        std::env::var("IW4L_SKIP_GAMES")
+        std::env::var("JMOD_SKIP_GAMES")
             .map(|names| {
                 names
                     .split(',')
@@ -288,9 +296,10 @@ fn is_not_game_dir(path: &Path, skipped: &[String]) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| {
-            NOT_GAME_DIRS
-                .iter()
-                .any(|skip| name.eq_ignore_ascii_case(skip))
+            JMOD_DIRS.contains(&name)
+                || NOT_GAME_DIRS
+                    .iter()
+                    .any(|skip| name.eq_ignore_ascii_case(skip))
                 || skipped
                     .iter()
                     .any(|skip| name.eq_ignore_ascii_case(skip))
@@ -612,7 +621,7 @@ pub fn sandbox_zone_for_map(name: &str) -> String {
     }
 }
 
-/// Players' maps: `IW4L_MAPS_DIR` (the launcher's `Maps` folder, beside the
+/// Players' maps: `JMOD_MAPS_DIR` (the launcher's `Maps` folder, beside the
 /// apps), else `Maps` in the working folder. Layout:
 ///
 /// ```text
@@ -622,19 +631,19 @@ pub fn sandbox_zone_for_map(name: &str) -> String {
 /// Maps/Edits/Thumbnails/<zone>.png
 /// ```
 pub fn sandbox_maps_dir() -> PathBuf {
-    std::env::var_os("IW4L_MAPS_DIR")
+    std::env::var_os("JMOD_MAPS_DIR")
         .filter(|dir| !dir.is_empty())
         .map_or_else(|| PathBuf::from("Maps"), PathBuf::from)
 }
 
 /// The game's own Sandbox files (prefabs, autosaves, skins, editor settings).
 pub fn sandbox_data_dir() -> PathBuf {
-    Path::new("iw4l-artifacts").join("sandbox")
+    Path::new("Data").join("sandbox")
 }
 
 /// Where maps were kept before they moved to `Maps` (Public Alpha 1).
 pub fn legacy_sandbox_maps_dir() -> PathBuf {
-    sandbox_data_dir().join("maps")
+    Path::new(diag::home::LEGACY_DATA).join("sandbox").join("maps")
 }
 
 /// A map file. `edits_<zone>` names a game map's changes, in `Edits/<zone>`.
@@ -657,8 +666,12 @@ pub fn sandbox_map_picture_path(name: &str) -> PathBuf {
 /// `edits_<zone>` into `Edits`). A file already in `Maps` is never replaced;
 /// its old copy stays where it was. Returns how many files moved.
 pub fn migrate_legacy_sandbox_maps() -> usize {
-    let old = legacy_sandbox_maps_dir();
-    let Ok(entries) = std::fs::read_dir(&old) else { return 0 };
+    migrate_sandbox_maps_from(&legacy_sandbox_maps_dir())
+}
+
+/// [`migrate_legacy_sandbox_maps`] from a given old maps folder.
+pub fn migrate_sandbox_maps_from(old: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(old) else { return 0 };
     let mut moved = 0;
     for entry in entries.filter_map(Result::ok) {
         let path = entry.path();
@@ -707,15 +720,15 @@ pub fn list_sandbox_maps() -> Vec<String> {
 
 /// The editor's private playtest file, scoped to its selected map.
 pub fn sandbox_draft_path(name: &str) -> Option<PathBuf> {
-    let path = PathBuf::from(std::env::var_os("IW4L_LOCAL_DRAFT")?);
+    let path = PathBuf::from(std::env::var_os("JMOD_LOCAL_DRAFT")?);
     (path.file_stem()?.to_str()? == name && path.extension()? == "json").then_some(path)
 }
 
 /// The MW2 map whose zone lends a sandbox map its sky, sun, materials and
 /// characters; its world geometry is replaced after the walk. The map file's
-/// `host` names it (Rooftops: Highrise), `IW4L_SANDBOX_HOST` overrides it.
+/// `host` names it (Rooftops: Highrise), `JMOD_SANDBOX_HOST` overrides it.
 pub fn sandbox_host_zone(zone: &str) -> String {
-    let from_env = std::env::var("IW4L_SANDBOX_HOST")
+    let from_env = std::env::var("JMOD_SANDBOX_HOST")
         .ok()
         .map(|host| host.trim().to_ascii_lowercase())
         .filter(|host| !host.is_empty() && !is_sandbox_zone(host));
@@ -1168,7 +1181,7 @@ pub fn sp_map_title(zone: &str) -> Option<&'static str> {
 }
 
 pub fn ensure_artifacts_dir() -> Result<PathBuf, String> {
-    let dir = Path::new("iw4l-artifacts");
+    let dir = Path::new("Data");
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     Ok(dir.to_path_buf())
 }
@@ -1271,13 +1284,13 @@ mod maps_folder_tests {
 
     #[test]
     fn maps_edits_and_pictures_have_their_own_folders() {
-        // SAFETY: no other test in this crate reads IW4L_MAPS_DIR.
-        unsafe { std::env::set_var("IW4L_MAPS_DIR", "/m") };
+        // SAFETY: no other test in this crate reads JMOD_MAPS_DIR.
+        unsafe { std::env::set_var("JMOD_MAPS_DIR", "/m") };
         assert_eq!(sandbox_map_path("rooftops"), Path::new("/m/rooftops.json"));
         assert_eq!(sandbox_map_picture_path("rooftops"), Path::new("/m/Thumbnails/rooftops.png"));
         assert_eq!(sandbox_map_path("edits_mp_rust"), Path::new("/m/Edits/mp_rust.json"));
         assert_eq!(sandbox_map_picture_path("edits_mp_rust"), Path::new("/m/Edits/Thumbnails/mp_rust.png"));
         assert_eq!(sandbox_map_path("edits_"), Path::new("/m/edits_.json"));
-        unsafe { std::env::remove_var("IW4L_MAPS_DIR") };
+        unsafe { std::env::remove_var("JMOD_MAPS_DIR") };
     }
 }

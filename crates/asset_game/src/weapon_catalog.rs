@@ -9055,7 +9055,7 @@ impl WeaponRegistry {
     pub fn configuration_admission(&self, id: u32) -> Result<(), crate::ConfigurationRefusal> {
         if !self.configuration_supported(id) {
             return Err(crate::ConfigurationRefusal::Unsupported(format!(
-                "`{}` needs a runtime mechanism IW4L lacks",
+                "`{}` needs a runtime mechanism jmod lacks",
                 self.name_of(id)
             )));
         }

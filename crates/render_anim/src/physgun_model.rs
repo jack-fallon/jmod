@@ -78,8 +78,8 @@ impl ToolMeshes {
         }
         self.catalog_id = identity;
         let overrides = [
-            ("IW4L_PHYSGUN_MODEL", GRAVITY_GUN),
-            ("IW4L_PORTALGUN_MODEL", PORTAL_GUN),
+            ("JMOD_PHYSGUN_MODEL", GRAVITY_GUN),
+            ("JMOD_PORTALGUN_MODEL", PORTAL_GUN),
         ];
         self.meshes = std::array::from_fn(|tool| {
             let (env, frame) = overrides[tool];

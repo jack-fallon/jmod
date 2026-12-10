@@ -12,10 +12,10 @@ priority:
 ## Done in the first pass
 
 - [x] `mac-launcher/package.sh` makes `dist/jmod-<date>-macos-<arch>/` containing `jmod.app`, `Future Warfare.app`, `Licenses/`, `README.md` (from `mac-launcher/README-PLAYERS.md`) and a zip.
-- [x] The game (`iw4l`, `iw4l-master`) sits inside `Contents/MacOS`. The working folder is `~/Library/Application Support/<app>`, and settings stay in `~/.config/iw4l`.
-- [x] On first run, the launcher asks for the game folders (`launcher.m`). It seeds the starter sandbox maps from `Contents/Resources/iw4l-artifacts` without overwriting anything.
+- [x] The game (`jmod-game`, `jmod-master`) sits inside `Contents/MacOS`. The working folder is the jmod folder beside the apps (Maps, Screenshots, Logs, Settings, Data).
+- [x] On first run, the launcher asks for the game folders (`launcher.m`). It seeds the starter sandbox maps from `Contents/Resources/Data` without overwriting anything.
 - [x] No game files: `package.sh` fails if any `.ff/.iwd/.xpak/.iwi/.sabs/.sabl/.pak/.xex` file ends up in the output.
-- [x] No updater: only `-p launcher -p iw4l-master` are built, and `package.sh` fails if anything named `*updater*` ends up in the output.
+- [x] No updater: only `-p launcher -p jmod-master` are built, and `package.sh` fails if anything named `*updater*` ends up in the output.
 - [x] LICENSE, NOTICE and the two font licences that NOTICE requires are inside each app and beside the apps.
 - [x] Branding: the official Call of Duty logo is hidden on jmod's title screen (`screens/jmod.rs`). jmod's window title is now "jmod", not "iw4l". jmod's icon is its own. Future Warfare keeps its logos.
 
@@ -37,8 +37,8 @@ Apple Silicon (the first things to do on the Mac Studio):
 The release bundle:
 - [ ] `./mac-launcher/package.sh` on the Mac Studio. Then, in a fresh user account: the first-run picker with **only MW2** installed, Play into a map, quit, relaunch, then Game Folders….
 - [ ] Gatekeeper: download the zip through a browser (so macOS quarantines it) and follow README-PLAYERS's steps on the macOS version the Mac Studio ships with.
-- [ ] Without the portal gun and gravity gun models (`iw4l-artifacts/models`, Valve's, never shipped), the Sandbox tools must not crash or show broken models.
-- [ ] **Launcher, games that weren't picked:** when every picked game sits in one parent folder, the launcher passes that parent as `IW4L_GAMES`, so any other game folder in it loads too, with no Games switch. Skip those folders through `IW4L_SKIP_GAMES`, or use the links folder.
+- [ ] Without the portal gun and gravity gun models (`Data/models`, Valve's, never shipped), the Sandbox tools must not crash or show broken models.
+- [ ] **Launcher, games that weren't picked:** when every picked game sits in one parent folder, the launcher passes that parent as `JMOD_GAMES`, so any other game folder in it loads too, with no Games switch. Skip those folders through `JMOD_SKIP_GAMES`, or use the links folder.
 - [x] **How a Mac player gets MW2's files:** the player README says "the PC version". Spell it out: Steam's Windows depot through steamcmd, or a CrossOver/Whisky Steam install. The launcher already finds CrossOver Steam libraries.
 
 - [ ] **Build paths in the binary:** package with `mac-launcher/package.sh`, which remaps local build paths and scans both apps for embedded home paths before creating the ZIP. Review Git author and committer metadata separately.
@@ -54,14 +54,14 @@ Release decisions:
 - [ ] **Graphics on Apple Silicon:** pipelined rendering is off there (`bootstrap/src/plugins.rs`), so recheck that on the M5. Add launcher window sizes for 5K/6K displays and frame limits above 120 Hz.
 - [ ] **Universal build** (`package.sh --arch universal`) so one download runs on Intel and Apple Silicon. Or ship two zips.
 - [ ] **LAN:** host on the Mac Studio and join from the iMac, and the reverse, with the release bundles. This includes the ca.pem picker for joiners, which has never been tested.
-- [ ] **Player README:** a troubleshooting section (logs are at `~/Library/Application Support/jmod/iw4l-artifacts/logs/game-stdout.log`), controller support, screenshots.
+- [ ] **Player README:** a troubleshooting section (logs are at `jmod/Logs/game-stdout.log`), controller support, screenshots.
 - [x] **Release notes with known issues** (list below).
 - [ ] **Test Future Warfare by hand:** a full match, bots, Sabotage by eye.
 - [x] **Crash reporting:** "Logs…" in the launcher opens the folder. Add a line on how to send a log with a bug report.
 
 ## P2 Nice to have
 
-- [ ] **Developer ID signing and notarization** ($99 a year). With it, players skip the Gatekeeper steps. Sign `iw4l`, `iw4l-master` and `ffmpeg` one by one with `--options runtime --timestamp`, then sign the bundle (no `--deep`), then `notarytool submit` and `stapler staple`.
+- [ ] **Developer ID signing and notarization** ($99 a year). With it, players skip the Gatekeeper steps. Sign `jmod-game`, `jmod-master` and `ffmpeg` one by one with `--options runtime --timestamp`, then sign the bundle (no `--deep`), then `notarytool submit` and `stapler staple`.
 - [ ] **Skate 3 in the release apps.** Release mode has no `.env`, so skating is off. It needs a picker for the extracted `default.xex` plus the converter; or keep it a developer-only feature.
 - [x] **Remove `crates/updater` from the workspace.** Deleted, with the Windows release pipeline.
 - [ ] **NEON/portable SIMD** for `render_anim/src/anim/xmodel_pose.rs`, which has SSE for x86_64 only (arm64 uses the scalar path). Only worth doing if it shows up in profiles.

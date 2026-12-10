@@ -57,5 +57,5 @@ body:
       label: Log
       description: |
         Attach `game-stdout.log`. In the launcher, click **Logs…**, or open
-        `~/Library/Application Support/jmod/iw4l-artifacts/logs/` in Finder (Go → Go to Folder).
-        Future Warfare's is under `Future Warfare/` instead of `jmod/`. Drag the file into this box.
+        **Logs** in the jmod folder.
+        Future Warfare's is in **Future Warfare/Logs**. Drag the file into this box.

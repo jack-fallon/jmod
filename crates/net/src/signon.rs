@@ -194,14 +194,14 @@ pub struct DeferHostWorldReady {
 
 impl DeferHostWorldReady {
     pub fn from_env() -> Self {
-        let until_ms = std::env::var("IW4L_DEFER_HOST_WORLD_READY_MS")
+        let until_ms = std::env::var("JMOD_DEFER_HOST_WORLD_READY_MS")
             .ok()
             .and_then(|raw| raw.parse().ok())
             .map(|ms: u64| now_ms().saturating_add(ms));
         if let Some(until_ms) = until_ms {
             diag::warn!(
                 Net,
-                "host world ready deferred until {until_ms}ms (IW4L_DEFER_HOST_WORLD_READY_MS)"
+                "host world ready deferred until {until_ms}ms (JMOD_DEFER_HOST_WORLD_READY_MS)"
             );
         }
         Self { until_ms }
@@ -218,11 +218,11 @@ pub struct DeferBootstrapApplied(pub bool);
 impl DeferBootstrapApplied {
     pub fn from_env() -> Self {
         let held = matches!(
-            std::env::var("IW4L_DEFER_BOOTSTRAP_APPLIED").as_deref(),
+            std::env::var("JMOD_DEFER_BOOTSTRAP_APPLIED").as_deref(),
             Ok("1") | Ok("true") | Ok("TRUE")
         );
         if held {
-            diag::warn!(Net, "bootstrap Applied held (IW4L_DEFER_BOOTSTRAP_APPLIED)");
+            diag::warn!(Net, "bootstrap Applied held (JMOD_DEFER_BOOTSTRAP_APPLIED)");
         }
         Self(held)
     }

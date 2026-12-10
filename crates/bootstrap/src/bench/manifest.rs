@@ -104,20 +104,20 @@ pub(crate) fn build(facts: &RuntimeFacts, run_id: Option<&str>, artifacts: &Path
         "format": "iw4l-bench-1",
         "run": run_id,
         "build": {
-            "git_sha": built!("IW4L_BUILD_GIT_SHA"),
-            "git_describe": built!("IW4L_BUILD_GIT_DESCRIBE"),
+            "git_sha": built!("JMOD_BUILD_GIT_SHA"),
+            "git_describe": built!("JMOD_BUILD_GIT_DESCRIBE"),
             "git_dirty": dirty(),
-            "rustc": built!("IW4L_BUILD_RUSTC"),
-            "profile": built!("IW4L_BUILD_PROFILE"),
-            "profile_kind": built!("IW4L_BUILD_PROFILE_KIND"),
-            "target": built!("IW4L_BUILD_TARGET"),
-            "opt_level": built!("IW4L_BUILD_OPT_LEVEL"),
+            "rustc": built!("JMOD_BUILD_RUSTC"),
+            "profile": built!("JMOD_BUILD_PROFILE"),
+            "profile_kind": built!("JMOD_BUILD_PROFILE_KIND"),
+            "target": built!("JMOD_BUILD_TARGET"),
+            "opt_level": built!("JMOD_BUILD_OPT_LEVEL"),
             "debug_assertions": cfg!(debug_assertions),
-            "cargo_lock_fnv1a": built!("IW4L_BUILD_LOCK_HASH"),
+            "cargo_lock_fnv1a": built!("JMOD_BUILD_LOCK_HASH"),
             "cargo_lock_sha256": digests.lock,
-            "git_patch_fnv1a": built!("IW4L_BUILD_GIT_PATCH_HASH"),
-            "bevy": built!("IW4L_BUILD_BEVY_VERSION"),
-            "wgpu": built!("IW4L_BUILD_WGPU_VERSION"),
+            "git_patch_fnv1a": built!("JMOD_BUILD_GIT_PATCH_HASH"),
+            "bevy": built!("JMOD_BUILD_BEVY_VERSION"),
+            "wgpu": built!("JMOD_BUILD_WGPU_VERSION"),
         },
         "binary": binary(digests.binary.as_deref()),
         "host": host(),
@@ -186,7 +186,7 @@ fn pools(facts: &RuntimeFacts) -> Value {
 }
 
 fn dirty() -> Value {
-    match env!("IW4L_BUILD_GIT_DIRTY") {
+    match env!("JMOD_BUILD_GIT_DIRTY") {
         "true" => Value::Bool(true),
         "false" => Value::Bool(false),
         _ => Value::Null,
@@ -282,12 +282,12 @@ fn cpu_model() -> Option<String> {
     None
 }
 
-/// The `IW4L_*` variables that change what is measured. Recorded by name and
+/// The `JMOD_*` variables that change what is measured. Recorded by name and
 /// value because "the same command" is not the same run when one of these
 /// differs, and the command line does not show them.
 fn toggles() -> Value {
     let mut set: Vec<(String, String)> = std::env::vars()
-        .filter(|(key, _)| key.starts_with("IW4L_"))
+        .filter(|(key, _)| key.starts_with("JMOD_"))
         .collect();
     set.sort();
     Value::Object(

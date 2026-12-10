@@ -490,10 +490,10 @@ fn place(
     Some(prop_id)
 }
 
-/// The map editor's process (`iw4l editor`).
+/// The map editor's process (`jmod-game editor`).
 pub(crate) fn editing() -> bool {
     static EDITING: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *EDITING.get_or_init(|| std::env::var("IW4L_EDITOR").is_ok_and(|v| v == "1"))
+    *EDITING.get_or_init(|| std::env::var("JMOD_EDITOR").is_ok_and(|v| v == "1"))
 }
 
 /// Stands the map's own props up; called as a Sandbox match starts.

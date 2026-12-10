@@ -146,7 +146,7 @@ pub(crate) fn build_map(mut prepared: PreparedMatch, name: String, map: layout::
     let host_set = host_models::take(&mut prepared, &map);
     let host_spawns = prepared.prepared_map.spawns.clone();
     let names = MaterialNames::new(&prepared);
-    if std::env::var_os("IW4L_SANDBOX_MATERIALS").is_some() {
+    if std::env::var_os("JMOD_SANDBOX_MATERIALS").is_some() {
         // The names a map's `look` can use on this host.
         let all: Vec<&str> = names.names.iter().flatten().map(String::as_str).collect();
         diag::info!(World, "sandbox: host materials: {}", all.join(" "));

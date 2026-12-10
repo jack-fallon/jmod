@@ -980,9 +980,9 @@ pub(crate) fn update_command_context_code_sources(
             // (and grows below it, at most 100 times, as BO1's does). This
             // row carries the density at the eye; the vertex shaders scale
             // it along each ray (`sm3_height_fog` in the SM3 lowering).
-            // IW4L_WAW_FLAT_FOG: the old flat fog, density from the eye
+            // JMOD_WAW_FLAT_FOG: the old flat fog, density from the eye
             // height only (diagnostics, before/after comparisons).
-            let flat = std::env::var_os("IW4L_WAW_FLAT_FOG").is_some();
+            let flat = std::env::var_os("JMOD_WAW_FLAT_FOG").is_some();
             if height.halfway_height > 0.0 && flat {
                 let above = (eye.z - height.base_height).max(0.0) / height.halfway_height;
                 fog.halfway_dist *= above.min(30.0).exp2();

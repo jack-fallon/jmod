@@ -311,25 +311,25 @@ struct BrowserConfig {
 }
 
 fn lan_setting() -> Option<bool> {
-    match std::env::var("IW4L_LAN").ok()?.trim() {
+    match std::env::var("JMOD_LAN").ok()?.trim() {
         "0" => Some(false),
         "1" => Some(true),
         _ => None,
     }
 }
 
-/// `IW4L_MASTER_ADDR`, unless it is empty or `IW4L_LAN=1` asks for LAN play
+/// `JMOD_MASTER_ADDR`, unless it is empty or `JMOD_LAN=1` asks for LAN play
 /// only (the repo's `.env` names the internet master).
 fn configured_master_address() -> Option<String> {
     if lan_setting() == Some(true) {
         return None;
     }
-    std::env::var("IW4L_MASTER_ADDR")
+    std::env::var("JMOD_MASTER_ADDR")
         .ok()
         .filter(|address| !address.trim().is_empty())
 }
 
-/// LAN browsing, unless `IW4L_LAN=0`.
+/// LAN browsing, unless `JMOD_LAN=0`.
 fn lan_browser(have: ContentFlags) -> MasterLaunchMode {
     if lan_setting() == Some(false) {
         MasterLaunchMode::Disabled
@@ -354,34 +354,34 @@ impl MasterLaunchIntent {
         let Some(address) = configured_master_address() else {
             return Ok(Self(lan_browser(have)));
         };
-        let server_name = std::env::var("IW4L_MASTER_SERVER_NAME")
-            .map_err(|_| "IW4L_MASTER_ADDR requires IW4L_MASTER_SERVER_NAME")?;
+        let server_name = std::env::var("JMOD_MASTER_SERVER_NAME")
+            .map_err(|_| "JMOD_MASTER_ADDR requires JMOD_MASTER_SERVER_NAME")?;
         Ok(Self(MasterLaunchMode::Browser(BrowserConfig {
             target: Some(MasterTarget {
                 address,
                 server_name,
-                ca_cert: std::env::var_os("IW4L_MASTER_CA_CERT").map(PathBuf::from),
+                ca_cert: std::env::var_os("JMOD_MASTER_CA_CERT").map(PathBuf::from),
             }),
             have,
         })))
     }
 
     pub fn from_env_for_map(map: &str, have: ContentFlags, requires: ContentFlags) -> Result<Self> {
-        if std::env::var_os("IW4L_LOCAL_DRAFT").is_some() {
+        if std::env::var_os("JMOD_LOCAL_DRAFT").is_some() {
             return Ok(Self::disabled());
         }
         let Some(address) = configured_master_address() else {
             return Ok(Self(lan_browser(have)));
         };
-        let server_name = std::env::var("IW4L_MASTER_SERVER_NAME")
-            .map_err(|_| "IW4L_MASTER_ADDR requires IW4L_MASTER_SERVER_NAME")?;
+        let server_name = std::env::var("JMOD_MASTER_SERVER_NAME")
+            .map_err(|_| "JMOD_MASTER_ADDR requires JMOD_MASTER_SERVER_NAME")?;
         let target = MasterTarget {
             address,
             server_name,
-            ca_cert: std::env::var_os("IW4L_MASTER_CA_CERT").map(PathBuf::from),
+            ca_cert: std::env::var_os("JMOD_MASTER_CA_CERT").map(PathBuf::from),
         };
-        let host = std::env::var("IW4L_MASTER_HOST_NAME").ok();
-        let join = std::env::var("IW4L_MASTER_JOIN").ok();
+        let host = std::env::var("JMOD_MASTER_HOST_NAME").ok();
+        let join = std::env::var("JMOD_MASTER_JOIN").ok();
         match (host, join) {
             (Some(name), None) if !name.trim().is_empty() => {
                 Ok(Self(MasterLaunchMode::Host(HostConfig {
@@ -391,7 +391,7 @@ impl MasterLaunchIntent {
                     target,
                     name,
                     map: map.to_owned(),
-                    mode: std::env::var("IW4L_GAMETYPE").unwrap_or_else(|_| {
+                    mode: std::env::var("JMOD_GAMETYPE").unwrap_or_else(|_| {
                         if map == "sandbox" || map.starts_with("sandbox_") { "sandbox".into() } else { "dm".into() }
                     }),
                     max_players: parse_max_players()?,
@@ -405,15 +405,15 @@ impl MasterLaunchIntent {
                 target,
                 advert_id: advert_id.parse()?,
                 map: map.to_owned(),
-                mode: std::env::var("IW4L_GAMETYPE").unwrap_or_else(|_| {
+                mode: std::env::var("JMOD_GAMETYPE").unwrap_or_else(|_| {
                         if map == "sandbox" || map.starts_with("sandbox_") { "sandbox".into() } else { "dm".into() }
                     }),
                 have,
             }))),
             (Some(_), Some(_)) => {
-                Err("set only one of IW4L_MASTER_HOST_NAME or IW4L_MASTER_JOIN".into())
+                Err("set only one of JMOD_MASTER_HOST_NAME or JMOD_MASTER_JOIN".into())
             }
-            _ => Err("IW4L_MASTER_ADDR requires IW4L_MASTER_HOST_NAME or IW4L_MASTER_JOIN".into()),
+            _ => Err("JMOD_MASTER_ADDR requires JMOD_MASTER_HOST_NAME or JMOD_MASTER_JOIN".into()),
         }
     }
 
@@ -582,11 +582,11 @@ pub struct PendingMasterMenuAction(pub Option<MasterMenuAction>);
 struct MasterMatchRetry(bool);
 
 fn parse_max_players() -> Result<u8> {
-    match std::env::var("IW4L_MASTER_MAX_PLAYERS") {
+    match std::env::var("JMOD_MASTER_MAX_PLAYERS") {
         Ok(raw) => {
             let value = raw.parse::<u8>()?;
             if !(2..=master_protocol::MAX_SESSION_MEMBERS).contains(&value) {
-                return Err(format!("IW4L_MASTER_MAX_PLAYERS={value} must be 2..=18").into());
+                return Err(format!("JMOD_MASTER_MAX_PLAYERS={value} must be 2..=18").into());
             }
             Ok(value)
         }
@@ -950,7 +950,7 @@ fn arm_master_browser(
     let target = browser_config.target.clone();
 
     let worker = std::thread::Builder::new()
-        .name("iw4l-master-browser".into())
+        .name("jmod-master-browser".into())
         .spawn(move || {
             browser_worker(target, worker_state, worker_targets, worker_refresh, worker_cancel)
         })
@@ -1122,7 +1122,7 @@ fn apply_master_menu_action(
                 browse,
                 target,
                 // Empty: named after the player when the lobby opens.
-                name: std::env::var("IW4L_MASTER_HOST_NAME").unwrap_or_default(),
+                name: std::env::var("JMOD_MASTER_HOST_NAME").unwrap_or_default(),
                 map,
                 mode,
                 max_players: match parse_max_players() {
@@ -1513,7 +1513,7 @@ fn spawn_worker(role: &'static str, kind: SessionKind, player_name: String) -> M
     let thread_identity = identity;
 
     let worker = std::thread::Builder::new()
-        .name("iw4l-master-bridge".into())
+        .name("jmod-master-bridge".into())
         .spawn(move || {
             if let Err(error) = session_worker(kind, ctx) {
                 publish_failed(&thread_state, thread_identity, error);

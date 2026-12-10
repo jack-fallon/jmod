@@ -60,7 +60,7 @@ impl Channel {
         }
     }
 
-    /// `IW4L_MASTER_SERVER_NAME`: the SAN entry checked at the QUIC handshake.
+    /// `JMOD_MASTER_SERVER_NAME`: the SAN entry checked at the QUIC handshake.
     /// A fixed label, never the host — `docs/MASTER.md` explains why a master
     /// therefore needs no domain.
     pub const fn server_name(self) -> &'static str {
@@ -246,7 +246,7 @@ impl fmt::Display for AdmissionFailure {
             }
             Self::WeaponRegistry { host, peer } => write!(
                 f,
-                "weapon table mismatch: host={host:016x} peer={peer:016x}; MW3 guns must be on or off for both players, as on the host (IW4L_IW5_WEAPONS)"
+                "weapon table mismatch: host={host:016x} peer={peer:016x}; MW3 guns must be on or off for both players, as on the host (JMOD_IW5_WEAPONS)"
             ),
             Self::ClassRegistry { host, peer } => write!(
                 f,

@@ -1,12 +1,12 @@
 [package]
-name = "iw4l-master"
+name = "jmod-master"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "Standalone relay-only IW4L master, browser and opaque packet service."
+description = "Standalone relay-only jmod master, browser and opaque packet service."
 
 [[bin]]
-name = "iw4l-master"
+name = "jmod-master"
 path = "src/main.rs"
 
 [dependencies]

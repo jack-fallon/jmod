@@ -1,4 +1,4 @@
-//! Bot names: read from `iw4l-artifacts/profile/bot_names.txt` (one name a
+//! Bot names: read from `Settings/Profile/bot_names.txt` (one name a
 //! line, `#` starts a comment), shuffled, and dealt out without repeats
 //! until the list runs out. The file is made with placeholder names the
 //! first time a bot joins; edit it freely, it is read again on each new deal.
@@ -13,10 +13,9 @@ const PLACEHOLDERS: &[&str] = &[
     "Moretti", "Halvorsen", "Abara", "Vance", "Ortega",
 ];
 
-/// The names file, under the working directory's artifacts like the rest
-/// of the player's profile.
+/// The names file, with the rest of the player's profile.
 pub fn names_path() -> PathBuf {
-    PathBuf::from("iw4l-artifacts").join("profile").join("bot_names.txt")
+    diag::home::profile().join("bot_names.txt")
 }
 
 fn read_names() -> Vec<String> {

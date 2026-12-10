@@ -53,7 +53,7 @@ fn probe_debug_mode() -> Option<ProbeDebug> {
     use std::sync::OnceLock;
     static MODE: OnceLock<Option<ProbeDebug>> = OnceLock::new();
     *MODE.get_or_init(|| {
-        let raw = std::env::var("IW4L_PROBE_DEBUG").ok()?;
+        let raw = std::env::var("JMOD_PROBE_DEBUG").ok()?;
         match raw.trim() {
             "faces" => {
                 diag::warn!(World, "reflection probe A/B: every cube layer flat, +X red -X cyan +Y green -Y magenta +Z blue -Z yellow");
@@ -72,7 +72,7 @@ fn probe_debug_mode() -> Option<ProbeDebug> {
         let mut parts = raw.split(',').map(|part| part.trim().parse::<u8>());
         let (Some(Ok(r)), Some(Ok(g)), Some(Ok(b))) = (parts.next(), parts.next(), parts.next())
         else {
-            diag::warn!(World, "unparseable IW4L_PROBE_DEBUG={raw:?}; probes unchanged");
+            diag::warn!(World, "unparseable JMOD_PROBE_DEBUG={raw:?}; probes unchanged");
             return None;
         };
         diag::warn!(World, "reflection probe A/B: every probe forced to {r},{g},{b},255");
@@ -86,7 +86,7 @@ fn paint_probe_debug(image: &mut Image, mode: ProbeDebug) {
     let Some(data) = image.data.as_mut() else {
         diag::warn!(
             World,
-            "IW4L_PROBE_DEBUG: probe cube has no CPU data; left unpainted"
+            "JMOD_PROBE_DEBUG: probe cube has no CPU data; left unpainted"
         );
         return;
     };
@@ -99,7 +99,7 @@ fn paint_probe_debug(image: &mut Image, mode: ProbeDebug) {
     if data.len() != expected {
         diag::warn!(
             World,
-            "IW4L_PROBE_DEBUG: probe cube is {} bytes, mip walk of {size}px x{levels} needs {expected}; left unpainted",
+            "JMOD_PROBE_DEBUG: probe cube is {} bytes, mip walk of {size}px x{levels} needs {expected}; left unpainted",
             data.len()
         );
         return;

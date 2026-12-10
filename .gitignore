@@ -9,11 +9,18 @@
 **/target/
 /dist/
 
-# Runtime output next to the binary / cwd.
-iw4l-artifacts
-# Players' maps (a dev checkout's own, and what tests write).
+# A player's jmod folder: a dev checkout is one (crates/diag/src/home.rs), and
+# tests write theirs inside their crate. Before 2026-12: iw4l-artifacts.
 /Maps/
+/Screenshots/
+/Logs/
+/Settings/
+/Data/
 /crates/*/Maps/
+/crates/*/Screenshots/
+/crates/*/Logs/
+/crates/*/Settings/
+iw4l-artifacts
 
 # Agent working memory. None of it is the product: the artifacts, the externals,
 # the agent clones and the RE tooling and its bases all stay on this machine.

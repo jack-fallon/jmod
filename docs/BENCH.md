@@ -1,15 +1,15 @@
 # `make bench` — three reports, one run, one package
 
-`IW4L_BENCH=1` turns on an in-process recorder. At exit it prints three
-independent reports to `iw4l-artifacts/bench/<stamp>.txt`. None needs a trace
+`JMOD_BENCH=1` turns on an in-process recorder. At exit it prints three
+independent reports to `Data/bench/<stamp>.txt`. None needs a trace
 file; any can be MISS while the others stand. Benchmarks keep running when
 unfocused; the window runner does not impose its background 60 Hz sleep.
 
 ```bash
 make bench demo0011              # play a demo   (a goal is always a demo name)
 make bench ZONE=mp_boneyard      # a live map instead
-IW4L_BENCH_JOBS=assets make bench demo0011   # a load_jobs row per asset
-IW4L_BENCH_FRAMES=0 make bench demo0011      # no per-frame table
+JMOD_BENCH_JOBS=assets make bench demo0011   # a load_jobs row per asset
+JMOD_BENCH_FRAMES=0 make bench demo0011      # no per-frame table
 ```
 
 **[1/3] Map load** — the waterfall from the shell command to a playable map, the
@@ -35,7 +35,7 @@ still observed, and the report counts frames where a span outlives its parent.
 
 `main/render overlap` is the part of the wall a main schedule and the render
 thread were both inside, from their intervals. It is zero whenever rendering is
-serialised (`IW4L_PIPELINED_RENDERING=0`). By default the render world runs
+serialised (`JMOD_PIPELINED_RENDERING=0`). By default the render world runs
 one frame behind on its own thread. Extraction remains a synchronised boundary;
 `scheduling` in the manifest records the mode. Compare completed render cadence
 and `presented_state_age` alongside main-loop wall time.

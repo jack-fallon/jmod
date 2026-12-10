@@ -280,7 +280,7 @@ pub(crate) fn register_debug_move_commands(registry: &mut ConsoleRegistry) {
         ),
         (
             "editor",
-            "editor [on|off|toggle|save [name]|build [name]|status] — the map editor on a Sandbox map (F6; `iw4l editor <map>` opens it at launch)",
+            "editor [on|off|toggle|save [name]|build [name]|status] — the map editor on a Sandbox map (F6; `jmod-game editor <map>` opens it at launch)",
         ),
         (
             "trickmenu",

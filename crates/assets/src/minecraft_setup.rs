@@ -67,7 +67,7 @@ fn set(state: State) {
 pub fn cache_dir() -> PathBuf {
     std::env::current_dir()
         .unwrap_or_default()
-        .join("iw4l-artifacts")
+        .join("Data")
         .join(format!("minecraft-{VERSION}"))
 }
 

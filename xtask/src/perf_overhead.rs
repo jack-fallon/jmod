@@ -13,8 +13,8 @@ struct Config {
     zone: String,
     commands: String,
     focus: Option<String>,
-    /// The recorder the on-arm turns on. `IW4L_PERF` is the Perfetto session;
-    /// `IW4L_BENCH` is the in-process recorder that feeds `make bench`, whose
+    /// The recorder the on-arm turns on. `JMOD_PERF` is the Perfetto session;
+    /// `JMOD_BENCH` is the in-process recorder that feeds `make bench`, whose
     /// cost is a different question with a different answer.
     var: Recorder,
 }
@@ -31,8 +31,8 @@ enum Recorder {
 impl Recorder {
     const fn env(self) -> &'static str {
         match self {
-            Self::Perf => "IW4L_PERF",
-            Self::Bench => "IW4L_BENCH",
+            Self::Perf => "JMOD_PERF",
+            Self::Bench => "JMOD_BENCH",
         }
     }
 
@@ -65,7 +65,7 @@ pub fn run(root: &Path, args: Vec<String>) -> bool {
 fn parse(root: &Path, args: Vec<String>) -> Result<Config, String> {
     let mut pairs = 10;
     let mut warmup_pairs = 1;
-    let mut binary = root.join("target/play/iw4l");
+    let mut binary = root.join("target/play/jmod-game");
     let mut workdir = root.to_owned();
     let mut zone = "mp_boneyard".to_owned();
     let mut commands = None;
@@ -94,11 +94,11 @@ fn parse(root: &Path, args: Vec<String>) -> Result<Config, String> {
             "--focus" => focus = Some(value),
             "--var" => {
                 var = match value.as_str() {
-                    "IW4L_PERF" => Recorder::Perf,
-                    "IW4L_BENCH" => Recorder::Bench,
+                    "JMOD_PERF" => Recorder::Perf,
+                    "JMOD_BENCH" => Recorder::Bench,
                     other => {
                         return Err(format!(
-                            "unknown --var {other}: expected IW4L_PERF or IW4L_BENCH"
+                            "unknown --var {other}: expected JMOD_PERF or JMOD_BENCH"
                         ));
                     }
                 }
@@ -137,7 +137,7 @@ fn parse(root: &Path, args: Vec<String>) -> Result<Config, String> {
 }
 
 fn usage() -> String {
-    "usage: cargo xtask perf-overhead --pairs N --warmup-pairs N --bin PATH [--workdir PATH] --zone ZONE --cmds SCRIPT [--focus SELECTOR] [--var IW4L_PERF|IW4L_BENCH]"
+    "usage: cargo xtask perf-overhead --pairs N --warmup-pairs N --bin PATH [--workdir PATH] --zone ZONE --cmds SCRIPT [--focus SELECTOR] [--var JMOD_PERF|JMOD_BENCH]"
         .to_owned()
 }
 
@@ -147,7 +147,7 @@ fn run_inner(root: &Path, config: Result<Config, String>) -> Result<(), String> 
     println!("workdir: {}", config.workdir.display());
     println!("zone: {}", config.zone);
     if let Some(focus) = &config.focus {
-        println!("comparison: focus={focus} / no-focus (IW4L_PERF=1 in both arms)");
+        println!("comparison: focus={focus} / no-focus (JMOD_PERF=1 in both arms)");
     } else {
         println!("comparison: {} on / off", config.var.env());
     }
@@ -224,13 +224,13 @@ fn run_once(config: &Config, enabled: bool) -> Result<f64, String> {
         .stderr(Stdio::piped());
     // Both recorders are cleared first: whichever one the caller inherited
     // would otherwise sit in the off-arm and be measured as no overhead at all.
-    command.env_remove("IW4L_PERF_FOCUS");
-    command.env_remove("IW4L_PERF");
-    command.env_remove("IW4L_BENCH");
+    command.env_remove("JMOD_PERF_FOCUS");
+    command.env_remove("JMOD_PERF");
+    command.env_remove("JMOD_BENCH");
     if let Some(focus) = &config.focus {
-        command.env("IW4L_PERF", "1");
+        command.env("JMOD_PERF", "1");
         if enabled {
-            command.env("IW4L_PERF_FOCUS", focus);
+            command.env("JMOD_PERF_FOCUS", focus);
         }
     } else if enabled {
         command.env(config.var.env(), "1");
@@ -262,7 +262,7 @@ fn run_once(config: &Config, enabled: bool) -> Result<f64, String> {
 }
 
 fn trace_runs(root: &Path) -> Result<BTreeSet<String>, String> {
-    let dir = root.join("iw4l-artifacts/runs");
+    let dir = root.join("Data/runs");
     if !dir.exists() {
         return Ok(BTreeSet::new());
     }
@@ -353,7 +353,7 @@ fn report(root: &Path, config: &Config, pairs: &[Pair]) -> Result<(), String> {
         }
     );
 
-    let dir = root.join("iw4l-artifacts/perf-overhead");
+    let dir = root.join("Data/perf-overhead");
     std::fs::create_dir_all(&dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)

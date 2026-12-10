@@ -1715,14 +1715,14 @@ fn match_kind(
         return Ok(selection.kind());
     }
     if assets::sandbox::is_sandbox_zone(zone) {
-        return Ok(std::env::var("IW4L_GAMETYPE")
+        return Ok(std::env::var("JMOD_GAMETYPE")
             .ok()
             .and_then(|mode| gamemode_iw4::GameModeKind::parse_ascii_ignore_case(&mode))
             .unwrap_or(gamemode_iw4::GameModeKind::Sandbox));
     }
-    match std::env::var("IW4L_GAMETYPE") {
+    match std::env::var("JMOD_GAMETYPE") {
         Ok(s) if !s.trim().is_empty() => gamemode_iw4::GameModeKind::parse_ascii_ignore_case(&s)
-            .ok_or("IW4L_GAMETYPE out of scope — not dm/dd/dom (gsc.mode.out-of-scope)"),
+            .ok_or("JMOD_GAMETYPE out of scope — not dm/dd/dom (gsc.mode.out-of-scope)"),
         _ => Ok(gamemode_iw4::GameModeKind::FreeForAll),
     }
 }
@@ -2402,7 +2402,7 @@ fn install_clip_and_player(
     }
     let mut lobby = sim::rules::lobby_limits();
     // Test override for Game Setup's time limit, in minutes (0: unlimited).
-    if let Some(minutes) = std::env::var("IW4L_TIME_LIMIT").ok().and_then(|s| s.parse().ok()) {
+    if let Some(minutes) = std::env::var("JMOD_TIME_LIMIT").ok().and_then(|s| s.parse().ok()) {
         lobby.time_limit_minutes = Some(minutes);
     }
     if let Err(err) = sim.bootstrap(sim::MatchBootstrap {
@@ -2419,7 +2419,7 @@ fn install_clip_and_player(
         classes,
         seed: 0,
         kind,
-        score_limit: std::env::var("IW4L_SCORE_LIMIT")
+        score_limit: std::env::var("JMOD_SCORE_LIMIT")
             .ok()
             .and_then(|s| s.parse().ok())
             .or(lobby.score_limit.filter(|_| kind != gamemode_iw4::GameModeKind::Sandbox))

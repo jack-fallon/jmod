@@ -1572,7 +1572,7 @@ impl MaterialCatalog {
     fn water_image(&mut self) -> usize {
         self.take_image_slot(AuthoredImage {
             namespace: self.capture_ns,
-            name: AssetRef::decode("$iw4l_water"),
+            name: AssetRef::decode("$jmod_water"),
             map_type: 3,
             semantic: TS_WATER_MAP,
             category: 0,
@@ -3884,7 +3884,7 @@ impl MaterialCatalog {
                 // own shaders; through MW2's they turned guns to chrome. A
                 // tenth leaves the faint sheen WaW shows.
                 if s.shape() == fastfile_iw3::ZoneShape::T4 && name.starts_with(b"envMapParms") {
-                    let scale = std::env::var("IW4L_WAW_ENV_SCALE")
+                    let scale = std::env::var("JMOD_WAW_ENV_SCALE")
                         .ok()
                         .and_then(|v| v.parse::<f32>().ok())
                         .unwrap_or(0.1);

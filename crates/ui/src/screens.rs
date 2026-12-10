@@ -195,7 +195,7 @@ fn game_map_label(map: &str) -> String {
 
 /// Where a player's own map pictures go: `<game>_<zone>.png`, such as
 /// `t6_mp_raid.png` or `sandbox_flatgrass.png`. They win over the game's.
-pub(crate) const MAP_PREVIEW_DIR: &str = "iw4l-artifacts/map_previews";
+pub(crate) const MAP_PREVIEW_DIR: &str = "Data/map_previews";
 
 /// A custom picture for a map, when one is there (looked up once a map).
 fn custom_map_preview(map: &str) -> Option<String> {
@@ -897,7 +897,7 @@ fn map_picker(
             226.0,
             22.0,
             0.26,
-            "no mp_* maps under IW4L_GAMES",
+            "no mp_* maps under JMOD_GAMES",
         ));
     }
     for (index, map) in page_maps.iter().enumerate() {
@@ -1069,7 +1069,7 @@ pub fn find_lobbies(
         if !enabled {
             return Some((
                 "config",
-                "SET IW4L_MASTER_ADDR AND IW4L_MASTER_SERVER_NAME".to_owned(),
+                "SET JMOD_MASTER_ADDR AND JMOD_MASTER_SERVER_NAME".to_owned(),
             ));
         }
         let Some(browser) = browser else {

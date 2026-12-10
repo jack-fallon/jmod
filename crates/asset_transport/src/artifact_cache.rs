@@ -10,7 +10,7 @@ use crate::discover::ensure_artifacts_dir;
 fn cache_budget_bytes() -> u64 {
     static BUDGET: OnceLock<u64> = OnceLock::new();
     *BUDGET.get_or_init(|| {
-        std::env::var("IW4L_CACHE_BUDGET_MIB")
+        std::env::var("JMOD_CACHE_BUDGET_MIB")
             .ok()
             .and_then(|value| value.trim().parse::<u64>().ok())
             .unwrap_or(4096)
@@ -136,7 +136,7 @@ fn request_sweep() {
         };
 
         let _ = std::thread::Builder::new()
-            .name("iw4l cache sweep".to_owned())
+            .name("jmod cache sweep".to_owned())
             .spawn(move || sweep(&root.join("cache"), cache_budget_bytes()));
     });
 }

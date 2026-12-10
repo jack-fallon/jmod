@@ -1,10 +1,10 @@
 #!/bin/bash
 # Builds jmod.app and Future Warfare.app from launcher.m into build/.
 #
-#   ./build.sh            dev apps: they run this checkout's target/play/iw4l
+#   ./build.sh            dev apps: they run this checkout's target/play/jmod-game
 #                         with the checkout as the game's working folder
-#   ./build.sh --release  apps that run Contents/MacOS/iw4l (and iw4l-master
-#                         beside it) with ~/Library/Application Support/<app>
+#   ./build.sh --release  apps that run Contents/MacOS/jmod-game (and jmod-master
+#                         beside it) with the jmod folder (beside the apps)
 #                         as the working folder; the packaging step copies the
 #                         game in and signs the bundle
 #
@@ -34,7 +34,7 @@ make_app() {
   local dev=""
   if [ "$MODE" != "--release" ]; then
     dev="  <key>JmodRoot</key><string>$ROOT</string>
-  <key>JmodGame</key><string>$ROOT/target/play/iw4l</string>"
+  <key>JmodGame</key><string>$ROOT/target/play/jmod-game</string>"
   fi
   cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

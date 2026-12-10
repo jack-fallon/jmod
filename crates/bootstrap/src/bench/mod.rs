@@ -7,10 +7,10 @@
 //! first two is the first playable frame, where the recorder switches phase.
 //!
 //! All three are printed to stdout at exit and written to
-//! `iw4l-artifacts/bench/<stamp>.txt`, so a run can be diffed against the one
+//! `Data/bench/<stamp>.txt`, so a run can be diffed against the one
 //! before it. The same text, the [`manifest`] that says what the run *was* and
 //! the [`summary`] of the same numbers as data go to the run's own directory,
-//! next to the trace it recorded. Off unless `IW4L_BENCH` is set.
+//! next to the trace it recorded. Off unless `JMOD_BENCH` is set.
 
 mod counter_report;
 mod facts;
@@ -36,7 +36,7 @@ use render::diag::capture::{CaptureQueue, CaptureRequest};
 use crate::bench::milestones::Milestones;
 
 /// When the shell command was typed, when the recipe passes it. `make` stamps
-/// `IW4L_BENCH_STARTED_NS` so the report can charge cargo and process startup
+/// `JMOD_BENCH_STARTED_NS` so the report can charge cargo and process startup
 /// to the load instead of quietly starting the clock after them.
 static COMMAND_START: OnceLock<Instant> = OnceLock::new();
 
@@ -55,17 +55,17 @@ pub fn arm() {
         return;
     }
     let now = Instant::now();
-    match std::env::var("IW4L_BENCH_STARTED_NS") {
+    match std::env::var("JMOD_BENCH_STARTED_NS") {
         Ok(stamp) => match shell_start(&stamp, now) {
             Some(started) => {
                 let _ = COMMAND_START.set(started);
             }
             None => eprintln!(
-                "bench: IW4L_BENCH_STARTED_NS is not a unix nanosecond stamp; the report will time from process start"
+                "bench: JMOD_BENCH_STARTED_NS is not a unix nanosecond stamp; the report will time from process start"
             ),
         },
         Err(std::env::VarError::NotPresent) => {}
-        Err(error) => eprintln!("bench: IW4L_BENCH_STARTED_NS: {error}"),
+        Err(error) => eprintln!("bench: JMOD_BENCH_STARTED_NS: {error}"),
     }
 }
 
@@ -241,7 +241,7 @@ fn heading(zone: &str, trace: Option<&Path>, out: &mut Vec<String>) {
     let rule = "=".repeat(96);
     out.push(rule.clone());
     out.push(format!(
-        "IW4L bench — zone={zone} command={:?}",
+        "jmod bench — zone={zone} command={:?}",
         std::env::args().collect::<Vec<_>>().join(" ")
     ));
     match trace {
@@ -250,7 +250,7 @@ fn heading(zone: &str, trace: Option<&Path>, out: &mut Vec<String>) {
             dir.join("trace.pftrace").display()
         )),
         None => out.push(
-            "perfetto run: none — IW4L_PERF was off, or the flush failed. The report below is in-process and does not need it."
+            "perfetto run: none — JMOD_PERF was off, or the flush failed. The report below is in-process and does not need it."
                 .to_owned(),
         ),
     }
@@ -310,7 +310,7 @@ fn write_run_package(artifacts: &Path, lines: &[String]) -> Vec<String> {
     let path = dir.join("frames.csv");
     if frames.rows.is_empty() {
         out.push(
-            "run package: frames.csv not written — the per-frame recorder kept no row (IW4L_BENCH_FRAMES=0, or the run drew nothing)"
+            "run package: frames.csv not written — the per-frame recorder kept no row (JMOD_BENCH_FRAMES=0, or the run drew nothing)"
                 .to_owned(),
         );
     } else {

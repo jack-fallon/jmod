@@ -16,7 +16,7 @@ pub struct GapHud {
 impl Default for GapHud {
     fn default() -> Self {
         Self {
-            title: "iw4l".into(),
+            title: "jmod".into(),
             body: vec!["waiting for launch status…".into()],
         }
     }

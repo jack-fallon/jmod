@@ -12,7 +12,7 @@ pub struct ReferenceBone {
 pub fn reference() -> Option<&'static Vec<ReferenceBone>> {
     static RIG: OnceLock<Option<Vec<ReferenceBone>>> = OnceLock::new();
     RIG.get_or_init(|| {
-        let root = std::env::var_os("IW4L_SKATE_ASSETS")?;
+        let root = std::env::var_os("JMOD_SKATE_ASSETS")?;
         let data = std::fs::read(std::path::Path::new(&root).join("rig.json")).ok()?;
         serde_json::from_slice(&data).ok()
     })

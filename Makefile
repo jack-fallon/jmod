@@ -51,7 +51,7 @@ CHAOS_CMDS ?= wait world; spawn assault; wait 2s; move -1066 1391 7 174 85; wait
 BENCH_LIVE_CMDS ?= wait world; spawn assault; force_match_start; hold +attack; hold +forward; mouserate 10; bot add 16; wait 10s; quit
 PERF_OVERHEAD_PAIRS ?= 10
 PERF_OVERHEAD_WARMUP_PAIRS ?= 1
-PROFILE_BIN = $(ROOT)/target/$(if $(filter dev,$(PROFILE)),debug,$(PROFILE))/iw4l
+PROFILE_BIN = $(ROOT)/target/$(if $(filter dev,$(PROFILE)),debug,$(PROFILE))/jmod-game
 
 # Sync-by-default: `map`/`demo`/`disconnect`/`spawn`/`move` hold the FIFO until their
 # fact (scene resident / torn hold / InGame / presented pose), so recipes carry no ritual gates.
@@ -76,7 +76,7 @@ LIFECYCLE_DEMO_OUT_CMDS ?= wait world; spawn assault; record swap_out; wait 2s; 
 LIFECYCLE_DEMO_MAP_CMDS ?= wait world; spawn assault; record swap_map; wait 2s; stoprecord; demo swap_map; wait 1s; map mp_rust; wait world; wait 3s; quit
 
 require-games:
-	@test -n "$(IW4L_GAMES)" || { echo "IW4L_GAMES unset — copy .env.example to .env and set the games root"; exit 1; }
+	@test -n "$(JMOD_GAMES)" || { echo "JMOD_GAMES unset — copy .env.example to .env and set the games root"; exit 1; }
 
 # ZONE= is the colon escape hatch: GNU make parses `iw5:mp_overwatch` as a
 # pattern rule (`target pattern contains no '%'`). `make map mp_boneyard` still
@@ -89,7 +89,7 @@ export-gltf: require-games
 	@test -n "$(or $(ZONE),$(ARGS))" || { echo "usage: make export-gltf <zone>"; exit 1; }
 	cd $(ROOT) && $(CARGO) run $(PROFILE_ARG) -p launcher -- export-gltf $(or $(ZONE),$(ARGS))
 
-# Play a recorded demo under iw4l-artifacts/demos/<name>.iw4ldemo, then quit.
+# Play a recorded demo under Data/demos/<name>.iw4ldemo, then quit.
 # CMDS= still runs during playback (wait world; quit).
 play: require-games
 	@test -n "$(ARGS)" || { echo "usage: make play <demoname>   e.g. make play demo0000"; exit 1; }
@@ -98,7 +98,7 @@ play: require-games
 # The bench. One process, three independent reports written at exit: where the
 # map load spent its time, where a gameplay frame spends its time by span, and
 # what that frame asked the machine to do. All three are in-process — no trace
-# file and no Trace Processor — and land in iw4l-artifacts/bench/<stamp>.txt as
+# file and no Trace Processor — and land in Data/bench/<stamp>.txt as
 # well as on stdout. The run's own directory gets report.txt, manifest.json and
 # summary.json beside the .pftrace, so a number can be read months later.
 #
@@ -110,7 +110,7 @@ play: require-games
 # tell the two apart, and ZONE= already names a map. `--demo` cannot be
 # written on the command line — make would read it as a flag of its own —
 # so the demo is a goal or DEMO=, and ZONE= still overrides a demo's header.
-# IW4L_PERF is on as well, so `cargo xtask bench` can still read the .pftrace
+# JMOD_PERF is on as well, so `cargo xtask bench` can still read the .pftrace
 # afterwards for the per-frame view this report deliberately does not give.
 # Same [profile.play] binary as `make play`; AutoNoVsync matches renderer
 # acceptance, Fifo would measure the monitor's refresh queue instead.
@@ -122,7 +122,7 @@ BENCH_MAP_CMDS ?= wait world; spawn assault; wait ambient; force_match_start; wa
 BENCH_DEMO_CMDS ?=
 bench: require-games
 	@test -n "$(or $(BENCH_DEMO),$(ZONE),$(ARGS))" || { echo "usage: make bench <demo>            e.g. make bench demo0011"; echo "       make bench ZONE=<zone>       e.g. make bench ZONE=mp_boneyard"; exit 1; }
-	cd $(ROOT) && IW4L_BENCH_STARTED_NS=$$(date +%s%N) IW4L_BENCH=1 IW4L_PERF=1 IW4L_PRESENT_MODE=AutoNoVsync $(CARGO) run $(PROFILE_ARG) -p launcher -- $(BENCH_TARGET)
+	cd $(ROOT) && JMOD_BENCH_STARTED_NS=$$(date +%s%N) JMOD_BENCH=1 JMOD_PERF=1 JMOD_PRESENT_MODE=AutoNoVsync $(CARGO) run $(PROFILE_ARG) -p launcher -- $(BENCH_TARGET)
 
 # `play <demo>` when a demo was named, `map <zone>` otherwise. A demo carries
 # its own zone in the header, so ZONE= only overrides it.
@@ -135,10 +135,10 @@ endif
 # One menu process, two synchronous loads. Engine markers exclude Cargo and
 # process startup; the external reader subtracts their monotonic timestamps.
 BENCH_LOAD_SESSION_CMDS ?= mark in_menu; map mp_hanoi; spawn; mark in_hanoi; map mp_underpass; spawn; mark in_underpass; quit
-BENCH_MARKS_LOG ?= iw4l-artifacts/bench-load-session.log
+BENCH_MARKS_LOG ?= Data/bench-load-session.log
 bench-load-session: require-games
 	@mkdir -p $(dir $(BENCH_MARKS_LOG))
-	@bash -o pipefail -c 'IW4L_PERF=1 $(MAKE) menu CMDS="$(BENCH_LOAD_SESSION_CMDS)" | tee "$(BENCH_MARKS_LOG)"'
+	@bash -o pipefail -c 'JMOD_PERF=1 $(MAKE) menu CMDS="$(BENCH_LOAD_SESSION_CMDS)" | tee "$(BENCH_MARKS_LOG)"'
 	python3 $(ROOT)/scripts/bench-marks.py $(BENCH_MARKS_LOG)
 
 # One sampling profile of the live bench — the tool that names a frame without
@@ -146,10 +146,10 @@ bench-load-session: require-games
 # binary is [profile.perf] (Cargo.toml): play code, plus line tables and frame
 # pointers so `--call-graph fp` can walk a stack. Needs the `perf` package;
 # user-space sampling needs no root at perf_event_paranoid <= 2. Writes
-# perf.data under iw4l-artifacts/perf. This remains a separate on-CPU sampler.
+# perf.data under Data/perf. This remains a separate on-CPU sampler.
 #   make bench-perf                 mp_boneyard, BENCH_LIVE_CMDS
 #   make bench-perf PERF_FREQ=2999  finer sampling (more skid-free samples)
-PERF_DIR ?= $(ROOT)/iw4l-artifacts/perf
+PERF_DIR ?= $(ROOT)/Data/perf
 PERF_FREQ ?= 999
 bench-perf: require-games
 	@command -v perf >/dev/null || { echo "perf not installed: sudo pacman -S perf"; exit 1; }
@@ -157,7 +157,7 @@ bench-perf: require-games
 	@mkdir -p $(PERF_DIR)
 	cd $(ROOT) && RUSTFLAGS="-Cforce-frame-pointers=yes" cargo build --profile perf -p launcher
 	cd $(ROOT) && perf record -F $(PERF_FREQ) --call-graph fp -o $(PERF_DIR)/bench-live.data -- \
-	  $(ROOT)/target/perf/iw4l map $(or $(ZONE),$(ARGS),$(SCENARIO_ZONE)) --cmds '$(or $(CMDS),$(BENCH_LIVE_CMDS))'
+	  $(ROOT)/target/perf/jmod-game map $(or $(ZONE),$(ARGS),$(SCENARIO_ZONE)) --cmds '$(or $(CMDS),$(BENCH_LIVE_CMDS))'
 	@echo "perf.data: $(PERF_DIR)/bench-live.data"
 	@echo "read it:   perf report -i $(PERF_DIR)/bench-live.data --stdio --no-children"
 
@@ -165,26 +165,26 @@ bench-perf: require-games
 # Script is BENCH_LIVE_CMDS; CMDS= replaces it. The process prints the run path,
 # then xtask reports active-gameplay percentiles and hot paths from that trace.
 bench-live: require-games
-	cd $(ROOT) && IW4L_PERF=1 IW4L_PRESENT_MODE=AutoNoVsync $(CARGO) run $(PROFILE_ARG) -p launcher -- map $(or $(ZONE),$(ARGS),$(SCENARIO_ZONE)) --cmds '$(or $(CMDS),$(BENCH_LIVE_CMDS))'
+	cd $(ROOT) && JMOD_PERF=1 JMOD_PRESENT_MODE=AutoNoVsync $(CARGO) run $(PROFILE_ARG) -p launcher -- map $(or $(ZONE),$(ARGS),$(SCENARIO_ZONE)) --cmds '$(or $(CMDS),$(BENCH_LIVE_CMDS))'
 	cd $(ROOT) && $(CARGO) run --quiet -p xtask -- bench
 
 # Alternating paired process benchmark. One binary and one script are used for
 # both arms; the runner requires >=5 measured pairs and reports a paired 95% CI.
-# VAR picks which recorder the on-arm turns on: IW4L_PERF (the Perfetto session,
-# the default) or IW4L_BENCH (the in-process recorder `make bench` reads). They
+# VAR picks which recorder the on-arm turns on: JMOD_PERF (the Perfetto session,
+# the default) or JMOD_BENCH (the in-process recorder `make bench` reads). They
 # are separate costs and each needs its own pairs.
-PERF_OVERHEAD_VAR ?= IW4L_PERF
+PERF_OVERHEAD_VAR ?= JMOD_PERF
 bench-overhead: require-games
 	cd $(ROOT) && $(CARGO) build $(PROFILE_ARG) -p launcher
 	cd $(ROOT) && $(CARGO) run --quiet -p xtask -- perf-overhead --pairs $(PERF_OVERHEAD_PAIRS) --warmup-pairs $(PERF_OVERHEAD_WARMUP_PAIRS) --bin $(PROFILE_BIN) --zone $(or $(ZONE),$(ARGS),$(SCENARIO_ZONE)) --cmds '$(or $(CMDS),$(BENCH_LIVE_CMDS))' --var $(or $(VAR),$(PERF_OVERHEAD_VAR))
 
 # Play the scripted match, then read player_tick events from the run's .pftrace.
 scenario: require-games
-	cd $(ROOT) && IW4L_PERF=1 $(CARGO) run $(PROFILE_ARG) -p launcher -- map $(SCENARIO_ZONE) --cmds '$(SCENARIO_CMDS)'
+	cd $(ROOT) && JMOD_PERF=1 $(CARGO) run $(PROFILE_ARG) -p launcher -- map $(SCENARIO_ZONE) --cmds '$(SCENARIO_CMDS)'
 	cd $(ROOT) && $(CARGO) run -p xtask -- scenario
 
 chaos: require-games
-	cd $(ROOT) && IW4L_PERF=1 $(CARGO) run $(PROFILE_ARG) -p launcher -- map $(SCENARIO_ZONE) --cmds '$(CHAOS_CMDS)'
+	cd $(ROOT) && JMOD_PERF=1 $(CARGO) run $(PROFILE_ARG) -p launcher -- map $(SCENARIO_ZONE) --cmds '$(CHAOS_CMDS)'
 	cd $(ROOT) && $(CARGO) run -p xtask -- chaos
 
 # Occupancy claims are Perfetto events (`cargo xtask live`); this target
@@ -197,23 +197,23 @@ lifecycle-all: require-games
 	$(MAKE) lifecycle-demo-map
 
 lifecycle-swap: require-games
-	cd $(ROOT) && IW4L_PERF=1 $(CARGO) run $(PROFILE_ARG) -p launcher -- map mp_boneyard --cmds '$(LIFECYCLE_SWAP_CMDS)'
+	cd $(ROOT) && JMOD_PERF=1 $(CARGO) run $(PROFILE_ARG) -p launcher -- map mp_boneyard --cmds '$(LIFECYCLE_SWAP_CMDS)'
 	cd $(ROOT) && $(CARGO) run -p xtask -- live swap
 
 lifecycle-replace: require-games
-	cd $(ROOT) && IW4L_PERF=1 $(CARGO) run $(PROFILE_ARG) -p launcher -- map mp_boneyard --cmds '$(LIFECYCLE_REPLACE_CMDS)'
+	cd $(ROOT) && JMOD_PERF=1 $(CARGO) run $(PROFILE_ARG) -p launcher -- map mp_boneyard --cmds '$(LIFECYCLE_REPLACE_CMDS)'
 	cd $(ROOT) && $(CARGO) run -p xtask -- live replace
 
 lifecycle-play-in: require-games
-	cd $(ROOT) && IW4L_PERF=1 $(CARGO) run $(PROFILE_ARG) -p launcher -- map mp_boneyard --cmds '$(LIFECYCLE_PLAY_IN_CMDS)'
+	cd $(ROOT) && JMOD_PERF=1 $(CARGO) run $(PROFILE_ARG) -p launcher -- map mp_boneyard --cmds '$(LIFECYCLE_PLAY_IN_CMDS)'
 	cd $(ROOT) && $(CARGO) run -p xtask -- live play-in
 
 lifecycle-demo-out: require-games
-	cd $(ROOT) && IW4L_PERF=1 $(CARGO) run $(PROFILE_ARG) -p launcher -- map mp_boneyard --cmds '$(LIFECYCLE_DEMO_OUT_CMDS)'
+	cd $(ROOT) && JMOD_PERF=1 $(CARGO) run $(PROFILE_ARG) -p launcher -- map mp_boneyard --cmds '$(LIFECYCLE_DEMO_OUT_CMDS)'
 	cd $(ROOT) && $(CARGO) run -p xtask -- live demo-out
 
 lifecycle-demo-map: require-games
-	cd $(ROOT) && IW4L_PERF=1 $(CARGO) run $(PROFILE_ARG) -p launcher -- map mp_boneyard --cmds '$(LIFECYCLE_DEMO_MAP_CMDS)'
+	cd $(ROOT) && JMOD_PERF=1 $(CARGO) run $(PROFILE_ARG) -p launcher -- map mp_boneyard --cmds '$(LIFECYCLE_DEMO_MAP_CMDS)'
 	cd $(ROOT) && $(CARGO) run -p xtask -- live demo-map
 
 menu: require-games
@@ -221,14 +221,14 @@ menu: require-games
 
 # LAN play with no setup: FIND LOBBIES lists hosts on this network, and
 # CREATE GAME > GAME SETUP > MAKE PUBLIC hosts on a relay on this machine.
-# IW4L_LAN=1 sets the internet master in .env aside for this run.
+# JMOD_LAN=1 sets the internet master in .env aside for this run.
 lan: require-games
-	cd $(ROOT) && $(CARGO) build $(PROFILE_ARG) -p launcher -p iw4l-master && IW4L_LAN=1 $(PROFILE_BIN) menu $(CMDS_ARG)
+	cd $(ROOT) && $(CARGO) build $(PROFILE_ARG) -p launcher -p jmod-master && JMOD_LAN=1 $(PROFILE_BIN) menu $(CMDS_ARG)
 
 menu-shots:
-	@test -n "$$IW4L_GAMES" -o -n "$(IW4L_GAMES)" || { echo "set IW4L_GAMES to the games root"; exit 1; }
-	@mkdir -p iw4l-artifacts/menu-shots
-	IW4L_GAMES="$(IW4L_GAMES)" IW4L_MENU_SHOT_DIR="$(CURDIR)/iw4l-artifacts/menu-shots" \
+	@test -n "$$JMOD_GAMES" -o -n "$(JMOD_GAMES)" || { echo "set JMOD_GAMES to the games root"; exit 1; }
+	@mkdir -p Data/menu-shots
+	JMOD_GAMES="$(JMOD_GAMES)" JMOD_MENU_SHOT_DIR="$(CURDIR)/Data/menu-shots" \
 		$(CARGO) run $(PROFILE_ARG) -p launcher -- menu
 
 # Every recipe below this line is `cargo xtask` — one Rust binary, no shell
@@ -292,12 +292,12 @@ help:
 	@echo "                  add CMDS='spawn assault; hold +attack' to script it"
 	@echo "                  sync-by-default: map/demo/disconnect/spawn block the FIFO"
 	@echo "                  until done; trailing '&' opts out (map mp_rust &)"
-	@echo "make play <demo>  play iw4l-artifacts/demos/<demo>.iw4ldemo, then quit"
+	@echo "make play <demo>  play Data/demos/<demo>.iw4ldemo, then quit"
 	@echo "                  ZONE= overrides header"
 	@echo "                  CMDS='wait world; wait 5s; quit' mid-play"
 	@echo "make bench <demo>  the bench: map-load breakdown, frame time by span,"
 	@echo "                  render/GPU/work counters; printed at exit, written to"
-	@echo "                  iw4l-artifacts/bench/ and the run dir as a package"
+	@echo "                  Data/bench/ and the run dir as a package"
 	@echo "                  a goal is always a demo name; ZONE=mp_boneyard benches"
 	@echo "                  a live map instead, DEMO=demo0011 is the goal form"
 	@echo "                  same [profile.play] as map/play; PROFILE=release for LTO"
@@ -309,7 +309,7 @@ help:
 	@echo "make bench-overhead  paired default-off/on runs of one built binary;"
 	@echo "                  PERF_OVERHEAD_PAIRS=10, alternating order, paired 95% CI"
 	@echo "make bench-perf   same live run under perf record (needs the perf package),"
-	@echo "                  [profile.perf] binary, perf.data under iw4l-artifacts/perf"
+	@echo "                  [profile.perf] binary, perf.data under Data/perf"
 	@echo "make scenario     play the scripted match, then gate its .pftrace"
 	@echo "make chaos        truck + RPG into the floor, then gate the .pftrace"
 	@echo "make lifecycle-all  run and gate all five occupancy transition recipes"
@@ -321,7 +321,7 @@ help:
 	@echo "make menu         run the main-menu shell (Maps / Settings / Quit)"
 	@echo "make lan          LAN play: main menu that hosts / finds games on this network"
 	@echo "                  add CMDS='wait 2s; quit' to script it"
-	@echo "make menu-shots   2D UI pack under iw4l-artifacts/menu-shots (no map)"
+	@echo "make menu-shots   2D UI pack under Data/menu-shots (no map)"
 	@echo "cargo xtask master install user@host   your own relay on your own VPS"
 	@echo "                  then: master update|status|logs|uninstall (docs/MASTER.md)"
 	@echo "make mr new <name>   clone the repo for one agent under context/mrs/<name>"
@@ -330,6 +330,6 @@ help:
 	@echo "make mr fmt FILES='a.rs b.rs'  rustfmt exactly those files, nothing else"
 	@echo "make loc          Rust LOC / file counts / sizes per crate"
 	@echo "make clean        wipe target/debug (keep play + release); no rebuild"
-	@echo "IW4L_GAMES=$(IW4L_GAMES)"
+	@echo "JMOD_GAMES=$(JMOD_GAMES)"
 	@echo "config: $(ROOT)/.env (from .env.example)"
 	@echo "ROOT=$(ROOT)"

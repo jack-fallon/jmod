@@ -32,7 +32,7 @@ pub(crate) fn render(out: &mut Vec<String>) {
     if frames.rows.is_empty() {
         out.push(String::new());
         out.push(
-            "  per-frame rows: MISS — the recorder kept none (IW4L_BENCH_FRAMES=0, or the run closed no frame)."
+            "  per-frame rows: MISS — the recorder kept none (JMOD_BENCH_FRAMES=0, or the run closed no frame)."
                 .to_owned(),
         );
         return;

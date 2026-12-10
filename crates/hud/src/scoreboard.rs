@@ -524,7 +524,7 @@ pub(crate) fn update_scoreboard(
             }
             _ => None,
         })
-        .unwrap_or_else(|| "IW4L".to_owned());
+        .unwrap_or_else(|| "jmod".to_owned());
     draw.text(LIST_X, 455.0, 365.0, 0.3, false, &server, WHITE);
     if let Some(identity) = identity.as_ref() {
         draw.text(

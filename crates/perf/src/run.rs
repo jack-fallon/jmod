@@ -3,8 +3,8 @@
 //! The trace, its manifest and the bench report are three views of a single
 //! execution, and a reader comparing two runs should not have to pair them up
 //! by timestamp. So the id is minted here rather than by whichever recorder
-//! happens to start first, and a run has the same name whether `IW4L_PERF`,
-//! `IW4L_BENCH` or both are set.
+//! happens to start first, and a run has the same name whether `JMOD_PERF`,
+//! `JMOD_BENCH` or both are set.
 //!
 //! Nothing is created until something asks. A process that records neither
 //! leaves no directory behind.
@@ -17,7 +17,7 @@ static RUN: OnceLock<Result<(PathBuf, String), String>> = OnceLock::new();
 fn slot() -> &'static Result<(PathBuf, String), String> {
     RUN.get_or_init(|| {
         let id = uuid::Uuid::new_v4().to_string();
-        let dir = PathBuf::from("iw4l-artifacts/runs").join(&id);
+        let dir = PathBuf::from("Data/runs").join(&id);
         std::fs::create_dir_all(&dir)
             .map_err(|error| format!("create {}: {error}", dir.display()))?;
         Ok((dir, id))

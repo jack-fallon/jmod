@@ -12,9 +12,9 @@
 #                                    (must cover the chosen arch)
 #
 # What goes in, and what never does:
-#   Contents/MacOS/   the launcher, iw4l, iw4l-master
-#   Contents/Resources/iw4l-artifacts/sandbox/maps/   jmod's starter sandbox maps,
-#                     copied into ~/Library/Application Support/<app> on first run
+#   Contents/MacOS/   the launcher, jmod-game, jmod-master
+#   Contents/Resources/Maps/   jmod's starter Sandbox maps, copied into the
+#                     jmod folder's Maps when missing
 #   Contents/Resources/Licenses/   LICENSE, NOTICE and bundled dependency licences
 #   Contents/Resources/ffmpeg      Future Warfare only, and only with --ffmpeg
 #   No game files (MW2, NX1 or any other), no updater, no checkout paths.
@@ -65,11 +65,11 @@ if [ "$BUILD" = 1 ]; then
   for a in "${ARCHES[@]}"; do
     # -p names only the two game binaries; crates/updater is never built or shipped.
     # shellcheck disable=SC2046
-    CARGO_ENCODED_RUSTFLAGS="$encoded_flags" cargo build --locked --target-dir "$PACKAGE_TARGET" --profile play $(target_flag "$a") -p launcher -p iw4l-master
+    CARGO_ENCODED_RUSTFLAGS="$encoded_flags" cargo build --locked --target-dir "$PACKAGE_TARGET" --profile play $(target_flag "$a") -p launcher -p jmod-master
   done
 fi
 for a in "${ARCHES[@]}"; do
-  for b in iw4l iw4l-master; do
+  for b in jmod-game jmod-master; do
     [ -x "$(bin_dir "$a")/$b" ] || { echo "missing $(bin_dir "$a")/$b (build it, or drop --no-build)" >&2; exit 1; }
   done
 done
@@ -101,8 +101,8 @@ for app in "jmod" "Future Warfare"; do
   src="$HERE/build/release/$app.app"; dst="$OUT/$app.app"
   ditto "$src" "$dst"
   [ -n "${TAG:-}" ] && /usr/libexec/PlistBuddy -c "Add :JmodReleaseTag string $TAG" "$dst/Contents/Info.plist"
-  put_binary iw4l "$dst/Contents/MacOS/iw4l"
-  put_binary iw4l-master "$dst/Contents/MacOS/iw4l-master"
+  put_binary jmod-game "$dst/Contents/MacOS/jmod-game"
+  put_binary jmod-master "$dst/Contents/MacOS/jmod-master"
   maps="$dst/Contents/Resources/Maps"
   mkdir -p "$maps"
   cp "$HERE/defaults/sandbox/maps/"*.json "$maps/"
@@ -140,6 +140,6 @@ done < <(find "$OUT" -type f -print0)
 (cd "$STAGE" && rm -f "$DIST/$BASE.zip" && ditto -c -k --norsrc --noextattr --noqtn --keepParent jmod "$DIST/$BASE.zip")
 echo
 for app in "jmod" "Future Warfare"; do
-  printf '%-16s %s  [%s]\n' "$app.app" "$(du -sh "$OUT/$app.app" | cut -f1)" "$(lipo -archs "$OUT/$app.app/Contents/MacOS/iw4l")"
+  printf '%-16s %s  [%s]\n' "$app.app" "$(du -sh "$OUT/$app.app" | cut -f1)" "$(lipo -archs "$OUT/$app.app/Contents/MacOS/jmod-game")"
 done
 echo "zip: $DIST/$BASE.zip ($(du -h "$DIST/$BASE.zip" | cut -f1))"

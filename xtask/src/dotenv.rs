@@ -27,7 +27,9 @@ impl Env {
                     continue;
                 };
                 let value = value.resolve(&vars);
-                vars.insert(key.to_string(), value);
+                // Old .env files name settings IW4L_*; they are JMOD_* now.
+                let key = key.strip_prefix("IW4L_").map_or_else(|| key.to_string(), |rest| format!("JMOD_{rest}"));
+                vars.insert(key, value);
             }
         }
         Ok(Self { vars })
@@ -38,6 +40,7 @@ impl Env {
             .get(key)
             .cloned()
             .or_else(|| std::env::var(key).ok())
+            .or_else(|| key.strip_prefix("JMOD_").and_then(|rest| std::env::var(format!("IW4L_{rest}")).ok()))
             .filter(|value| !value.is_empty())
     }
 

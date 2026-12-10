@@ -1,6 +1,6 @@
 //! The main menu's Player screen (`player`): name, clan tag, level,
 //! prestige, calling card and emblem (`frame::PlayerProfile`), saved in
-//! `iw4l-artifacts/profile/player.txt` and sent to the host in every match
+//! `Settings/Profile/player.txt` and sent to the host in every match
 //! (`sim::ClientAction::SetPlayerCard`; the clan tag rides in the name, as
 //! MW2 shows it, through `console`'s name sync).
 //!
@@ -217,7 +217,7 @@ fn load_profile(
     if identity.artifacts.as_os_str().is_empty() {
         return;
     }
-    let path = identity.artifacts.join("profile").join("player.txt");
+    let path = diag::home::profile_beside(&identity.artifacts).join("player.txt");
     let mut loaded = profile.clone();
     match std::fs::read_to_string(&path) {
         Ok(text) if decode(&text, &mut loaded) => {

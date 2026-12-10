@@ -156,7 +156,7 @@ pub(super) fn register(app: &mut App) {
 
 fn layout() -> BindGroupLayoutDescriptor {
     BindGroupLayoutDescriptor::new(
-        "iw4l_minecraft_terrain",
+        "jmod_minecraft_terrain",
         &[
             uniform_buffer_sized(false, std::num::NonZeroU64::new(VIEW_SIZE))
                 .visibility(ShaderStages::VERTEX_FRAGMENT)
@@ -238,12 +238,12 @@ fn prepare_terrain(
     gpu.particles = (!particle_indices.is_empty()).then(|| {
         (
             device.create_buffer_with_data(&BufferInitDescriptor {
-                label: Some("iw4l_minecraft_particle_vertices"),
+                label: Some("jmod_minecraft_particle_vertices"),
                 contents: &particle_vertices,
                 usage: BufferUsages::VERTEX,
             }),
             device.create_buffer_with_data(&BufferInitDescriptor {
-                label: Some("iw4l_minecraft_particle_indices"),
+                label: Some("jmod_minecraft_particle_indices"),
                 contents: bytemuck::cast_slice(&particle_indices),
                 usage: BufferUsages::INDEX,
             }),
@@ -253,7 +253,7 @@ fn prepare_terrain(
     gpu.backdrop = frame.backdrop.take().map(|[a, b, c, d]| {
         let corners: [[f32; 3]; 6] = [a, b, c, a, c, d];
         device.create_buffer_with_data(&BufferInitDescriptor {
-            label: Some("iw4l_minecraft_backdrop"),
+            label: Some("jmod_minecraft_backdrop"),
             contents: bytemuck::cast_slice(&corners),
             usage: BufferUsages::VERTEX,
         })
@@ -262,12 +262,12 @@ fn prepare_terrain(
     gpu.hand = (!hand_indices.is_empty()).then(|| {
         (
             device.create_buffer_with_data(&BufferInitDescriptor {
-                label: Some("iw4l_minecraft_hand_vertices"),
+                label: Some("jmod_minecraft_hand_vertices"),
                 contents: &hand_vertices,
                 usage: BufferUsages::VERTEX,
             }),
             device.create_buffer_with_data(&BufferInitDescriptor {
-                label: Some("iw4l_minecraft_hand_indices"),
+                label: Some("jmod_minecraft_hand_indices"),
                 contents: bytemuck::cast_slice(&hand_indices),
                 usage: BufferUsages::INDEX,
             }),
@@ -279,12 +279,12 @@ fn prepare_terrain(
         *slot = (!indices.is_empty()).then(|| {
             (
                 device.create_buffer_with_data(&BufferInitDescriptor {
-                    label: Some("iw4l_minecraft_entity_vertices"),
+                    label: Some("jmod_minecraft_entity_vertices"),
                     contents: &vertices,
                     usage: BufferUsages::VERTEX,
                 }),
                 device.create_buffer_with_data(&BufferInitDescriptor {
-                    label: Some("iw4l_minecraft_entity_indices"),
+                    label: Some("jmod_minecraft_entity_indices"),
                     contents: bytemuck::cast_slice(&indices),
                     usage: BufferUsages::INDEX,
                 }),
@@ -296,12 +296,12 @@ fn prepare_terrain(
     gpu.cracks = (!crack_indices.is_empty()).then(|| {
         (
             device.create_buffer_with_data(&BufferInitDescriptor {
-                label: Some("iw4l_minecraft_crack_vertices"),
+                label: Some("jmod_minecraft_crack_vertices"),
                 contents: bytemuck::cast_slice(&crack_vertices),
                 usage: BufferUsages::VERTEX,
             }),
             device.create_buffer_with_data(&BufferInitDescriptor {
-                label: Some("iw4l_minecraft_crack_indices"),
+                label: Some("jmod_minecraft_crack_indices"),
                 contents: bytemuck::cast_slice(&crack_indices),
                 usage: BufferUsages::INDEX,
             }),
@@ -312,12 +312,12 @@ fn prepare_terrain(
         Some(clouds) if gpu.clouds.as_ref().is_none_or(|(held, ..)| !Arc::ptr_eq(held, &clouds)) => {
             gpu.clouds = (!clouds.indices.is_empty()).then(|| {
                 let vertices = device.create_buffer_with_data(&BufferInitDescriptor {
-                    label: Some("iw4l_minecraft_cloud_vertices"),
+                    label: Some("jmod_minecraft_cloud_vertices"),
                     contents: bytemuck::cast_slice(&clouds.vertices),
                     usage: BufferUsages::VERTEX,
                 });
                 let indices = device.create_buffer_with_data(&BufferInitDescriptor {
-                    label: Some("iw4l_minecraft_cloud_indices"),
+                    label: Some("jmod_minecraft_cloud_indices"),
                     contents: bytemuck::cast_slice(&clouds.indices),
                     usage: BufferUsages::INDEX,
                 });
@@ -330,13 +330,13 @@ fn prepare_terrain(
     }
     if gpu.view.is_none() {
         gpu.view = Some(device.create_buffer(&BufferDescriptor {
-            label: Some("iw4l_minecraft_terrain_view"),
+            label: Some("jmod_minecraft_terrain_view"),
             size: VIEW_SIZE,
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         }));
         gpu.sampler = Some(device.create_sampler(&SamplerDescriptor {
-            label: Some("iw4l_minecraft_terrain"),
+            label: Some("jmod_minecraft_terrain"),
             address_mode_u: AddressMode::ClampToEdge,
             address_mode_v: AddressMode::ClampToEdge,
             mag_filter: FilterMode::Nearest,
@@ -356,7 +356,7 @@ fn prepare_terrain(
     {
         let layout = registry.bind_group_layout(&device, &layout());
         let bind = device.create_bind_group(
-            "iw4l_minecraft_terrain",
+            "jmod_minecraft_terrain",
             &layout,
             &[
                 BindGroupEntry {
@@ -396,12 +396,12 @@ fn prepare_terrain(
             continue;
         }
         let vertices = device.create_buffer_with_data(&BufferInitDescriptor {
-            label: Some("iw4l_minecraft_section_vertices"),
+            label: Some("jmod_minecraft_section_vertices"),
             contents: &upload.vertices,
             usage: BufferUsages::VERTEX,
         });
         let indices = device.create_buffer_with_data(&BufferInitDescriptor {
-            label: Some("iw4l_minecraft_section_indices"),
+            label: Some("jmod_minecraft_section_indices"),
             contents: bytemuck::cast_slice(&upload.indices),
             usage: BufferUsages::INDEX,
         });
@@ -446,7 +446,7 @@ fn prepare_terrain(
 fn upload_atlas(device: &RenderDevice, queue: &RenderQueue, atlas: &MinecraftAtlasImage) -> TextureView {
     let levels = atlas.levels.len().max(1) as u32;
     let texture = device.create_texture(&TextureDescriptor {
-        label: Some("iw4l_minecraft_atlas"),
+        label: Some("jmod_minecraft_atlas"),
         size: Extent3d {
             width: atlas.width,
             height: atlas.height,
@@ -508,7 +508,7 @@ fn draw_terrain(
     let attachments = [Some(target.get_color_attachment())];
     let mut pass =
         context.begin_tracked_render_pass(bevy::render::render_resource::RenderPassDescriptor {
-            label: Some("iw4l_minecraft_terrain"),
+            label: Some("jmod_minecraft_terrain"),
             color_attachments: &attachments,
             depth_stencil_attachment: Some(depth.get_attachment(StoreOp::Store)),
             timestamp_writes: None,
@@ -963,13 +963,13 @@ fn pipelines(
 ) -> [RenderPipeline; 11] {
     let shader = unsafe {
         device.create_shader_module(ShaderModuleDescriptor {
-            label: Some("iw4l_minecraft_terrain"),
+            label: Some("jmod_minecraft_terrain"),
             source: ShaderSource::Wgsl(TERRAIN_WGSL.into()),
         })
     };
     let layout = registry.bind_group_layout(device, &layout());
     let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
-        label: Some("iw4l_minecraft_terrain"),
+        label: Some("jmod_minecraft_terrain"),
         bind_group_layouts: &[Some(&layout)],
         immediate_size: 0,
     });
@@ -1094,7 +1094,7 @@ fn pipelines(
     };
     let make = |vertex: &str, fragment: &str, buffers: &[RawVertexBufferLayout], depth_write: bool, compare: CompareFunction, blend: Option<BlendState>, cull: Option<bevy::render::render_resource::Face>| {
         device.create_render_pipeline(&RawRenderPipelineDescriptor {
-            label: Some("iw4l_minecraft_terrain"),
+            label: Some("jmod_minecraft_terrain"),
             layout: Some(&pipeline_layout),
             vertex: RawVertexState {
                 module: &shader,

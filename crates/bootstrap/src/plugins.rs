@@ -21,7 +21,7 @@ use ui::UiPlugin;
 static EXTENSIONS: std::sync::Mutex<Vec<fn(&mut App)>> = std::sync::Mutex::new(Vec::new());
 
 /// Add plugins to every runtime app this process builds. A binary that wraps
-/// IW4L with extra game systems calls this before `launch`.
+/// jmod with extra game systems calls this before `launch`.
 pub fn register_extension(extension: fn(&mut App)) {
     if let Ok(mut extensions) = EXTENSIONS.lock() {
         extensions.push(extension);
@@ -139,7 +139,7 @@ pub fn default_plugins_with_quiet_log(mut window: WindowPlugin) -> bevy::app::Pl
     // Metal can lose the device when pass timing exhausts counter buffers.
     let metal = cfg!(target_vendor = "apple")
         && wgpu.backends.is_some_and(|backends| backends.contains(bevy::render::settings::Backends::METAL));
-    let timing = std::env::var_os("IW4L_GPU_TIMING");
+    let timing = std::env::var_os("JMOD_GPU_TIMING");
     if timing.as_deref().is_some_and(|v| v == "0") || (metal && timing.is_none()) {
         wgpu.disabled_features = Some(
             WgpuFeatures::TIMESTAMP_QUERY
@@ -183,11 +183,11 @@ fn task_pool_options() -> TaskPoolOptions {
     options
 }
 
-const PIPELINED_RENDERING_ENV: &str = "IW4L_PIPELINED_RENDERING";
+const PIPELINED_RENDERING_ENV: &str = "JMOD_PIPELINED_RENDERING";
 
 /// Overlap rendering with the next main frame. Extraction remains the ownership
 /// boundary; the bounded render channel permits one outstanding frame.
-/// Set IW4L_PIPELINED_RENDERING=0 for synchronous presentation.
+/// Set JMOD_PIPELINED_RENDERING=0 for synchronous presentation.
 ///
 /// On macOS the surface is created during extraction, on the main thread (see
 /// `add_runtime_plugins_with_role`): the single-threaded `Render` schedule would
@@ -199,7 +199,7 @@ fn pipelined_rendering() -> bool {
     }
 }
 
-const FRAME_LATENCY_ENV: &str = "IW4L_FRAME_LATENCY";
+const FRAME_LATENCY_ENV: &str = "JMOD_FRAME_LATENCY";
 
 /// How many frames the surface is asked to let the CPU run ahead of the GPU.
 ///

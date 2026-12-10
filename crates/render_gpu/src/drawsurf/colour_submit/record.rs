@@ -565,9 +565,9 @@ pub(super) fn draw_exact_colour(
         }
         let mut ranked: Vec<_> = refusals.submit.iter().collect();
         ranked.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
-        // `IW4L_REFUSAL_LOG=1` (with `IW4L_PERF=1`, which turns the census
+        // `JMOD_REFUSAL_LOG=1` (with `JMOD_PERF=1`, which turns the census
         // on): the refused draw classes whenever they change.
-        if std::env::var_os("IW4L_REFUSAL_LOG").is_some() {
+        if std::env::var_os("JMOD_REFUSAL_LOG").is_some() {
             static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
             let line = format!(
                 "submit={:?} exec={:?}",

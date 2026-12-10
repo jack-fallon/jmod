@@ -52,7 +52,7 @@ After a map loads, `give nx1:weapon/scar2_mp` equips the SCAR directly.
 A scripted launch can use `--cmds 'wait world; spawn assault;
 force_match_start; give nx1:weapon/scar2_mp'`.
 Configure the asset paths and native launcher as in [Future Warfare](FUTURE-WARFARE.md).
-XMA audio requires FFmpeg on PATH or the `IW4L_FFMPEG` environment variable.
+XMA audio requires FFmpeg on PATH or the `JMOD_FFMPEG` environment variable.
 
 The importer owns source definitions, gun/hands/world models, supported source
 clips, colour images, HUD icons, sounds, muzzle effects and tracer definitions.

@@ -56,7 +56,7 @@ pub fn local_bot_model() -> Option<&'static BotModel> {
     static MODEL: OnceLock<Option<BotModel>> = OnceLock::new();
     MODEL
         .get_or_init(|| {
-            let path = std::env::var_os("IW4L_BOT_MODEL")?;
+            let path = std::env::var_os("JMOD_BOT_MODEL")?;
             match load(Path::new(&path)) {
                 Ok(model) => Some(model),
                 Err(error) => {
@@ -103,7 +103,7 @@ pub fn local_skate_board() -> Option<&'static BotModel> {
     static MODEL: OnceLock<Option<BotModel>> = OnceLock::new();
     MODEL
         .get_or_init(|| {
-            let root = std::env::var_os("IW4L_SKATE_ASSETS")?;
+            let root = std::env::var_os("JMOD_SKATE_ASSETS")?;
             load(&Path::new(&root).join("board.json"))
                 .map_err(|e| diag::warn!(World, "skate board: {e}"))
                 .ok()

@@ -225,7 +225,7 @@ Never, in any form: an address, an offset, a function number, a source
 `P08`), "as in the original", "retail does", "used to", "no longer", "this
 replaces". A new doc comment is judged by the same rule as a line comment.
 
-**Names.** IW4L domain. An original identifier that does not mean anything
+**Names.** jmod domain. An original identifier that does not mean anything
 here is a citation, not a name, and it does not land. The structure of the
 code is free to differ; resemblance is not a metric.
 

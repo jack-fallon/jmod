@@ -3070,7 +3070,7 @@ static UNAPPLIED_BATCHES: AtomicU64 = AtomicU64::new(0);
 /// did before the ceiling existed, and it says so in the log.
 const BUDGET_WAIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
-const DECODE_BUDGET_ENV: &str = "IW4L_IMAGE_DECODE_BUDGET_MIB";
+const DECODE_BUDGET_ENV: &str = "JMOD_IMAGE_DECODE_BUDGET_MIB";
 const DECODE_BUDGET_DEFAULT_MIB: u64 = 768;
 
 /// How many bytes of decoded-but-unapplied images the load may hold at once.

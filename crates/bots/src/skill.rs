@@ -173,14 +173,14 @@ impl Skill {
 static DIFFICULTY: AtomicU8 = AtomicU8::new(u8::MAX);
 
 /// The difficulty every bot plays at: the lobby's choice, else
-/// `IW4L_BOT_DIFFICULTY`, else Regular.
+/// `JMOD_BOT_DIFFICULTY`, else Regular.
 pub fn difficulty() -> BotDifficulty {
     match DIFFICULTY.load(Ordering::Relaxed) {
         0 => BotDifficulty::Easy,
         1 => BotDifficulty::Normal,
         2 => BotDifficulty::Hard,
         3 => BotDifficulty::Veteran,
-        _ => std::env::var("IW4L_BOT_DIFFICULTY")
+        _ => std::env::var("JMOD_BOT_DIFFICULTY")
             .ok()
             .as_deref()
             .and_then(BotDifficulty::parse)

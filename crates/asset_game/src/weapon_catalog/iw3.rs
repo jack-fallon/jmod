@@ -405,9 +405,9 @@ const IW3_TO_T4_WEAPON_FIELDS: &[(u16, u16)] = &[
 ];
 
 /// The sprint pose's pivot (forward, left, up) and sideways sign;
-/// `IW4L_SPRINT_PIVOT=x,y,z` and `IW4L_SPRINT_SIDE=-1` override them.
+/// `JMOD_SPRINT_PIVOT=x,y,z` and `JMOD_SPRINT_SIDE=-1` override them.
 fn sprint_tuning() -> ([f32; 3], f32) {
-    let pivot = std::env::var("IW4L_SPRINT_PIVOT")
+    let pivot = std::env::var("JMOD_SPRINT_PIVOT")
         .ok()
         .and_then(|v| {
             let p: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
@@ -416,7 +416,7 @@ fn sprint_tuning() -> ([f32; 3], f32) {
         .unwrap_or([0.0; 3]);
     // WaW's sprint offsets run sideways the other way from the viewmodel
     // offset axes here; its rotation is about the eye, as MW2's is.
-    let side = std::env::var("IW4L_SPRINT_SIDE")
+    let side = std::env::var("JMOD_SPRINT_SIDE")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(-1.0);

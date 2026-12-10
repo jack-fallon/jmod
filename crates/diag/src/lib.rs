@@ -1,4 +1,5 @@
 mod alloc_count;
+pub mod home;
 pub mod edition;
 pub mod exit;
 pub mod gap;
@@ -123,6 +124,27 @@ fn link_latest(path: &Path) -> Option<PathBuf> {
     }
 }
 
+/// Runs' logs kept in `Logs` (each run writes `<unix time>.log`).
+const KEEP_LOGS: usize = 30;
+
+/// Deletes all but the newest `keep` numbered logs (the ones a run names by
+/// its start time), so the folder stays readable.
+fn prune_logs(dir: &Path, keep: usize) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut runs: Vec<(u64, PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            let stamp = path.file_stem()?.to_str()?.parse::<u64>().ok()?;
+            (path.extension()? == "log").then_some((stamp, path))
+        })
+        .collect();
+    runs.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    for (_, path) in runs.into_iter().skip(keep) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 pub fn init_log(artifacts_root: &Path) -> PathBuf {
     let _ = START.set(Instant::now());
     let stamp = SystemTime::now()
@@ -130,9 +152,12 @@ pub fn init_log(artifacts_root: &Path) -> PathBuf {
         .map(|d| d.as_secs())
         .unwrap_or(0);
 
-    let path = std::env::var_os("IW4L_LOG")
+    let path = std::env::var_os("JMOD_LOG")
         .map(PathBuf::from)
-        .unwrap_or_else(|| artifacts_root.join("logs").join(format!("{stamp}.log")));
+        .unwrap_or_else(|| home::beside(artifacts_root, home::LOGS).join(format!("{stamp}.log")));
+    if let Some(dir) = path.parent() {
+        prune_logs(dir, KEEP_LOGS);
+    }
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -142,7 +167,7 @@ pub fn init_log(artifacts_root: &Path) -> PathBuf {
         .open(&path)
         .ok();
 
-    let (traces, traces_path) = match std::env::var_os("IW4L_TRACES_DIR") {
+    let (traces, traces_path) = match std::env::var_os("JMOD_TRACES_DIR") {
         Some(dir) => {
             let dir = PathBuf::from(dir);
             let _ = std::fs::create_dir_all(&dir);
@@ -153,7 +178,7 @@ pub fn init_log(artifacts_root: &Path) -> PathBuf {
         None => (None, None),
     };
 
-    let bump = std::env::var("IW4L_LOG_LEVEL")
+    let bump = std::env::var("JMOD_LOG_LEVEL")
         .ok()
         .and_then(|s| Level::parse(&s));
     let stderr_threshold = bump.unwrap_or(Level::Error);
@@ -174,10 +199,10 @@ pub fn init_log(artifacts_root: &Path) -> PathBuf {
     };
 
     if state.traces.is_some() {
-        let zone = std::env::var("IW4L_ZONE").unwrap_or_default();
-        let role = std::env::var("IW4L_ROLE").unwrap_or_else(|_| "Listen".into());
-        let games = std::env::var("IW4L_GAMES").unwrap_or_default();
-        let git = option_env!("IW4L_GIT_HASH").unwrap_or("unknown");
+        let zone = std::env::var("JMOD_ZONE").unwrap_or_default();
+        let role = std::env::var("JMOD_ROLE").unwrap_or_else(|_| "Listen".into());
+        let games = std::env::var("JMOD_GAMES").unwrap_or_default();
+        let git = option_env!("JMOD_GIT_HASH").unwrap_or("unknown");
         let header = serde_json::json!({
             "t": 0,
             "ch": "launch",
@@ -188,7 +213,7 @@ pub fn init_log(artifacts_root: &Path) -> PathBuf {
                 "format": "iw4l-traces-v1",
                 "zone": zone,
                 "role": role,
-                "IW4L_GAMES": games,
+                "JMOD_GAMES": games,
                 "git": git,
             }
         });
@@ -483,4 +508,18 @@ macro_rules! event {
             None,
         );
     }};
+}
+
+/// jmod's settings were named `IW4L_*` before they became `JMOD_*`. An old
+/// name still counts when the new one is not set. Call at the top of `main`
+/// (while the process has one thread) and after reading a `.env`.
+pub fn adopt_legacy_env() {
+    for (key, value) in std::env::vars_os() {
+        let Some(rest) = key.to_str().and_then(|k| k.strip_prefix("IW4L_")) else { continue };
+        let new = format!("JMOD_{rest}");
+        if std::env::var_os(&new).is_none() {
+            // SAFETY: see above; dotenvy writes the environment the same way.
+            unsafe { std::env::set_var(new, value) };
+        }
+    }
 }

@@ -108,7 +108,7 @@ impl MatchBootstrap {
 }
 
 pub fn host_game_mode_kind() -> GameModeKind {
-    std::env::var("IW4L_GAMETYPE")
+    std::env::var("JMOD_GAMETYPE")
         .ok()
         .as_deref()
         .and_then(GameModeKind::parse_ascii_ignore_case)
@@ -143,7 +143,7 @@ impl HostGameModeSelection {
     }
 
     pub fn from_env() -> Self {
-        std::env::var("IW4L_GAMETYPE").ok().as_deref().and_then(Self::from_token)
+        std::env::var("JMOD_GAMETYPE").ok().as_deref().and_then(Self::from_token)
             .unwrap_or(Self::retail(GameModeKind::FreeForAll))
     }
 

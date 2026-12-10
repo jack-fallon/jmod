@@ -7,7 +7,7 @@ included here.
 
 ## Before / after (no bots)
 
-`mp_boneyard`, spawned as assault, holding forward while turning for 15 s. 1920x1080 windowed, vsync off (`IW4L_PRESENT_MODE=AutoNoVsync`), `IW4L_BENCH=1`. RTX 5090 + Ryzen 7 9800X3D, Windows 11. Five runs each, alternating base/PR so thermals and background load hit both equally. Medians:
+`mp_boneyard`, spawned as assault, holding forward while turning for 15 s. 1920x1080 windowed, vsync off (`JMOD_PRESENT_MODE=AutoNoVsync`), `JMOD_BENCH=1`. RTX 5090 + Ryzen 7 9800X3D, Windows 11. Five runs each, alternating base/PR so thermals and background load hit both equally. Medians:
 
 | | master (`a6fa0b9`) | this PR | |
 |---|---:|---:|---:|

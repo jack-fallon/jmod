@@ -264,9 +264,9 @@ pub fn build_dxbc_pass_abi(
             // probes (an MW2 map's) carry a small alpha, which blew the
             // reflection up into white chrome and magenta on BO2 guns; read
             // as opaque. BO2's own maps look the same either way.
-            // IW4L_T6_PROBE_ALPHA=1 keeps the authored alpha (to compare).
+            // JMOD_T6_PROBE_ALPHA=1 keeps the authored alpha (to compare).
             SamplerSource::SurfaceReflectionProbe
-                if std::env::var_os("IW4L_T6_PROBE_ALPHA").is_none() =>
+                if std::env::var_os("JMOD_T6_PROBE_ALPHA").is_none() =>
             {
                 Some(SampleAdapter {
                     slot,

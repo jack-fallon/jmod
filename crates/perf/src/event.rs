@@ -42,7 +42,7 @@ pub fn player_tick(
     torso_anim: i32,
     lifecycle: &'static str,
 ) {
-    track_event_begin!("iw4l.sim", "player_tick", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "player_tick", |ctx: &mut EventContext| {
         i64_arg(ctx, "client_id", i64::from(client_id));
         i64_arg(ctx, "is_bot", i64::from(u8::from(is_bot)));
         i64_arg(ctx, "time_ms", i64::from(time_ms));
@@ -64,11 +64,11 @@ pub fn player_tick(
         i64_arg(ctx, "torso_anim", i64::from(torso_anim));
         str_arg(ctx, "lifecycle", lifecycle);
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn death(victim: u32, attacker: Option<u32>, suicide: u8, tick: u32) {
-    track_event_begin!("iw4l.sim", "death", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "death", |ctx: &mut EventContext| {
         i64_arg(ctx, "victim", i64::from(victim));
         if let Some(attacker) = attacker {
             i64_arg(ctx, "attacker", i64::from(attacker));
@@ -76,15 +76,15 @@ pub fn death(victim: u32, attacker: Option<u32>, suicide: u8, tick: u32) {
         i64_arg(ctx, "suicide", i64::from(suicide));
         i64_arg(ctx, "tick", i64::from(tick));
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn projectile(weapon: u32) {
-    track_event_begin!("iw4l.sim", "projectile", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "projectile", |ctx: &mut EventContext| {
         i64_arg(ctx, "weapon", i64::from(weapon));
         str_arg(ctx, "weapon_kind", "missile");
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn truck(
@@ -94,7 +94,7 @@ pub fn truck(
     death_clip: Option<&str>,
     present_gap: Option<&str>,
 ) {
-    track_event_begin!("iw4l.sim", "truck", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "truck", |ctx: &mut EventContext| {
         i64_arg(ctx, "script_model_id", i64::from(script_model_id));
         if let Some(state) = state {
             i64_arg(ctx, "state", state);
@@ -109,7 +109,7 @@ pub fn truck(
             str_arg(ctx, "present_gap", present_gap);
         }
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn feel(
@@ -126,7 +126,7 @@ pub fn feel(
     authority_command_time: Option<i32>,
     predicted_command_time: Option<i32>,
 ) {
-    track_event_begin!("iw4l.sim", "feel", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "feel", |ctx: &mut EventContext| {
         i64_arg(ctx, "time_ms", i64::from(time_ms));
         if let Some(lifecycle) = lifecycle {
             str_arg(ctx, "lifecycle", lifecycle);
@@ -166,7 +166,7 @@ pub fn feel(
             i64_arg(ctx, "predicted_command_time", i64::from(t));
         }
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn corpse(
@@ -175,7 +175,7 @@ pub fn corpse(
     pose_e_type: Option<i64>,
     legs_leaf_name: Option<&str>,
 ) {
-    track_event_begin!("iw4l.sim", "corpse", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "corpse", |ctx: &mut EventContext| {
         i64_arg(ctx, "occupied", occupied);
         if let Some(z) = origin_z {
             f64_arg(ctx, "origin_z", z);
@@ -187,11 +187,11 @@ pub fn corpse(
             str_arg(ctx, "legs_leaf_name", name);
         }
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn item(e_type: i32, clip_r: Option<i32>, scavenger: Option<i32>, present_gap: Option<&str>) {
-    track_event_begin!("iw4l.sim", "item", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "item", |ctx: &mut EventContext| {
         i64_arg(ctx, "e_type", i64::from(e_type));
         if let Some(clip_r) = clip_r {
             i64_arg(ctx, "clip_r", i64::from(clip_r));
@@ -203,14 +203,14 @@ pub fn item(e_type: i32, clip_r: Option<i32>, scavenger: Option<i32>, present_ga
             str_arg(ctx, "present_gap", gap);
         }
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn pickup(picker_pm_type: i32) {
-    track_event_begin!("iw4l.sim", "pickup", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "pickup", |ctx: &mut EventContext| {
         i64_arg(ctx, "picker_pm_type", i64::from(picker_pm_type));
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn remote(
@@ -221,7 +221,7 @@ pub fn remote(
     snap_origin: Option<[f32; 3]>,
     proxy_outcome: Option<&str>,
 ) {
-    track_event_begin!("iw4l.render", "remote", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.render", "remote", |ctx: &mut EventContext| {
         i64_arg(ctx, "client", i64::from(client));
         i64_arg(ctx, "time_ms", i64::from(time_ms));
         i64_arg(ctx, "pose_e_type", i64::from(pose_e_type));
@@ -237,12 +237,12 @@ pub fn remote(
             str_arg(ctx, "proxy_outcome", outcome);
         }
     });
-    track_event_end!("iw4l.render");
+    track_event_end!("jmod.render");
 }
 
 pub fn lighting_fail() {
-    track_event_begin!("iw4l.render", "lighting_fail", |_ctx: &mut EventContext| {});
-    track_event_end!("iw4l.render");
+    track_event_begin!("jmod.render", "lighting_fail", |_ctx: &mut EventContext| {});
+    track_event_end!("jmod.render");
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -260,7 +260,7 @@ pub fn render_owner_plan(
     planned_surfaces: u32,
 ) {
     track_event_begin!(
-        "iw4l.render",
+        "jmod.render",
         "render_owner_plan",
         |ctx: &mut EventContext| {
             i64_arg(ctx, "frame_id", frame_id as i64);
@@ -290,7 +290,7 @@ pub fn render_owner_plan(
             i64_arg(ctx, "planned_surfaces", i64::from(planned_surfaces));
         }
     );
-    track_event_end!("iw4l.render");
+    track_event_end!("jmod.render");
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -309,7 +309,7 @@ pub fn render_owner_submit(
     drawn_passes: u32,
 ) {
     track_event_begin!(
-        "iw4l.render",
+        "jmod.render",
         "render_owner_submit",
         |ctx: &mut EventContext| {
             i64_arg(ctx, "frame_id", frame_id as i64);
@@ -336,77 +336,77 @@ pub fn render_owner_submit(
             i64_arg(ctx, "drawn_passes", i64::from(drawn_passes));
         }
     );
-    track_event_end!("iw4l.render");
+    track_event_end!("jmod.render");
 }
 
 pub fn match_torn(reason: &str) {
-    track_event_begin!("iw4l.sim", "match_torn", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "match_torn", |ctx: &mut EventContext| {
         str_arg(ctx, "reason", reason);
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn match_installed(zone: &str, has_world: i64) {
-    track_event_begin!("iw4l.sim", "match_installed", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "match_installed", |ctx: &mut EventContext| {
         str_arg(ctx, "zone", zone);
         i64_arg(ctx, "has_world", has_world);
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn world_hold(spawned: i64, gpu_plan: i64, glass_n: i64) {
-    track_event_begin!("iw4l.render", "world_hold", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.render", "world_hold", |ctx: &mut EventContext| {
         i64_arg(ctx, "spawned", spawned);
         i64_arg(ctx, "gpu_plan", gpu_plan);
         i64_arg(ctx, "glass_n", glass_n);
     });
-    track_event_end!("iw4l.render");
+    track_event_end!("jmod.render");
 }
 
 pub fn world_ready(spawned: i64) {
-    track_event_begin!("iw4l.render", "world_ready", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.render", "world_ready", |ctx: &mut EventContext| {
         i64_arg(ctx, "spawned", spawned);
     });
-    track_event_end!("iw4l.render");
+    track_event_end!("jmod.render");
 }
 
 pub fn sim_hold(running: i64, movers: i64, loopback_pending: i64) {
-    track_event_begin!("iw4l.sim", "sim_hold", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "sim_hold", |ctx: &mut EventContext| {
         i64_arg(ctx, "running", running);
         i64_arg(ctx, "movers", movers);
         i64_arg(ctx, "loopback_pending", loopback_pending);
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn ambient_hold(booted: i64) {
-    track_event_begin!("iw4l.sim", "ambient_hold", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "ambient_hold", |ctx: &mut EventContext| {
         i64_arg(ctx, "booted", booted);
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn ambient_boot(zone: &str, alias: Option<&str>) {
-    track_event_begin!("iw4l.sim", "ambient_boot", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "ambient_boot", |ctx: &mut EventContext| {
         str_arg(ctx, "zone", zone);
         if let Some(alias) = alias {
             str_arg(ctx, "alias", alias);
         }
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn swap(id: u64, phase: &str, target: &str) {
-    track_event_begin!("iw4l.sim", "swap", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "swap", |ctx: &mut EventContext| {
         i64_arg(ctx, "id", id as i64);
         str_arg(ctx, "phase", phase);
         str_arg(ctx, "target", target);
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn theater(present: i64, quit_on_end: Option<i64>, runs_authority: Option<i64>) {
-    track_event_begin!("iw4l.sim", "theater", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "theater", |ctx: &mut EventContext| {
         i64_arg(ctx, "present", present);
         if let Some(quit) = quit_on_end {
             i64_arg(ctx, "quit_on_end", quit);
@@ -415,22 +415,22 @@ pub fn theater(present: i64, quit_on_end: Option<i64>, runs_authority: Option<i6
             i64_arg(ctx, "runs_authority", runs);
         }
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn cgame_hold(present_choice: &str, presented_has_ps: i64) {
-    track_event_begin!("iw4l.sim", "cgame_hold", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.sim", "cgame_hold", |ctx: &mut EventContext| {
         str_arg(ctx, "present_choice", present_choice);
         i64_arg(ctx, "presented_has_ps", presented_has_ps);
     });
-    track_event_end!("iw4l.sim");
+    track_event_end!("jmod.sim");
 }
 
 pub fn benchmark_mark(label: &str, sequence: u64, elapsed_ns: u64) {
-    track_event_begin!("iw4l.frame", "benchmark_mark", |ctx: &mut EventContext| {
+    track_event_begin!("jmod.frame", "benchmark_mark", |ctx: &mut EventContext| {
         str_arg(ctx, "label", label);
         i64_arg(ctx, "sequence", sequence as i64);
         i64_arg(ctx, "elapsed_ns", elapsed_ns as i64);
     });
-    track_event_end!("iw4l.frame");
+    track_event_end!("jmod.frame");
 }

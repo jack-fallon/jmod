@@ -51,8 +51,8 @@ impl PlayerAnimSources {
         if bytes.last() == Some(&0) {
             bytes.pop();
         }
-        // `IW4L_DUMP_PLAYERANIM=<dir>` writes the scripts out for reading.
-        if let Some(dir) = std::env::var_os("IW4L_DUMP_PLAYERANIM") {
+        // `JMOD_DUMP_PLAYERANIM=<dir>` writes the scripts out for reading.
+        if let Some(dir) = std::env::var_os("JMOD_DUMP_PLAYERANIM") {
             let file = std::path::Path::new(&dir).join(path.replace('/', "_"));
             let _ = std::fs::write(file, &bytes);
         }

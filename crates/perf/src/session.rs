@@ -16,7 +16,7 @@ use perfetto_sdk::protos::config::track_event::track_event_config::TrackEventCon
 use perfetto_sdk::tracing_session::TracingSession;
 use perfetto_sdk::track_event::TrackEvent;
 
-const ENV: &str = "IW4L_PERF";
+const ENV: &str = "JMOD_PERF";
 
 const TRACE_BUFFER_KB: u32 = 256 * 1024;
 

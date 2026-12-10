@@ -58,7 +58,7 @@ impl ColourDrawMethod {
 
 pub(crate) fn product_log_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("IW4L_PRODUCT_LOG").is_some())
+    *ON.get_or_init(|| std::env::var_os("JMOD_PRODUCT_LOG").is_some())
 }
 
 pub(crate) fn log_probe_index_census(

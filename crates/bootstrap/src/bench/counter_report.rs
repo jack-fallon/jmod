@@ -170,7 +170,7 @@ pub(crate) fn render(wall: &SpanStats, out: &mut Vec<String>) {
     count_table(&stats, &WORK, frames, out);
     if find(&stats, Counter::CounterProcessAllocations).is_none() {
         out.push(
-            "    process_allocations is MISS because the counting allocator is off; set IW4L_COUNTING_ALLOC to turn it on. It is not zero — nobody counted."
+            "    process_allocations is MISS because the counting allocator is off; set JMOD_COUNTING_ALLOC to turn it on. It is not zero — nobody counted."
                 .to_owned(),
         );
     }

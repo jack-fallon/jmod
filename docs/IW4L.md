@@ -47,13 +47,13 @@ IW4L clients talk to IW4L clients.
 
 ## Game data
 
-`IW4L_GAMES` points at the folder holding your game trees. No assets ship in
+`JMOD_GAMES` points at the folder holding your game trees. No assets ship in
 this repository or in any release, and IW4L is unaffiliated with the rights
 holders of the original games.
 
 Those trees are read only. IW4L never patches them, swaps files in them or
 writes anything back; caches, settings, demos and logs land in
-`iw4l-artifacts/` next to the IW4L binary.
+`Data/` next to the IW4L binary.
 
 ## Build and run
 
@@ -62,7 +62,7 @@ Arch — compiler, ALSA, udev, X11/Wayland headers; macOS — Xcode command line
 tools).
 
 ```bash
-cp .env.example .env          # IW4L_GAMES — folder containing the game trees
+cp .env.example .env          # JMOD_GAMES — folder containing the game trees
 make map mp_boneyard          # run a map
 make map mp_boneyard CMDS='spawn assault; wait 2s; quit'
 make help                     # every recipe

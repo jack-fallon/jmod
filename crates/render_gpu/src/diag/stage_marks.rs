@@ -1,4 +1,4 @@
-//! Hitch probe (`IW4L_STAGE_MARKS=1`): times each stage of the render
+//! Hitch probe (`JMOD_STAGE_MARKS=1`): times each stage of the render
 //! schedule and logs the breakdown of any render frame over 25 ms, with a
 //! once-a-second `render probe second N` line to place them. Off by default.
 use std::time::Instant;
@@ -45,7 +45,7 @@ fn mark<const N: usize>(mut marks: ResMut<Marks>) {
 }
 
 pub(crate) fn register(app: &mut App) {
-    if std::env::var_os("IW4L_STAGE_MARKS").is_none() {
+    if std::env::var_os("JMOD_STAGE_MARKS").is_none() {
         return;
     }
     let Some(render_app) = app.get_sub_app_mut(RenderApp) else {

@@ -56,34 +56,45 @@ Then pick a start (Main menu, Sandbox, a multiplayer map, the map editor or Mine
 The first launch after installing or updating is slow while shaders compile. It can take
 a few minutes on older Intel Macs. Later launches are faster.
 
-## Where things are kept
+## The jmod folder
 
-| What | Where |
-|---|---|
-| Sandbox maps | `Maps` in the jmod folder (see [Maps](#maps)) |
-| Launcher choices, logs, classes, LAN keys | `~/Library/Application Support/jmod/` (or `Future Warfare/`) |
-| Game settings | `~/.config/iw4l/settings.cfg` (Future Warfare: `future-warfare-settings.cfg`) |
-| Minecraft's files (downloaded from Mojang on first use) | `~/Library/Application Support/jmod/iw4l-artifacts/minecraft-26.3` |
-
-To update, replace **jmod.app** and **Future Warfare.app** in the jmod folder with the new
-ones. Don't replace the whole folder, or its **Maps** folder goes with it. The apps never update themselves; when a newer release is out, the app's
-window says so and **Release Page** opens it.
-
-## Maps
-
-Sandbox maps are `.json` files in the **Maps** folder (**Maps Folder…** in the app's window
-opens it):
+Everything jmod keeps is in the jmod folder, beside the apps:
 
 ```text
 jmod/
   jmod.app
   Future Warfare.app
-  Maps/
-    rooftops.json          a Sandbox map
-    Thumbnails/
-      rooftops.png         its picture in the map list (optional, same name)
-    Edits/
-      mp_rust.json         your changes to a game's own map
+  Maps/                 Sandbox maps (see below)
+  Screenshots/          F12 in game
+  Logs/                 latest.log, game-stdout.log (attach to a bug report)
+  Settings/             settings.cfg, the launcher's choices
+    Profile/            classes, player card, looks
+    LAN/                this Mac's LAN key and the ones you trust
+    Sandbox/            skin, wardrobe, map editor settings
+  Data/                 what the game makes or downloads for itself (caches, Minecraft)
+  Future Warfare/       the same folders for Future Warfare (it shares Maps)
+```
+
+To update, replace **jmod.app** and **Future Warfare.app** with the new ones. Don't replace
+the whole folder, or everything above goes with it. Updating from Public Alpha 1 moves your
+files here from `~/Library/Application Support/jmod` and `~/.config/iw4l` the first time the
+new app opens.
+
+The apps never update themselves; when a newer release is out, the app's window says so and
+**Release Page** opens it.
+
+## Maps
+
+Sandbox maps are `.json` files in **Maps** (**Maps Folder…** in the app's window opens it):
+
+```text
+Maps/
+  rooftops.json          a Sandbox map
+  Thumbnails/
+    rooftops.png         its picture in the map list (optional, same name)
+  Edits/
+    mp_rust.json         your changes to a game's own map
+  Prefabs/               pieces saved in the map editor
 ```
 
 To share a map, send its `.json` (and its picture, if it has one). To add someone else's,

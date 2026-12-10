@@ -13,8 +13,8 @@ Scripted play tests used while building Sandbox features (Claude sessions,
 - `usb-backup.sh <mounted backup folder>` — rsync backup of JMOD and the NX1
   port (skips build output and caches).
 
-Screenshot sheets need Pillow: `iw4l-artifacts/skate-venv/bin/python`.
-Logs and sheets go to `$IW4L_TEST_DIR` (default `~/.cache/iw4l-tests`).
+Screenshot sheets need Pillow: `Data/skate-venv/bin/python`.
+Logs and sheets go to `$JMOD_TEST_DIR` (default `~/.cache/jmod-tests`).
 Traps: `thirdperson` toggles (check `third_person=` in the settings first);
 commands a menu click or `sandbox skin` queues (e.g. a reload) run only
 after the --cmds script ends.

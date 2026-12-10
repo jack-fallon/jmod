@@ -191,7 +191,7 @@ pub fn launch(
         LaunchMode::Menu => {
             if acceptance.is_some() {
                 fatal(&format!(
-                    "render acceptance requires `iw4l map <zone>` (not menu); maps: {}",
+                    "render acceptance requires `jmod-game map <zone>` (not menu); maps: {}",
                     render::diag::acceptance::ACCEPTANCE_MAPS.join(", ")
                 ));
             }
@@ -252,7 +252,7 @@ fn run_menu(games: assets::GamesRoot, artifacts: PathBuf) {
             "Cannot start the IW4 menu: base MW2 Multiplayer assets were not found.\n\n\
              {content}\n\n\
              The menu requires common_mp.ff with IW4 envelope version 0x114. \
-             Point IW4L_GAMES (the launcher's Game Folders) to the folder containing \
+             Point JMOD_GAMES (the launcher's Game Folders) to the folder containing \
              the base MW2 Multiplayer files. If this is the intended folder, restore its \
              missing base files; DLC maps alone are insufficient.\n\nSearch details: {error}"
         ))
@@ -428,7 +428,7 @@ fn run_play(
     acceptance: Option<AcceptanceLaunch>,
 ) {
     if acceptance.is_some() {
-        fatal("render acceptance requires `iw4l map <zone>` (not play)");
+        fatal("render acceptance requires `jmod-game map <zone>` (not play)");
     }
     let playback = Playback::open(&artifacts, &name).unwrap_or_else(|e| {
         fatal(&format!("play: {e}"));
@@ -534,7 +534,7 @@ fn run_map(
         .or_else(|| AcceptanceRun::from_env(zone.clone()));
     let present_mode = launch_present_mode(acceptance_run.is_some());
     let mut app = App::new();
-    if acceptance_run.is_some() || std::env::var_os("IW4L_PRESENT_MODE").is_some() {
+    if acceptance_run.is_some() || std::env::var_os("JMOD_PRESENT_MODE").is_some() {
         app.insert_resource(ui::PresentModeOverride(present_mode));
     }
     app.insert_resource(master_intent);
@@ -664,7 +664,7 @@ fn start_perf(zone: Option<String>, role: &str) {
     if let Err(error) = perf::start(perf::RunMetadata {
         zone,
         role: role.to_owned(),
-        focus: std::env::var("IW4L_PERF_FOCUS").ok(),
+        focus: std::env::var("JMOD_PERF_FOCUS").ok(),
     }) {
         diag::error!(Launch, "perf: start failed: {error}");
     }
@@ -699,13 +699,13 @@ fn launch_present_mode(acceptance: bool) -> PresentMode {
     if acceptance {
         return ACCEPTANCE_PRESENT_MODE;
     }
-    match std::env::var("IW4L_PRESENT_MODE").ok().as_deref() {
+    match std::env::var("JMOD_PRESENT_MODE").ok().as_deref() {
         Some("AutoNoVsync") => PresentMode::AutoNoVsync,
         Some("Immediate") => PresentMode::Immediate,
         Some("Mailbox") => PresentMode::Mailbox,
         Some("Fifo") => PresentMode::Fifo,
         Some(other) => {
-            diag::warn!(Launch, "unknown IW4L_PRESENT_MODE={other}; using Fifo");
+            diag::warn!(Launch, "unknown JMOD_PRESENT_MODE={other}; using Fifo");
             PresentMode::default()
         }
         None => PresentMode::default(),

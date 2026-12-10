@@ -3,8 +3,8 @@
 # 8 screenshots (idle behind/side, up behind/side/other side, left, down,
 # front) and a contact sheet at $SP/<prefix>.png.
 HERE=${0:A:h}
-SP=${IW4L_TEST_DIR:-$HOME/.cache/iw4l-tests}; mkdir -p $SP
-A=$HERE/../../iw4l-artifacts
+SP=${JMOD_TEST_DIR:-$HOME/.cache/jmod-tests}; mkdir -p $SP
+A=$HERE/../../Data
 P=$1
 caffeinate -u -t 300 &
 # In-game screenshots come out black unless the game window is frontmost.

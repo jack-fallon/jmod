@@ -38,7 +38,7 @@ pub(crate) fn spawn(demo: Option<&Path>, root: &Path) {
     let demo = demo.map(Path::to_path_buf);
     let lock = root.join("Cargo.lock");
     let _ = std::thread::Builder::new()
-        .name("iw4l bench digest".to_owned())
+        .name("jmod bench digest".to_owned())
         .spawn(move || {
             let digests = Digests {
                 binary: binary.as_deref().and_then(sha256_file),

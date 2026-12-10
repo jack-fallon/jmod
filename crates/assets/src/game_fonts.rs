@@ -139,7 +139,7 @@ pub fn ensure_game_fonts_loading() {
         return;
     }
     let Ok(root) = asset_transport::games_root_from_env() else {
-        diag::warn!(Ui, "game fonts: IW4L_GAMES is not set");
+        diag::warn!(Ui, "game fonts: JMOD_GAMES is not set");
         if let Ok(mut fonts) = FONTS.write() {
             *fonts = Some(Arc::new(Vec::new()));
         }

@@ -47,7 +47,7 @@ pub(super) fn layout_descriptor() -> BindGroupLayoutDescriptor {
     let both = ShaderStages::VERTEX_FRAGMENT;
     let fragment = ShaderStages::FRAGMENT;
     BindGroupLayoutDescriptor::new(
-        "iw4l_minecraft_light",
+        "jmod_minecraft_light",
         &[
             uniform_buffer_sized(false, NonZeroU64::new(LIGHT_SIZE))
                 .visibility(both)
@@ -112,7 +112,7 @@ fn view_buffer(device: &RenderDevice, label: &'static str) -> Buffer {
 fn create(device: &RenderDevice, queue: &RenderQueue, registry: &ExactPipelineRegistry) -> Resources {
     let n = MINECRAFT_LIGHT_VOLUME;
     let volume = device.create_texture(&TextureDescriptor {
-        label: Some("iw4l_minecraft_light_volume"),
+        label: Some("jmod_minecraft_light_volume"),
         size: Extent3d {
             width: n,
             height: n,
@@ -127,7 +127,7 @@ fn create(device: &RenderDevice, queue: &RenderQueue, registry: &ExactPipelineRe
     });
     let volume_view = volume.create_view(&TextureViewDescriptor::default());
     let sampler: Sampler = device.create_sampler(&SamplerDescriptor {
-        label: Some("iw4l_minecraft_light_volume"),
+        label: Some("jmod_minecraft_light_volume"),
         address_mode_u: AddressMode::ClampToEdge,
         address_mode_v: AddressMode::ClampToEdge,
         address_mode_w: AddressMode::ClampToEdge,
@@ -135,14 +135,14 @@ fn create(device: &RenderDevice, queue: &RenderQueue, registry: &ExactPipelineRe
         min_filter: FilterMode::Linear,
         ..default()
     });
-    let camera_view = view_buffer(device, "iw4l_minecraft_light_camera");
-    let off_view = view_buffer(device, "iw4l_minecraft_light_off");
+    let camera_view = view_buffer(device, "jmod_minecraft_light_camera");
+    let off_view = view_buffer(device, "jmod_minecraft_light_off");
     queue.write_buffer(&off_view, 0, bytemuck::bytes_of(&McLight::default()));
     queue.write_buffer(&camera_view, 0, bytemuck::bytes_of(&McLight::default()));
     let layout = registry.bind_group_layout(device, &layout_descriptor());
     let bind = |view: &Buffer| {
         device.create_bind_group(
-            "iw4l_minecraft_light",
+            "jmod_minecraft_light",
             &layout,
             &[
                 BindGroupEntry {
@@ -437,8 +437,8 @@ fn inject(source: &str) -> Option<String> {
             static LOGGED: std::sync::Once = std::sync::Once::new();
             LOGGED.call_once(|| {
                 diag::warn!(World, "minecraft light: injected pass shader rejected: {error}");
-                let _ = std::fs::create_dir_all("iw4l-artifacts");
-                let _ = std::fs::write("iw4l-artifacts/minecraft_rejected.wgsl", &out);
+                let _ = std::fs::create_dir_all("Data");
+                let _ = std::fs::write("Data/minecraft_rejected.wgsl", &out);
             });
             None
         }

@@ -3,7 +3,7 @@
 How to touch the live process. Observation is [`PERF.md`](PERF.md).
 
 ```bash
-set -a; . ./.env; set +a          # IW4L_GAMES; DISPLAY=:0 if the session has none
+set -a; . ./.env; set +a          # JMOD_GAMES; DISPLAY=:0 if the session has none
 make map mp_boneyard CMDS='spawn assault; wait 2s; quit'
 cargo run --profile play -p launcher -- map iw5:mp_overwatch --cmds '…'
 ```
@@ -40,7 +40,7 @@ it is part of the script and waits its turn.
 
 Press **F12** for a PNG screenshot, or rebind **Take Screenshot** in
 **Options → Keyboard → Actions**. The console command is `screenshot [name]`.
-Unnamed captures get unique filenames in `iw4l-artifacts/screenshots`.
+Unnamed captures get unique filenames in `Screenshots`.
 
 `map spawn class give attach name kill damage move tp look nudge press hold
 release bind bot wait mark record stoprecord clip demo dump screenshot ui disconnect quit
@@ -60,5 +60,5 @@ received plus its own presented state; `demo LATEST` plays it back.
   magazine will not reload itself (`press +attack` ×N, then `press +reload`);
 * `look` without `LookState` only writes `ps.viewangles` — no aiming;
 * `give` takes a namespace: `give t5:weapon/psg1_acog`, `give iw5:weapon/msr`.
-* custom classes live in `iw4l-artifacts/profile/classes.txt` (one tab-separated
+* custom classes live in `Settings/Profile/classes.txt` (one tab-separated
   row per class); delete it to get the presets back.

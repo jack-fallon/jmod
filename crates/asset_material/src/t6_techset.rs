@@ -341,9 +341,9 @@ fn constant_argument(
     gaps: &mut BTreeSet<String>,
 ) -> (Tier, OwnedShaderArgument) {
     use argument_type as t;
-    // IW4L_T6_ARGS=1: which shader variable each pixel constant register
-    // holds (cb<buffer>_<row> in an IW4L_WGSL_DUMP), for reading T6 shading.
-    if matches!(stage, Stage::Pixel) && std::env::var_os("IW4L_T6_ARGS").is_some() {
+    // JMOD_T6_ARGS=1: which shader variable each pixel constant register
+    // holds (cb<buffer>_<row> in an JMOD_WGSL_DUMP), for reading T6 shading.
+    if matches!(stage, Stage::Pixel) && std::env::var_os("JMOD_T6_ARGS").is_some() {
         diag::info!(
             World,
             "t6 args: c{destination} = cb{}[{}] {:?}",

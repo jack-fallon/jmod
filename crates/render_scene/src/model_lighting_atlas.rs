@@ -69,7 +69,7 @@ pub fn model_lighting_atlas_write_tile(
 }
 
 /// The texels a tile write puts in the atlas: `tile` itself, or the flat
-/// `IW4L_ML_TILE_DEBUG` colour when that A/B switch is set.
+/// `JMOD_ML_TILE_DEBUG` colour when that A/B switch is set.
 pub fn model_lighting_tile_texels(
     tile: &[u8; MODEL_LIGHTING_TILE_BYTES],
 ) -> [u8; MODEL_LIGHTING_TILE_BYTES] {
@@ -119,13 +119,13 @@ fn ml_tile_debug_colour() -> Option<[u8; 4]> {
     use std::sync::OnceLock;
     static COLOUR: OnceLock<Option<[u8; 4]>> = OnceLock::new();
     *COLOUR.get_or_init(|| {
-        let raw = std::env::var("IW4L_ML_TILE_DEBUG").ok()?;
+        let raw = std::env::var("JMOD_ML_TILE_DEBUG").ok()?;
         let mut parts = raw.split(',').map(|part| part.trim().parse::<u8>());
         let (Some(Ok(r)), Some(Ok(g)), Some(Ok(b))) = (parts.next(), parts.next(), parts.next())
         else {
             diag::warn!(
                 World,
-                "unparseable IW4L_ML_TILE_DEBUG={raw:?}; tiles unchanged"
+                "unparseable JMOD_ML_TILE_DEBUG={raw:?}; tiles unchanged"
             );
             return None;
         };

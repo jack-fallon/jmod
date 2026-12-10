@@ -17,7 +17,7 @@ use crate::prepare::scene::world::{WorldScene, WorldSmodelLightingSample};
 
 fn smodel_lighting_enabled() -> bool {
     !matches!(
-        std::env::var("IW4L_SMODEL_LIGHTING").as_deref(),
+        std::env::var("JMOD_SMODEL_LIGHTING").as_deref(),
         Ok("0") | Ok("false") | Ok("off") | Ok("no")
     )
 }

@@ -128,7 +128,7 @@ fn play_pending_fx_sounds(
             .map(|elem| elem.sound_in_bank(req.random_seed, &bank.0))
         {
             None | Some(assets::FxBankSound::Gap) => {
-                if std::env::var_os("IW4L_AUDIO_TRACE").is_some() {
+                if std::env::var_os("JMOD_AUDIO_TRACE").is_some() {
                     diag::info!(
                         Audio,
                         "audio: fx sound element {} of `{}` has no playable alias",
@@ -147,7 +147,7 @@ fn play_pending_fx_sounds(
                     req.msec_begin,
                     req.origin,
                 ) {
-                    if std::env::var_os("IW4L_AUDIO_TRACE").is_some() {
+                    if std::env::var_os("JMOD_AUDIO_TRACE").is_some() {
                         diag::info!(
                             Audio,
                             "audio: fx sound `{alias}` from `{}` dropped: brass of a BO2 stand-in weapon",

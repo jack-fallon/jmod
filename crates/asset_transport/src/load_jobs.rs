@@ -45,10 +45,10 @@ use std::time::Instant;
 
 /// Rows kept in the default (per-class) mode.
 const CLASS_CAPACITY: usize = 4_096;
-/// Rows kept when `IW4L_BENCH_JOBS=assets` asks for one row per asset.
+/// Rows kept when `JMOD_BENCH_JOBS=assets` asks for one row per asset.
 const ASSET_CAPACITY: usize = 131_072;
 
-const ENV: &str = "IW4L_BENCH_JOBS";
+const ENV: &str = "JMOD_BENCH_JOBS";
 
 /// What kind of work a row is. A free-form string would let two producers
 /// spell the same class differently and split its rows in the report.
@@ -62,11 +62,11 @@ pub enum JobKind {
     ImagePlan,
     /// Decoding one plan's images.
     ImageDecode,
-    /// One image, in `IW4L_BENCH_JOBS=assets` mode.
+    /// One image, in `JMOD_BENCH_JOBS=assets` mode.
     Image,
     /// Preparing the match's audio clips.
     AudioPrep,
-    /// One clip, in `IW4L_BENCH_JOBS=assets` mode.
+    /// One clip, in `JMOD_BENCH_JOBS=assets` mode.
     AudioClip,
 }
 
@@ -173,7 +173,7 @@ static DROPPED: AtomicU64 = AtomicU64::new(0);
 static TABLE: Mutex<Vec<JobRow>> = Mutex::new(Vec::new());
 
 /// Arm the recorder. `on` is whether the bench is running at all; the mode
-/// comes from `IW4L_BENCH_JOBS`, where `assets` adds one row per decoded image
+/// comes from `JMOD_BENCH_JOBS`, where `assets` adds one row per decoded image
 /// and prepared clip and anything else keeps the per-class rows only.
 pub fn arm(on: bool) {
     if !on {

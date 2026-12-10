@@ -18,7 +18,7 @@ impl FixtureDir {
             .unwrap()
             .as_nanos();
         let path = std::env::temp_dir().join(format!(
-            "iw4l-resource-reads-{}-{nonce}-{}",
+            "jmod-resource-reads-{}-{nonce}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));

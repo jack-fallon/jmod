@@ -1,6 +1,6 @@
 # Contributing
 
-IW4L is a personal, experimental project. It is open so that it can be read,
+jmod is a personal, experimental project. It is open so that it can be read,
 built and fixed — not because it comes with an obligation to serve every
 request. Decisions are the maintainer's.
 
@@ -19,7 +19,7 @@ What a useful report contains, and nothing more:
 
 * the release tag or commit
 * OS and GPU
-* which game's data you pointed IW4L at, and which map
+* which game's data you pointed jmod at, and which map
 * the steps, and what happened instead
 
 That is the whole list. Do not attach your `.env`, a memory dump, or an archive
@@ -51,7 +51,7 @@ change the runtime.
 
 Never attach, commit or link original game files — maps, weapons, sounds,
 executables. That holds for issues, pull requests and release assets alike.
-IW4L reads data from an installation each user already owns, and the project is
+jmod reads data from an installation each user already owns, and the project is
 not a distribution channel for it.
 
 ## Written by an LLM

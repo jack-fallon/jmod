@@ -34,10 +34,10 @@ menus, but its actions run IW4L's local lobby flow, not the Xbox menu scripts.
 Campaign shows as unavailable; Special Ops' card opens Sandbox. The original animated
 carousel and Xbox LIVE services are not implemented.
 
-Configure `IW4L_GAMES` for the MW2 donor data and `IW4L_NX1_ASSETS` for NX1
-fastfiles. XMA weapon audio needs FFmpeg on PATH or `IW4L_FFMPEG`; decoded PCM
+Configure `JMOD_GAMES` for the MW2 donor data and `JMOD_NX1_ASSETS` for NX1
+fastfiles. XMA weapon audio needs FFmpeg on PATH or `JMOD_FFMPEG`; decoded PCM
 is cached locally. A failed source import is reported and keeps the MW2 loadouts.
-Keep local `.env`, `IW4L_SETTINGS_PATH` and `iw4l-artifacts` in this checkout,
+Keep local `.env`, `JMOD_SETTINGS_PATH` and `Data` in this checkout,
 independent of JMOD. Game data may be shared read-only.
 
 Build: `cargo build --profile play -p launcher --jobs 2`.
@@ -46,6 +46,6 @@ Run: `./play.sh` (menu, memory guard, bundled FFmpeg) or **Future Warfare.app** 
 Game Setup selects the map, mode and bot count. Create-a-Class: Primary →
 nx1:ASSAULT RIFLES → ECR Phoenix, then up to two attachments.
 Escape / controller Start → Return to Lobby preserves the local match setup.
-Direct launch: `./play.sh galleria` (ECR and two bots) or `target/play/iw4l map
+Direct launch: `./play.sh galleria` (ECR and two bots) or `target/play/jmod-game map
 nx_sandstorm --cmds 'wait world; spawn assault; force_match_start; give
 nx1:weapon/ecr_mp'`. Map support and limitations: [NX1-MAPS.md](NX1-MAPS.md).

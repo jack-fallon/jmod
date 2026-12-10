@@ -2339,7 +2339,7 @@ dependencies = [
  "render_material",
  "render_scene",
  "replay",
- "rfd 0.17.2",
+ "rfd",
  "session",
  "sim",
  "ui",
@@ -3819,7 +3819,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
-name = "iw4l-master"
+name = "jmod-master"
 version = "0.1.0"
 dependencies = [
  "getrandom 0.3.4",
@@ -3950,7 +3950,6 @@ dependencies = [
  "assets",
  "bootstrap",
  "diag",
- "rfd 0.15.4",
 ]
 
 [[package]]
@@ -5764,27 +5763,6 @@ dependencies = [
  "perf",
  "playerstate_iw4",
  "sim",
-]
-
-[[package]]
-name = "rfd"
-version = "0.15.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef2bee61e6cffa4635c72d7d81a84294e28f0930db0ddcb0f66d10244674ebed"
-dependencies = [
- "block2 0.6.2",
- "dispatch2",
- "js-sys",
- "log",
- "objc2 0.6.4",
- "objc2-app-kit 0.3.2",
- "objc2-core-foundation",
- "objc2-foundation 0.3.2",
- "raw-window-handle",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "windows-sys 0.59.0",
 ]
 
 [[package]]

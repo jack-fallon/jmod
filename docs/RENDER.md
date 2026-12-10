@@ -42,15 +42,15 @@ Sun model draws reuse the colour geometry’s index buffers.
   shadow views; sun, spot and camera then prepare in order, on pass-local
   executors. A second `Camera3d` is the typed refusal `MultipleCameraViews`;
 * `record.rs` + `indirect.rs` — recording. Direct path `draw_indexed`; with
-  `IW4L_MULTI_DRAW` and the indirect downlevel flags, adjacent compatible runs
+  `JMOD_MULTI_DRAW` and the indirect downlevel flags, adjacent compatible runs
   merge into one `multi_draw_indexed_indirect`, order preserved.
 
 `extract.rs` publishes `InstalledRenderWorld` when static geometry, ports or SMC
 maps change, and `PublishedRenderFrame` every frame. `d3d9_decl` / `d3d9_sm3` /
 `d3d9_state` carry D3D9 semantics with no word about IW4; the only D3D9 → `wgpu`
 crossing is the adapter inside `render`, while `session` stands the match up and
-`assets` owns the bytes. No live `r_*` dvars: env vars (`IW4L_SINGLE_CELL`,
-`IW4L_SUN_SHADOW_*`, …) and Perfetto (`IW4L_PERF=1`, [`PERF.md`](PERF.md)).
+`assets` owns the bytes. No live `r_*` dvars: env vars (`JMOD_SINGLE_CELL`,
+`JMOD_SUN_SHADOW_*`, …) and Perfetto (`JMOD_PERF=1`, [`PERF.md`](PERF.md)).
 
 Film vision presets come out of the map and common fastfiles; `visionSetNaked` and
 `visionReset` on the console drive `FilmVisionView` between them over a transition.

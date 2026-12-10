@@ -6,7 +6,7 @@ license.workspace = true
 description = "The binary. Process entry only: allocator, argv, env, log init; assembly lives in bootstrap."
 
 [[bin]]
-name = "iw4l"
+name = "jmod-game"
 path = "src/main.rs"
 
 [features]
@@ -17,9 +17,6 @@ bevy-trace = ["bootstrap/bevy-trace"]
 diag.workspace = true
 assets.workspace = true
 bootstrap = { path = "../bootstrap" }
-
-[target.'cfg(windows)'.dependencies]
-rfd = { version = "0.15", default-features = false }
 
 [lints]
 workspace = true

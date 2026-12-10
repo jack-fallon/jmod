@@ -1,5 +1,5 @@
 //! Skate 3 parks in a Sandbox map: a converted `.skate` map (the Skate
-//! install's `maps/`, next to `IW4L_SKATE_ASSETS`) placed by the map's
+//! install's `maps/`, next to `JMOD_SKATE_ASSETS`) placed by the map's
 //! `parks`. Its visible triangles are drawn in host materials picked by the
 //! name the Skate material keeps from its retail definition
 //! (`sur_Concrete_GL_ID_WallSlab_01_D`, `tex_sur_Foliage_…`), else by the
@@ -130,12 +130,12 @@ const FILL_CELL: f32 = 64.0;
 
 /// The converted Skate maps, beside the asset root.
 fn maps_dir() -> Option<PathBuf> {
-    let assets = PathBuf::from(std::env::var_os("IW4L_SKATE_ASSETS")?);
+    let assets = PathBuf::from(std::env::var_os("JMOD_SKATE_ASSETS")?);
     Some(assets.parent()?.join("maps"))
 }
 
 pub fn load(place: &ParkPlacement) -> Result<ParkMesh, String> {
-    let dir = maps_dir().ok_or("IW4L_SKATE_ASSETS is not set (Skate 3 is not installed)")?;
+    let dir = maps_dir().ok_or("JMOD_SKATE_ASSETS is not set (Skate 3 is not installed)")?;
     let path = dir.join(format!("{}.skate", place.skate));
     let map = SkateMap::load(&path)?;
     let (sin, cos) = place.yaw.to_radians().sin_cos();
@@ -535,7 +535,7 @@ fn crop_walls(
 /// The park's render-only props (bins, benches, barriers: Skate's dynamic
 /// objects at their initial places), when the install has them.
 fn load_props(skate: &str) -> Option<SkateMap> {
-    let assets = PathBuf::from(std::env::var_os("IW4L_SKATE_ASSETS")?);
+    let assets = PathBuf::from(std::env::var_os("JMOD_SKATE_ASSETS")?);
     let path = assets
         .join("private/native-props")
         .join(format!("{skate}.skate"));

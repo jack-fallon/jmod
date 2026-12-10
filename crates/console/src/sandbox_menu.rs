@@ -2674,7 +2674,7 @@ pub(crate) fn route_sandbox_commands(
 }
 
 /// The soldier this player picked in SKINS (`sandbox skin`), by model name.
-/// Kept in `iw4l-artifacts/sandbox/skin.txt` (body, then head: a name,
+/// Kept in `Data/sandbox/skin.txt` (body, then head: a name,
 /// `auto` or `none`) and worn again in every Sandbox match. Models from other
 /// maps are borrowed at load: the wardrobe (`wardrobe.txt`, newest first)
 /// lists them for the loader ([`assets::sandbox::skins`]).
@@ -2787,11 +2787,8 @@ fn appearance_is_newer() -> bool {
         "appearance.txt"
     };
     let skin = skin_path("skin.txt");
-    let Some(artifacts) = skin.parent().and_then(std::path::Path::parent) else {
-        return false;
-    };
     let modified = |path: &std::path::Path| std::fs::metadata(path).and_then(|meta| meta.modified()).ok();
-    match (modified(&artifacts.join("profile").join(name)), modified(&skin)) {
+    match (modified(&diag::home::profile().join(name)), modified(&skin)) {
         (Some(look), Some(skin)) => look > skin,
         _ => false,
     }
@@ -2816,7 +2813,7 @@ pub(crate) fn follow_appearance(mut skin: ResMut<SkinChoice>, mut checked: Local
 }
 
 fn skin_path(file: &str) -> std::path::PathBuf {
-    assets::sandbox::layout::sandbox_data_dir().join(file)
+    diag::home::sandbox_settings().join(file)
 }
 
 /// Where a wanted model is: on this map, or borrowed from another.

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-const ENV: &str = "IW4L_PERF";
+const ENV: &str = "JMOD_PERF";
 
 #[derive(Clone, Debug)]
 pub struct RunMetadata {
@@ -16,7 +16,7 @@ pub fn enabled() -> bool {
 pub fn start(_metadata: RunMetadata) -> Result<Option<PathBuf>, String> {
     if enabled() {
         Err(
-            "IW4L_PERF requested, but native Perfetto recording is unavailable in this build"
+            "JMOD_PERF requested, but native Perfetto recording is unavailable in this build"
                 .to_owned(),
         )
     } else {

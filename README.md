@@ -89,7 +89,7 @@ JMOD requires the PC game files from **Modern Warfare 2 (2009)**. Future Warfare
 
 [Setup by platform](docs/SETUP.md) · [LAN setup for JMOD](mac-launcher/README-PLAYERS.md#lan-play) · [Sandbox controls](docs/SANDBOX.md) · [Future Warfare setup](docs/FUTURE-WARFARE.md)
 
-Press **F12** to save a screenshot to `iw4l-artifacts/screenshots`.
+Press **F12** to save a screenshot to the jmod folder's **Screenshots**.
 
 ## Known issues
 

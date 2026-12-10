@@ -383,7 +383,7 @@ fn parse_args() -> Result<Command> {
     let mut args = std::env::args().skip(1);
     let command = args
         .next()
-        .ok_or("usage: iw4l-master serve|status|list|print-unit ...")?;
+        .ok_or("usage: jmod-master serve|status|list|print-unit ...")?;
     let mut bind = None;
     let mut cert = None;
     let mut key = None;
@@ -466,7 +466,7 @@ fn print_unit(spec: &UnitSpec) -> Result<()> {
     write!(
         std::io::stdout(),
         "[Unit]
-Description=IW4L {channel} master and relay
+Description=jmod {channel} master and relay
 After=network-online.target
 Wants=network-online.target
 
@@ -521,12 +521,12 @@ async fn serve(
     let next_connection_id = Arc::new(AtomicU64::new(1));
     writeln!(
         std::io::stderr(),
-        "iw4l-master listening on {}",
+        "jmod-master listening on {}",
         endpoint.local_addr()?
     )?;
     writeln!(
         std::io::stderr(),
-        "iw4l-master build={} wire={} alpn={:?}",
+        "jmod-master build={} wire={} alpn={:?}",
         env!("CARGO_PKG_VERSION"),
         master_protocol::PROTOCOL_VERSION,
         ALPN
@@ -609,7 +609,7 @@ fn start_lan_discovery(ca: &Path, port: u16, state: Arc<Mutex<ServiceState>>) ->
     let socket = std::net::UdpSocket::bind(("0.0.0.0", LAN_DISCOVERY_PORT))?;
     writeln!(
         std::io::stderr(),
-        "iw4l-master answering LAN discovery on udp {LAN_DISCOVERY_PORT}"
+        "jmod-master answering LAN discovery on udp {LAN_DISCOVERY_PORT}"
     )?;
     std::thread::Builder::new()
         .name("lan discovery".into())
@@ -659,7 +659,7 @@ fn watch_parent(parent: u32) {
                 if gone {
                     let _ = writeln!(
                         std::io::stderr(),
-                        "iw4l-master: game {parent} is gone; stopping"
+                        "jmod-master: game {parent} is gone; stopping"
                     );
                     std::process::exit(0);
                 }
@@ -1479,7 +1479,7 @@ async fn rpc(
             protocol_version: master_protocol::PROTOCOL_VERSION,
             game_protocol: 0,
             role,
-            build: "iw4l-master".into(),
+            build: "jmod-master".into(),
             player_name: String::new(),
         }),
     )

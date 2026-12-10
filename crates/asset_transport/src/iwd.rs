@@ -324,7 +324,7 @@ static PARKED_N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize
 fn index_lane_width() -> usize {
     static WIDTH: OnceLock<usize> = OnceLock::new();
     *WIDTH.get_or_init(|| {
-        std::env::var("IW4L_IWD_INDEX_LANES")
+        std::env::var("JMOD_IWD_INDEX_LANES")
             .ok()
             .and_then(|value| value.trim().parse::<usize>().ok())
             .filter(|lanes| *lanes > 0)

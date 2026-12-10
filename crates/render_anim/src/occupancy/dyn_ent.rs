@@ -179,7 +179,7 @@ pub fn fpv_frustum_planes(
     cameras: &Query<(&GlobalTransform, &Projection, &Camera), With<FpvLens>>,
 ) -> Vec<[f32; 4]> {
     if matches!(
-        std::env::var("IW4L_NO_FRUSTUM").as_deref(),
+        std::env::var("JMOD_NO_FRUSTUM").as_deref(),
         Ok("1") | Ok("true") | Ok("yes")
     ) {
         return Vec::new();
@@ -213,7 +213,7 @@ pub fn fpv_frustum_planes(
     })
     .to_vec();
     if matches!(
-        std::env::var("IW4L_FRUSTUM_NEARFAR").as_deref(),
+        std::env::var("JMOD_FRUSTUM_NEARFAR").as_deref(),
         Ok("1") | Ok("true") | Ok("yes")
     ) {
         planes.truncate(2);

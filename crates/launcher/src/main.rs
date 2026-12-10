@@ -2,51 +2,43 @@ use std::path::PathBuf;
 
 use assets::{ensure_artifacts_dir, games_root_from_env};
 
-#[cfg(windows)]
-mod first_run;
-
 #[global_allocator]
 static PROCESS_ALLOCATOR: diag::ProcessCountingAllocator = diag::ProcessCountingAllocator;
 
 fn main() {
+    diag::adopt_legacy_env();
+    // `jmod-game --migrate-home <old iw4l-artifacts>`: the Mac launcher moves an
+    // old install's files into the jmod folder (the working folder) and quits.
+    let mut argv = std::env::args().skip(1);
+    if argv.next().as_deref() == Some("--migrate-home") {
+        let legacy = argv.next().map_or_else(|| PathBuf::from(diag::home::LEGACY_DATA), PathBuf::from);
+        migrate_home(&legacy);
+        return;
+    }
     editor_launch();
     bootstrap::bench::arm();
-    prepare_process_root().unwrap_or_else(|e| {
-        diag::exit_launch_error(&e);
-    });
-    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(zone) = std::env::var_os("IW4L_EDITOR_ZONE").and_then(|z| z.into_string().ok())
+    if let Some(zone) = std::env::var_os("JMOD_EDITOR_ZONE").and_then(|z| z.into_string().ok())
         && args.first().map(String::as_str) == Some("editor")
     {
         let rest: Vec<String> = args.iter().skip(1).skip_while(|a| !a.starts_with('-')).cloned().collect();
         args = ["map".to_owned(), zone].into_iter().chain(rest).collect();
     }
-    #[cfg(windows)]
     {
-        // Also for a shortcut that names a map, so it works on first launch.
-        first_run::prepare().unwrap_or_else(|e| first_run::fail(&e));
-        if args.is_empty() {
-            args.push("menu".into());
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        // The Windows first-run flow derives the board and rig; do the same
-        // here when the Skate 3 data is configured in `.env`.
+        // Derive the skateboard and rig when the Skate 3 data is configured
+        // in `.env`.
         assets::load_dotenv();
-        if let Some(skate) = std::env::var_os("IW4L_SKATE_ASSETS")
+        if let Some(skate) = std::env::var_os("JMOD_SKATE_ASSETS")
             && let Err(e) = assets::skate_board::ensure(std::path::Path::new(&skate))
         {
             eprintln!("Could not prepare the skateboard: {e}");
         }
     }
+    let moved = migrate_home(std::path::Path::new(diag::home::LEGACY_DATA));
     let artifacts = ensure_artifacts_dir().unwrap_or_else(|e| diag::exit_launch_error(&e));
     announce_log(diag::init_log(&artifacts));
-    // Maps kept in Public Alpha 1's folder move to `Maps`.
-    let moved = assets::sandbox::layout::migrate_legacy_sandbox_maps();
     if moved > 0 {
-        diag::info!(World, "maps: moved {moved} files to {}", assets::sandbox::layout::sandbox_maps_dir().display());
+        diag::info!(World, "jmod folder: moved {moved} old files and folders into place");
     }
     let (mode, acceptance) =
         bootstrap::parse_cli(args.into_iter()).unwrap_or_else(|e| diag::exit_launch_error(&e));
@@ -54,7 +46,7 @@ fn main() {
     bootstrap::launch(games, artifacts, mode, acceptance);
 }
 
-/// `iw4l editor [map]`: a Sandbox match on that map (Flat Grass by default)
+/// `jmod-game editor [map]`: a Sandbox match on that map (Flat Grass by default)
 /// with the map editor open. Rewritten to `map <zone>` before anything else
 /// runs, so the rest of the launch is the usual one.
 fn editor_launch() {
@@ -76,37 +68,42 @@ fn editor_launch() {
     };
     // Set while the process is still one thread.
     unsafe {
-        std::env::set_var("IW4L_GAMETYPE", "sandbox");
-        std::env::set_var("IW4L_EDITOR", "1");
-        std::env::set_var("IW4L_EDITOR_ZONE", zone);
+        std::env::set_var("JMOD_GAMETYPE", "sandbox");
+        std::env::set_var("JMOD_EDITOR", "1");
+        std::env::set_var("JMOD_EDITOR_ZONE", zone);
         // Editing needs no other games' guns: MW3's and BO2's weapon
         // bundles are most of a map's load with every game on. Test and Play
-        // windows get them back (`IW4L_EDITOR_GUNS_OFF`).
-        for key in ["IW4L_IW5_WEAPONS", "IW4L_T6_WEAPONS"] {
-            if std::env::var_os("IW4L_MASTER_HOST_NAME").is_none() && std::env::var_os(key).is_none() {
+        // windows get them back (`JMOD_EDITOR_GUNS_OFF`).
+        for key in ["JMOD_IW5_WEAPONS", "JMOD_T6_WEAPONS"] {
+            if std::env::var_os("JMOD_MASTER_HOST_NAME").is_none() && std::env::var_os(key).is_none() {
                 std::env::set_var(key, "0");
-                std::env::set_var("IW4L_EDITOR_GUNS_OFF", "1");
+                std::env::set_var("JMOD_EDITOR_GUNS_OFF", "1");
             }
         }
     }
 }
 
-fn prepare_process_root() -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        let exe =
-            std::env::current_exe().map_err(|error| format!("cannot locate iw4l.exe: {error}"))?;
-        let root = exe
-            .parent()
-            .ok_or_else(|| format!("iw4l.exe has no parent directory: {}", exe.display()))?;
-        std::env::set_current_dir(root).map_err(|error| {
-            format!(
-                "cannot enter launcher directory {}: {error}",
-                root.display()
-            )
-        })?;
+/// Public Alpha 1 kept everything in one `iw4l-artifacts` folder and the
+/// settings in `~/.config/iw4l`. Moves the folder into the jmod folder's
+/// layout (`diag::home`) and copies the settings file over once.
+fn migrate_home(legacy: &std::path::Path) -> usize {
+    let mut moved = 0;
+    if legacy.is_dir() {
+        moved += assets::sandbox::layout::migrate_sandbox_maps_from(&legacy.join("sandbox").join("maps"));
+        moved += diag::home::migrate_legacy(legacy, std::path::Path::new(""));
     }
-    Ok(())
+    let settings = diag::home::settings().join("settings.cfg");
+    if std::env::var_os("JMOD_SETTINGS_PATH").is_none() && !settings.exists()
+        && let Some(home) = std::env::var_os("HOME")
+    {
+        let name = if diag::edition::is_future_warfare() { "future-warfare-settings.cfg" } else { "settings.cfg" };
+        let old = PathBuf::from(home).join(".config/iw4l").join(name);
+        if old.is_file() {
+            let _ = std::fs::create_dir_all(diag::home::settings());
+            moved += usize::from(std::fs::copy(&old, &settings).is_ok());
+        }
+    }
+    moved
 }
 
 fn announce_log(path: PathBuf) {

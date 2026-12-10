@@ -24,7 +24,7 @@ pub(crate) fn route_outfit_commands(
                     .as_deref()
                     .map(|identity| identity.artifacts.clone())
                     .filter(|dir| !dir.as_os_str().is_empty())
-                    .unwrap_or_else(|| std::path::PathBuf::from("iw4l-artifacts"));
+                    .unwrap_or_else(|| std::path::PathBuf::from("Data"));
                 match assets::outfit_catalog::write_report(&root.join("profile").join("outfit-report.tsv")) {
                     Ok(summary) => summary,
                     Err(error) => format!("outfits: report not written — {error}"),
@@ -63,7 +63,7 @@ pub(crate) fn route_outfit_commands(
                             .as_deref()
                             .map(|identity| identity.artifacts.clone())
                             .filter(|dir| !dir.as_os_str().is_empty())
-                            .unwrap_or_else(|| std::path::PathBuf::from("iw4l-artifacts"));
+                            .unwrap_or_else(|| std::path::PathBuf::from("Data"));
                         let key = outfit.key.clone();
                         let stem = outfit.body.clone();
                         let _ = std::thread::Builder::new().name("outfit preview png".into()).spawn(move || {

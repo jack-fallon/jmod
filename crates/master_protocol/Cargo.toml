@@ -3,7 +3,7 @@ name = "master_protocol"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "Versioned control and opaque relay protocol shared by iw4l and iw4l-master."
+description = "Versioned control and opaque relay protocol shared by jmod-game and jmod-master."
 
 [lints]
 workspace = true

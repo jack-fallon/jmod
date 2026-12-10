@@ -100,7 +100,7 @@ const DRAW_DECALS: bool = true;
 
 fn single_cell_from_env() -> bool {
     matches!(
-        std::env::var("IW4L_SINGLE_CELL").as_deref(),
+        std::env::var("JMOD_SINGLE_CELL").as_deref(),
         Ok("1") | Ok("true") | Ok("yes")
     )
 }
@@ -129,10 +129,10 @@ pub(crate) fn smodel_cull_dist_skips_slot(
     let Some(eye) = eye else {
         return false;
     };
-    // Debug (`IW4L_NO_SMODEL_CULL_DIST`): draw static models at any range,
+    // Debug (`JMOD_NO_SMODEL_CULL_DIST`): draw static models at any range,
     // and log once the LOD scale the cull distances are compared with.
     static DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *DEBUG.get_or_init(|| std::env::var_os("IW4L_NO_SMODEL_CULL_DIST").is_some()) {
+    if *DEBUG.get_or_init(|| std::env::var_os("JMOD_NO_SMODEL_CULL_DIST").is_some()) {
         static LOGGED: std::sync::Once = std::sync::Once::new();
         LOGGED.call_once(|| {
             diag::info!(World, "smodel cull dist: disabled (scale_last={scale_last:?})");
@@ -221,7 +221,7 @@ pub fn apply_dpvs_cull(
     let mut scratch = WalkScratch::new();
     let mut walk_stats = dpvs_iw4::WalkStats::default();
     match eye_cell {
-        Some(_) if std::env::var_os("IW4L_ALL_CELLS").is_some() => {
+        Some(_) if std::env::var_os("JMOD_ALL_CELLS").is_some() => {
             // Debug: every cell visible (isolates the portal walk).
             for cell in 0..dpvs.cell_count {
                 vis.set(cell);
@@ -313,7 +313,7 @@ pub fn apply_dpvs_cull(
         }
     }
 
-    if std::env::var_os("IW4L_SMODEL_CULL_AUDIT").is_some() {
+    if std::env::var_os("JMOD_SMODEL_CULL_AUDIT").is_some() {
         let visible_cells: Vec<usize> = (0..dpvs.cell_count).filter(|&c| vis.get(c)).collect();
         audit_smodel_cull(
             dpvs,
@@ -884,7 +884,7 @@ pub(crate) fn draw_item_rebinds(items: &[WorldDrawItem]) -> u32 {
     rebinds
 }
 
-/// Debug (`IW4L_SMODEL_CULL_AUDIT`): static models inside the frustum that the
+/// Debug (`JMOD_SMODEL_CULL_AUDIT`): static models inside the frustum that the
 /// AABB walk did not admit, and how many sit past their cull distance.
 fn audit_smodel_cull(
     dpvs: &crate::prepare::scene::world::WorldDpvs,

@@ -976,7 +976,7 @@ impl OneshotStart {
     }
 }
 
-/// `IW4L_AUDIO_TRACE=1` logs one line per voice actually started, with the
+/// `JMOD_AUDIO_TRACE=1` logs one line per voice actually started, with the
 /// alias, variant, authored volume, distance attenuation and the product the
 /// voice plays at. Sound is invisible to screenshots; this is the proof line.
 const DEFAULT_FALLOFF_NAME: &str = "jmod/linear_default";
@@ -984,10 +984,10 @@ const DEFAULT_FALLOFF_KNOTS: [(f32, f32); 2] = [(0.0, 1.0), (1.0, 0.0)];
 
 fn trace_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("IW4L_AUDIO_TRACE").is_some_and(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("JMOD_AUDIO_TRACE").is_some_and(|v| v != "0"))
 }
 
-/// Where a weapon sound request came from (same `IW4L_AUDIO_TRACE` gate).
+/// Where a weapon sound request came from (same `JMOD_AUDIO_TRACE` gate).
 pub(crate) fn trace_source(source: &str, weapon: u32, what: &str) {
     if trace_on() {
         diag::info!(Audio, "audio: request {source} weapon={weapon} `{what}`");

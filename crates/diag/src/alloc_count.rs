@@ -76,7 +76,7 @@ fn record_dealloc(size: u64) {
 }
 
 /// Whether the counting allocator is actually counting. It is off unless
-/// `IW4L_COUNTING_ALLOC` is set, so every figure derived from it is absent
+/// `JMOD_COUNTING_ALLOC` is set, so every figure derived from it is absent
 /// rather than zero on an ordinary run — and a caller that cannot tell those
 /// apart will report "no allocations" for "nobody was counting".
 pub fn counting_enabled() -> bool {
@@ -85,7 +85,7 @@ pub fn counting_enabled() -> bool {
         0 => false,
         1 => true,
         _ => {
-            let on = env_key_present(b"IW4L_COUNTING_ALLOC\0");
+            let on = env_key_present(b"JMOD_COUNTING_ALLOC\0");
             STATE.store(u8::from(on), Ordering::Relaxed);
             on
         }

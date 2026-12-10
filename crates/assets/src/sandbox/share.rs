@@ -56,16 +56,16 @@ fn lan() -> Option<LanShare> {
 }
 
 pub(crate) fn hosting() -> bool {
-    std::env::var_os("IW4L_LOCAL_DRAFT").is_none()
-        && ((std::env::var_os("IW4L_MASTER_HOST_NAME").is_some()
-            && std::env::var_os("IW4L_MASTER_CA_CERT").is_some())
+    std::env::var_os("JMOD_LOCAL_DRAFT").is_none()
+        && ((std::env::var_os("JMOD_MASTER_HOST_NAME").is_some()
+            && std::env::var_os("JMOD_MASTER_CA_CERT").is_some())
             || lan().is_some_and(|lan| lan.hosting))
 }
 
 fn host_ca() -> Option<PathBuf> {
     match lan() {
         Some(lan) if lan.hosting => Some(lan.ca),
-        _ => std::env::var_os("IW4L_MASTER_CA_CERT").map(PathBuf::from),
+        _ => std::env::var_os("JMOD_MASTER_CA_CERT").map(PathBuf::from),
     }
 }
 
@@ -114,13 +114,13 @@ pub fn bind_installed_match(key: MatchKey, request_id: u64) {
 }
 
 fn guest_host() -> Option<(String, String, PathBuf)> {
-    if hosting() || std::env::var_os("IW4L_LOCAL_DRAFT").is_some() {
+    if hosting() || std::env::var_os("JMOD_LOCAL_DRAFT").is_some() {
         return None;
     }
     let lan = lan().filter(|lan| !lan.hosting);
     let address = match &lan {
         Some(lan) => lan.relay.clone(),
-        None => std::env::var("IW4L_MASTER_ADDR").ok()?,
+        None => std::env::var("JMOD_MASTER_ADDR").ok()?,
     };
     let (host, _) = address.rsplit_once(':')?;
     let host = host.trim_matches(['[', ']']);
@@ -138,8 +138,8 @@ fn guest_host() -> Option<(String, String, PathBuf)> {
         Some(lan) => Some((host.to_owned(), lan.server_name, lan.ca)),
         None => Some((
             host.to_owned(),
-            std::env::var("IW4L_MASTER_SERVER_NAME").ok()?,
-            std::env::var_os("IW4L_MASTER_CA_CERT")?.into(),
+            std::env::var("JMOD_MASTER_SERVER_NAME").ok()?,
+            std::env::var_os("JMOD_MASTER_CA_CERT")?.into(),
         )),
     }
 }

@@ -896,10 +896,10 @@ mod tests {
 }
 
 /// The volume the game plays at: the setting, or silence when the process
-/// was started muted (`IW4L_MUTE=1`, the map editor's test windows). The
+/// was started muted (`JMOD_MUTE=1`, the map editor's test windows). The
 /// setting itself is left alone, so a muted window never saves a 0.
 pub fn effective_master_volume(settings: &GameSettings) -> f32 {
     static MUTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let muted = *MUTED.get_or_init(|| std::env::var("IW4L_MUTE").is_ok_and(|v| v == "1"));
+    let muted = *MUTED.get_or_init(|| std::env::var("JMOD_MUTE").is_ok_and(|v| v == "1"));
     if muted { 0.0 } else { settings.master_volume }
 }

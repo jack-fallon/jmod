@@ -109,7 +109,7 @@ pub(super) fn register(app: &mut App) {
 
 fn layout() -> BindGroupLayoutDescriptor {
     BindGroupLayoutDescriptor::new(
-        "iw4l_physgun",
+        "jmod_physgun",
         &[
             uniform_buffer_sized(false, std::num::NonZeroU64::new(VIEW_SIZE))
                 .visibility(ShaderStages::VERTEX_FRAGMENT)
@@ -134,7 +134,7 @@ fn upload_texture(device: &RenderDevice, queue: &RenderQueue, (width, height, te
         depth_or_array_layers: 1,
     };
     let texture = device.create_texture(&TextureDescriptor {
-        label: Some("iw4l_physgun_texture"),
+        label: Some("jmod_physgun_texture"),
         size,
         mip_level_count: 1,
         sample_count: 1,
@@ -194,12 +194,12 @@ fn prepare_tool(
     };
     if gpu.mesh.as_ref().is_none_or(|(held, ..)| !Arc::ptr_eq(held, &mesh)) {
         let vertices = device.create_buffer_with_data(&BufferInitDescriptor {
-            label: Some("iw4l_physgun_vertices"),
+            label: Some("jmod_physgun_vertices"),
             contents: &mesh.vertices,
             usage: BufferUsages::VERTEX,
         });
         let indices = device.create_buffer_with_data(&BufferInitDescriptor {
-            label: Some("iw4l_physgun_indices"),
+            label: Some("jmod_physgun_indices"),
             contents: bytemuck::cast_slice(&mesh.indices),
             usage: BufferUsages::INDEX,
         });
@@ -213,19 +213,19 @@ fn prepare_tool(
     }
     if gpu.view.is_none() {
         gpu.view = Some(device.create_buffer(&BufferDescriptor {
-            label: Some("iw4l_physgun_view"),
+            label: Some("jmod_physgun_view"),
             size: VIEW_SIZE,
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         }));
         gpu.instances = Some(device.create_buffer(&BufferDescriptor {
-            label: Some("iw4l_physgun_instances"),
+            label: Some("jmod_physgun_instances"),
             size: INSTANCE_BYTES * (MAX_WORLD as u64 + 1),
             usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         }));
         gpu.sampler = Some(device.create_sampler(&SamplerDescriptor {
-            label: Some("iw4l_physgun_sampler"),
+            label: Some("jmod_physgun_sampler"),
             address_mode_u: AddressMode::Repeat,
             address_mode_v: AddressMode::Repeat,
             mag_filter: FilterMode::Linear,
@@ -239,7 +239,7 @@ fn prepare_tool(
     {
         let layout = registry.bind_group_layout(device, &layout());
         gpu.bind = Some(device.create_bind_group(
-            Some("iw4l_physgun"),
+            Some("jmod_physgun"),
             &layout,
             &[
                 BindGroupEntry {
@@ -309,7 +309,7 @@ fn draw_physgun(
         .clone();
     let attachments = [Some(target.get_color_attachment())];
     let mut pass = context.begin_tracked_render_pass(bevy::render::render_resource::RenderPassDescriptor {
-        label: Some("iw4l_physgun"),
+        label: Some("jmod_physgun"),
         color_attachments: &attachments,
         depth_stencil_attachment: Some(depth.get_attachment(StoreOp::Store)),
         timestamp_writes: None,
@@ -426,13 +426,13 @@ fn pipelines(
 ) -> [RenderPipeline; 2] {
     let shader = unsafe {
         device.create_shader_module(ShaderModuleDescriptor {
-            label: Some("iw4l_physgun"),
+            label: Some("jmod_physgun"),
             source: ShaderSource::Wgsl(PHYSGUN_WGSL.into()),
         })
     };
     let layout = registry.bind_group_layout(device, &layout());
     let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
-        label: Some("iw4l_physgun"),
+        label: Some("jmod_physgun"),
         bind_group_layouts: &[Some(&layout)],
         immediate_size: 0,
     });
@@ -476,7 +476,7 @@ fn pipelines(
     };
     let make = |vertex: &str| {
         device.create_render_pipeline(&RawRenderPipelineDescriptor {
-            label: Some("iw4l_physgun"),
+            label: Some("jmod_physgun"),
             layout: Some(&pipeline_layout),
             vertex: RawVertexState {
                 module: &shader,

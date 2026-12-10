@@ -159,7 +159,7 @@ pub fn place(
             diag::info!(
                 World,
                 "smodel lighting samples: resolved={} concurrent_entry_limit={:?} \
-                 (IW4L_SMODEL_LIGHTING disabled — unlit gap)",
+                 (JMOD_SMODEL_LIGHTING disabled — unlit gap)",
                 scene.smodel_lighting_samples.len(),
                 dims.map(|d| d.smodel_entry_limit)
             );

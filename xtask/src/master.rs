@@ -71,7 +71,7 @@ fn parse(env: &Env, args: &[String]) -> Res<Args> {
 /// `~/.iw4l/ca` unless told otherwise. Deliberately outside the clone: the
 /// private key of everybody's trust anchor is not a repository file.
 fn default_ca_dir(env: &Env) -> Res<PathBuf> {
-    if let Some(dir) = env.get("IW4L_MASTER_CA_DIR") {
+    if let Some(dir) = env.get("JMOD_MASTER_CA_DIR") {
         return Ok(PathBuf::from(dir));
     }
     let home = std::env::var("HOME").map_err(|_| "HOME is unset; pass --ca DIR")?;
@@ -111,7 +111,7 @@ pub fn unit_text(
     capture(
         Command::new("cargo")
             .current_dir(root)
-            .args(["run", "--quiet", "-p", "iw4l-master", "--", "print-unit"])
+            .args(["run", "--quiet", "-p", "jmod-master", "--", "print-unit"])
             .args(["--channel", channel.as_str()])
             .args(["--exec", exec])
             .args(["--cert", cert])
@@ -122,7 +122,7 @@ pub fn unit_text(
 }
 
 fn remote_bin() -> String {
-    format!("{REMOTE_LIB}/iw4l-master")
+    format!("{REMOTE_LIB}/jmod-master")
 }
 
 fn remote_ca() -> String {
@@ -288,11 +288,11 @@ fn hand_out(ssh: &Ssh, channel: Channel, ca: &Ca) {
         ca.ca_cert().display()
     );
     println!();
-    println!("  IW4L_MASTER_ADDR={}:{}", ssh.host(), channel.port());
-    println!("  IW4L_MASTER_SERVER_NAME={}", channel.server_name());
-    println!("  IW4L_MASTER_CA_CERT=/path/to/iw4l-ca.pem");
+    println!("  JMOD_MASTER_ADDR={}:{}", ssh.host(), channel.port());
+    println!("  JMOD_MASTER_SERVER_NAME={}", channel.server_name());
+    println!("  JMOD_MASTER_CA_CERT=/path/to/iw4l-ca.pem");
     println!();
-    println!("  host a match:  IW4L_MASTER_HOST_NAME='name' make map mp_boneyard");
+    println!("  host a match:  JMOD_MASTER_HOST_NAME='name' make map mp_boneyard");
     println!("  join:          make menu");
 }
 
@@ -386,12 +386,12 @@ pub fn build_master(root: &Path, profile: &str) -> Res<PathBuf> {
             .arg(LINUX_TARGET)
             .args([
                 "-p",
-                "iw4l-master",
+                "jmod-master",
                 "--message-format=json-render-diagnostics",
             ])
             .env("RUSTFLAGS", rustflags.trim()),
     )?;
-    let bin = cargo_json_bin(&messages, "iw4l-master")?;
+    let bin = cargo_json_bin(&messages, "jmod-master")?;
     step.done(&format!("bin={}", bin.display()));
     Ok(bin)
 }

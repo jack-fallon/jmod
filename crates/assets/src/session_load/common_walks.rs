@@ -547,13 +547,13 @@ pub(super) fn resolve_iw5_weapon_donor(
     report: &mut Vec<String>,
 ) -> Option<PathBuf> {
     let Ok(root) = games_root_from_env() else {
-        report.push("iw5 weapons: IW4L_GAMES unset".into());
+        report.push("iw5 weapons: JMOD_GAMES unset".into());
         return None;
     };
     // The bundle roughly doubles an MW2 map's load (images, pipelines);
-    // `IW4L_IW5_WEAPONS=0` leaves MW3's guns out.
-    if std::env::var("IW4L_IW5_WEAPONS").is_ok_and(|v| v == "0") {
-        report.push("iw5 weapons: off (IW4L_IW5_WEAPONS=0)".into());
+    // `JMOD_IW5_WEAPONS=0` leaves MW3's guns out.
+    if std::env::var("JMOD_IW5_WEAPONS").is_ok_and(|v| v == "0") {
+        report.push("iw5 weapons: off (JMOD_IW5_WEAPONS=0)".into());
         return None;
     }
     let donor = match find_zone_file_version(&root, "common_mp", fastfile_iw5::ZONE_VERSION_PC) {
@@ -892,9 +892,9 @@ pub(super) fn walk_t6_weapon_bundle(
     Vec<String>,
 ) {
     let mut report = Vec::new();
-    // `IW4L_T6_WEAPONS=0` leaves BO2's guns out (the map editor does).
-    if std::env::var("IW4L_T6_WEAPONS").is_ok_and(|v| v == "0") {
-        report.push("t6 weapons: off (IW4L_T6_WEAPONS=0)".into());
+    // `JMOD_T6_WEAPONS=0` leaves BO2's guns out (the map editor does).
+    if std::env::var("JMOD_T6_WEAPONS").is_ok_and(|v| v == "0") {
+        report.push("t6 weapons: off (JMOD_T6_WEAPONS=0)".into());
         return (WeaponBuild::default(), None, Vec::new(), report);
     }
     let root = match games_root_from_env() {
@@ -1224,7 +1224,7 @@ pub(super) fn load_localized_strings_beside(
     let root = match games_root_from_env() {
         Ok(root) => root,
         Err(error) => {
-            report.push(format!("localize gap: IW4L_GAMES unset ({error})"));
+            report.push(format!("localize gap: JMOD_GAMES unset ({error})"));
             return catalog;
         }
     };

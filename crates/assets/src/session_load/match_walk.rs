@@ -389,9 +389,9 @@ pub(super) async fn walk_prepared_match(
     let t5_alias_map = materials.absorb_t5_feature_token_donors();
     let stub_routed = materials.reroute_stub_materials();
     let after_unrouted = materials.unrouted_material_count();
-    // IW4L_UNROUTED_DUMP=<substring>: the materials still without a route
+    // JMOD_UNROUTED_DUMP=<substring>: the materials still without a route
     // after every fallback, whose technique set contains <substring>.
-    if let Ok(filter) = std::env::var("IW4L_UNROUTED_DUMP") {
+    if let Ok(filter) = std::env::var("JMOD_UNROUTED_DUMP") {
         for facts in materials.technique_set_facts() {
             if facts.name.as_str().contains(filter.as_str()) {
                 diag::info!(

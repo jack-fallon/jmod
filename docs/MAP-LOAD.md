@@ -52,12 +52,12 @@ Remote kits and dropped-item compositions are built at install.
 `load ledger:` in the log is one line per load of
 what was handed over or compiled new against what an earlier load left behind.
 
-## Cache, and poking it: `iw4l-artifacts/cache/<kind>/<prefix>/<key>`
+## Cache, and poking it: `Data/cache/<kind>/<prefix>/<key>`
 
 Content-addressed leaf in `asset_transport::artifact_cache` (`cache_get` /
 `cache_put`, `fnv1a64`). A miss is silent — the caller computes the value anyway
 — and a hit must be the **same bytes** a miss would have written. The key names
 every input; if the encoder changed, bump the format word. Live kinds: `mips`,
 `wgsl`, `localize`, `nav` and `xwma_pcm`, whose miss is a batched `ffmpeg`.
-`IW4L_GAMES` holds the game trees; no folder name is hardcoded. Live it is `make
+`JMOD_GAMES` holds the game trees; no folder name is hardcoded. Live it is `make
 map mp_boneyard` ([`RUN.md`](RUN.md)), with stages in `LoadProgress`.

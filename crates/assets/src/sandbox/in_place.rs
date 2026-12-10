@@ -71,7 +71,7 @@ pub fn wanted(zone: &str) -> Option<SandboxMap> {
         return None;
     }
     let name = edits_name(zone);
-    if std::env::var_os("IW4L_ORIGINAL_MAP").is_some() {
+    if std::env::var_os("JMOD_ORIGINAL_MAP").is_some() {
         return None;
     }
     if asset_transport::discover::sandbox_draft_path(&name).is_some() || layout::sandbox_map_path(&name).exists() {
@@ -83,7 +83,7 @@ pub fn wanted(zone: &str) -> Option<SandboxMap> {
             }
         };
     }
-    let editing = std::env::var("IW4L_EDITOR_ZONE").is_ok_and(|z| edits_name(&z) == edits_name(zone));
+    let editing = std::env::var("JMOD_EDITOR_ZONE").is_ok_and(|z| edits_name(&z) == edits_name(zone));
     editing.then(|| new_map(zone))
 }
 

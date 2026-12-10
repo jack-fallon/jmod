@@ -44,8 +44,8 @@ pub fn publish_process_cpus(cpus: Vec<usize>) {
 }
 
 pub fn load_workers() -> usize {
-    // `IW4L_LOAD_WORKERS` overrides the pool size, for measuring loads.
-    if let Some(n) = std::env::var("IW4L_LOAD_WORKERS")
+    // `JMOD_LOAD_WORKERS` overrides the pool size, for measuring loads.
+    if let Some(n) = std::env::var("JMOD_LOAD_WORKERS")
         .ok()
         .and_then(|value| value.trim().parse::<usize>().ok())
         .filter(|n| *n > 0)
@@ -67,7 +67,7 @@ pub fn load_pool() -> &'static TaskPool {
     POOL.get_or_init(|| {
         TaskPoolBuilder::new()
             .num_threads(load_workers())
-            .thread_name("iw4l load".to_owned())
+            .thread_name("jmod load".to_owned())
             .on_thread_spawn(|| {
                 if let Some(cpus) = PROCESS_CPUS.get() {
                     set_thread_cpus(cpus);

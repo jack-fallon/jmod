@@ -340,7 +340,7 @@ fn load_zone(path: &Path, budget: &mut usize) -> Result<MenuCatalog, String> {
 pub fn load() -> (MenuCatalog, Vec<String>) {
     let mut catalog = MenuCatalog::default();
     let mut report = Vec::new();
-    let Some(root) = std::env::var_os("IW4L_NX1_ASSETS") else {
+    let Some(root) = std::env::var_os("JMOD_NX1_ASSETS") else {
         return (catalog, vec!["NX1 menu source not configured".into()]);
     };
     let mut budget = 224 * 1024 * 1024;
@@ -375,7 +375,7 @@ pub fn load() -> (MenuCatalog, Vec<String>) {
 /// NX1's fonts with their decoded atlases, read from `code_post_gfx_mp`
 /// alone (the font options list them; see `game_fonts`).
 pub fn load_fonts() -> Result<Vec<(FontDef, ZoneUiImage)>, String> {
-    let root = std::env::var_os("IW4L_NX1_ASSETS").ok_or("NX1 assets not configured")?;
+    let root = std::env::var_os("JMOD_NX1_ASSETS").ok_or("NX1 assets not configured")?;
     let path = asset_transport::nx1_maps::zone_path(Path::new(&root), "code_post_gfx_mp")?;
     let mut budget = 64 * 1024 * 1024;
     let catalog = load_zone(&path, &mut budget)?;

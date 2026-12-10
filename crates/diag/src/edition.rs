@@ -1,15 +1,15 @@
 //! Which game this build runs as. One binary carries two editions: jmod, the
-//! default, and Future Warfare (`IW4L_EDITION=fw`), which plays NX1's maps
+//! default, and Future Warfare (`JMOD_EDITION=fw`), which plays NX1's maps
 //! and weapons with its own menus, map lists and rules.
 
 use std::sync::OnceLock;
 
 /// Whether this process runs as Future Warfare. Read once from
-/// `IW4L_EDITION`; anything but `fw` is jmod.
+/// `JMOD_EDITION`; anything but `fw` is jmod.
 pub fn is_future_warfare() -> bool {
     static FUTURE_WARFARE: OnceLock<bool> = OnceLock::new();
     *FUTURE_WARFARE.get_or_init(|| {
-        std::env::var("IW4L_EDITION").is_ok_and(|edition| edition.eq_ignore_ascii_case("fw"))
+        std::env::var("JMOD_EDITION").is_ok_and(|edition| edition.eq_ignore_ascii_case("fw"))
     })
 }
 

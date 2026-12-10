@@ -63,7 +63,7 @@ pub fn register(app: &mut App) {
 /// while the player is still in the menus. Each map then only swaps in its
 /// own collision and rails (`Job::Map`).
 fn preload_assets(mut mode: ResMut<SkateMode>, mut host: ResMut<Host>) {
-    if std::env::var_os("IW4L_SKATE_ASSETS").is_none() {
+    if std::env::var_os("JMOD_SKATE_ASSETS").is_none() {
         return;
     }
     mode.preload_pending = true;
@@ -253,7 +253,7 @@ fn block_collision(builder: &CollisionBuilder, centre: Vec3) -> Result<(Prepared
 /// rig and the physics stay resident for the whole run.
 fn start_worker(host: &mut Host) -> Result<(), String> {
     let root =
-        std::env::var_os("IW4L_SKATE_ASSETS").ok_or("IW4L_SKATE_ASSETS is not configured")?;
+        std::env::var_os("JMOD_SKATE_ASSETS").ok_or("JMOD_SKATE_ASSETS is not configured")?;
     let (send, receive) = mpsc::channel();
     let (publish, results) = mpsc::channel();
     std::thread::Builder::new()
@@ -409,7 +409,7 @@ fn start_worker(host: &mut Host) -> Result<(), String> {
                                 if !p.root.is_finite() || p.bones.iter().any(|b| !b.is_finite()) || !p.velocity.is_finite() {
                                     return Err("Skate published a non-finite pose".into());
                                 }
-                                // `IW4L_SKATE_FAULT=<tick>[:rebuild]`: fail one step at
+                                // `JMOD_SKATE_FAULT=<tick>[:rebuild]`: fail one step at
                                 // that tick, to exercise the recovery (testing only).
                                 if let Some((tick, _)) = injected_fault()
                                     && p.tick == tick
@@ -494,12 +494,12 @@ fn start_worker(host: &mut Host) -> Result<(), String> {
     Ok(())
 }
 
-/// `IW4L_SKATE_FAULT=<tick>[:rebuild]` (testing): the tick to fail a step at,
+/// `JMOD_SKATE_FAULT=<tick>[:rebuild]` (testing): the tick to fail a step at,
 /// and whether its respawn should be treated as failed too.
 fn injected_fault() -> Option<(u64, bool)> {
     static FAULT: std::sync::OnceLock<Option<(u64, bool)>> = std::sync::OnceLock::new();
     *FAULT.get_or_init(|| {
-        let value = std::env::var("IW4L_SKATE_FAULT").ok()?;
+        let value = std::env::var("JMOD_SKATE_FAULT").ok()?;
         let (tick, rest) = value.split_once(':').map_or((value.as_str(), ""), |(t, r)| (t, r));
         Some((tick.parse().ok()?, rest == "rebuild"))
     })
@@ -579,7 +579,7 @@ fn update(
     // keeps loading in the background from map preparation on, so choosing
     // the board later rarely waits.
     if let Some(geometry) = clip.0.clone().filter(|_| !same_map || host.clip.is_none())
-        && std::env::var_os("IW4L_SKATE_ASSETS").is_some()
+        && std::env::var_os("JMOD_SKATE_ASSETS").is_some()
     {
         host.clip = Some(geometry.clone());
         host.ready = false;

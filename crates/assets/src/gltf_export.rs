@@ -127,7 +127,7 @@ pub fn export_prepared_world_gltf(
     }
 
     let document = json!({
-        "asset": {"version": "2.0", "generator": "iw4l P1a semantic exporter"},
+        "asset": {"version": "2.0", "generator": "jmod P1a semantic exporter"},
         "scene": 0,
         "scenes": [{"name": map, "nodes": [root]}],
         "nodes": out.nodes,

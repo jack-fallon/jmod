@@ -1,12 +1,12 @@
 //! Zero-config LAN play: finding a host's relay on the local network,
 //! trusting its key on first use, and starting a relay on this machine.
 //!
-//! A relay started for LAN play (`iw4l-master serve … --lan-ca ca.pem`)
+//! A relay started for LAN play (`jmod-master serve … --lan-ca ca.pem`)
 //! answers a UDP broadcast on [`DISCOVERY_PORT`] with its QUIC port, its
 //! certificate name and its CA certificate. The game shows each host it hears
 //! with a short pairing code made from that certificate; the host's lobby
 //! shows the same code. Choosing a host the first time saves its certificate
-//! under `iw4l-artifacts/lan/trusted/`, and later sessions trust it without
+//! under `Settings/LAN/trusted/`, and later sessions trust it without
 //! asking. Anyone on the LAN can answer a broadcast, so the code is the check:
 //! a different code means a different key.
 
@@ -43,13 +43,12 @@ pub struct LanHost {
     pub trusted: bool,
 }
 
-/// The LAN folder beside the game (`iw4l-artifacts/lan`), shared with the
-/// macOS launcher. `IW4L_LAN_DIR` moves it (two test instances on one machine
+/// The LAN folder (`Settings/LAN`), shared with the macOS launcher. `JMOD_LAN_DIR` moves it (two test instances on one machine
 /// with different keys).
 pub fn lan_dir() -> PathBuf {
-    std::env::var_os("IW4L_LAN_DIR")
+    std::env::var_os("JMOD_LAN_DIR")
         .filter(|dir| !dir.is_empty())
-        .map_or_else(|| PathBuf::from("iw4l-artifacts/lan"), PathBuf::from)
+        .map_or_else(diag::home::lan, PathBuf::from)
 }
 
 /// This machine's own LAN CA and relay certificates (the launcher's folder).
@@ -310,13 +309,13 @@ static RELAY: Mutex<Option<Child>> = Mutex::new(None);
 
 fn master_binary() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let name = if cfg!(windows) { "iw4l-master.exe" } else { "iw4l-master" };
+    let name = if cfg!(windows) { "jmod-master.exe" } else { "jmod-master" };
     let path = exe.parent()?.join(name);
     path.exists().then_some(path)
 }
 
 /// A LAN relay on this machine for hosting: the one already running (the
-/// launcher's), or a new `iw4l-master` beside the game that stops when the
+/// launcher's), or a new `jmod-master` beside the game that stops when the
 /// game does. Returns the relay's address and this machine's CA.
 pub fn ensure_relay() -> Result<(String, PathBuf), String> {
     let dir = ensure_certs()?;
@@ -338,12 +337,12 @@ pub fn ensure_relay() -> Result<(String, PathBuf), String> {
         }
         return Ok((address, ca));
     }
-    let binary = master_binary().ok_or("LAN hosting needs iw4l-master beside the game")?;
-    std::fs::create_dir_all("iw4l-artifacts/logs").ok();
+    let binary = master_binary().ok_or("LAN hosting needs jmod-master beside the game")?;
+    std::fs::create_dir_all("Logs").ok();
     let log = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open("iw4l-artifacts/logs/lan-master.log")
+        .open("Logs/lan-master.log")
         .map_err(|error| error.to_string())?;
     let child = Command::new(&binary)
         .arg("serve")

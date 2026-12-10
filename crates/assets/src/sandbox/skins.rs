@@ -7,7 +7,7 @@
 //!
 //! Which zone has which soldiers is the index, built once in the background
 //! (every MW2 multiplayer, campaign and Spec Ops zone walked for names) and
-//! kept in `iw4l-artifacts/sandbox/skin_index.json`; it lists each zone's
+//! kept in `Data/sandbox/skin_index.json`; it lists each zone's
 //! intact, drivable vehicles too. The wardrobe (soldiers) and the garage
 //! (vehicles) are the borrowed models a Sandbox load fetches, set by the game
 //! before it loads ([`set_wardrobe`], [`set_garage`]); a borrowed vehicle

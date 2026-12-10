@@ -30,7 +30,7 @@ and the `x11` / `wayland` features compile to nothing. Menu and
 rendering is off by default there (`bootstrap/src/plugins.rs` says why).
 Game data: the Windows depot of a Steam copy, `steamcmd
 +@sSteamCmdForcePlatformType windows +force_install_dir ~/Games/MW2 +login
-<user> +app_update 10190 +quit`, then `IW4L_GAMES=~/Games`.
+<user> +app_update 10190 +quit`, then `JMOD_GAMES=~/Games`.
 
 Then follow [Install and play](SETUP.md): copy `.env.example`, set
-`IW4L_GAMES`, `make map mp_boneyard`.
+`JMOD_GAMES`, `make map mp_boneyard`.

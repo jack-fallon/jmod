@@ -230,7 +230,7 @@ impl ConsoleQueue {
 }
 
 pub fn startup_commands() -> Vec<String> {
-    startup_commands_from(std::env::args(), std::env::var("IW4L_CMDS").ok())
+    startup_commands_from(std::env::args(), std::env::var("JMOD_CMDS").ok())
 }
 
 pub fn strip_cmds_flag(args: impl Iterator<Item = String>) -> Vec<String> {

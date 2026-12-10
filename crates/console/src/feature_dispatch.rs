@@ -1029,14 +1029,14 @@ fn screenshot_path(artifacts: &Path, zone: &str, name: Option<&str>) -> Result<P
             )
         })
     {
-        return Err("name must be relative to iw4l-artifacts/screenshots".into());
+        return Err("name must be relative to Screenshots".into());
     }
     if let Some(extension) = relative.extension()
         && !extension.to_string_lossy().eq_ignore_ascii_case("png")
     {
         return Err("name must use a .png extension".into());
     }
-    let mut path = artifacts.join("screenshots").join(relative);
+    let mut path = diag::home::beside(artifacts, diag::home::SCREENSHOTS).join(relative);
     if path.extension().is_none() {
         path.set_extension("png");
     }
@@ -1342,12 +1342,12 @@ pub fn register_feature_commands(registry: &mut crate::ConsoleRegistry, maps: &[
         ("screenshot", "screenshot [name] — capture the backbuffer"),
         (
             "record",
-            "record [name] — start a demo under iw4l-artifacts",
+            "record [name] — start a demo under Data",
         ),
         ("stoprecord", "stoprecord — finish the open demo"),
         (
             "clip",
-            "clip — save last ≤45s available to this client as iw4l-artifacts/clips/<ULID>/{clip.iw4ldemo, dump.txt} (ours; always-on ring; not a retail command)",
+            "clip — save last ≤45s available to this client as Data/clips/<ULID>/{clip.iw4ldemo, dump.txt} (ours; always-on ring; not a retail command)",
         ),
         (
             "map_restart",
@@ -1359,7 +1359,7 @@ pub fn register_feature_commands(registry: &mut crate::ConsoleRegistry, maps: &[
         ),
         (
             "demo",
-            "demo <name> — tear down the current occupancy, then play iw4l-artifacts/demos/<name>.iw4ldemo or clips/<name>/clip.iw4ldemo",
+            "demo <name> — tear down the current occupancy, then play Data/demos/<name>.iw4ldemo or clips/<name>/clip.iw4ldemo",
         ),
         (
             "play",
@@ -1380,7 +1380,7 @@ pub fn register_feature_commands(registry: &mut crate::ConsoleRegistry, maps: &[
         ("ui", "ui [0|1] — hide/show game UI; console Overlay stays"),
         (
             "dump",
-            "dump [name] - atomically write the current authority + presented state to iw4l-artifacts/dumps/<timestamp>-<name>.txt (one shot; no history or timing)",
+            "dump [name] - atomically write the current authority + presented state to Data/dumps/<timestamp>-<name>.txt (one shot; no history or timing)",
         ),
         (
             "hitvol",

@@ -69,7 +69,7 @@ pub fn upload(
                 device
                     .wgpu_device()
                     .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                        label: Some("iw4l_upload_belt"),
+                        label: Some("jmod_upload_belt"),
                     })
             });
             return Some(UploadView::Belt(belt.belt.write_buffer(encoder, target, offset, size)));
@@ -117,7 +117,7 @@ fn flush_belt(queue: Res<RenderQueue>) {
 }
 
 pub(super) fn register(app: &mut App) {
-    if std::env::var_os("IW4L_NO_UPLOAD_BELT").is_some() {
+    if std::env::var_os("JMOD_NO_UPLOAD_BELT").is_some() {
         return;
     }
     let Some(render_app) = app.get_sub_app_mut(RenderApp) else {

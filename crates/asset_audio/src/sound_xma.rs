@@ -20,7 +20,7 @@ pub fn decode_xma_wave(wave: &[u8], channels: u32, rate: u32) -> Result<Vec<u8>,
     if let Some(pcm) = asset_transport::cache_get("xma_pcm", &key).filter(|pcm| valid(pcm)) {
         return Ok(pcm);
     }
-    let executable = std::env::var_os("IW4L_FFMPEG").unwrap_or_else(|| "ffmpeg".into());
+    let executable = std::env::var_os("JMOD_FFMPEG").unwrap_or_else(|| "ffmpeg".into());
     let mut child = Command::new(executable)
         .args([
             "-nostdin",

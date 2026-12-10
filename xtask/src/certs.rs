@@ -228,12 +228,12 @@ fn set_mode(_path: &Path, _mode: u32) -> Res<()> {
     Ok(())
 }
 
-/// `cargo xtask certs <host>` — the release CA named by `IW4L_RELEASE_KEY`.
+/// `cargo xtask certs <host>` — the release CA named by `JMOD_RELEASE_KEY`.
 pub fn run_cli(env: &crate::dotenv::Env, args: &[String]) -> Res<()> {
     let host = args
         .first()
         .ok_or("usage: cargo xtask certs <host>")?
         .clone();
-    let dir = env.require("IW4L_RELEASE_KEY")?;
+    let dir = env.require("JMOD_RELEASE_KEY")?;
     Ca::new(PathBuf::from(dir)).ensure(&San::WithHost(host))
 }
