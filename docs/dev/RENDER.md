@@ -54,3 +54,25 @@ crossing is the adapter inside `render`, while `session` stands the match up and
 
 Film vision presets come out of the map and common fastfiles; `visionSetNaked` and
 `visionReset` on the console drive `FilmVisionView` between them over a transition.
+
+## Fog: sun-fog shaders on maps without sun fog
+
+MW2's `dfog` shaders take their fog density only from the sun-fog row
+(`CODE_FOG_SUN_CONSTS`), with the start and max-opacity cap from `CODE_FOG`. They
+draw many static models and the unlit world sets (`wc_unlit_replace_lin` uses them in
+every lit slot) even when `DrawMethodDfog` is false. So on a map without sun fog,
+`produce_frame_fog` fills the sun-fog rows from the plain fog. Zeroing them left those
+surfaces unfogged in front of fogged world geometry (favela's skyline looked washed out,
+kneedeep's treeline drew as dark shapes). COD4/WaW `wc_unlit*`/`mc_unlit*` sets also need
+`GFXS0_SRGBWRITEENABLE` (`iw3_gamma_write`), since they run MW2's `_lin` shaders.
+
+Known issues, still open:
+- mp_kneedeep: the rice-paddy water draws black (seen from `tp 375 -2066 520 0 5`).
+- WaW height fog: `dfog` shaders get the density at the eye only and do not thin the
+  fog with altitude, as the plain shaders do (`sm3_height_fog`).
+- mp_roundhouse: large black holes in the ground. They may be fixed by the unlit sRGB
+  change; not checked at that spot.
+- mp_radiation: green/blue checkered fallback materials.
+- Graphics settings: no texture-quality, anisotropy, MSAA, specular or normal-map options.
+  AF is the retail 4x table, MSAA is Bevy's camera default (4x), and the windowed size is
+  set in physical pixels (1600x900 is small on a Retina display).

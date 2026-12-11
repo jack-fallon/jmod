@@ -358,13 +358,32 @@ pub fn produce_frame_fog(
 
     match fog.sun.as_ref() {
         Some(sun) => produce_iw4_sun_fog(sources, fog.density(), sun),
-        // Sun-fog materials still read these: give them a sun fog of nothing.
-        None => produce_no_sun_fog(sources),
+        // Without sun fog the sun-fog shaders must draw the plain fog: MW2's
+        // unlit world sets (`wc_unlit_*_lin`) put `vertcol_simple_dfog` in
+        // their plain lit slots too, and that shader takes its density from
+        // the sun-fog row only. A sun fog of nothing drew WaW's treeline
+        // cards and other unlit world surfaces with no fog at all, sharp
+        // dark shapes in front of fogged hills.
+        None => produce_iw4_sun_fog(sources, fog.density(), &plain_fog_as_sun_fog(fog)),
     }
     if !r_fog_enabled {
         sources.set_constant_rows(CODE_FOG, &[float4_bits([0.0, 1.0, 0.0, 0.0])]);
+        produce_no_sun_fog(sources);
     }
     Ok(())
+}
+
+/// The plain fog as a sun fog: the fog's own colour and full strength, so
+/// the sun-fog shaders blend exactly the plain fog (the sun term equals the
+/// plain one whatever the angle).
+fn plain_fog_as_sun_fog(fog: &assets::ExpFog) -> assets::SunFog {
+    assets::SunFog {
+        color_rgb: fog.color_rgb,
+        sun_dir: [0.0, 0.0, 1.0],
+        begin_angle_deg: 0.0,
+        end_angle_deg: 0.0,
+        scale: 1.0,
+    }
 }
 
 /// WaW height fog: the IW4 fog row with `x` = 1 / half-height, which the

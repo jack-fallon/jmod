@@ -2138,9 +2138,17 @@ pub(crate) fn graph_slots_bind_model_lighting_const(slots: &[Option<OwnedTechniq
 /// gamma. COD4 lit in gamma space and never sets that bit, so a COD4
 /// material drawn with MW2's lit techniques came out squared (a mid-grey
 /// 0.5 shown as 0.25). Lit COD4 materials get the bit their MW2 technique
-/// expects.
+/// expects. So do the unlit world and model sets, which are drawn with
+/// MW2's `*_unlit_*_lin` sets: those square the colour map and write linear
+/// colour as well. Without the bit WaW's treeline cards and COD4's unlit
+/// signs came out near black (0.5 grey shown as 0.21).
 fn iw3_gamma_write(technique_set: &str, mut table: Vec<[u32; 2]>) -> Vec<[u32; 2]> {
     let name = technique_set.strip_prefix(',').unwrap_or(technique_set);
+    // MW2's distance-falloff unlit set has no `_lin` twin; leave it alone.
+    let unlit_lin = (matches!(name, "wc_unlit" | "mc_unlit")
+        || name.starts_with("wc_unlit_")
+        || name.starts_with("mc_unlit_"))
+        && !name.starts_with("wc_unlit_distfalloff");
     // WaW's blended world shaders (`l_sm_<layer>_<layer>`) are lit too.
     if name.starts_with("wc_l_")
         || name.starts_with("mc_l_")
@@ -2148,6 +2156,7 @@ fn iw3_gamma_write(technique_set: &str, mut table: Vec<[u32; 2]>) -> Vec<[u32; 2
         || name.starts_with("mc_ambient")
         || name == "mc_treecanopy"
         || name == "wc_sky"
+        || unlit_lin
     {
         for bits in &mut table {
             bits[0] |= crate::material_draw::GFXS0_SRGBWRITEENABLE;
