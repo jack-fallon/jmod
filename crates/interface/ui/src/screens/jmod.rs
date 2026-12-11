@@ -117,6 +117,12 @@ pub(super) fn rewrite_main(mut screen: Screen, maps: &[String], setup: Option<&G
             assets::minecraft_map::ZONE.to_owned(),
         ))],
     );
+    insert_main_button(
+        &mut screen,
+        "main/ssx",
+        "SSX",
+        vec![ScreenCmd::Emit(UiIntent::LoadMap(format!("ssx:{}", frame::SSX_MENU_ZONE)))],
+    );
     insert_main_button_below(
         &mut screen,
         "main/classes",

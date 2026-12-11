@@ -56,6 +56,8 @@ mod snapshot;
 mod sound_alias_cs;
 pub mod spawn;
 mod step;
+#[cfg(test)]
+mod move_style_tests;
 mod trickshot;
 pub mod t5_destructible;
 mod use_object;

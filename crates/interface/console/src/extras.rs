@@ -39,7 +39,7 @@ pub(crate) fn sync_extras(
     mut gun: ResMut<CgGunOffset>,
 ) {
     let preview = menu.skin_preview();
-    set_cg_third_person(settings.third_person || preview);
+    set_cg_third_person(settings.third_person || preview || extras.force_third_person);
     if extras.skin_preview != preview {
         extras.skin_preview = preview;
     }

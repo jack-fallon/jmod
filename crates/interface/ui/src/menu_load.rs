@@ -110,11 +110,25 @@ pub(crate) fn begin_map_from_menu(
     game_setup: Res<crate::menu::GameSetupDraft>,
     mut lobby_bots: ResMut<PendingLobbyBots>,
     mut lobby_teams: ResMut<LobbyTeams>,
+    mut ssx: Option<ResMut<frame::SsxMode>>,
 ) {
     let Some(requested) = pending.0.take() else {
         return;
     };
     commands.insert_resource(game_setup.selected_mode);
+    // The main menu's SSX: its map as Sandbox, on the board at the run.
+    let requested = match requested.strip_prefix("ssx:") {
+        Some(zone) => {
+            if let Some(mode) = sim::HostGameModeSelection::from_token("sandbox") {
+                commands.insert_resource(mode);
+            }
+            if let Some(ssx) = ssx.as_deref_mut() {
+                ssx.launch = true;
+            }
+            zone.to_owned()
+        }
+        None => requested,
+    };
     // Game Setup's limits, read by the match bootstrap on this machine.
     sim::rules::set_lobby_limits(sim::rules::LobbyLimits {
         score_limit: game_setup.score_limit(),

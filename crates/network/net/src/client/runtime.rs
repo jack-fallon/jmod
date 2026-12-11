@@ -822,11 +822,12 @@ fn pad_look_with_assist(
 }
 
 pub fn sample_client_input(
-    (skate, mut minecraft, faith, portal): (
+    (skate, mut minecraft, faith, portal, gear): (
         Option<Res<frame::SkateMode>>,
         Option<ResMut<frame::MinecraftUi>>,
         Option<Res<frame::FaithMode>>,
         Option<Res<frame::PortalMode>>,
+        Option<Res<frame::GearInput>>,
     ),
     time: Res<Time>,
     mut actions: ResMut<ClientActionInput>,
@@ -1187,6 +1188,10 @@ pub fn sample_client_input(
         cmd.buttons &= !(playerstate_iw4::buttons::ATTACK
             | playerstate_iw4::buttons::ADS
             | playerstate_iw4::buttons::THROW);
+    }
+    // The grappling hook's key (`grapple on`).
+    if gear.as_ref().is_some_and(|g| g.grapple_held()) {
+        cmd.buttons |= playerstate_iw4::buttons::GRAPPLE;
     }
     // Skate and Faith Runner move the player themselves.
     if skate.as_ref().is_some_and(|s| s.active) || faith.as_ref().is_some_and(|f| f.active) {

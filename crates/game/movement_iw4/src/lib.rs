@@ -15,6 +15,7 @@ mod drop_timers;
 mod events;
 mod footstep;
 mod friction;
+mod gear;
 mod ground;
 mod integrate;
 mod is_in_air;
@@ -29,6 +30,7 @@ mod slide;
 mod snap;
 mod sprint;
 mod stance;
+mod styles;
 mod viewangles;
 mod walk;
 
@@ -60,6 +62,9 @@ pub use footstep::{
     surface_type_name, surface_type_to_name,
 };
 pub use friction::pm_friction;
+pub use gear::{
+    CHUTE_SINK, GRAPPLE_PULL_SPEED, GRAPPLE_RANGE, Grapple, gear_move, grip as grapple_grip,
+};
 pub use ground::complete_ground_trace;
 pub use integrate::pm_predict_integrate;
 pub use is_in_air::pm_is_in_air;
@@ -113,6 +118,10 @@ pub use stance::{
     CROUCH_MAXS_Z, PMF_CROUCH, PMF_PRONE, PRONE_MAXS_Z, STAND_MAXS_Z, StanceChange, StanceSurface,
     pm_sync_stance_tail, pm_update_stance_flags, pm_update_stance_target, pm_update_view_height,
     stance_speed_scale, stance_surface_type, view_height, view_height_lerp_duration,
+};
+pub use styles::{
+    MoveStyle, StyleState, WallRun, style_move, CS_AIR_ACCELERATE, CS_JUMP_HEIGHT, CS_MAX_SPEED,
+    PILOT_SPEED_SCALE, WALL_RUN_MAX_MS, WALL_RUN_SPEED,
 };
 pub use viewangles::{ANGLE2SHORT, SHORT2ANGLE, ViewAngleClamp, pm_update_view_angles};
 pub use walk::{WalkMoveContext, pm_walk_move};

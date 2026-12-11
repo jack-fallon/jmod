@@ -1,0 +1,7 @@
+{
+	"view": "ava_options",
+	"dataproviders":
+	[
+		"avaoptions"
+	]
+}

@@ -7,6 +7,8 @@ use bevy::prelude::*;
 pub struct VehicleMode {
     /// Driving this frame (in a car, alive, hosting the match).
     pub active: bool,
+    /// The vehicle rides open (a snowmobile): the driver is drawn on it.
+    pub rider_visible: bool,
     /// The Sandbox prop being driven.
     pub prop: Option<u32>,
     /// Where the driven car is this frame (origin, IW4 angles): drawn from

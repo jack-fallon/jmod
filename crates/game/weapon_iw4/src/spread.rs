@@ -288,3 +288,44 @@ fn blend_hip_spread(view_height_current: f32, weap: &WeaponSpreadFacts) -> (f32,
         (min, max)
     }
 }
+
+/// jmod's Counter-Strike mode: how much of the weapon's hip spread a shot
+/// gets. Standing still is tighter than MW2's hip fire but not dead on
+/// (crouched a little better), running opens it up to the full hip spread,
+/// and in the air it is wild. A scoped weapon (a sniper) fired from the hip
+/// is always wide, as in CS.
+pub fn counter_strike_spread_factor(velocity: [f32; 3], ground_entity_num: i32, e_flags: u32, scoped: bool) -> f32 {
+    if ground_entity_num == playerstate_iw4::ENTITYNUM_NONE {
+        return 2.5;
+    }
+    if scoped {
+        return 1.6;
+    }
+    let speed = libm::sqrtf(velocity[0] * velocity[0] + velocity[1] * velocity[1]);
+    let still = if e_flags & playerstate_iw4::eflags::DUCK != 0 { 0.3 } else { 0.45 };
+    still + (1.0 - still) * (speed / 250.0).clamp(0.0, 1.2)
+}
+
+/// Counter-Strike mode's spread for a shot of `degrees` (the weapon's own):
+/// from the hip, [`counter_strike_spread_factor`]; scoped in (only scoped
+/// weapons can aim in this mode), dead on standing still, opening up to the
+/// hip's widest at a run, and wild in the air.
+pub fn counter_strike_spread_degrees(
+    degrees: f32,
+    cone_max: f32,
+    ads_frac: f32,
+    scoped: bool,
+    velocity: [f32; 3],
+    ground_entity_num: i32,
+    e_flags: u32,
+) -> f32 {
+    if scoped && ads_frac >= 1.0 {
+        if ground_entity_num == playerstate_iw4::ENTITYNUM_NONE {
+            return cone_max * 1.5;
+        }
+        let speed = libm::sqrtf(velocity[0] * velocity[0] + velocity[1] * velocity[1]);
+        let moving = ((speed - 40.0) / 210.0).clamp(0.0, 1.2);
+        return degrees + cone_max * moving;
+    }
+    degrees * counter_strike_spread_factor(velocity, ground_entity_num, e_flags, scoped)
+}

@@ -38,10 +38,10 @@ pub use settings::{
     HUD_STYLES, HudColorSlot, KILL_SOUNDS, MENU_THEME_NX1, MENU_THEMES, ModelDetail, PAD_AIM_ASSIST, PAD_AIM_ASSIST_STRENGTH, PAD_AIM_ASSIST_STRENGTH_SCALE,
     PAD_BUTTON_LAYOUTS, PAD_CURVES, PAD_SENSITIVITY_PRESETS, PAD_STICK_LAYOUTS,
     pad_sensitivity_preset,
-    PROMPT_GLYPHS,
+    PROMPT_GLYPHS, UI_FONT_SIZE_DEFAULT, UI_FONT_SIZES,
 };
 pub use ui_sound::{UiPlayMusic, UiPlaySound, UiStopMusic, register_ui_sound};
-pub use view_extras::ViewExtras;
+pub use view_extras::{GearInput, ViewExtras};
 
 pub mod faith;
 pub use faith::{FaithMode, FaithView};
@@ -53,5 +53,7 @@ pub mod skate;
 pub use skate::SkateMode;
 pub mod vehicle;
 pub use vehicle::VehicleMode;
+pub mod ssx;
+pub use ssx::{SSX_MENU_ZONE, SSX_RUNS, SsxMode, SsxRun};
 pub mod minecraft_ui;
 pub use minecraft_ui::{InventoryPuppet, McClick, McSlot, McStack, MinecraftUi};

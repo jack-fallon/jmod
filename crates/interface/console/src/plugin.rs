@@ -315,10 +315,13 @@ impl Plugin for ConsolePlugin {
             (
                 crate::debug_move::update_skate_overlay,
                 crate::debug_move::update_faith_overlay,
-                crate::debug_move::update_skate_sticks,
+                crate::debug_move::update_ssx_callouts,
                 crate::physgun_beam::update_physgun_beams,
                 crate::physgun_beam::update_physgun_hint,
                 crate::web_line::update_web_line,
+                crate::chute_line::update_chute_line,
+                crate::rope_line::update_rope_line,
+                crate::speed_lines::update_speed_lines,
                 crate::portal_overlay::update_portal_overlay,
             )
                 .in_set(ClientSet::Ui),
@@ -593,11 +596,12 @@ fn publish_client_action_input(
     binds: Res<KeyBinds>,
     mut scripted: ResMut<ConsoleInputState>,
     console: Res<ConsoleState>,
-    (menu, minecraft, mut faith, mut vehicle): (
+    (menu, minecraft, mut faith, mut vehicle, mut ssx): (
         Res<MenuEnabled>,
         Option<Res<frame::MinecraftUi>>,
         Option<ResMut<frame::FaithMode>>,
         Option<ResMut<frame::VehicleMode>>,
+        Option<ResMut<frame::SsxMode>>,
     ),
     mut hud_input: ResMut<frame::HudInputView>,
     settings: Res<frame::GameSettings>,
@@ -647,6 +651,10 @@ fn publish_client_action_input(
     if let Some(vehicle) = vehicle.as_deref_mut() {
         vehicle.input_blocked = console.open || menu.0 || overlay_open || spawn_menu.open;
     }
+    if let Some(ssx) = ssx.as_deref_mut() {
+        ssx.input_blocked = console.open || menu.0 || overlay_open || spawn_menu.open;
+    }
+    extras.gear_blocked = console.open || menu.0 || overlay_open || spawn_menu.open;
     // Elsewhere the board comes from the menus; the Minecraft world keeps J.
     if minecraft.as_ref().is_some_and(|ui| ui.active)
         && !skate.input_blocked
@@ -1617,6 +1625,9 @@ fn setup_console(
     crate::debug_move::spawn_showpos_hud(&mut commands, font.clone());
     crate::physgun_beam::spawn_physgun_beams(&mut commands, font.clone());
     crate::web_line::spawn_web_line(&mut commands);
+    crate::chute_line::spawn_chute_line(&mut commands);
+    crate::rope_line::spawn_rope_line(&mut commands);
+    crate::speed_lines::spawn_speed_lines(&mut commands);
     crate::portal_overlay::spawn_portal_overlay(&mut commands, font.clone());
     crate::mod_menu::spawn_mod_menu(&mut commands, font.clone());
     crate::trickshot_menu::spawn_trickshot_menu(&mut commands, font.clone());

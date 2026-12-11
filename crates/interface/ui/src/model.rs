@@ -193,6 +193,7 @@ pub enum SettingKey {
     PadDeadzoneLeft,
     PadDeadzoneRight,
     UiFont,
+    UiFontSize,
     FontHud,
     FontScoreboard,
     FontPopups,

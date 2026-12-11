@@ -14,6 +14,13 @@ use bevy::prelude::*;
 use crate::GameUiFont;
 
 static CUSTOM_FONT: AtomicBool = AtomicBool::new(false);
+/// Menu Font Size, percent.
+static FONT_SIZE_PERCENT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(100);
+
+/// How much to scale menu text drawn in a picked font.
+pub(crate) fn custom_font_scale() -> f32 {
+    f32::from(FONT_SIZE_PERCENT.load(Ordering::Relaxed)) / 100.0
+}
 
 /// True while the player picked a font: menus draw text with it instead of
 /// the retail atlas.
@@ -244,6 +251,11 @@ pub(crate) fn apply_font_choice(
     mut applied: Local<Option<String>>,
     mut builtin: Local<Option<Handle<Font>>>,
 ) {
+    let percent = frame::UI_FONT_SIZES
+        .get(usize::from(settings.ui_font_size))
+        .copied()
+        .unwrap_or(100);
+    FONT_SIZE_PERCENT.store(percent, Ordering::Relaxed);
     let Some(game_font) = game_font.as_deref_mut() else {
         return;
     };

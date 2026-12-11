@@ -157,6 +157,10 @@ pub(crate) fn apply_fall_damage(world: &mut FrameWorld, tick: Tick, id: ClientId
     if world.bootstrap_ref().kind == gamemode_iw4::GameModeKind::Sandbox {
         return;
     }
+    // Wall runs and bhops land hard all the time.
+    if !world.physics().style.fall_damage() {
+        return;
+    }
     let Some(ps) = world.player(id).copied() else {
         return;
     };

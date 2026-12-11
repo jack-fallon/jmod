@@ -878,6 +878,10 @@ pub fn publish_fpv_dobj_pose(
     }
 }
 
+/// Counter-Strike mode's viewmodel: forward, right, up (inches) on top of
+/// the player's own `cg_gun` offset.
+const CS_GUN_OFFSET: [f32; 3] = [2.5, 1.5, -1.5];
+
 #[allow(clippy::too_many_arguments)]
 pub fn apply_fpv_placement(
     clock: Res<CgFrameClock>,
@@ -965,7 +969,9 @@ pub fn apply_fpv_placement(
     let bob_inputs = WeaponBobInputs {
         ads_bob_factor_at_0x330: facts.ads_bob_factor_at_0x330,
     };
-    let xyspeed = {
+    let xyspeed = if extras.cs_view && ps.ground_entity_num == playerstate_iw4::ENTITYNUM_NONE {
+        0.0
+    } else {
         let vx = ps.velocity[0];
         let vy = ps.velocity[1];
         vec3_length([vx, vy, 0.0])
@@ -1026,9 +1032,12 @@ pub fn apply_fpv_placement(
         // Fade the offset out while aiming down sights so the sights stay true.
         apply_cg_gun_offset_view(
             contrib.origin,
-            cg_gun
-                .xyz()
-                .map(|axis| axis * (1.0 - ps.f_weapon_pos_frac.clamp(0.0, 1.0))),
+            {
+                // Counter-Strike holds the gun further out, right and low.
+                let cs = if extras.cs_view { CS_GUN_OFFSET } else { [0.0; 3] };
+                let gun = cg_gun.xyz();
+                std::array::from_fn(|axis| (gun[axis] + cs[axis]) * (1.0 - ps.f_weapon_pos_frac.clamp(0.0, 1.0)))
+            },
         ),
         kick.viewweapon_land_view,
     );

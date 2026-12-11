@@ -169,6 +169,11 @@ pub(crate) fn build_map(mut prepared: PreparedMatch, name: String, map: layout::
         .collect();
 
     let fallback = largest_flat_material(&host);
+    // Layout aid: every world material of the host, to pick looks from.
+    if std::env::var_os("JMOD_SANDBOX_LIST_MATERIALS").is_some() {
+        let all: Vec<&str> = names.names.iter().filter_map(|n| n.as_deref()).filter(|n| n.starts_with("wc/")).collect();
+        diag::info!(World, "sandbox: host materials ({}): {}", all.len(), all.join(" "));
+    }
     let mut styles: HashMap<String, SurfaceStyle> = HashMap::new();
     let looks = map
         .blocks

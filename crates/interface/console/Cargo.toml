@@ -30,6 +30,7 @@ lighting_iw4.workspace = true
 png.workspace = true
 replay = { path = "../../game/replay" }
 sim = { path = "../../game/sim" }
+movement_iw4.workspace = true
 gamemode_iw4.workspace = true
 bots = { path = "../../game/bots" }
 hud = { path = "../hud" }

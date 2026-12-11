@@ -133,7 +133,7 @@ pub use spread::{
     SpreadCone, SpreadOverrideState, VIEWHEIGHT_CROUCH_SEAM, VIEWHEIGHT_PRONE,
     VIEWHEIGHT_PRONE_SPAN, VIEWHEIGHT_STAND_SPAN, WeaponAimSpreadDecayFacts, WeaponSpreadFacts,
     bg_get_spread_for_weapon, fire_weapon_spread_degrees, perk_weap_spread_multiplier,
-    pm_add_aim_spread_fire, pm_adjust_aim_spread_scale,
+    pm_add_aim_spread_fire, pm_adjust_aim_spread_scale, counter_strike_spread_factor, counter_strike_spread_degrees,
 };
 pub use sprint::{PMF_SPRINTING, pm_weapon_advance_sprint, pm_weapon_check_for_sprint};
 pub use sway::{

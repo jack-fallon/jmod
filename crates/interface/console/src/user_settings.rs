@@ -279,6 +279,7 @@ fn serialize_settings(settings: &frame::GameSettings, binds: &KeyBinds) -> Strin
         format!("pad_deadzone_left={:.2}", settings.pad_deadzone_left),
         format!("pad_deadzone_right={:.2}", settings.pad_deadzone_right),
         format!("ui_font={}", settings.ui_font.replace(['\n', '\r'], " ")),
+        format!("ui_font_size={}", settings.ui_font_size),
         format!("font_hud={}", settings.font_hud.replace(['\n', '\r'], " ")),
         format!(
             "font_scoreboard={}",
@@ -470,6 +471,11 @@ fn parse_settings(source: &str, settings: &mut frame::GameSettings, binds: &mut 
                 }
             }
             "ui_font" => settings.ui_font = value.to_owned(),
+            "ui_font_size" => {
+                if let Ok(index) = value.parse::<u8>() {
+                    settings.ui_font_size = index.min(frame::UI_FONT_SIZES.len() as u8 - 1);
+                }
+            }
             "font_hud" => settings.font_hud = value.to_owned(),
             "font_scoreboard" => settings.font_scoreboard = value.to_owned(),
             "font_popups" => settings.font_popups = value.to_owned(),

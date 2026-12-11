@@ -201,7 +201,12 @@ fn spawn_widget(
         }
         label = wrapped;
     }
-    let font_px = (widget.style.text_scale * 48.0 * contain).clamp(8.0, 64.0);
+    let font_scale = if crate::font_choice::custom_font_active() {
+        crate::font_choice::custom_font_scale()
+    } else {
+        1.0
+    };
+    let font_px = (widget.style.text_scale * 48.0 * contain * font_scale).clamp(6.0, 64.0);
     let unsupported = matches!(widget.content, Content::Unsupported { .. });
     let mut node = parent.spawn((
         Node {

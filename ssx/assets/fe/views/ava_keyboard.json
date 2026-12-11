@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "view": "ava_keyboard",
+  "layer": "popup",
+  "stage": [1280, 720],
+  "frame_rate": 30,
+  "imports": [
+    {"name": "Panel", "url": "components/Panel.swf", "symbol": "components.Panel"},
+    {"name": "GridMenu", "url": "components/GridMenu.swf", "symbol": "components.GridMenu"},
+    {"name": "Highlight", "url": "components/Highlight.swf", "symbol": "components.Highlight"},
+    {"name": "Callouts", "url": "components/ButtonCalloutBar.swf", "symbol": "components.ButtonCalloutBar"}
+  ],
+  "symbols": [
+    {"name": "AvaKeyboardKey", "export": true,
+      "cell": {"text": "txtKey", "highlight": "mcHighlight", "width": 88, "height": 50},
+      "children": [
+        {"instance": "mcFace", "x": 2, "y": 2, "rect": {"width": 84, "height": 42, "color": "#061722c8"}},
+        {"instance": "mcHighlight", "symbol": "Highlight", "y": 1.2},
+        {"instance": "txtKey", "x": 0, "y": 8, "text": {"font": "DIN Engschrift Std", "size": 22,
+          "color": "#c3fdf9", "align": "center", "width": 88, "height": 30}}
+      ]},
+    {"name": "AvaKeyboard", "export": true, "children": [
+      {"instance": "mcBackdrop", "rect": {"width": 1280, "height": 720, "color": "#000000d9"}},
+      {"instance": "mcPanel", "symbol": "Panel", "x": 167, "y": 140},
+      {"instance": "txtTitle", "x": 191, "y": 152, "text": {"font": "DIN Engschrift Std", "size": 30,
+        "color": "#b8f3ff", "width": 898, "height": 40}},
+      {"instance": "mcEntryBack", "x": 191, "y": 200, "rect": {"width": 898, "height": 54, "color": "#061722c8"}},
+      {"instance": "txtEntry", "x": 203, "y": 207, "text": {"font": "DIN Mittelschrift Std", "size": 30,
+        "color": "#ffffff", "width": 750, "height": 42}},
+      {"instance": "txtCount", "x": 965, "y": 215, "text": {"font": "DIN Engschrift Std", "size": 20,
+        "color": "#6eb7c6", "align": "right", "width": 112, "height": 30}},
+      {"instance": "mcKeys", "symbol": "GridMenu", "x": 191, "y": 266},
+      {"instance": "txtNote", "x": 191, "y": 474, "text": {"font": "DIN Engschrift Std", "size": 20,
+        "color": "#8fd3e0", "width": 898, "height": 56, "multiline": true, "wrap": true}},
+      {"instance": "mcCallouts", "symbol": "Callouts", "x": 191, "y": 548}
+    ]}
+  ],
+  "view_symbol": {"symbol": "AvaKeyboard"},
+  "logic": {
+    "input_priority": "popup",
+    "consume_unmapped": true,
+    "data": ["ava_keyboard", "ava_keyboard_keys", "ava_keyboard_keys_index"],
+    "texts": [
+      {"target": "txtTitle", "data": "ava_keyboard", "field": "title"},
+      {"target": "txtEntry", "data": "ava_keyboard", "field": "text"},
+      {"target": "txtCount", "data": "ava_keyboard", "field": "count"},
+      {"target": "txtNote", "data": "ava_keyboard", "field": "note"}
+    ],
+    "menus": [
+      {"target": "mcKeys", "columns": 10, "rows": 4, "cell_width": 88, "cell_height": 46, "spacing_x": 2,
+        "spacing_y": 4, "wrap": true, "data": "ava_keyboard_keys", "index": "ava_keyboard_keys_index",
+        "cell": "AvaKeyboardKey"}
+    ],
+    "panels": [{"target": "mcPanel", "width": 946, "height": 452, "dimmer": 100}],
+    "callouts": {"target": "mcCallouts", "buttons": [
+      {"icon": "CALLOUT_ADVANCE", "label": "TXT_AVA_KEYBOARD_TYPE"},
+      {"icon": "CALLOUT_FACE_BUTTON_TERTIARY", "label": "TXT_AVA_KEYBOARD_DELETE"},
+      {"icon": "CALLOUT_FACE_BUTTON_QUATERNARY", "label": "TXT_AVA_KEYBOARD_CAPS"},
+      {"icon": "CALLOUT_L2", "label": "TXT_AVA_KEYBOARD_SYMBOLS"},
+      {"icon": "CALLOUT_START", "label": "TXT_AVA_KEYBOARD_DONE"},
+      {"icon": "CALLOUT_BACK", "label": "TXT_AVA_KEYBOARD_CANCEL"}
+    ]},
+    "inputs": [
+      {"key": "DPAD_UP", "menu": "mcKeys", "do": "up"},
+      {"key": "DPAD_DOWN", "menu": "mcKeys", "do": "down"},
+      {"key": "DPAD_LEFT", "menu": "mcKeys", "do": "left"},
+      {"key": "DPAD_RIGHT", "menu": "mcKeys", "do": "right"},
+      {"key": "LAS_UP", "menu": "mcKeys", "do": "up"},
+      {"key": "LAS_DOWN", "menu": "mcKeys", "do": "down"},
+      {"key": "LAS_LEFT", "menu": "mcKeys", "do": "left"},
+      {"key": "LAS_RIGHT", "menu": "mcKeys", "do": "right"},
+      {"key": "ADVANCE", "menu": "mcKeys", "do": "advance"},
+      {"key": "BACK", "action": "A_AvaKeyboardCancel", "sound": "menu_back"},
+      {"key": "DIGITAL_FOUR", "action": "A_AvaKeyboardDelete", "sound": "button_press_back"},
+      {"key": "DIGITAL_THREE", "action": "A_AvaKeyboardCaps", "sound": "button_press_select"},
+      {"key": "LEFT_TRIGGER", "action": "A_AvaKeyboardSymbols", "sound": "button_press_select"},
+      {"key": "LEFT_BUMPER", "action": "A_AvaKeyboardCaretLeft", "sound": "menu_highlight"},
+      {"key": "RIGHT_BUMPER", "action": "A_AvaKeyboardCaretRight", "sound": "menu_highlight"},
+      {"key": "START", "action": "A_AvaKeyboardDone", "sound": "menu_select"}
+    ]
+  }
+}

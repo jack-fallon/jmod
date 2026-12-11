@@ -3267,6 +3267,21 @@ impl SimState {
         self.mode = mode;
     }
 
+    /// The map's world model bounds (mins, maxs), if it has one.
+    pub fn world_model_bounds(&self) -> Option<([f32; 3], [f32; 3])> {
+        let model = self.content.data.clip_cmodels.models.first()?;
+        Some((
+            std::array::from_fn(|a| model.mins[a].min(model.maxs[a])),
+            std::array::from_fn(|a| model.mins[a].max(model.maxs[a])),
+        ))
+    }
+
+    /// The bottom of the map's world model (its lowest brush), if it has one.
+    pub(crate) fn world_floor_z(&self) -> Option<f32> {
+        let model = self.content.data.clip_cmodels.models.first()?;
+        Some(model.mins[2].min(model.maxs[2]))
+    }
+
     pub fn physics(&self) -> crate::PhysicsTweaks {
         self.physics
     }

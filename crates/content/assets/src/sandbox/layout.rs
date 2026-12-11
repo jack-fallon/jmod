@@ -1141,13 +1141,22 @@ pub fn is_water(look: &str) -> bool {
 
 /// The maps that ship in code, written to their file the first time they are
 /// asked for so there is always a file to copy and edit.
-pub const BUILTIN_MAPS: [&str; 5] = [
+pub const BUILTIN_MAPS: [&str; 7] = [
     SANDBOX_DEFAULT_MAP,
     "construct",
+    MOVEMENT_CITY_MAP,
+    MOVEMENT_MAP,
     FAITH_COURSE_MAP,
     SKATE_DISTRICT_MAP,
     "vacant_after_hours",
 ];
+
+/// Walls to run on, surf ramps and a slide hill for the movement styles
+/// ([`movement`]).
+pub const MOVEMENT_MAP: &str = "movement";
+
+/// The movement course over MW2's Skidrow ([`skidrow_run`]).
+pub const MOVEMENT_CITY_MAP: &str = "skidrow_run";
 
 /// Skate 3's Industrial district as a whole map ([`industrial`]).
 pub const SKATE_DISTRICT_MAP: &str = "industrial";
@@ -1159,6 +1168,8 @@ pub fn builtin(name: &str) -> Option<SandboxMap> {
     match name {
         SANDBOX_DEFAULT_MAP => Some(flatgrass()),
         "construct" => Some(construct()),
+        MOVEMENT_MAP => Some(movement()),
+        MOVEMENT_CITY_MAP => Some(skidrow_run()),
         FAITH_COURSE_MAP => Some(rooftops()),
         SKATE_DISTRICT_MAP => Some(industrial()),
         "vacant_after_hours" => Some(
@@ -1311,6 +1322,176 @@ fn block(min: [f32; 3], max: [f32; 3], look: &str) -> Block {
         ghost: false,
         ladder: false,
         ..Default::default()
+    }
+}
+
+/// Movement Playground: a yard built for the movement styles (`movestyle`).
+/// From the spawn pad (facing +x): a wall-run corridor ahead, single walls
+/// to chain wall jumps on the right, a surf ramp behind, and a long slide
+/// hill on the left; the open floor is for bhopping.
+/// Skidrow Run: the whole of MW2's Skidrow (`mp_nightshift`) with a
+/// movement course over the solid city blocks south-west of it, for the
+/// movement styles and the grapple. The blocks stand 450 to 1500 units tall
+/// on a street grid (streets at about z 192); the course joins their roofs:
+/// start on the tall block at the north (two stacked boxes beside the spawn
+/// to mantle up); a billboard to wall-run east
+/// across to the next roof; a girder ramp south down to the block below; a
+/// chimney to wall-jump up the 1488 tower; a slide bridge off it east onto a
+/// roof with a surf wedge; billboards over the streets south and east to the
+/// towers there; and a 2400-unit grapple tower at the crossroads in the
+/// middle, the highest point to parachute from. The roofs and boxes come
+/// from tracing Skidrow (`heightmap`).
+pub fn skidrow_run() -> SandboxMap {
+    // Roof heights of the blocks used (traced).
+    const A: f32 = 1232.0; // start block, x -7616..-6848, y -5056..-3904
+    // B (1152): x -6080..-5184, y -4672..-3904.
+    const E: f32 = 1040.0; // x -7616..-6592, y -6464..-5312
+    const F: f32 = 1488.0; // x -7616..-6720, y -7488..-6592
+    const G: f32 = 1232.0; // x -6464..-5568, y -7488..-6592
+    const STREET: f32 = 192.0;
+    // Shop signs tile into noise on a whole billboard: plain painted
+    // metal and brick, lit by the lamps beside them.
+    let neon_beer = "wc/me_metal_garage_door_red";
+    let sports = "wc/ship_wallmetal_painted_grey01";
+    let graffiti = "wc/ct_wall_brick_old01";
+    let storefront = "wc/facade_upper_brick_white_trim01";
+    let mut blocks = vec![
+        // A -> B: a billboard standing along the way east, over the lower
+        // block between, to run along.
+        block([-6848.0, -4016.0, A - 140.0], [-6080.0, -3984.0, A + 200.0], neon_beer),
+        // A -> E: a girder ramp down south across the street.
+        ramp([-7300.0, -5312.0, E - 16.0], [-7172.0, -5056.0, A], "grating", "+y"),
+        // E -> F: a brick wall on E's south edge facing F's north face, 128
+        // apart: wall-jump up between them to F's roof.
+        block([-7500.0, -6464.0, E], [-7000.0, -6432.0, F + 120.0], "wc/ct_wall_brick_red01"),
+        // F -> G: a slide bridge down east from F's roof onto G.
+        ramp([-6720.0, -7200.0, G - 40.0], [-6464.0, -6880.0, F], "concrete", "-x"),
+        // G -> K: a billboard over the street south, along it.
+        block([-5632.0, -7744.0, G - 80.0], [-5600.0, -7488.0, G + 220.0], sports),
+        // K -> J: a billboard over the street east, along it.
+        block([-5312.0, -7832.0, G + 60.0], [-5056.0, -7800.0, F + 160.0], graffiti),
+        // Two rooftop boxes north of the spawn, stacked: mantle up each.
+        block([-7330.0, -4100.0, A], [-7130.0, -3940.0, A + 96.0], "metal"),
+        block([-7330.0, -4020.0, A + 96.0], [-7130.0, -3940.0, A + 192.0], "metal"),
+        // B -> D: a billboard down the street south of B.
+        block([-5216.0, -4800.0, 700.0], [-5184.0, -4100.0, 1100.0], storefront),
+    ];
+    // Surf wedge on G's roof, along x.
+    let (y0, y1, top) = (-7300.0, -6980.0, G + 220.0);
+    let mid = (y0 + y1) * 0.5;
+    blocks.push(ramp([-6380.0, y0, G], [-5660.0, mid, top], "diamondplate", "+y"));
+    blocks.push(ramp([-6380.0, mid, G], [-5660.0, y1, top], "diamondplate", "-y"));
+    // The grapple tower at the crossroads, from the street up, with a roof.
+    let tower = [-6336.0, -5184.0];
+    const TOWER_TOP: f32 = 2400.0;
+    blocks.push(block(
+        [tower[0] - 96.0, tower[1] - 96.0, STREET],
+        [tower[0] + 96.0, tower[1] + 96.0, TOWER_TOP - 16.0],
+        "wc/facade_background_building_03",
+    ));
+    blocks.push(block(
+        [tower[0] - 208.0, tower[1] - 208.0, TOWER_TOP - 16.0],
+        [tower[0] + 208.0, tower[1] + 208.0, TOWER_TOP],
+        "concrete",
+    ));
+    let light = |origin: [f32; 3], colour: [f32; 3], group: &str| Light {
+        origin,
+        radius: 900.0,
+        colour,
+        intensity: 0.85,
+        group: group.to_owned(),
+    };
+    let lights = vec![
+        light([-7232.0, -4480.0, A + 200.0], [0.55, 0.75, 1.0], "Start"),
+        light([-6464.0, -4000.0, A + 150.0], [1.0, 0.35, 0.2], "Billboard"),
+        light([-7168.0, -7040.0, F + 200.0], [0.95, 0.2, 0.85], "Tower F"),
+        light([-6016.0, -7140.0, G + 300.0], [0.2, 0.9, 1.0], "Surf"),
+        light([tower[0], tower[1], TOWER_TOP + 160.0], [1.0, 0.55, 0.1], "Grapple tower"),
+        light([-5450.0, -7816.0, F], [0.4, 1.0, 0.35], "Billboards"),
+    ];
+    SandboxMap {
+        host_models: true,
+        host_edits: Vec::new(),
+        objectives: Vec::new(),
+        pickups: Vec::new(),
+        volumes: Vec::new(),
+        lights,
+        effects: Vec::new(),
+        sounds: Vec::new(),
+        settings: MapSettings::default(),
+        title: "Skidrow Run (Movement)".to_owned(),
+        host: "mp_nightshift".to_owned(),
+        blocks,
+        props: Vec::new(),
+        spawns: spawn_ring([-7232.0, -4480.0, A + 8.0], 112.0),
+        // All of Skidrow, as it is.
+        pieces: vec![Piece { from: [-1.0e6; 3], to: [1.0e6; 3], offset: [0.0; 3] }],
+        parks: Vec::new(),
+    }
+}
+
+pub fn movement() -> SandboxMap {
+    const G: f32 = 4096.0;
+    const T: f32 = 128.0;
+    const H: f32 = 1024.0;
+    let mut blocks = vec![
+        block([-G, -G, -64.0], [G, G, 0.0], "concrete"),
+        block([-G - T, -G - T, -64.0], [G + T, -G, H], "painted"),
+        block([-G - T, G, -64.0], [G + T, G + T, H], "painted"),
+        block([-G - T, -G, -64.0], [-G, G, H], "painted"),
+        block([G, -G, -64.0], [G + T, G, H], "painted"),
+        block([-256.0, -256.0, 0.0], [256.0, 256.0, 8.0], "metal"),
+    ];
+    // Wall-run corridor: two long walls 384 apart, run along either.
+    for y in [192.0, -256.0] {
+        blocks.push(block([768.0, y, 0.0], [3840.0, y + 64.0, 640.0], "plaster"));
+    }
+    // Wall-jump chain: short walls standing alternately left and right of a
+    // lane running +x, each a jump from the last.
+    for i in 0..7 {
+        let x = 768.0 + 448.0 * i as f32;
+        let y = if i % 2 == 0 { -1024.0 } else { -1600.0 };
+        blocks.push(block([x, y, 0.0], [x + 384.0, y + 48.0, 768.0], "siding"));
+    }
+    // Surf ramp: a wedge along x, each side 60 degrees; climb the ladder
+    // tower at its far end and drop onto either side.
+    let (y0, y1, top) = (-2400.0, -1984.0, 360.0);
+    let mid = (y0 + y1) * 0.5;
+    let mut left = block([-3584.0, y0, 0.0], [-768.0, mid, top], "diamondplate");
+    left.ramp = Some("+y".to_owned());
+    let mut right = block([-3584.0, mid, 0.0], [-768.0, y1, top], "diamondplate");
+    right.ramp = Some("-y".to_owned());
+    blocks.push(left);
+    blocks.push(right);
+    blocks.push(block([-3968.0, mid - 192.0, 0.0], [-3648.0, mid + 192.0, 640.0], "metal"));
+    let mut ladder = block([-3648.0, mid - 48.0, 0.0], [-3632.0, mid + 48.0, 640.0], "grating");
+    ladder.ladder = true;
+    blocks.push(ladder);
+    // Slide hill: a long gentle slope down toward +x.
+    let mut hill = block([-3584.0, 1024.0, 0.0], [-896.0, 1664.0, 384.0], "concrete");
+    hill.ramp = Some("-x".to_owned());
+    blocks.push(hill);
+    blocks.push(block([-3968.0, 1024.0, 0.0], [-3584.0, 1664.0, 384.0], "concrete"));
+    let mut ladder = block([-3984.0, 1296.0, 0.0], [-3968.0, 1392.0, 384.0], "grating");
+    ladder.ladder = true;
+    blocks.push(ladder);
+    SandboxMap {
+        host_models: false,
+        host_edits: Vec::new(),
+        objectives: Vec::new(),
+        pickups: Vec::new(),
+        volumes: Vec::new(),
+        lights: Vec::new(),
+        effects: Vec::new(),
+        sounds: Vec::new(),
+        settings: MapSettings::default(),
+        title: "Movement Playground".to_owned(),
+        host: SANDBOX_DEFAULT_HOST.to_owned(),
+        blocks,
+        props: Vec::new(),
+        spawns: spawn_ring([0.0, 0.0, 8.0], 128.0),
+        pieces: Vec::new(),
+        parks: Vec::new(),
     }
 }
 

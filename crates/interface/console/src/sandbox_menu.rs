@@ -32,17 +32,21 @@ pub(crate) enum Tab {
     Weapons,
     Npcs,
     Entities,
+    /// Game modes and movement from other games: Titanfall, Counter-Strike,
+    /// Skate, Mirror's Edge, Spider-Man, Just Cause, Portal.
+    Modes,
     Utilities,
     Skins,
     Maps,
 }
 
-const TABS: [Tab; 8] = [
+const TABS: [Tab; 9] = [
     Tab::Props,
     Tab::Vehicles,
     Tab::Weapons,
     Tab::Npcs,
     Tab::Entities,
+    Tab::Modes,
     Tab::Utilities,
     Tab::Skins,
     Tab::Maps,
@@ -56,6 +60,7 @@ impl Tab {
             Tab::Weapons => "WEAPONS",
             Tab::Npcs => "NPCS",
             Tab::Entities => "ENTITIES",
+            Tab::Modes => "SANDBOX",
             Tab::Utilities => "UTILITIES",
             Tab::Skins => "SKINS",
             Tab::Maps => "MAPS",
@@ -1252,7 +1257,7 @@ fn categories(tab: Tab) -> &'static [&'static str] {
         Tab::Weapons => &WEAPON_CATEGORIES,
         Tab::Skins => &SKIN_CATEGORIES,
         Tab::Maps => &MAP_CATEGORIES,
-        Tab::Npcs | Tab::Entities | Tab::Utilities => &[],
+        Tab::Npcs | Tab::Entities | Tab::Modes | Tab::Utilities => &[],
     }
 }
 
@@ -1574,6 +1579,28 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
             label: "Care Package".to_owned(),
             item: Item::Op(SandboxOp::CarePackage),
         }],
+        Tab::Modes => vec![
+            line("Titanfall Pilot Movement", "movestyle pilot"),
+            line("Counter-Strike Mode (KZ)", "movestyle kz"),
+            line("Counter-Strike Mode (Auto-Bhop / Surf)", "movestyle bhop"),
+            line("MW2 Movement (normal)", "movestyle mw2"),
+            if skate_available {
+                line("Skateboarding (on / off)", "skate")
+            } else {
+                Tile { label: "Skateboarding (unavailable)".into(), item: Item::Disabled }
+            },
+            line("Mirror's Edge: Faith Runner (on / off)", "faith"),
+            line("Web Swinging (on / off)", "swing"),
+            line("Just Cause: Grapple + Parachute (on / off)", "grapple"),
+            line("Portal Gun (on / off)", "portalgun"),
+            line("Physics Gun", "sandbox physgun"),
+            line("Snowmobile (spawn; E to ride)", "sandbox prop vehicle_snowmobile"),
+            line("Cliffhanger: Snowmobiles (map)", "sandbox map cliffhanger"),
+            line("SSX Snowboarding (on / off)", "ssx"),
+            line("Skidrow Run (map)", "map sandbox_skidrow_run"),
+            line("Movement Playground (map)", "map sandbox_movement"),
+            line("Rooftops (map)", "map sandbox_rooftops"),
+        ],
         Tab::Utilities => vec![
             Tile {
                 label: "Undo Last Prop (Z)".to_owned(),

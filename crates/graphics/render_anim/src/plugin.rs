@@ -33,7 +33,10 @@ impl Plugin for RenderAnimPlugin {
         crate::gaps::register_render_gaps(app);
         crate::skate::register(app);
         crate::faith::register(app);
+        crate::style_cam::register(app);
+        crate::gear_view::register(app);
         crate::vehicle::register(app);
+        crate::ssx::register(app);
         crate::portal::register(app);
         crate::physgun_model::register(app);
         crate::minecraft_world::register(app);

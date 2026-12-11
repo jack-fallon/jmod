@@ -58,7 +58,14 @@ pub fn complete_ground_trace<C: CollisionBackend>(
     let velocity_dot_normal = ps.velocity[2] * trace.normal[2]
         + trace.normal[0] * ps.velocity[0]
         + ps.velocity[1] * trace.normal[1];
-    if (ps.pm_flags & 8) == 0 && ps.velocity[2] > 0.0 && 10.0 < velocity_dot_normal {}
+    // Moving up off the ground (a jump's first ticks): not on it. Without
+    // this, a 1 ms tick leaves a jump within the probe's 0.25 units, the
+    // walk's step-down puts the player back on the floor, and a running jump
+    // never leaves the ground at high frame rates (Sandbox maps).
+    if (ps.pm_flags & 8) == 0 && ps.velocity[2] > 0.0 && 10.0 < velocity_dot_normal {
+        clear_ground_state(ps, pml);
+        return;
+    }
 
     if trace.walkable != 0 && trace.contents != 0x0200_0000 {
         pml.ground_plane = 1;

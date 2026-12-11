@@ -1,0 +1,126 @@
+{
+  "format": 1,
+  "view": "ava_maps",
+  "layer": "screen",
+  "stage": [1280, 720],
+  "frame_rate": 30,
+  "imports": [
+    {"name": "Panel", "url": "components/Panel.swf", "symbol": "components.Panel"},
+    {"name": "ListMenu", "url": "components/ListMenu.swf", "symbol": "components.ListMenu"},
+    {"name": "ScrollBar", "url": "components/ScrollBar.swf", "symbol": "components.ScrollBar"},
+    {"name": "Highlight", "url": "components/Highlight.swf", "symbol": "components.Highlight"},
+    {"name": "Callouts", "url": "components/ButtonCalloutBar.swf", "symbol": "components.ButtonCalloutBar"}
+  ],
+  "symbols": [
+    {"name": "AvaMapsRow", "export": true,
+      "cell": {"texts": [
+          {"text": "txtTitle", "field": "strTitle"},
+          {"text": "txtModes", "field": "strModes"},
+          {"text": "txtBase", "field": "strBase"}],
+        "highlight": "mcHighlight", "width": 736, "height": 50, "look": "listing"},
+      "children": [
+        {"instance": "mcHighlight", "symbol": "Highlight", "y": -1.75},
+        {"instance": "txtTitle", "x": 10, "y": 7, "text": {"font": "DIN Engschrift Std", "size": 20,
+          "color": "#c3fdf9", "width": 306, "height": 30}},
+        {"instance": "txtModes", "x": 320, "y": 7, "text": {"font": "DIN Engschrift Std", "size": 20,
+          "color": "#c3fdf9", "width": 128, "height": 30}},
+        {"instance": "txtBase", "x": 452, "y": 7, "text": {"font": "DIN Engschrift Std", "size": 20,
+          "color": "#c3fdf9", "width": 274, "height": 30}}
+      ]},
+    {"name": "AvaMapsDetails", "children": [
+      {"instance": "txtTitle", "text": {"font": "DIN Engschrift Std", "size": 24, "color": "#b8f3ff",
+        "width": 282, "height": 32}},
+      {"instance": "txtPackage", "y": 32, "text": {"font": "DIN Engschrift Std", "size": 20,
+        "color": "#6eb7c6", "width": 282, "height": 28}},
+      {"instance": "txtModes", "y": 64, "text": {"font": "DIN Engschrift Std", "size": 20, "color": "#ffffff",
+        "width": 282, "height": 52, "multiline": true, "wrap": true, "html": true}},
+      {"instance": "txtBase", "y": 120, "text": {"font": "DIN Engschrift Std", "size": 20, "color": "#c3fdf9",
+        "width": 282, "height": 52, "multiline": true, "wrap": true}},
+      {"instance": "txtAbout", "y": 176, "text": {"font": "DIN Engschrift Std", "size": 20, "color": "#ffffff",
+        "width": 282, "height": 172, "multiline": true, "wrap": true}}
+    ]},
+    {"name": "AvaMapsStripes", "children": [
+      {"instance": "mcStripe0", "y": 2, "rect": {"width": 736, "height": 36, "color": "#437e8911"}},
+      {"instance": "mcStripe1", "y": 70, "rect": {"width": 736, "height": 36, "color": "#437e8911"}},
+      {"instance": "mcStripe2", "y": 137.95, "rect": {"width": 736, "height": 36, "color": "#437e8911"}},
+      {"instance": "mcStripe3", "y": 205.95, "rect": {"width": 736, "height": 36, "color": "#437e8911"}},
+      {"instance": "mcStripe4", "y": 273.95, "rect": {"width": 736, "height": 36, "color": "#437e8911"}}
+    ]},
+    {"name": "AvaMaps", "export": true, "children": [
+      {"instance": "mcHeaderPanel", "symbol": "Panel", "x": 90, "y": 219},
+      {"instance": "txtColTitle", "x": 102, "y": 226, "text": {"font": "DIN Engschrift Std", "size": 20,
+        "color": "#1b8299", "width": 306, "height": 30}},
+      {"instance": "txtColModes", "x": 412, "y": 226, "text": {"font": "DIN Engschrift Std", "size": 20,
+        "color": "#1b8299", "width": 128, "height": 30}},
+      {"instance": "txtColBase", "x": 544, "y": 226, "text": {"font": "DIN Engschrift Std", "size": 20,
+        "color": "#1b8299", "width": 274, "height": 30}},
+      {"instance": "mcTablePanel", "symbol": "Panel", "x": 92, "y": 257},
+      {"instance": "mcStripes", "symbol": "AvaMapsStripes", "x": 92, "y": 257},
+      {"instance": "mcRows", "symbol": "ListMenu", "x": 92, "y": 257},
+      {"instance": "mcScrollBar", "symbol": "ScrollBar", "x": 833, "y": 258},
+      {"instance": "txtEmpty", "x": 102, "y": 330, "text": {"font": "DIN Engschrift Std", "size": 20,
+        "color": "#c3fdf9", "align": "center", "width": 716, "height": 120, "multiline": true, "wrap": true}},
+      {"instance": "txtStatus", "x": 102, "y": 566, "text": {"font": "DIN Engschrift Std", "size": 20,
+        "color": "#c3fdf9", "width": 716, "height": 30}},
+      {"instance": "mcDetailsPanel", "symbol": "Panel", "x": 856, "y": 219},
+      {"instance": "mcDetails", "symbol": "AvaMapsDetails", "x": 872, "y": 231},
+      {"instance": "mcCallouts", "symbol": "Callouts", "x": 90, "y": 634}
+    ]}
+  ],
+  "view_symbol": {"symbol": "AvaMaps"},
+  "logic": {
+    "base": "fe_view",
+    "sd": {"scale": 0.75},
+    "data": ["ava_maps", "ava_maps_rows", "ava_maps_rows_index", "ava_maps_details", "ava_maps_window"],
+    "texts": [
+      {"target": "txtColTitle", "data": "ava_maps", "field": "colTitle"},
+      {"target": "txtColModes", "data": "ava_maps", "field": "colModes"},
+      {"target": "txtColBase", "data": "ava_maps", "field": "colBase"},
+      {"target": "txtEmpty", "data": "ava_maps", "field": "empty"},
+      {"target": "txtStatus", "data": "ava_maps", "field": "status"},
+      {"target": "mcDetails.txtTitle", "data": "ava_maps_details", "field": "title"},
+      {"target": "mcDetails.txtPackage", "data": "ava_maps_details", "field": "package"},
+      {"target": "mcDetails.txtModes", "data": "ava_maps_details", "field": "modes", "html": true},
+      {"target": "mcDetails.txtBase", "data": "ava_maps_details", "field": "base"},
+      {"target": "mcDetails.txtAbout", "data": "ava_maps_details", "field": "about"}
+    ],
+    "visibles": [{"target": "mcDetails", "data": "ava_maps_details", "field": "bShown"}],
+    "menus": [
+      {"target": "mcRows", "rows": 9, "cell_width": 736, "cell_height": 34, "spacing": 0, "wrap": false,
+        "data": "ava_maps_rows", "index": "ava_maps_rows_index", "cell": "AvaMapsRow"}
+    ],
+    "paging": {"menu": "mcRows", "setup": "A_AvaMapsSetup"},
+    "scrollbars": [{"target": "mcScrollBar", "menu": "mcRows", "length": 309, "window": "ava_maps_window"}],
+    "panels": [
+      {"target": "mcHeaderPanel", "width": 738, "height": 38, "dimmer": 60},
+      {"target": "mcTablePanel", "width": 736, "height": 340, "dimmer": 60},
+      {"target": "mcDetailsPanel", "width": 314, "height": 378, "dimmer": 60}
+    ],
+    "on_enter": {"clear_inputs": true},
+    "callouts": {"target": "mcCallouts", "buttons": [
+      {"icon": "CALLOUT_ADVANCE", "label": "TXT_AVA_MAPS_RIDE", "shown": {"data": "ava_maps", "field": "bRide"}},
+      {"icon": "CALLOUT_BACK", "label": "TXT_AVA_MAPS_BACK"},
+      {"icon": "CALLOUT_SELECT", "label": "TXT_AVA_MAPS_REFRESH"},
+      {"icon": "CALLOUT_DPAD_LR", "label": "TXT_AVA_MAPS_CHANGE_MODE",
+        "shown": {"data": "ava_maps", "field": "bModes"}},
+      {"icon": "CALLOUT_L2", "label": "TXT_AVA_MAPS_PAGE", "shown": {"data": "ava_maps", "field": "bPages"}}
+    ]},
+    "inputs": [
+      {"key": "DPAD_UP", "action": "A_AvaMapsRequestData", "param": -1},
+      {"key": "LAS_UP", "action": "A_AvaMapsRequestData", "param": -1},
+      {"key": "DPAD_DOWN", "action": "A_AvaMapsRequestData", "param": 1},
+      {"key": "LAS_DOWN", "action": "A_AvaMapsRequestData", "param": 1},
+      {"key": "LEFT_TRIGGER", "action": "A_AvaMapsPage", "param": -1, "sound": "menu_highlight"},
+      {"key": "RIGHT_TRIGGER", "action": "A_AvaMapsPage", "param": 1, "sound": "menu_highlight"},
+      {"key": "ADVANCE", "action": "A_AvaMapsRide", "sound": "menu_select"},
+      {"key": "BACK", "action": "A_AvaMapsBack", "sound": "menu_back"},
+      {"key": "SELECT", "action": "A_AvaMapsRefresh", "sound": "button_press_select"},
+      {"key": "DPAD_LEFT", "action": "A_AvaMapsMode", "param": -1, "sound": "menu_highlight"},
+      {"key": "DPAD_RIGHT", "action": "A_AvaMapsMode", "param": 1, "sound": "menu_highlight"},
+      {"key": "LAS_LEFT", "action": "A_AvaMapsMode", "param": -1, "sound": "menu_highlight"},
+      {"key": "LAS_RIGHT", "action": "A_AvaMapsMode", "param": 1, "sound": "menu_highlight"},
+      {"key": "DIGITAL_THREE", "take": true},
+      {"key": "DIGITAL_FOUR", "take": true}
+    ]
+  }
+}

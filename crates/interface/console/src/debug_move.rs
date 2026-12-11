@@ -21,23 +21,7 @@ pub(crate) struct FaithHud;
 /// The move Faith just made ("WALLRUN"), large and fading.
 #[derive(Component)]
 pub(crate) struct FaithFlash;
-/// The stick display's panel, shown while skating.
-#[derive(Component)]
-pub(crate) struct SkateSticks;
-/// A stick's dot: 0 left, 1 right.
-#[derive(Component)]
-pub(crate) struct StickDot(usize);
-/// One of the right stick's trail dots, newest first.
-#[derive(Component)]
-pub(crate) struct StickTrail(usize);
-
-/// Ring sizes and dot sizes of the stick display, in pixels.
-const STICK_RINGS: [f32; 2] = [64.0, 112.0];
-const STICK_DOTS: [f32; 2] = [14.0, 20.0];
-const STICK_TRAIL: usize = 16;
-
 pub(crate) fn spawn_showpos_hud(commands: &mut Commands, font: Handle<Font>) {
-    spawn_skate_sticks(commands);
     // Top centre: the bottom corners hold the score and ammo, the top
     // corners the minimap and frame counter.
     commands
@@ -104,6 +88,41 @@ pub(crate) fn spawn_showpos_hud(commands: &mut Commands, font: Handle<Font>) {
         ))
         .with_children(|row| {
             row.spawn((
+                SsxCallout,
+                UiLayer::Overlay,
+                Visibility::Hidden,
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+            ))
+            .with_children(|col| {
+                col.spawn((
+                    SsxTrickText,
+                    Text::new(""),
+                    TextFont {
+                        font: font.clone().into(),
+                        font_size: FontSize::Px(34.),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(1.0, 0.82, 0.25)),
+                    TextShadow::default(),
+                ));
+                col.spawn((
+                    SsxLandedText,
+                    Text::new(""),
+                    TextFont {
+                        font: font.clone().into(),
+                        font_size: FontSize::Px(40.),
+                        ..default()
+                    },
+                    TextLayout::justify(Justify::Center),
+                    TextColor(Color::WHITE),
+                    TextShadow::default(),
+                ));
+            });
+            row.spawn((
                 FaithFlash,
                 UiLayer::Overlay,
                 Visibility::Hidden,
@@ -149,6 +168,12 @@ pub(crate) fn register_debug_move_commands(registry: &mut ConsoleRegistry) {
     ));
     registry.register(crate::CommandSpec::new("vehicle_key").usage(
         "vehicle_key <forward|back|left|right|brake> <1|0> | off - hold a driving key for scripts",
+    ));
+    registry.register(crate::CommandSpec::new("ssx").usage(
+        "ssx [on|off|status|play|debug] - SSX snowboarding (play: the main menu's SSX, Cliffhanger's run): SSX (2012)'s rider physics on this map (needs your SSX files, JMOD_SSX_DISC; bare toggles)",
+    ));
+    registry.register(crate::CommandSpec::new("ssx_key").usage(
+        "ssx_key <tuck|brake|left|right|jump|boost> <1|0> | off - hold an SSX key for scripts",
     ));
     registry.register(crate::CommandSpec::new("faith_key").usage("faith_key <jump|crouch|turn|melee|forward|back|left|right> <1|0> | off - hold a Faith Runner key for scripts"));
     registry.register(crate::CommandSpec::new("skate").usage("skate [on|off|status] - local Skate gameplay (bare toggles; also in the spawn and mod menus)"));
@@ -259,7 +284,23 @@ pub(crate) fn register_debug_move_commands(registry: &mut ConsoleRegistry) {
         ),
         (
             "physics_reset",
-            "physics_reset — restore retail gravity, speed and jump",
+            "physics_reset — restore retail gravity, speed, jump and movement",
+        ),
+        (
+            "grapple",
+            "grapple [on|off] — Just Cause style grappling hook (Q / mouse 4: fire, again to let go) and parachute (jump while falling; crouch cuts it away) for everyone (needs cheats)",
+        ),
+        (
+            "heightmap",
+            "heightmap [step] — log the map's bounds and roof heights over a grid (layout aid)",
+        ),
+        (
+            "gear_key",
+            "gear_key grapple <1|0> — hold the grapple key for scripts",
+        ),
+        (
+            "movestyle",
+            "movestyle [mw2|pilot|kz|bhop] — how everyone moves: MW2, Titanfall pilot (double jump, wall run, slide), CS/KZ, CS auto-bhop (needs cheats)",
         ),
         (
             "savepos",
@@ -333,11 +374,13 @@ pub(crate) fn register_debug_move_commands(registry: &mut ConsoleRegistry) {
 }
 
 pub(crate) fn route_debug_move_commands(
-    (mut skate, mut faith, mut portal, mut vehicle): (
+    (mut skate, mut faith, mut portal, mut vehicle, mut gear, mut ssx): (
         ResMut<frame::SkateMode>,
         ResMut<frame::FaithMode>,
         ResMut<frame::PortalMode>,
         ResMut<frame::VehicleMode>,
+        Option<ResMut<frame::GearInput>>,
+        Option<ResMut<frame::SsxMode>>,
     ),
     mut events: MessageReader<ConsoleCommand>,
     mut console: ResMut<ConsoleState>,
@@ -351,6 +394,7 @@ pub(crate) fn route_debug_move_commands(
     mut seq: ResMut<net::ActionRequestIds>,
     mut look: ResMut<LookState>,
     mut dispatch: ResMut<ConsoleDispatch>,
+    mut queue: ResMut<crate::ConsoleQueue>,
 ) {
     let capacity = settings.log_capacity;
     let echo = |msg: String, console: &mut ConsoleState, line: &mut ConsoleLine| {
@@ -493,6 +537,54 @@ pub(crate) fn route_debug_move_commands(
                     &mut line,
                 ),
             },
+            "ssx" => {
+                let Some(ssx) = ssx.as_deref_mut() else {
+                    echo("ssx: not available here".into(), &mut console, &mut line);
+                    continue;
+                };
+                match cmd.args.first().map(String::as_str) {
+                    None | Some("toggle") => ssx.toggle_requested = true,
+                    Some("on") => ssx.toggle_requested = !ssx.active,
+                    Some("off") => ssx.toggle_requested = ssx.active,
+                    Some("status") => {}
+                    Some("debug") => ssx.debug = !ssx.debug,
+                    Some("play") => {
+                        // The main menu's SSX.
+                        ssx.launch = true;
+                        queue.push_line(&format!(
+                            "sandbox map {}",
+                            frame::SSX_MENU_ZONE.trim_start_matches("iw4:")
+                        ));
+                    }
+                    Some(_) => {
+                        echo("usage: ssx [on|off|status|play|debug]".into(), &mut console, &mut line);
+                        continue;
+                    }
+                }
+                echo(
+                    format!("ssx active={} {:.0} km/h — {}", ssx.active, ssx.speed_kmh, ssx.status),
+                    &mut console,
+                    &mut line,
+                );
+            }
+            "ssx_key" => {
+                const KEYS: [&str; 6] = ["tuck", "brake", "left", "right", "jump", "boost"];
+                let Some(ssx) = ssx.as_deref_mut() else { continue };
+                match (cmd.args.first().map(String::as_str), cmd.args.get(1).map(String::as_str)) {
+                    (Some("off"), None) => ssx.script_keys.clear(),
+                    (Some(key), Some(held @ ("1" | "0"))) if KEYS.contains(&key) => {
+                        ssx.script_keys.retain(|k| k != key);
+                        if held == "1" {
+                            ssx.script_keys.push(key.to_owned());
+                        }
+                    }
+                    _ => echo(
+                        "usage: ssx_key <tuck|brake|left|right|jump|boost> <1|0> | off".into(),
+                        &mut console,
+                        &mut line,
+                    ),
+                }
+            }
             "vehicle_key" => {
                 const KEYS: [&str; 5] = ["forward", "back", "left", "right", "brake"];
                 match (cmd.args.first().map(String::as_str), cmd.args.get(1).map(String::as_str)) {
@@ -794,7 +886,44 @@ pub(crate) fn route_debug_move_commands(
                 let state = if on { "ON" } else { "OFF" };
                 echo(format!("{name} {state}"), &mut console, &mut line);
             }
-            name @ ("g_gravity" | "g_speed" | "jump_height" | "noclip_speed" | "physics_reset") => {
+            // Dev aid for laying out maps over a host: the world's bounds and
+            // the first solid height down from the sky over a grid.
+            "heightmap" => {
+                let Some(world) = authority.as_deref() else {
+                    continue;
+                };
+                let n: Vec<f32> = cmd.args.iter().filter_map(|a| a.parse().ok()).collect();
+                let bounds = world.0.world_model_bounds();
+                diag::info!(World, "heightmap bounds {bounds:?}");
+                let Some((mut lo, mut hi)) = bounds else { continue };
+                // `heightmap step x0 y0 x1 y1` probes just that area.
+                if n.len() >= 5 {
+                    lo = [n[1].min(n[3]), n[2].min(n[4]), -4000.0];
+                    hi = [n[1].max(n[3]), n[2].max(n[4]), 6000.0];
+                }
+                let step = n.first().copied().unwrap_or(512.0).max(32.0);
+                let mut y = lo[1];
+                while y <= hi[1] {
+                    let mut row = String::new();
+                    let mut x = lo[0];
+                    while x <= hi[0] {
+                        let t = world.0.trace_world([x, y, hi[2] + 64.0], [x, y, lo[2] - 64.0], [0.0; 3], [0.0; 3], sim::MASK_PLAYER_SOLID);
+                        let z = hi[2] + 64.0 + (lo[2] - hi[2] - 128.0) * t.fraction;
+                        row.push_str(&format!(" {:5.0}", if t.fraction < 1.0 { z } else { -9999.0 }));
+                        x += step;
+                    }
+                    diag::info!(World, "heightmap y {y:6.0}:{row}");
+                    y += step;
+                }
+            }
+            "gear_key" => {
+                let on = cmd.args.get(1).is_some_and(|v| v == "1" || v == "on");
+                if let Some(gear) = gear.as_deref_mut() {
+                    gear.script_held = on;
+                }
+                echo(format!("gear_key grapple {}", u8::from(on)), &mut console, &mut line);
+            }
+            name @ ("g_gravity" | "g_speed" | "jump_height" | "noclip_speed" | "physics_reset" | "movestyle" | "grapple") => {
                 let Some(world) = authority.as_ref() else {
                     echo(
                         format!("{name}: not a listen host"),
@@ -809,7 +938,66 @@ pub(crate) fn route_debug_move_commands(
                 }
                 let mut physics = world.0.physics();
                 let value = cmd.args.first().and_then(|value| value.parse::<f32>().ok());
+                if name == "movestyle" && cmd.args.first().is_some_and(|a| a == "status") {
+                    let ps = world.0.player(local.0).copied();
+                    let st = world.0.client_meta(local.0).map_or_else(movement_iw4::StyleState::default, |m| m.move_style);
+                    let report = match ps {
+                        Some(ps) => format!(
+                            "movestyle status: {} origin {:?} vel {:?} hspeed {:.0} ground {} wallrun {} ({} ms) slide {} double_jump_used {} pm_flags {:#x} stance_view {} grapple {:?} chute {} bob {} events {:?}",
+                            physics.style.command(),
+                            ps.origin.map(f32::round),
+                            ps.velocity.map(f32::round),
+                            ps.velocity[0].hypot(ps.velocity[1]),
+                            ps.ground_entity_num != playerstate_iw4::ENTITYNUM_NONE,
+                            st.wall_running(),
+                            st.wall.map_or(0, |w| w.elapsed_ms),
+                            st.sliding(),
+                            st.double_jump_used,
+                            ps.pm_flags,
+                            ps.view_height_target,
+                            st.grapple.map(|g| g.anchor.map(f32::round)),
+                            st.chute,
+                            ps.bob_cycle,
+                            [ps.events_0, ps.events_1, ps.events_2, ps.events_3],
+                        ),
+                        None => "movestyle status: no player".to_owned(),
+                    };
+                    diag::info!(World, "{report}");
+                    echo(report, &mut console, &mut line);
+                    continue;
+                }
+                let style = cmd.args.first().map(|arg| movement_iw4::MoveStyle::from_command(arg));
                 match (name, value) {
+                    ("grapple", _) => {
+                        physics.gear = match cmd.args.first().map(String::as_str) {
+                            Some("on" | "1") => true,
+                            Some("off" | "0") => false,
+                            _ => !physics.gear,
+                        };
+                    }
+                    ("movestyle", _) => match style {
+                        Some(Some(style)) => physics.style = style,
+                        Some(None) => {
+                            echo(
+                                "movestyle: usage: movestyle <mw2|pilot|kz|bhop>".to_owned(),
+                                &mut console,
+                                &mut line,
+                            );
+                            continue;
+                        }
+                        None => {
+                            echo(
+                                format!(
+                                    "movestyle is {} ({}) — usage: movestyle <mw2|pilot|kz|bhop>",
+                                    physics.style.command(),
+                                    physics.style.title()
+                                ),
+                                &mut console,
+                                &mut line,
+                            );
+                            continue;
+                        }
+                    },
                     ("physics_reset", _) => physics = sim::PhysicsTweaks::default(),
                     ("g_gravity", Some(value)) => physics.gravity = value.clamp(0.0, 5000.0) as i32,
                     ("g_speed", Some(value)) => physics.speed = value.clamp(0.0, 2000.0) as i32,
@@ -845,8 +1033,13 @@ pub(crate) fn route_debug_move_commands(
                 }
                 echo(
                     format!(
-                        "physics: gravity {} speed {} jump {} noclip {}",
-                        physics.gravity, physics.speed, physics.jump_height, physics.noclip_speed
+                        "physics: gravity {} speed {} jump {} noclip {} movement {} grapple {}",
+                        physics.gravity,
+                        physics.speed,
+                        physics.jump_height,
+                        physics.noclip_speed,
+                        physics.style.title(),
+                        if physics.gear { "on" } else { "off" }
                     ),
                     &mut console,
                     &mut line,
@@ -1497,116 +1690,6 @@ fn parse_force_spawn(args: &[String]) -> Result<SpawnPick, String> {
     }
 }
 
-/// Skate's stick display, right side above the ammo counter: steering stick
-/// small, flick stick large with a fading trail so a flick's shape shows.
-fn spawn_skate_sticks(commands: &mut Commands) {
-    let ring = |size: f32| Node {
-        width: px(size),
-        height: px(size),
-        border: UiRect::all(px(3)),
-        border_radius: BorderRadius::MAX,
-        margin: UiRect::left(px(14)),
-        ..default()
-    };
-    let dot = |size: f32| Node {
-        position_type: PositionType::Absolute,
-        width: px(size),
-        height: px(size),
-        border_radius: BorderRadius::MAX,
-        ..default()
-    };
-    commands
-        .spawn((
-            SkateSticks,
-            UiLayer::Overlay,
-            Visibility::Hidden,
-            Node {
-                position_type: PositionType::Absolute,
-                right: px(28),
-                bottom: px(150),
-                align_items: AlignItems::FlexEnd,
-                padding: UiRect::all(px(10)),
-                border_radius: BorderRadius::all(px(14)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.02, 0.03, 0.04, 0.45)),
-            GlobalZIndex(19000),
-        ))
-        .with_children(|panel| {
-            for stick in 0..2 {
-                panel
-                    .spawn((
-                        ring(STICK_RINGS[stick]),
-                        BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.55)),
-                        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
-                    ))
-                    .with_children(|ring| {
-                        if stick == 1 {
-                            for i in 0..STICK_TRAIL {
-                                let size = STICK_DOTS[1] * (1.0 - i as f32 / STICK_TRAIL as f32 * 0.6);
-                                ring.spawn((
-                                    StickTrail(i),
-                                    dot(size),
-                                    BackgroundColor(Color::srgba(1.0, 0.62, 0.15, 0.0)),
-                                ));
-                            }
-                        }
-                        ring.spawn((
-                            StickDot(stick),
-                            dot(STICK_DOTS[stick]),
-                            BackgroundColor(Color::srgb(1.0, 0.78, 0.25)),
-                        ));
-                    });
-            }
-        });
-}
-
-/// Where a stick at `v` (-1..1, y up) puts a dot of `dot` px inside a ring of
-/// `ring` px with a 3 px border: the dot's top-left.
-fn stick_offset(v: [f32; 2], ring: f32, dot: f32) -> (f32, f32) {
-    let inner = ring - 6.0 - dot;
-    let len = (v[0] * v[0] + v[1] * v[1]).sqrt();
-    let v = if len > 1.0 { [v[0] / len, v[1] / len] } else { v };
-    ((v[0] * 0.5 + 0.5) * inner, (-v[1] * 0.5 + 0.5) * inner)
-}
-
-pub(crate) fn update_skate_sticks(
-    mode: Res<frame::SkateMode>,
-    mut trail: Local<std::collections::VecDeque<[f32; 2]>>,
-    mut panel: Query<&mut Visibility, With<SkateSticks>>,
-    mut dots: Query<(&StickDot, &mut Node), Without<StickTrail>>,
-    mut tails: Query<(&StickTrail, &mut Node, &mut BackgroundColor), Without<StickDot>>,
-) {
-    let shown = mode.active;
-    for mut visibility in &mut panel {
-        *visibility = if shown { Visibility::Inherited } else { Visibility::Hidden };
-    }
-    if !shown {
-        trail.clear();
-        return;
-    }
-    for (StickDot(stick), mut node) in &mut dots {
-        let (x, y) = stick_offset(mode.sticks[*stick], STICK_RINGS[*stick], STICK_DOTS[*stick]);
-        node.left = px(x);
-        node.top = px(y);
-    }
-    trail.push_front(mode.sticks[1]);
-    trail.truncate(STICK_TRAIL);
-    for (StickTrail(i), mut node, mut colour) in &mut tails {
-        let Some(&v) = trail.get(*i) else {
-            colour.0.set_alpha(0.0);
-            continue;
-        };
-        let size = STICK_DOTS[1] * (1.0 - *i as f32 / STICK_TRAIL as f32 * 0.6);
-        let (x, y) = stick_offset(v, STICK_RINGS[1], size);
-        node.left = px(x);
-        node.top = px(y);
-        // A resting stick leaves no trail; a moving one fades out behind.
-        let moving = (v[0] * v[0] + v[1] * v[1]).sqrt() > 0.15;
-        colour.0.set_alpha(if moving { 0.55 * (1.0 - *i as f32 / STICK_TRAIL as f32) } else { 0.0 });
-    }
-}
-
 /// Faith Runner's controls and temporary course or mode messages.
 pub(crate) fn update_faith_overlay(
     mode: Res<frame::FaithMode>,
@@ -1650,9 +1733,20 @@ const FAITH_FLASH_SECS: f32 = 1.4;
 
 pub(crate) fn update_skate_overlay(
     mode: Res<frame::SkateMode>,
+    ssx: Option<Res<frame::SsxMode>>,
     pad: Res<frame::NativeGamepadInput>,
     mut hud: Query<(&mut Text, &mut Visibility), With<SkateHud>>,
 ) {
+    // SSX shares the bar.
+    if let Some(ssx) = ssx.filter(|ssx| !ssx.hud.is_empty() && !mode.active && !mode.entering) {
+        for (mut text, mut visibility) in &mut hud {
+            *visibility = Visibility::Visible;
+            if **text != ssx.hud {
+                **text = ssx.hud.clone();
+            }
+        }
+        return;
+    }
     // J toggles the board only in Minecraft; elsewhere it is a menu entry.
     let off = if sim::voxel::active() { "J: get off" } else { "N > SPECIAL > Exit" };
     for (mut text, mut visibility) in &mut hud {
@@ -1668,5 +1762,61 @@ pub(crate) fn update_skate_overlay(
         } else {
             format!("SKATE | W push | S brake | A/D steer | arrows flick (Down, Up: ollie) | Q/E grab | {off}")
         };
+    }
+}
+
+
+/// SSX's trick callouts (centre): the trick in the air, then the landing.
+#[derive(Component)]
+pub(crate) struct SsxCallout;
+#[derive(Component)]
+pub(crate) struct SsxTrickText;
+#[derive(Component)]
+pub(crate) struct SsxLandedText;
+
+pub(crate) fn update_ssx_callouts(
+    ssx: Option<Res<frame::SsxMode>>,
+    mut callout: Query<&mut Visibility, With<SsxCallout>>,
+    mut trick: Query<&mut Text, (With<SsxTrickText>, Without<SsxLandedText>)>,
+    mut landed: Query<(&mut Text, &mut TextColor, &mut TextFont), (With<SsxLandedText>, Without<SsxTrickText>)>,
+) {
+    let Some(ssx) = ssx else { return };
+    let shown = ssx.active && (!ssx.trick.is_empty() || ssx.landed.is_some());
+    for mut v in &mut callout {
+        *v = if shown { Visibility::Visible } else { Visibility::Hidden };
+    }
+    for mut text in &mut trick {
+        let want = if ssx.trick.is_empty() {
+            String::new()
+        } else {
+            format!("{}  {}", ssx.trick, ssx.trick_points)
+        };
+        if **text != want {
+            **text = want;
+        }
+    }
+    for (mut text, mut colour, mut font) in &mut landed {
+        let Some((label, age, big)) = ssx.landed.as_ref() else {
+            if !text.is_empty() {
+                **text = String::new();
+            }
+            continue;
+        };
+        if **text != *label {
+            **text = label.clone();
+        }
+        // Pops in large, settles, then fades out.
+        let pop = 1.0 + 0.35 * (1.0 - (age / 0.15).min(1.0));
+        let base = if *big { 52.0 } else { 40.0 };
+        font.font_size = FontSize::Px(base * pop);
+        let fade = (2.0 * (1.0 - age / 2.2)).clamp(0.0, 1.0);
+        let rgb = if label == "BAILED" {
+            (1.0, 0.35, 0.3)
+        } else if *big {
+            (1.0, 0.82, 0.25)
+        } else {
+            (1.0, 1.0, 1.0)
+        };
+        colour.0 = Color::srgba(rgb.0, rgb.1, rgb.2, fade);
     }
 }

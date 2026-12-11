@@ -391,7 +391,7 @@ pub fn sync_camera_from_presented(
         }
         apply_fpv_lens_fov(
             &mut lenses,
-            settings.fov,
+            settings.fov + extras.style_fov_add,
             ps.pm_type,
             ps.link_flags,
             ps.e_flags,
@@ -404,7 +404,10 @@ pub fn sync_camera_from_presented(
         return;
     }
     let offset = presented.view_offset();
-    let xyspeed = {
+    let xyspeed = if extras.cs_view {
+        // Counter-Strike's camera does not bob.
+        0.0
+    } else {
         let vx = ps.velocity[0];
         let vy = ps.velocity[1];
         math_iw4::vec3_length([vx, vy, 0.0])
@@ -487,7 +490,9 @@ pub fn sync_camera_from_presented(
         ps.ground_entity_num,
         clock.time(),
     );
-    origin[2] += land_ofs;
+    if !extras.cs_view {
+        origin[2] += land_ofs;
+    }
     let delta_ms = clock.time().wrapping_sub(kick.land_time);
     kick.viewweapon_land_z = bg_viewweapon_land_origin_z(delta_ms, kick.land_change);
     kick.viewweapon_land_view = [
@@ -506,7 +511,7 @@ pub fn sync_camera_from_presented(
     let [look_yaw, look_pitch] = extras.free_look;
     let pose = WorldCameraPose {
         origin,
-        angles: [angles[0] + look_pitch, angles[1] + look_yaw, angles[2]],
+        angles: [angles[0] + look_pitch, angles[1] + look_yaw, angles[2] + extras.style_roll],
     };
     let eye = transform_from_iw_view(pose);
     for mut transform in &mut q {
@@ -522,7 +527,7 @@ pub fn sync_camera_from_presented(
     kick.last_weapon_pos_frac = ps.f_weapon_pos_frac;
     if let Some(horiz) = apply_fpv_lens_fov(
         &mut lenses,
-        settings.fov,
+        settings.fov + extras.style_fov_add,
         ps.pm_type,
         ps.link_flags,
         ps.e_flags,

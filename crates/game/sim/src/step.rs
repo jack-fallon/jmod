@@ -694,6 +694,11 @@ fn run_players_system(ecs: &mut World) {
                 cmd.rightmove = 0;
                 cmd.buttons &= playerstate_iw4::buttons::CROUCH | playerstate_iw4::buttons::PRONE;
             }
+            // Counter-Strike mode: no aiming down sights, but a scoped
+            // weapon (a sniper) still scopes in.
+            if !world.physics().style.allows_ads() && overlay_reticle == 0 {
+                cmd.buttons &= !playerstate_iw4::buttons::ADS;
+            }
             let commanded_move = cmd.forwardmove != 0 || cmd.rightmove != 0;
             let campaign_map = world.bootstrap_ref().campaign_map;
             let linked_brushes: Vec<LinkedBrushCollisionBrush> = world
@@ -722,6 +727,7 @@ fn run_players_system(ecs: &mut World) {
             let script = world.player_anim_script();
             let mantle = world.mantle_xanims();
             let applied_mt = Cell::new(None);
+            let mut style_state = world.client_meta(*id).map_or_else(movement_iw4::StyleState::default, |m| m.move_style);
             let (walking, linked_bounds, anim_movetype, view_w, primary, moved_from, moved_to) = {
                 let ps = world
                     .player_mut(*id)
@@ -738,6 +744,7 @@ fn run_players_system(ecs: &mut World) {
                     &backend,
                     mantle.as_ref(),
                     mantle.as_ref(),
+                    &mut style_state,
                 );
                 let pml = result.pml;
                 let anim_movetype = pm_footsteps_anim_move_type(
@@ -758,6 +765,7 @@ fn run_players_system(ecs: &mut World) {
                     moved_to,
                 )
             };
+            world.client_meta_mut(*id).move_style = style_state;
             world
                 .client_meta_mut(*id)
                 .input_receipt
@@ -787,6 +795,24 @@ fn run_players_system(ecs: &mut World) {
             world.link_player_area(*id, linked_bounds);
             if world.publishes_snapshot() {
                 crate::damage::apply_fall_damage(&mut world, tick, *id, fall_before);
+                // Fell out of the world (a campaign map's cliffs, a hole in
+                // a usermap): die and respawn rather than fall forever.
+                // Some maps' world bounds sit above their streets (Skidrow's
+                // say 2560): go by whichever is lower, them or the lowest
+                // spawn, well below it.
+                let lowest_spawn = world
+                    .bootstrap_ref()
+                    .spawns
+                    .iter()
+                    .map(|s| s.origin[2])
+                    .fold(f32::INFINITY, f32::min);
+                let floor = world.world_floor_z().unwrap_or(f32::INFINITY).min(lowest_spawn) - 4096.0;
+                let floor = if floor.is_finite() { floor } else { f32::NEG_INFINITY };
+                if world.player(*id).is_some_and(|ps| ps.pm_type == 0 && ps.origin[2] < floor)
+                    && world.client_meta(*id).is_some_and(|m| m.lifecycle == ClientLifecycle::Alive)
+                {
+                    kill_client(&mut world, tick, *id);
+                }
             }
 
             crate::weapon_lock::update(&mut world, *id, level_time);
@@ -1584,6 +1610,12 @@ fn apply_debug_damage(world: &mut FrameWorld, tick: Tick, id: ClientId, amount: 
     if health_after > 0 {
         return;
     }
+    kill_client(world, tick, id);
+}
+
+/// The player dies by their own hand (no attacker): debug damage, or
+/// falling out of the world.
+fn kill_client(world: &mut FrameWorld, tick: Tick, id: ClientId) {
     let life = {
         let meta = world.client_meta_mut(id);
         meta.lifecycle = ClientLifecycle::Dead;
@@ -3189,7 +3221,7 @@ fn nx1_perk_move_scales(
     ((move_scale, ads_move, sprint), ads_in_rate)
 }
 
-fn pmove_context(
+pub(crate) fn pmove_context(
     old_buttons: u32,
     weapon_scales: (f32, f32, f32),
     ads_allowed: bool,
@@ -3275,6 +3307,8 @@ fn pmove_context(
         old_buttons,
         weapon_blocks_prone: false,
         noclip_speed: physics.noclip_speed,
+        style: physics.style,
+        gear: physics.gear,
     }
 }
 

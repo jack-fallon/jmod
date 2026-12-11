@@ -261,14 +261,17 @@ fn occupy_remote_scene_ents(
             .player(local.0)
             .map(|ps| ps.other_flags)
             .unwrap_or(0),
-        // Driving: the driver is not drawn in the car, whatever the camera.
-        rendering_third_person: !vehicle.as_ref().is_some_and(|v| v.active)
-            && ((skate.active && !skate.bones.is_empty())
+        // Driving: the driver is not drawn in a car, whatever the camera,
+        // but rides on top of a snowmobile.
+        rendering_third_person: match vehicle.as_ref().filter(|v| v.active) {
+            Some(v) => v.rider_visible,
+            None => (skate.active && !skate.bones.is_empty())
             || faith.as_ref().is_some_and(|f| f.active)
             || puppet.as_ref().is_some_and(|p| p.active)
             || crate::occupancy::third_person::presented_is_third_person(
                 &presented, local.0, in_killcam,
-            )),
+            ),
+        },
     };
     for (identity, runtime, transform) in &remotes {
         if !remote_body_submits(identity.number(), runtime, gate) {
@@ -460,14 +463,17 @@ fn sync_remote_bodies(
             .player(local.0)
             .map(|ps| ps.other_flags)
             .unwrap_or(0),
-        // Driving: the driver is not drawn in the car, whatever the camera.
-        rendering_third_person: !vehicle.as_ref().is_some_and(|v| v.active)
-            && ((skate.active && !skate.bones.is_empty())
+        // Driving: the driver is not drawn in a car, whatever the camera,
+        // but rides on top of a snowmobile.
+        rendering_third_person: match vehicle.as_ref().filter(|v| v.active) {
+            Some(v) => v.rider_visible,
+            None => (skate.active && !skate.bones.is_empty())
             || faith.as_ref().is_some_and(|f| f.active)
             || puppet.as_ref().is_some_and(|p| p.active)
             || crate::occupancy::third_person::presented_is_third_person(
                 &presented, local.0, in_killcam,
-            )),
+            ),
+        },
     };
 
     for (entity, identity, runtime, remote) in &existing {

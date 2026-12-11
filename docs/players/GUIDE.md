@@ -106,6 +106,33 @@ map list the next time the app opens.
 
 A map made from a game's props needs that game installed to play it.
 
+## Movement styles and the grapple
+
+In Sandbox, the spawn menu's **SANDBOX** tab (or the N menu) switches everyone's movement and
+turns on the other games' modes:
+
+- **Titanfall Pilot**: faster, higher jumps, a double jump, wall running (jump at a wall from
+  the side while holding forward), sliding (crouch while running), and mantling (jump at a ledge
+  while holding forward to pull yourself up onto it).
+- **Counter-Strike (KZ)**: Counter-Strike-like running, air strafing and jumps (press jump each
+  time), Counter-Strike's crosshair and accuracy (stand still to shoot best), no aiming down
+  sights except sniper scopes. Hold sprint to walk (slower and silent).
+- **Counter-Strike (Auto-Bhop / Surf)**: the same, but hold jump to keep hopping. Steep ramps surf.
+- **MW2**: back to normal.
+
+**Just Cause (Grapple + Parachute)** gives everyone a grappling hook: press **Q** (or mouse 4)
+to fire it where you aim, and again to let go. Jump while falling to open a parachute; crouch to
+drop it. The camera goes third person while you use them.
+
+**Snowmobile** (SANDBOX tab) spawns one on a map that has them, such as Cliffhanger (also on the
+tab): press **E** beside it to ride. It slides and leans into turns, and you sit on it.
+
+Try them on **Skidrow Run**, a course over Skidrow's rooftops, or **Movement Playground** for
+plain test walls.
+
+**Menu Font Size** (Options > HUD > Fonts) makes the menu text smaller or bigger when you pick
+your own menu font.
+
 ## Reporting a bug
 
 Click **Logs…** in the app's window and attach `game-stdout.log` to a
@@ -134,3 +161,14 @@ address. The first time, the app asks for the host's `ca.pem`. The host finds it
 jmod is built on [IW4L](https://github.com/vladtrc/iw4L) by vladtrc, under the Apache
 License 2.0. See `Licenses/LICENSE` and `Licenses/NOTICE` (also inside each app under
 `Contents/Resources/Licenses`), including the font licences.
+
+## SSX snowboarding
+
+Pick **SSX** on the main menu: Cliffhanger loads and you start at the top of
+a run on a snowboard, with SSX (2012)'s own riding physics. W tuck, S brake,
+A/D carve (spin and flip in the air), hold and let go of Space to jump,
+Shift boost (tricks fill the meter) or tweak a grab, arrows grab, Q signature.
+Tricks are called out as you do them and score when you land clean.
+It needs your own SSX (2012) Xbox 360 files: set `JMOD_SSX_DISC` to the
+folder with `cache0.big`. SANDBOX > SSX Snowboarding turns it on or off on
+any map.

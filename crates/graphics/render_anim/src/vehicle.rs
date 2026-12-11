@@ -9,6 +9,11 @@
 //! car from Vice City's handling.cfg when the player has it ([`handling`]),
 //! moving through IW4's player collision. A car left rolling keeps going
 //! until it stops.
+//!
+//! A snowmobile drives as one ([`handling::Handling::snowmobile`]), leans
+//! into its turns, and carries its driver on top: the soldier is drawn
+//! seated, hands on the bars and feet on the boards
+//! ([`crate::ExternalBodyPose`]).
 
 mod handling;
 mod physics;
@@ -58,13 +63,32 @@ struct Car {
     /// after a moment the camera swings back behind the car.
     look_written: [i32; 3],
     look_idle: f32,
+    /// A snowmobile: rides open and leans into turns.
+    snowmobile: bool,
+    /// Degrees of lean into the turn (snowmobiles).
+    lean: f32,
 }
+
+/// Metres to IW4 units.
+const M: f32 = 1.0 / 0.0254;
+/// A snowmobile's most lean into a turn (degrees), and how quickly it gets
+/// there (per second).
+const LEAN_MAX: f32 = 16.0;
+const LEAN_RATE: f32 = 6.0;
+/// The seat on a snowmobile: back from the middle and up, as parts of its
+/// half length and height.
+const SEAT_BACK: f32 = 0.18;
+const SEAT_UP: f32 = 0.62;
+/// The soldier's hips above the feet standing (units).
+const HIP_HEIGHT: f32 = 37.0;
 
 #[derive(Default)]
 struct Host {
     car: Option<Car>,
     /// Cars got out of while moving: they roll on until they stop.
     rolling: Vec<Car>,
+    /// The rider's pose is set (a snowmobile): cleared on getting off.
+    pose_set: bool,
 }
 
 /// IW4's player collision as the car's world, in metres.
@@ -97,6 +121,11 @@ fn update(
     (skate, faith): (Res<frame::SkateMode>, Option<Res<frame::FaithMode>>),
     mut host: Local<Host>,
 ) {
+    let riding = host.car.as_ref().is_some_and(|car| car.snowmobile);
+    if host.pose_set && !riding {
+        crate::set_external_body_pose(None);
+        host.pose_set = false;
+    }
     let Some(authority) = authority.as_deref_mut() else {
         host.car = None;
         host.rolling.clear();
@@ -145,9 +174,14 @@ fn update(
         mode.speed_kmh = 0.0;
         diag::info!(World, "vehicle: out of prop {}", mode.prop.unwrap_or_default());
         mode.active = false;
+        mode.rider_visible = false;
         mode.camera = None;
         mode.prop = None;
         mode.pose = None;
+        if host.pose_set {
+            crate::set_external_body_pose(None);
+            host.pose_set = false;
+        }
         return;
     }
     let Some(ps) = ps.filter(|_| alive && !other_mode) else {
@@ -178,13 +212,15 @@ fn update(
         );
         mode.handling = car.body.handling.id.clone();
         mode.status = "Driving: W/S gas and brake, A/D steer, Space handbrake, E get out".into();
+        mode.rider_visible = car.snowmobile;
         // The camera starts behind the car.
         look.angles[1] = ((car.angles[1] - ps.delta_angles[1]) * ANGLE2SHORT) as i32;
         look.angles[0] = ((12.0 - ps.delta_angles[0]) * ANGLE2SHORT) as i32;
         host.car = Some(car);
         authority.0.set_external_motion(id, true);
     }
-    let car = host.car.as_mut().expect("in a car");
+    let Host { car, pose_set, .. } = &mut *host;
+    let car = car.as_mut().expect("in a car");
     authority.0.holster(id);
 
     // Controls.
@@ -205,6 +241,13 @@ fn update(
 
     let clip = authority.0.player_clip_without_prop(id, Some(car.prop));
     car.step(Controls { throttle, steer, handbrake }, &Clip(&clip), dt);
+    if car.snowmobile {
+        // Lean into the turn, more with speed; upright in the air.
+        let speed = (car.body.forward_speed().abs() / 12.0).min(1.0);
+        let target = if car.body.wheels_down() > 0 { -steer * LEAN_MAX * speed } else { 0.0 };
+        car.lean += (target - car.lean) * (1.0 - (-LEAN_RATE * dt).exp());
+        car.angles[2] += car.lean;
+    }
     authority
         .0
         .set_sandbox_prop_pose(car.prop, car.origin, car.angles);
@@ -217,6 +260,11 @@ fn update(
     authority.0.set_viewangles(id, [0.0, car.angles[1], 0.0]);
     authority.0.set_velocity(id, car.body.velocity());
     car.placed = seat;
+    mode.rider_visible = car.snowmobile;
+    if car.snowmobile {
+        crate::set_external_body_pose(Some(rider_pose(id.0, car, time.elapsed_secs())));
+        *pose_set = true;
+    }
     let speed_kmh = car.body.forward_speed() * 3.6;
     let gear = match car.body.gear() {
         -1 => "R".to_owned(),
@@ -283,6 +331,45 @@ fn update(
         }),
         fov,
     ));
+}
+
+/// IW4 angles (pitch down, yaw left, roll right side down; degrees) as a
+/// rotation in IW4's world (x forward, y left, z up).
+fn iw_rotation(angles: [f32; 3]) -> Quat {
+    let [pitch, yaw, roll] = angles.map(f32::to_radians);
+    Quat::from_rotation_z(yaw) * Quat::from_rotation_y(pitch) * Quat::from_rotation_x(roll)
+}
+
+/// The driver seated on a snowmobile: hips on the seat leaning a little
+/// forward with the machine, hands on the handlebars (elbows out), knees up
+/// and feet on the running boards; a little bounce with the engine.
+fn rider_pose(entity: u32, car: &Car, time: f32) -> crate::ExternalBodyPose {
+    let rotation = iw_rotation(car.angles);
+    let seat = Vec3::from_array(car.origin)
+        + rotation * Vec3::new(-car.half_length * SEAT_BACK, 0.0, car.height * SEAT_UP);
+    let tuck = Quat::from_rotation_y(12f32.to_radians());
+    let body = rotation * tuck;
+    let bounce = (time * 23.0).sin() * 0.4;
+    let feet = seat - body * Vec3::new(0.0, 0.0, HIP_HEIGHT - bounce);
+    let limb = |offset: Vec3, pole: Vec3| crate::ArmReach {
+        wrist: Vec3::ZERO,
+        offset: offset * M,
+        relative: 1.0,
+        pole,
+        weight: 1.0,
+    };
+    // Off the shoulders (x forward, y left, z up), metres; then off the hips.
+    let arm = |left: f32| limb(Vec3::new(0.46, left * 0.26, -0.3), Vec3::new(-0.2, left, -0.6));
+    let leg = |left: f32| limb(Vec3::new(0.36, left * 0.2, -0.44), Vec3::new(1.0, left * 0.3, 0.7));
+    crate::ExternalBodyPose {
+        entity,
+        placement: Transform::from_translation(feet).with_rotation(body),
+        arms: [Some(arm(1.0)), Some(arm(-1.0))],
+        legs: [Some(leg(1.0)), Some(leg(-1.0))],
+        fists: [1.0, 1.0],
+        hide_weapon: true,
+        ..default()
+    }
 }
 
 impl Car {
@@ -362,6 +449,7 @@ fn nearest_vehicle(
     let maxs = def.maxs.map(|v| v * scale);
     let size = [0, 1, 2].map(|k| (maxs[k] - mins[k]) / UNITS);
     let (handling, note) = handling::for_car(&def.name, wanted, size);
+    let snowmobile = handling::is_snowmobile(&def.name);
     diag::info!(World, "vehicle: {note}");
     let angles = [prop.pitch, prop.yaw, prop.roll];
     let body = Body::new(handling, prop.origin, angles, mins, maxs);
@@ -377,6 +465,8 @@ fn nearest_vehicle(
         placed: at,
         look_written: [0; 3],
         look_idle: 0.0,
+        snowmobile,
+        lean: 0.0,
     })
 }
 

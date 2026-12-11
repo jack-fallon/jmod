@@ -21,6 +21,7 @@ gamemode_iw4.workspace = true
 lighting_iw4.workspace = true
 math_iw4.workspace = true
 net.workspace = true
+movement_iw4.workspace = true
 perf.workspace = true
 playerstate_iw4.workspace = true
 render_frame.workspace = true
@@ -35,6 +36,10 @@ bytemuck = { version = "1", features = ["derive"] }
 
 skate-host = { path = "../../../skate/crates/skate-host" }
 faith_move = { path = "../../../faith/faith_move" }
+# SSX (2012)'s rider physics, from Project Avalanche (ssx/).
+ssx-physics = { path = "../../../ssx/crates/ssx-physics" }
+ssx-formats = { path = "../../../ssx/crates/ssx-formats" }
+ssx-assets = { path = "../../../ssx/crates/ssx-assets", default-features = false, features = ["pipeline"] }
 minecraft_terrain = { path = "../../game/minecraft_terrain" }
 minecraftoss-core = { path = "../../../third_party/minecraftoss/core" }
 minecraftoss-entities = { path = "../../../third_party/minecraftoss/entities" }

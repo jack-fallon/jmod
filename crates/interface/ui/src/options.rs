@@ -272,6 +272,7 @@ impl OptionsSubPage {
             ],
             Self::Fonts => &[
                 "options/x_font_menu",
+                "options/x_font_size",
                 "options/x_font_hud",
                 "options/x_font_scoreboard",
                 "options/x_font_popups",
@@ -885,6 +886,10 @@ pub(crate) fn apply_option_intents(
                     }
                     (SettingKey::CrosshairDynamic, SettingValue::Bool(value)) => {
                         replace(&mut settings.crosshair.dynamic, *value)
+                    }
+                    (SettingKey::UiFontSize, SettingValue::Float(value)) => {
+                        let count = frame::UI_FONT_SIZES.len() as f32;
+                        replace(&mut settings.ui_font_size, value.rem_euclid(count) as u8)
                     }
                     (SettingKey::UiFont, SettingValue::Text(path)) => {
                         replace(&mut settings.ui_font, path.clone())

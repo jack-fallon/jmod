@@ -591,6 +591,8 @@ pub(crate) fn encode_action(out: &mut WireWriter, action: &ClientAction) {
             out.put_i32(physics.speed);
             out.put_f32(physics.jump_height);
             out.put_f32(physics.noclip_speed);
+            out.put_u8(physics.style.tag());
+            out.put_u8(u8::from(physics.gear));
         }
         ClientAction::SetAppearance { request_id, outfit } => {
             out.put_u8(24);
@@ -845,6 +847,9 @@ pub(crate) fn decode_action(input: &mut WireReader<'_>) -> Result<ClientAction, 
                 speed: input.get_i32()?,
                 jump_height: input.get_f32()?,
                 noclip_speed: input.get_f32()?,
+                style: movement_iw4::MoveStyle::from_tag(input.get_u8()?)
+                    .ok_or(WireError::Malformed("unknown MoveStyle tag"))?,
+                gear: input.get_u8()? != 0,
             },
         }),
         14 => {

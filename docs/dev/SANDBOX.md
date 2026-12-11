@@ -184,6 +184,117 @@ something standing between you and a portal does not cover its far side yet (the
 only when its centre is out of sight); you do not see yourself through it. The wall behind stays
 solid; props and other players do not go through yet.
 
+## Movement styles (`movestyle`) and the grapple (`grapple`)
+
+`movestyle <mw2|pilot|kz|bhop>` (cheats; N menu, spawn menu > Utilities) sets
+`PhysicsTweaks::style` for the whole match (networked in `SetPhysics`, reset by `physics_reset`).
+The code is `movement_iw4/src/styles.rs`, hooked into `pm_move` ahead of the retail air and walk
+moves. Per-player state is `ClientMatchState::move_style` (`StyleState`), carried across ticks by
+`sim::step`. Aliases: `titanfall`/`tf2`, `cs`/`csgo`, `surf`/`autobhop`, `default`/`retail`.
+
+- **Pilot** (Titanfall-like; the numbers follow pilotframe's behaviour, our own code): runs 1.3x,
+  jumps 1.4x higher, one double jump in the air, strong air control. Wall run: in the air with
+  forward held, over 140 u/s, 16+ units off the ground and within 24 units of a wall to your side.
+  It runs up to 360 u/s for up to 1.8 s, sinking more as it goes. Jump kicks off the wall and gives
+  the double jump back; crouch or letting go of forward drops off, and the same wall cannot be
+  caught twice in a row. Crouch at a run slides (a speed boost once every 2 s), and jumping out of a
+  slide keeps the speed. The camera tilts away from the wall (`render_anim/src/style_cam.rs` into
+  `ViewExtras::style_roll`; host only, since it reads the authority world).
+- **KZ** (CS-like; numbers from CSMovementRust's behaviour, our own code): 250 u/s, Source-style
+  friction and acceleration, air strafing (cap 30, accel 100), 57-unit jump, a fresh press for
+  each jump. No sprint, mantle or fall damage, and landing keeps your speed. The sprint key walks
+  instead (`MoveStyle::walks_on_sprint`, `StyleState::walk_key`, read before sprint is masked):
+  130 u/s and no footsteps, as CS's shift.
+- **Bhop**: KZ, but holding jump hops again on landing. Steep ramps surf.
+- **MW2**: retail.
+
+Counter-Strike mode (KZ and Bhop) also: no aiming down sights except with a scoped weapon (a
+sniper; `MoveStyle::allows_ads`, masked in `sim::step` unless the weapon has an overlay reticle);
+Counter-Strike's accuracy (`weapon_iw4::counter_strike_spread_factor`: 45% of the hip spread
+standing still, 30% crouched, the full spread at a run, 2.5x in the air; a sniper from the hip
+1.6x; `counter_strike_spread_degrees`: scoped, dead on standing still and opening up to the hip's
+widest at a run), the same in the shot (`sim::combat`) and the dynamic crosshair; Counter-Strike's crosshair
+(`frame::Crosshair::COUNTER_STRIKE`, in place of the player's own); the gun further out, right and
+low (`CS_GUN_OFFSET` in `fpv_present.rs`); and a steady camera (`ViewExtras::cs_view`): no view
+bob or landing dip, and the hands bob only on the ground. Retail bobs on a slope too steep to
+stand on (`almost_ground_plane`); every style but MW2 counts that as air, so surfing is still.
+
+Pilot mantle (`styles.rs`, `find_mantle` and `mantle_step`): in the air with forward held, facing
+a wall within 20 units whose top is 20 units above the feet to 28 above the head, with room to
+stand on it and a clear way up and across: the pilot rises at 620 u/s (gravity off) to the top,
+then goes over it with the speed it came in with (at least 240 u/s). Any surface, unlike MW2's
+own mantle, which needs a ledge the map marks (`SURF_MANTLE_*`) and stays on too.
+
+Pilot feel (`render_anim/src/style_cam.rs`, host only): the view widens up to 10 degrees from 260
+to 480 u/s (`ViewExtras::style_fov_add`) and punches out 6 degrees on a double jump, wall jump or
+slide (3 on a mantle); a slide tilts the view 4 degrees; speed lines rush in at the screen's edge over 330 u/s
+(`console/src/speed_lines.rs`). A wall run takes footsteps and bobs the hands as a run does (its
+steps sound like concrete), and the double jump and wall jump make the jump sound (the jump kit
+as metal).
+
+`grapple [on|off]` (N menu, spawn menu > Utilities) turns on `PhysicsTweaks::gear` for everyone
+(`movement_iw4/src/gear.rs`, Just Cause 2-like). Q, mouse 4 or the right stick click
+(`buttons::GRAPPLE`, `frame::GearInput`) fires a hook up to 4000 units where you aim; it reels you
+in at up to 1150 u/s. Arriving on a floor sets you down; on a wall it pops you up over the top.
+Press again to let go and keep the speed, or jump off. Jump while falling opens a parachute (a
+pilot's double jump and wall run come first): it sinks at 170 u/s and glides where you look
+(faster with forward held); crouch cuts it away and landing packs it. The grapple tows you while
+the chute is open. `gear_key grapple 1|0` holds the key for scripts (hold it 0.1 s or more), and
+`movestyle status` prints the state.
+
+The look (`render_anim/src/gear_view.rs`): while the hook is out or the chute is open, and 0.8 s
+after, the camera goes over the shoulder (`ViewExtras::force_third_person`, 150 units back, 260
+under the canopy) and the body is posed through `ExternalBodyPose` (gun hidden): reeling, the
+body leans along the rope, the right arm thrown at the hook and the legs trailing; under the
+canopy both hands are up on the risers and the legs hang and sway. The rope
+(`console/src/rope_line.rs`) is a dark steel cable, as thick on screen as a 2-unit cable at its
+distance, that shoots out in 0.12 s, sags a little and pulls tight, with a three-pronged hook. The
+canopy (`console/src/chute_line.rs`) is a red-and-white ram-air wing, 240 units across, drawn as
+rows of strokes each as thick as its share of the chord, with six risers to the hands.
+
+Built-in map `movement` (`map sandbox_movement`, "Movement Playground"): a wall-run corridor
+(plaster walls along +x either side of y = 0), alternating wall-jump walls to the south, a surf
+wedge and tower to the south-west, a slide hill to the north-west, all on an 8192-unit floor.
+
+Built-in map `skidrow_run` (`map sandbox_skidrow_run`, "Skidrow Run (Movement)", spawn menu >
+SANDBOX): all of Skidrow (`mp_nightshift`, one whole-map piece, host models kept) with a course
+over the solid city blocks south-west of it: start on the 1232 block at x -7232, y -4480 (two stacked boxes north of the
+spawn to mantle up); a billboard east to run along; a girder ramp south; a brick chimney to wall-jump up the 1488 tower;
+a slide bridge east onto a roof with a surf wedge; billboards over the streets south and east;
+and a 2400-unit grapple tower at the crossroads (x -6336, y -5184) to parachute from. The blocks
+north of the river are scenery with no collision, so the course stays south-west. Roof heights
+came from `heightmap [step] [x0 y0 x1 y1]` (a console layout aid: the first solid height down
+over a grid, logged); `JMOD_SANDBOX_LIST_MATERIALS=1` logs a host's world materials to pick looks
+from. A built-in map is copied into `Maps/` the first time it loads and read from there after:
+delete the copy after changing it in code.
+
+The spawn menu's SANDBOX tab gathers the modes: Titanfall, Counter-Strike (KZ, Auto-Bhop / Surf),
+Skateboarding, Faith Runner, Web Swinging, Just Cause, the portal and physics guns, a snowmobile
+(`sandbox prop vehicle_snowmobile`: on a map that has one, such as cliffhanger, also on the tab),
+and the movement maps.
+
+Snowmobiles (`render_anim/src/vehicle.rs`): any model named `snowmobile` drives with jmod's own
+`Handling::snowmobile` (320 kg, 125 km/h, quick, low grip mostly at the back so it slides, long
+soft suspension) instead of a plain car, leans up to 16 degrees into turns with speed, and draws
+its driver (`VehicleMode::rider_visible` lets the local body draw in
+`occupancy/remote_body.rs`): seated, posed through `ExternalBodyPose`, hands on the bars, feet on
+the boards, with a little engine bounce. A car still hides its driver.
+
+Known gaps: `StyleState` is not in snapshots, so a remote LAN client predicts a pilot's wall run
+and the grapple without it (expect corrections); the tilt, rope and chute are drawn only for the
+host's own player.
+
+`movement_iw4/src/ground.rs`: the kickoff branch of the ground trace was empty in the inherited
+code. With ~1 ms ticks a running jump never left the ground on Sandbox maps (the next tick's
+trace re-grounded it). It now clears the ground when moving up off it
+(`sim/src/move_style_tests.rs::running_jump_with_short_ticks`).
+
+Campaign maps in Sandbox (`sim::spawn::ground_spawn`): a player start buried in the world
+(cliffhanger's sits in the cliff) is searched around in rings out to 512 units for room, instead of
+refusing every spawn and leaving the player frozen. Falling 4096 units below the lower of the
+world's floor and the lowest spawn kills the player (`kill_client` in `sim::step`), so a fall off
+a campaign map respawns rather than falling forever.
+
 ## Map files (`assets/src/sandbox/layout.rs`)
 
 JSON, one entry per line: `host` (MW2 zone lending sky, sun, materials; `JMOD_SANDBOX_HOST`

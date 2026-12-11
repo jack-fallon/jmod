@@ -102,6 +102,36 @@ impl Handling {
         }
     }
 
+    /// A snowmobile (jmod's own numbers): light and quick off the line, a
+    /// track that pushes hard but skis that slide on snow (low grip, most of
+    /// it at the back), a tight steering lock and long, soft suspension for
+    /// jumps.
+    pub fn snowmobile() -> Self {
+        Self {
+            id: "snowmobile".into(),
+            mass: 320.0,
+            centre_of_mass: [0.0, 0.0, -0.15],
+            traction: 0.62,
+            traction_loss: 0.7,
+            traction_bias: 0.38,
+            gears: 4,
+            top_speed_kmh: 125.0,
+            engine_accel: 30.0,
+            drive: Drive::Rear,
+            engine: Engine::Petrol,
+            brake_decel: 6.0,
+            brake_bias: 0.4,
+            abs: false,
+            steering_lock: 30.0,
+            suspension_force: 1.2,
+            suspension_damping: 0.09,
+            suspension_upper: 0.35,
+            suspension_lower: -0.25,
+            suspension_bias: 0.45,
+            anti_dive: 0.3,
+        }
+    }
+
     /// One handling.cfg car line: name, then 32 values (Vice City's order).
     fn parse(line: &str) -> Option<Self> {
         let fields: Vec<&str> = line.split_whitespace().collect();
@@ -176,6 +206,11 @@ pub fn cfg_path() -> Option<PathBuf> {
     Some(PathBuf::from(home).join("Documents/Games/Ports/ViceCity/data/handling.cfg"))
 }
 
+/// A snowmobile model (rides open: the driver is drawn on it).
+pub fn is_snowmobile(model: &str) -> bool {
+    model.to_ascii_lowercase().contains("snowmobile")
+}
+
 /// The handling.cfg name an MW2 model drives like, if any.
 pub fn match_for(model: &str) -> Option<&'static str> {
     let model = model.to_ascii_lowercase();
@@ -186,6 +221,9 @@ pub fn match_for(model: &str) -> Option<&'static str> {
 /// match) from the file, else the plain car of this size. Also says why, for
 /// the log.
 pub fn for_car(model: &str, wanted: Option<&str>, size: [f32; 3]) -> (Handling, String) {
+    if wanted.is_none() && is_snowmobile(model) {
+        return (Handling::snowmobile(), format!("{model}: snowmobile"));
+    }
     let Some(id) = wanted.or_else(|| match_for(model)) else {
         return (Handling::plain(size), format!("{model}: no Vice City match, plain car"));
     };
@@ -240,5 +278,7 @@ mod tests {
         assert_eq!(match_for("vehicle_policecar_lapd_destructible"), Some("POLICE"));
         assert_eq!(match_for("vehicle_humvee_camo_static"), Some("PATRIOT"));
         assert_eq!(match_for("vehicle_mack_truck_cab"), None);
+        let (h, _) = for_car("vehicle_snowmobile", None, [2.8, 1.2, 1.2]);
+        assert_eq!(h.id, "snowmobile");
     }
 }

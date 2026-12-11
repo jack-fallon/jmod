@@ -269,6 +269,10 @@ pub struct PhysicsTweaks {
     pub speed: i32,
     pub jump_height: f32,
     pub noclip_speed: f32,
+    /// How everyone moves (`movestyle`): retail MW2, Titanfall pilot, CS.
+    pub style: movement_iw4::MoveStyle,
+    /// Just Cause style grappling hook and parachute for everyone (`grapple`).
+    pub gear: bool,
 }
 
 impl Default for PhysicsTweaks {
@@ -278,6 +282,8 @@ impl Default for PhysicsTweaks {
             speed: 190,
             jump_height: 39.0,
             noclip_speed: 400.0,
+            style: movement_iw4::MoveStyle::Mw2,
+            gear: false,
         }
     }
 }

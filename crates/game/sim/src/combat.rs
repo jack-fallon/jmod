@@ -728,12 +728,25 @@ pub(crate) fn advance_weapon_command(
                     {
                         0.0
                     } else {
-                        fire_weapon_spread_degrees(
+                        let degrees = fire_weapon_spread_degrees(
                             cone,
                             facts.ads_spread,
                             ads_frac,
                             aim_spread_scale,
-                        )
+                        );
+                        if world.physics().style.walks_on_sprint() {
+                            weapon_iw4::counter_strike_spread_degrees(
+                                degrees,
+                                cone.max,
+                                ads_frac,
+                                facts.overlay_reticle != 0,
+                                ps.velocity,
+                                ps.ground_entity_num,
+                                ps.e_flags,
+                            )
+                        } else {
+                            degrees
+                        }
                     };
                     accepted.push(AcceptedShot {
                         shot_id,

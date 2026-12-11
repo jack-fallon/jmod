@@ -365,6 +365,8 @@ impl Default for Crosshair {
 }
 
 impl Crosshair {
+    /// Counter-Strike mode's crosshair (a green cross with an outline).
+    pub const COUNTER_STRIKE: Self = crosshair(1, 1, 5.0, 1.0, 2.0, true, true);
     pub const SIZE_MAX: f32 = 20.0;
     pub const THICKNESS_MAX: f32 = 6.0;
     pub const GAP_MAX: f32 = 20.0;
@@ -616,6 +618,8 @@ pub struct GameSettings {
     pub pad_deadzone_right: f32,
     /// Menu font file (TTF/OTF); empty keeps the retail font.
     pub ui_font: String,
+    /// Index into `UI_FONT_SIZES`: how big menu text in a picked font is.
+    pub ui_font_size: u8,
     /// In-game HUD font file; empty keeps the retail font.
     pub font_hud: String,
     /// Scoreboard / score pop-up fonts; empty follows the HUD font.
@@ -687,6 +691,7 @@ impl Default for GameSettings {
             pad_deadzone_left: Self::PAD_DEADZONE_LEFT_DEFAULT,
             pad_deadzone_right: Self::PAD_DEADZONE_RIGHT_DEFAULT,
             ui_font: String::new(),
+            ui_font_size: UI_FONT_SIZE_DEFAULT,
             font_hud: if diag::edition::is_future_warfare() {
                 "cod:nx1:fonts/normalfont".to_owned()
             } else {
@@ -903,3 +908,8 @@ pub fn effective_master_volume(settings: &GameSettings) -> f32 {
     let muted = *MUTED.get_or_init(|| std::env::var("JMOD_MUTE").is_ok_and(|v| v == "1"));
     if muted { 0.0 } else { settings.master_volume }
 }
+
+/// The Menu Font Size choices (percent of the size the menu asks for); a
+/// picked TTF/OTF font often draws larger than the retail one.
+pub const UI_FONT_SIZES: [u8; 8] = [60, 70, 80, 90, 100, 110, 120, 130];
+pub const UI_FONT_SIZE_DEFAULT: u8 = 4;

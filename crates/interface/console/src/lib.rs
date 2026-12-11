@@ -271,5 +271,8 @@ mod trickshot_menu;
 mod map_editor;
 mod physgun_beam;
 mod web_line;
+mod chute_line;
+mod rope_line;
+mod speed_lines;
 mod portal_overlay;
 mod sandbox_menu;

@@ -6,7 +6,7 @@ quinn-proto = { git = "https://github.com/quinn-rs/quinn", rev = "f650e0f213b01e
 
 [workspace]
 resolver = "3"
-exclude = ["skate", "third_party/minecraftoss"]
+exclude = ["skate", "ssx", "third_party/minecraftoss"]
 members = [
     "faith/faith_move",
     "crates/game/anim_iw4",

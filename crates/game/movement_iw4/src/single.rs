@@ -7,13 +7,13 @@ use crate::{
     LadderAttachBackend, LadderMoveContext, LadderTraceHit, MantleCapViewContext,
     MantleCapsuleTrace, MantleCheckContext, MantleFindLedgeContext, MantleMoveContext,
     MantleRootDelta, MantleXAnimLength, MeleeChargeWeaponDelays, PMF_LADDER, PMF_MANTLE, Pml,
-    SprintContext, ViewAngleClamp, WalkMoveContext, complete_ground_trace, mantle_cap_view,
+    MoveStyle, SprintContext, StyleState, ViewAngleClamp, WalkMoveContext, complete_ground_trace, mantle_cap_view,
     mantle_check, mantle_clear_hint, mantle_move, pm_air_move, pm_calc_melee_charge_time,
     pm_check_ladder_move, pm_drop_timers, pm_end_tick_velocity, pm_footstep_event,
     pm_footsteps_bob_cycle, pm_ladder_footsteps, pm_ladder_move, pm_melee_charge_move,
     pm_should_make_footsteps, pm_sync_stance_tail, pm_update_ads_frac, pm_update_ads_intent,
     pm_update_sprint, pm_update_stance_flags, pm_update_stance_target, pm_update_view_angles,
-    pm_update_view_height, pm_walk_move,
+    pm_update_view_height, pm_walk_move, style_move, gear_move,
 };
 use playerstate_iw4::pm_flags;
 
@@ -66,6 +66,12 @@ pub struct PmoveSingleContext {
 
     /// Units per second at full deflection in noclip; sprint doubles it.
     pub noclip_speed: f32,
+
+    /// jmod: the match's movement style (retail MW2 unless picked).
+    pub style: MoveStyle,
+
+    /// jmod: the grappling hook and parachute are on (`grapple`).
+    pub gear: bool,
 }
 
 #[allow(clippy::too_many_lines)]
@@ -76,7 +82,18 @@ pub fn pm_move<C: CollisionBackend, L: MantleXAnimLength, R: MantleRootDelta>(
     collision: &C,
     lengths: &L,
     root: &R,
+    style_state: &mut StyleState,
 ) -> PmoveResult {
+    let style = context.style;
+    // Counter-Strike's walk key is the sprint key here (CS has no sprint).
+    style_state.walk_key = style.walks_on_sprint() && (cmd.buttons & buttons::SPRINT) != 0;
+    if !style.allows_sprint() {
+        cmd.buttons &= !buttons::SPRINT;
+    }
+    if !context.gear {
+        style_state.grapple = None;
+        style_state.chute = false;
+    }
     let msec = clamped_msec(cmd.server_time.wrapping_sub(ps.command_time));
     ps.command_time = cmd.server_time;
 
@@ -120,6 +137,10 @@ pub fn pm_move<C: CollisionBackend, L: MantleXAnimLength, R: MantleRootDelta>(
 
     pm_update_ads_frac(ps, pml.msec, context.ads_frac);
 
+    if ps.pm_type == PM_TYPE_NORMAL_LINKED || cmd.external.is_some() || ps.pm_type == PM_TYPE_NOCLIP {
+        style_state.interrupt();
+    }
+
     if ps.pm_type == PM_TYPE_NORMAL_LINKED {
         // The trigger link owns the origin: no walk, no air move, no jump, and
         // velocity zeroed every pmove. Viewangles and stance stay live above,
@@ -151,9 +172,9 @@ pub fn pm_move<C: CollisionBackend, L: MantleXAnimLength, R: MantleRootDelta>(
         return PmoveResult { pml, bounds };
     }
 
-    complete_ground_trace(ps, &mut pml, bounds, collision);
+    ground_trace(ps, &mut pml, bounds, collision, style);
 
-    if (ps.pm_flags & PMF_MANTLE) == 0 {
+    if (ps.pm_flags & PMF_MANTLE) == 0 && style.allows_mantle() && !style_state.wall_running() {
         let mut mantle_tracer = CollisionMantleTrace { collision, bounds };
         let _ = mantle_check(
             ps,
@@ -171,6 +192,7 @@ pub fn pm_move<C: CollisionBackend, L: MantleXAnimLength, R: MantleRootDelta>(
     }
 
     if (ps.pm_flags & PMF_MANTLE) != 0 {
+        style_state.interrupt();
         mantle_cap_view(ps, MantleCapViewContext::default());
         mantle_move(ps, pml.msec, MantleMoveContext::default(), lengths, root);
         return PmoveResult { pml, bounds };
@@ -193,6 +215,7 @@ pub fn pm_move<C: CollisionBackend, L: MantleXAnimLength, R: MantleRootDelta>(
     }
 
     if (ps.pm_flags & PMF_LADDER) != 0 {
+        style_state.interrupt();
         pm_ladder_move(
             ps,
             &mut pml,
@@ -216,6 +239,11 @@ pub fn pm_move<C: CollisionBackend, L: MantleXAnimLength, R: MantleRootDelta>(
                 bounds.tracemask,
                 collision,
             );
+        } else if (context.gear
+            && gear_move(style, ps, &mut pml, cmd, context.old_buttons, bounds, collision, style_state))
+            || style_move(style, ps, &mut pml, cmd, context.walk, bounds, collision, style_state)
+        {
+            // jmod: the gear or the movement style moved the player.
         } else if pml.walking == 0 {
             pm_air_move(ps, &pml, cmd, context.air, bounds, collision);
         } else {
@@ -223,7 +251,7 @@ pub fn pm_move<C: CollisionBackend, L: MantleXAnimLength, R: MantleRootDelta>(
         }
     }
 
-    complete_ground_trace(ps, &mut pml, bounds, collision);
+    ground_trace(ps, &mut pml, bounds, collision, style);
 
     if (ps.pm_flags & PMF_LADDER) != 0 {
         pm_ladder_footsteps(ps, pml.msec, cmd.server_time);
@@ -234,17 +262,29 @@ pub fn pm_move<C: CollisionBackend, L: MantleXAnimLength, R: MantleRootDelta>(
             pml.msec,
             cmd.forwardmove,
             cmd.rightmove,
-            pml.almost_ground_plane != 0,
+            // jmod: retail bobs on a slope too steep to stand on; the
+            // movement styles surf those, and the hands stay still.
+            // A pilot's wall run steps like running (hands and footsteps).
+            (pml.almost_ground_plane != 0 && style == MoveStyle::Mw2) || style_state.wall_running(),
             cmd.server_time,
             context.walk.cmd_scale,
         );
-        pm_footstep_event(
-            ps,
-            old_bob,
-            ps.bob_cycle as u8,
-            pml.ground_trace[4],
-            pm_should_make_footsteps(ps),
-        );
+        if style_state.wall_running() {
+            // Footsteps on the wall: counted as standing on it for the step.
+            let ground = ps.ground_entity_num;
+            ps.ground_entity_num = 0x7fe; // ENTITYNUM_WORLD
+            pm_footstep_event(ps, old_bob, ps.bob_cycle as u8, crate::styles::WALL_RUN_SURFACE_FLAGS, true);
+            ps.ground_entity_num = ground;
+        } else {
+            pm_footstep_event(
+                ps,
+                old_bob,
+                ps.bob_cycle as u8,
+                pml.ground_trace[4],
+                // Walking in Counter-Strike is silent.
+                pm_should_make_footsteps(ps) && !style_state.walk_key,
+            );
+        }
     }
 
     pm_end_tick_velocity(ps, &pml);
@@ -322,6 +362,25 @@ impl<C: CollisionBackend> LadderAttachBackend for CollisionLadderBackend<'_, C> 
 }
 
 pub use pm_move as PmoveSingle;
+
+/// The ground trace; a style that keeps its speed on landing undoes MW2's
+/// hard-landing slow-down.
+fn ground_trace<C: CollisionBackend>(
+    ps: &mut PlayerState,
+    pml: &mut Pml,
+    bounds: MoveBounds,
+    collision: &C,
+    style: MoveStyle,
+) {
+    let airborne = ps.ground_entity_num == ENTITYNUM_NONE;
+    let before = ps.velocity;
+    complete_ground_trace(ps, pml, bounds, collision);
+    if style.keeps_landing_speed() && airborne && ps.ground_entity_num != ENTITYNUM_NONE {
+        ps.velocity[0] = before[0];
+        ps.velocity[1] = before[1];
+        ps.pm_flags &= !pm_flags::TIME_HARDLANDING;
+    }
+}
 
 fn clamped_msec(delta: i32) -> i32 {
     delta.clamp(1, 200)

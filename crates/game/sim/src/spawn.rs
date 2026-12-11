@@ -532,6 +532,28 @@ impl CollisionBackend for SpawnClip<'_> {
 }
 
 pub(crate) fn ground_spawn(world: &FrameWorld, feet: [f32; 3]) -> Result<[f32; 3], SpawnReject> {
+    match ground_spawn_at(world, feet) {
+        Err(SpawnReject::StartSolid) => {
+            // A spawn buried in the world (a campaign map's start can sit in
+            // a vehicle or under a cliff's clip): look for room nearby, in
+            // widening rings and a little higher each time.
+            for (ring, radius) in [32.0f32, 64.0, 128.0, 256.0, 512.0].into_iter().enumerate() {
+                for step in 0..12 {
+                    let angle = step as f32 * core::f32::consts::TAU / 12.0;
+                    let lift = 16.0 * ring as f32;
+                    let spot = [feet[0] + radius * angle.cos(), feet[1] + radius * angle.sin(), feet[2] + lift];
+                    if let Ok(found) = ground_spawn_at(world, spot) {
+                        return Ok(found);
+                    }
+                }
+            }
+            Err(SpawnReject::StartSolid)
+        }
+        other => other,
+    }
+}
+
+fn ground_spawn_at(world: &FrameWorld, feet: [f32; 3]) -> Result<[f32; 3], SpawnReject> {
     if !world.has_world_clip() {
         return Err(SpawnReject::UnsupportedCoverage);
     }

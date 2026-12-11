@@ -21,6 +21,36 @@ pub struct World {
 /// must remain solid when the local character changes movement controller.
 pub fn extract(clip: &assets::ClipCollision) -> World {
     let started = std::time::Instant::now();
+    let out = triangles(clip);
+    let gathered = started.elapsed();
+    let (found, census) = super::rails::find(&out);
+    diag::info!(
+        World,
+        "skate rails: {} walkable edges, {} lips, {} runs, {} rails; {} tris gathered in {}ms, rails in {}ms",
+        census.candidates,
+        census.lips,
+        census.runs,
+        census.rails,
+        out.len(),
+        gathered.as_millis(),
+        (started.elapsed() - gathered).as_millis(),
+    );
+    let rails = found
+        .into_iter()
+        .map(|rail| rail.into_iter().map(|p| to_skate(p).to_array()).collect())
+        .collect();
+    World {
+        triangles: out
+            .into_iter()
+            .map(|p| p.map(|v| to_skate(v).to_array()))
+            .collect(),
+        rails,
+    }
+}
+
+/// The map's solid collision as counterclockwise triangles in IW4 units:
+/// the clip mesh, the world brushes and the static models, once each.
+pub fn triangles(clip: &assets::ClipCollision) -> Vec<[Vec3; 3]> {
     let mut out = Vec::<[Vec3; 3]>::new();
     let mut push = |p: [Vec3; 3]| {
         if p.iter().all(|v| v.is_finite())
@@ -124,30 +154,7 @@ pub fn extract(clip: &assets::ClipCollision) -> World {
         k.sort();
         seen.insert(k)
     });
-    let gathered = started.elapsed();
-    let (found, census) = super::rails::find(&out);
-    diag::info!(
-        World,
-        "skate rails: {} walkable edges, {} lips, {} runs, {} rails; {} tris gathered in {}ms, rails in {}ms",
-        census.candidates,
-        census.lips,
-        census.runs,
-        census.rails,
-        out.len(),
-        gathered.as_millis(),
-        (started.elapsed() - gathered).as_millis(),
-    );
-    let rails = found
-        .into_iter()
-        .map(|rail| rail.into_iter().map(|p| to_skate(p).to_array()).collect())
-        .collect();
-    World {
-        triangles: out
-            .into_iter()
-            .map(|p| p.map(|v| to_skate(v).to_array()))
-            .collect(),
-        rails,
-    }
+    out
 }
 
 fn brush_faces(planes: &[[f32; 4]]) -> Vec<Vec<Vec3>> {

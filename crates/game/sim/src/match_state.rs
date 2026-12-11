@@ -745,6 +745,8 @@ pub struct ClientMatchState {
     pub weapon_lock: crate::WeaponLock,
     pub lifecycle: ClientLifecycle,
     pub input_receipt: InputReceipt,
+    /// The movement style's memory (wall run, double jump, slide).
+    pub move_style: movement_iw4::StyleState,
     pub loadout: Option<LoadoutSpec>,
     pub life_sequence: LifeSequence,
 

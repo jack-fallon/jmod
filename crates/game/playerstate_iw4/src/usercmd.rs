@@ -65,5 +65,8 @@ pub mod buttons {
     /// NX1's dpad-up equipment, sent with FRAG so the throw runs as usual.
     pub const EQUIPMENT: u32 = 0x400000;
 
+    /// jmod: the grappling hook (`grapple on`). Not a retail button.
+    pub const GRAPPLE: u32 = 0x800000;
+
     pub const SPRINT_INTERFERING: u32 = 0xcc35;
 }

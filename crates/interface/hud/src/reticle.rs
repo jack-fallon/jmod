@@ -182,9 +182,10 @@ pub(crate) fn update_reticle(
         Query<(&CrosshairRect, &mut Node, &mut BackgroundColor), Without<ReticleQuad>>,
         Option<Res<frame::SkateMode>>,
         Option<Res<frame::MinecraftUi>>,
+        Option<Res<frame::ViewExtras>>,
     ),
 ) {
-    let (mut started, view, settings, mut custom_rects, skate, minecraft) = life;
+    let (mut started, view, settings, mut custom_rects, skate, minecraft, extras) = life;
     // Shown again at the end if this frame draws a custom crosshair.
     for (_, mut node, _) in custom_rects.iter_mut() {
         adopt_display(&mut node, Display::None);
@@ -344,9 +345,14 @@ pub(crate) fn update_reticle(
         &spread_facts,
         perk_weap_spread_multiplier(ps.perks[0]),
     );
+    let cs = if extras.as_ref().is_some_and(|e| e.cs_view) {
+        weapon_iw4::counter_strike_spread_factor(ps.velocity, ps.ground_entity_num, ps.e_flags, facts.overlay_reticle != 0)
+    } else {
+        1.0
+    };
     let gap_v = cg_calc_reticle_spread(
-        cone.min,
-        cone.max,
+        cone.min * cs,
+        cone.max * cs,
         aim_spread,
         trans_scale,
         tan_half,
@@ -406,7 +412,13 @@ pub(crate) fn update_reticle(
         None => gaps.clear(HudGap::ReticleMaterial),
     }
 
-    let crosshair = settings.crosshair;
+    // Counter-Strike mode draws Counter-Strike's crosshair: a green cross
+    // that opens up as you move and jump.
+    let crosshair = if extras.as_ref().is_some_and(|e| e.cs_view) {
+        frame::Crosshair::COUNTER_STRIKE
+    } else {
+        settings.crosshair
+    };
     if !crosshair.is_retail() {
         hide_all(&mut quads);
         let [r, g, b] = crosshair.rgb();
