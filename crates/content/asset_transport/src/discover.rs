@@ -743,11 +743,12 @@ pub fn sandbox_host_zone(zone: &str) -> String {
             .map(|host| host.trim().to_ascii_lowercase())
             .filter(|host| !host.is_empty() && !is_sandbox_zone(host))
     };
-    // Faith Runner's Rooftops and Skate's Industrial district are always
+    // Faith Runner's Rooftops, Skate's Industrial district and the SSX course are always
     // built from code (assets' `sandbox::layout`); their files can be stale.
     let built_in = || match sandbox_map_name(zone)?.as_str() {
         "rooftops" => Some("mp_highrise".to_owned()),
         "industrial" => Some("mp_quarry".to_owned()),
+        "ssx" => Some("cliffhanger".to_owned()),
         _ => None,
     };
     from_env

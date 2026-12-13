@@ -1866,7 +1866,7 @@ pub(crate) fn autosave_path(name: &str) -> std::path::PathBuf {
 }
 
 pub(crate) fn built_from_code(name: &str) -> bool {
-    name == layout::FAITH_COURSE_MAP || name == layout::SKATE_DISTRICT_MAP
+    layout::built_from_code(name)
 }
 
 /// The map file being edited: a sandbox map's, or for a retail map loaded

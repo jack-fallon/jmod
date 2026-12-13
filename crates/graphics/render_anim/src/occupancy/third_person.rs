@@ -41,6 +41,70 @@ pub fn set_third_person_view(origin_and_angles: Option<([f32; 3], [f32; 3])>) {
     }
 }
 
+/// A chase camera for modes that ride steep ground (SSX). MW2's
+/// third-person camera sits behind the player at half the view pitch, at
+/// most 22 degrees up: on a 30-45 degree slope that is inside the hill, so
+/// the pullback drags it into the rider's head and the body is clipped
+/// away. This one sits `elevation` degrees above the ground behind the
+/// rider, `range` units from `target`, and looks at `aim`.
+#[derive(Clone, Copy, Debug)]
+pub struct ChaseCamera {
+    pub target: [f32; 3],
+    pub aim: [f32; 3],
+    /// Degrees: the direction the camera looks along, level.
+    pub yaw: f32,
+    /// Degrees above level, behind the target.
+    pub elevation: f32,
+    pub range: f32,
+}
+
+static CHASE_OVERRIDE: std::sync::RwLock<Option<ChaseCamera>> = std::sync::RwLock::new(None);
+
+pub fn set_chase_camera(chase: Option<ChaseCamera>) {
+    if let Ok(mut slot) = CHASE_OVERRIDE.write() {
+        *slot = chase;
+    }
+}
+
+/// The chase camera's pose: back and up from the target, pulled in front
+/// of anything solid between, looking at the aim point.
+fn chase_camera_pose(
+    chase: ChaseCamera,
+    free_look: [f32; 2],
+    trace: impl FnMut([f32; 3], [f32; 3]) -> f32,
+) -> WorldCameraPose {
+    let yaw = (chase.yaw + free_look[0]).to_radians();
+    let elevation = (chase.elevation + free_look[1]).clamp(-10.0, 80.0).to_radians();
+    let back = [-yaw.cos() * elevation.cos(), -yaw.sin() * elevation.cos(), elevation.sin()];
+    let t = chase.target;
+    let end = std::array::from_fn(|i| t[i] + back[i] * chase.range);
+    let pulled = playerstate_iw4::pull_back_camera_through_brush(t, end, trace);
+    // Pulled in by the ground behind: in at once (never inside the snow),
+    // back out over a moment, so a bump does not jerk it in and out.
+    let reach = (0..3).map(|i| (pulled[i] - t[i]).powi(2)).sum::<f32>().sqrt();
+    let distance = {
+        static LAST: std::sync::Mutex<Option<(f32, std::time::Instant)>> = std::sync::Mutex::new(None);
+        let now = std::time::Instant::now();
+        let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let d = match *last {
+            Some((d, at)) if now.duration_since(at).as_secs_f32() < 0.25 => {
+                let dt = now.duration_since(at).as_secs_f32();
+                if reach < d { reach } else { d + (reach - d) * (1.0 - (-2.5 * dt).exp()) }
+            }
+            _ => reach,
+        };
+        *last = Some((d, now));
+        d
+    };
+    let dir = if reach > 1.0 { [0, 1, 2].map(|i| (pulled[i] - t[i]) / reach) } else { back };
+    let origin = [0, 1, 2].map(|i| t[i] + dir[i] * distance);
+    let d = [chase.aim[0] - origin[0], chase.aim[1] - origin[1], chase.aim[2] - origin[2]];
+    let flat = d[0].hypot(d[1]).max(1.0);
+    let pitch = -d[2].atan2(flat).to_degrees();
+    let look_yaw = if d[0].hypot(d[1]) > 1.0 { d[1].atan2(d[0]).to_degrees() } else { yaw.to_degrees() };
+    WorldCameraPose { origin, angles: [pitch, look_yaw, 0.0] }
+}
+
 pub fn presented_is_third_person(
     presented: &PresentedSnapshot,
     local: ClientId,
@@ -177,6 +241,14 @@ pub fn death_watch_camera(
 ) -> Option<WorldCameraPose> {
     let ps = presented.player(local)?;
     let clip = clip?;
+    if let Some(chase) = CHASE_OVERRIDE.read().ok().and_then(|c| *c) {
+        let half = CG_CAMERA_PULLBACK_BOX_HALF;
+        let trace = |start: [f32; 3], end: [f32; 3]| {
+            clip.sweep_box(start, end, [-half, -half, -half], [half, half, half], CG_CAMERA_PULLBACK_CLIPMASK)
+                .fraction
+        };
+        return Some(chase_camera_pose(chase, free_look, trace));
+    }
     let mut offset = presented.view_offset();
     let mut yaw = presented
         .snapshot()?

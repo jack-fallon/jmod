@@ -95,7 +95,8 @@ pub(super) fn add(prepared: &mut PreparedMatch, blocks: &[Block]) -> Vec<ClipBru
                 surface.normals.push(normal);
                 surface.uvs.push(uv);
                 let mut packed = asset_model::pack_model_vertex(local, normal, uv);
-                packed[16..20].copy_from_slice(&[r, g, b, 255]);
+                // IW4's packed vertex colour is BGRA.
+                packed[16..20].copy_from_slice(&[b, g, r, 255]);
                 surface.packed.push(packed);
             }
         }

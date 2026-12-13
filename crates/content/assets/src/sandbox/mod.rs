@@ -15,6 +15,8 @@ pub(crate) mod props;
 mod skate_images;
 pub mod skatepark;
 pub mod skins;
+pub mod ssx_course;
+mod ssx_dressing;
 mod world;
 pub mod world_objects;
 
@@ -31,6 +33,14 @@ pub fn attach_props(
     let mut clip = clip.clone();
     clip::append_props(&mut clip, &mut props);
     diag::info!(World, "sandbox: {} props offered", props.len());
+    // Layout aid, like `JMOD_SANDBOX_LIST_MATERIALS`: every prop with its size.
+    if std::env::var_os("JMOD_SANDBOX_LIST_PROPS").is_some() {
+        let all: Vec<String> = props
+            .iter()
+            .map(|p| format!("{} {:.0}x{:.0}x{:.0}", p.name, p.maxs[0] - p.mins[0], p.maxs[1] - p.mins[1], p.maxs[2] - p.mins[2]))
+            .collect();
+        diag::info!(World, "sandbox: props: {}", all.join(", "));
+    }
     (clip, props)
 }
 

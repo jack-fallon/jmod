@@ -574,6 +574,9 @@ struct PendingBodySkin<'a> {
     head_model: Option<u16>,
     gun_model: Option<u16>,
     attachments: Vec<(PendingGunSkin<'a>, u16, Option<u8>)>,
+    /// A rigid mesh drawn with the body ([`ExternalBodyPose::weapon_mesh`]:
+    /// the SSX board), in body-model space.
+    extra: Option<(std::sync::Arc<crate::ExternalMesh>, Mat4)>,
 
     dest: CpuBodyGeom,
 }
@@ -1013,7 +1016,6 @@ impl<'a> RemotePoseFrame<'a> {
                     dobj,
                     &mut world,
                     pose,
-                    model_set.gun_model_index,
                 );
             }
             if let Some(pose) = &external {
@@ -1057,16 +1059,7 @@ impl<'a> RemotePoseFrame<'a> {
 
             let mut skin_models = bind_remote_skin_models(dobj, &model_set)?;
             if let Some(pose) = &external {
-                if let Some((mesh, _)) = &pose.weapon_mesh {
-                    skin_models.gun = skin_models.gun.take().and_then(|gun| {
-                        let entry = crate::anim::external_pose::weapon_entry_for(gun.entry, mesh)?;
-                        Some(crate::anim::remote_body::PendingGunSkin {
-                            entry,
-                            base: gun.base,
-                        })
-                    });
-                    skin_models.attachments.clear();
-                } else if pose.hide_weapon {
+                if pose.weapon_mesh.is_some() || pose.hide_weapon {
                     skin_models.gun = None;
                     skin_models.attachments.clear();
                 }
@@ -1088,6 +1081,7 @@ impl<'a> RemotePoseFrame<'a> {
                 }
                 RemoteSkinAction::Blend(mut job) => {
                     job.is_bot = remote.is_bot;
+                    job.extra = external.as_ref().and_then(|pose| pose.weapon_mesh.clone());
                     if skating {
                         job.skate = Some(self.skate);
                         job.gun = None;
@@ -1142,6 +1136,7 @@ fn remote_skin_action<'a>(
                 .zip(lods.attachments)
                 .map(|((skin, model), lod)| (skin, model, lod))
                 .collect(),
+            extra: None,
             dest: CpuBodyGeom::default(),
         }),
     }
@@ -1426,6 +1421,9 @@ fn assemble_meshes(job: PendingBodySkin<'_>) -> Result<AssembledMeshes, String> 
     if let Some(skate) = job.skate {
         crate::skate::rig::board(skate, &mut geom)?;
     }
+    if let Some((mesh, at)) = &job.extra {
+        append_rigid_mesh(mesh, *at, &mut geom);
+    }
     let (radii, radius_parents) = dobj_radii(
         job.body,
         job.head.map(|(head, _)| head),
@@ -1439,6 +1437,50 @@ fn assemble_meshes(job: PendingBodySkin<'_>) -> Result<AssembledMeshes, String> 
         radius_parents,
         lods,
     })
+}
+
+/// Appends a rigid mesh (the SSX board) to a posed body, in body-model
+/// space, drawn in one of the body's own materials (a dark one, leather or
+/// metal, if it has one, to stand out on snow): no gun needs to be held.
+fn append_rigid_mesh(mesh: &crate::ExternalMesh, at: Mat4, geom: &mut CpuBodyGeom) {
+    let names: Vec<&str> = geom.surfaces.iter().filter(|s| s.index_count > 0).filter_map(|s| s.name.as_deref()).collect();
+    let Some(material) = ["leather", "metal", "boot", "glove", "gear"]
+        .iter()
+        .find_map(|key| names.iter().find(|n| n.to_ascii_lowercase().contains(key)))
+        .or_else(|| names.first())
+        .map(|n| (*n).to_owned())
+    else {
+        return;
+    };
+    // The texture's middle (half floats 0.5, 0.5): a plain colour, not the
+    // pattern stretched over the board.
+    const UV_MIDDLE: u32 = 0x3800_3800;
+    let pack = |n: Vec3| [(n.x * 127. + 127.5) as u8, (n.y * 127. + 127.5) as u8, (n.z * 127. + 127.5) as u8, 63];
+    for surface in &mesh.surfaces {
+        let vertex_base = geom.packed.len() as u32;
+        let index_start = geom.indices.len() as u32;
+        for (p, n) in surface.positions.iter().zip(&surface.normals) {
+            let pos = at.transform_point3(Vec3::from_array(*p));
+            let normal = at.transform_vector3(Vec3::from_array(*n)).normalize_or(Vec3::Z);
+            let mut packed = [0; asset_iw4::size::GFX_PACKED_VERTEX];
+            for (i, f) in pos.to_array().iter().enumerate() {
+                packed[i * 4..i * 4 + 4].copy_from_slice(&f.to_le_bytes());
+            }
+            packed[12..16].copy_from_slice(&1f32.to_le_bytes());
+            packed[16..20].fill(255);
+            packed[20..24].copy_from_slice(&UV_MIDDLE.to_le_bytes());
+            packed[24..28].copy_from_slice(&pack(normal));
+            packed[28..32].copy_from_slice(&pack(normal.any_orthonormal_vector()));
+            geom.packed.push(packed);
+        }
+        geom.indices.extend(surface.indices.iter().map(|i| vertex_base + i));
+        geom.surfaces.push(CpuSurfMeta {
+            index_start,
+            index_count: surface.indices.len() as u32,
+            name: Some(material.clone()),
+        });
+    }
+    geom.decoded_n = geom.packed.len();
 }
 
 fn enqueue_remote_body_lighting(

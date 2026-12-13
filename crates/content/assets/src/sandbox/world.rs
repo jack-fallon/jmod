@@ -361,7 +361,9 @@ pub fn build(
                 ];
                 let lmap = lightmap_uv(seen);
                 let mut packed = pack_vertex(corner, bitangent_sign, uv, lmap, face.normal, face.u_axis);
-                packed[16..20].copy_from_slice(&face.tint.map(|c| (c * 255.0).round() as u8));
+                // IW4's packed vertex colour is BGRA.
+                let [r, g, b, a] = face.tint.map(|c| (c * 255.0).round() as u8);
+                packed[16..20].copy_from_slice(&[b, g, r, a]);
                 retail.push(packed);
                 positions.push(corner);
                 normals.push(face.normal);

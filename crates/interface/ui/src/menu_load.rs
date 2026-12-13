@@ -117,6 +117,7 @@ pub(crate) fn begin_map_from_menu(
     };
     commands.insert_resource(game_setup.selected_mode);
     // The main menu's SSX: its map as Sandbox, on the board at the run.
+    let ssx_run = requested.starts_with("ssx:");
     let requested = match requested.strip_prefix("ssx:") {
         Some(zone) => {
             if let Some(mode) = sim::HostGameModeSelection::from_token("sandbox") {
@@ -138,8 +139,9 @@ pub(crate) fn begin_map_from_menu(
     match swap.request_zone(requested.clone()) {
         Ok(id) => {
             // The lobby's Game Setup picks how many bots join the match.
-            lobby_bots.0 = Some((id, game_setup.bot_count));
-            lobby_teams.pending = (game_setup.selected_mode.kind().is_team()
+            // The SSX course is ridden alone: no bots on the mountain.
+            lobby_bots.0 = Some((id, if ssx_run { 0 } else { game_setup.bot_count }));
+            lobby_teams.pending = (!ssx_run && game_setup.selected_mode.kind().is_team()
                 && (game_setup.team != 0 || game_setup.bot_teams != 0))
                 .then_some((id, game_setup.team, game_setup.bot_teams));
             lobby_teams.active = None;
@@ -273,7 +275,8 @@ fn install_lobby_bots(
             && id == fact.request_id
         {
             pending.0 = None;
-            let count = if assets::minecraft_map::is_minecraft_load(&fact.zone) {
+            // Minecraft, and the SSX course (ridden alone), get no bots.
+            let count = if assets::minecraft_map::is_minecraft_load(&fact.zone) || fact.zone == frame::SSX_MENU_ZONE {
                 0
             } else {
                 count

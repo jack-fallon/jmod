@@ -16,12 +16,14 @@ pub(crate) fn record_third_person(
     settings: Res<frame::GameSettings>,
     skate: Option<Res<frame::SkateMode>>,
     faith: Option<Res<frame::FaithMode>>,
+    ssx: Option<Res<frame::SsxMode>>,
 ) {
     let Some(mut authority) = authority else {
         return;
     };
     let on = settings.third_person
         || skate.is_some_and(|s| s.active)
+        || ssx.is_some_and(|s| s.active)
         || faith.is_some_and(|f| f.enabled && (f.third_person || f.webs));
     let recorded = authority
         .0

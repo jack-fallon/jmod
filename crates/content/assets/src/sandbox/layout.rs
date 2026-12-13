@@ -1141,13 +1141,14 @@ pub fn is_water(look: &str) -> bool {
 
 /// The maps that ship in code, written to their file the first time they are
 /// asked for so there is always a file to copy and edit.
-pub const BUILTIN_MAPS: [&str; 7] = [
+pub const BUILTIN_MAPS: [&str; 8] = [
     SANDBOX_DEFAULT_MAP,
     "construct",
     MOVEMENT_CITY_MAP,
     MOVEMENT_MAP,
     FAITH_COURSE_MAP,
     SKATE_DISTRICT_MAP,
+    super::ssx_course::SSX_COURSE_MAP,
     "vacant_after_hours",
 ];
 
@@ -1172,12 +1173,20 @@ pub fn builtin(name: &str) -> Option<SandboxMap> {
         MOVEMENT_CITY_MAP => Some(skidrow_run()),
         FAITH_COURSE_MAP => Some(rooftops()),
         SKATE_DISTRICT_MAP => Some(industrial()),
+        super::ssx_course::SSX_COURSE_MAP => Some(super::ssx_course::ssx_course()),
         "vacant_after_hours" => Some(
             serde_json::from_str(include_str!("maps/vacant_after_hours.json"))
                 .expect("built-in Vacant After Hours map must be valid"),
         ),
         _ => None,
     }
+}
+
+/// Maps always built from code: their file is only a copy, rewritten each
+/// time they load (Faith's course and its checks, the Industrial district,
+/// the SSX course).
+pub fn built_from_code(name: &str) -> bool {
+    name == FAITH_COURSE_MAP || name == SKATE_DISTRICT_MAP || name == super::ssx_course::SSX_COURSE_MAP
 }
 
 /// Reads a map file; a built-in map missing its file is written first
@@ -1192,7 +1201,7 @@ pub(crate) fn load_local(name: &str, materialize: bool) -> Result<SandboxMap, St
         return serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()));
     }
     let path = sandbox_map_path(name);
-    if name == FAITH_COURSE_MAP || name == SKATE_DISTRICT_MAP {
+    if built_from_code(name) {
         // Faith's course and its checks use the code's boxes, and the
         // district is placed by code, so the file is only a copy, rewritten
         // each time.

@@ -55,11 +55,22 @@ fn update(
     authority: Option<Res<net::AuthorityWorld>>,
     faith: Option<Res<frame::FaithMode>>,
     skate: Option<Res<frame::SkateMode>>,
+    ssx: Option<Res<frame::SsxMode>>,
     mut extras: ResMut<frame::ViewExtras>,
     mut gear: ResMut<frame::GearInput>,
     mut view: Local<GearView>,
 ) {
     let dt = time.delta_secs().min(0.1);
+    // Riding SSX: its camera and pose are SSX's. Writing
+    // `force_third_person = false` here, even for the moment before SSX sets
+    // it again, let `console::sync_extras` (not ordered against either) see
+    // first person.
+    if ssx.is_some_and(|s| s.active) {
+        view.hold = 0.0;
+        view.camera_set = false;
+        view.pose_set = false;
+        return;
+    }
     let world = authority.as_deref().map(|a| &a.0);
     let ps = world.and_then(|w| w.player(local.0)).copied();
     let st = world.and_then(|w| w.client_meta(local.0)).map(|m| m.move_style);

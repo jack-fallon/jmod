@@ -52,11 +52,22 @@ const CLUSTER_TRIANGLES: usize = 85;
 /// A rider stood still on the flat gets a push this fast (m/tick) on tuck,
 /// so a run can start anywhere.
 const PUSH: f32 = 0.06;
-/// Third-person camera distance, and how long the mouse is left alone before
-/// it swings back behind the board (s), and how fast (per s).
-const CAMERA_RANGE: f32 = 130.0;
-const FOLLOW_AFTER: f32 = 0.8;
-const FOLLOW_RATE: f32 = 2.5;
+/// Third-person camera distance.
+const CAMERA_RANGE: f32 = 150.0;
+/// The chase camera rides this many degrees above the slope behind the
+/// rider (so it stays out of the hill on a steep face), within these
+/// limits, looking at a point this far ahead down the line.
+const CAMERA_ABOVE_SLOPE: f32 = 16.0;
+const CAMERA_ELEVATION_MIN: f32 = 12.0;
+const CAMERA_ELEVATION_MAX: f32 = 65.0;
+const CAMERA_LOOK_AHEAD: f32 = 160.0;
+/// Rider's chest above the board, the camera's target (units).
+const CAMERA_TARGET_HEIGHT: f32 = 42.0;
+/// How much of that height follows the body's drawn up (the rest is world
+/// up): the body's middle, wherever a flip or spin has turned it.
+const CAMERA_BODY_UP: f32 = 30.0;
+/// The most the camera turns, degrees a second.
+const CAMERA_TURN: f32 = 140.0;
 const ANGLE2SHORT: f32 = 65536.0 / 360.0;
 /// How far below the lowest point of the collision the rider is lost (m).
 const LOST_BELOW: f32 = 200.0;
@@ -120,6 +131,20 @@ fn tuning() -> &'static Result<Tuning, String> {
 
 /// SSX's world for one map: its collision, built from the map's player
 /// collision, with SSX's tuning.
+/// SSX's collision class for rails (one its grind's rail test passes and
+/// the ground tests still ride on).
+const RAIL_CLASS: u8 = 2;
+
+/// A point (SSX space) on the top of one of the SSX course's rails.
+fn on_rail_top(rails: &[[Vec3; 2]], p: Vec3) -> bool {
+    let reach = (assets::sandbox::ssx_course::RAIL_WIDTH * 0.5 + 0.5) * 0.0254;
+    rails.iter().any(|&[a, b]| {
+        let along = b - a;
+        let t = (p - a).dot(along) / along.length_squared();
+        (-0.01..=1.01).contains(&t) && (a + along * t).distance(p) < reach
+    })
+}
+
 fn build_world(clip: &assets::ClipCollision) -> Result<(World, f32), String> {
     let started = std::time::Instant::now();
     let Tuning { tuning, props } = tuning().as_ref().map_err(Clone::clone)?;
@@ -141,9 +166,21 @@ fn build_world(clip: &assets::ClipCollision) -> Result<(World, f32), String> {
         }
     }
     diag::info!(World, "ssx: {up} faces up, {down} down{}", if down > up { " (flipped)" } else { "" });
+    // Rail tops are SSX's rail class, which the board grinds on its own.
+    let rails: Vec<[Vec3; 2]> = assets::sandbox::ssx_course::rails()
+        .into_iter()
+        .map(|r| r.map(|p| to_skate(Vec3::from_array(p))))
+        .collect();
+    let (rail_tris, triangles): (Vec<[Vec3; 3]>, Vec<[Vec3; 3]>) =
+        triangles.into_iter().partition(|t| t.iter().all(|&p| on_rail_top(&rails, p)));
+    diag::info!(World, "ssx: {} rail triangles", rail_tris.len());
     let mut collision = CollisionWorld::default();
     let mut lowest = f32::INFINITY;
-    for chunk in triangles.chunks(CLUSTER_TRIANGLES) {
+    let groups = triangles
+        .chunks(CLUSTER_TRIANGLES)
+        .map(|c| (c, 0u8))
+        .chain(rail_tris.chunks(CLUSTER_TRIANGLES).map(|c| (c, RAIL_CLASS)));
+    for (chunk, class) in groups {
         let mut vertices = Vec::with_capacity(chunk.len() * 3);
         let mut indices = Vec::with_capacity(chunk.len());
         for tri in chunk {
@@ -154,7 +191,7 @@ fn build_world(clip: &assets::ClipCollision) -> Result<(World, f32), String> {
             }
             indices.push([base, base + 1, base + 2]);
         }
-        collision.push_cluster(&vertices, None, None, &indices, 0, 0);
+        collision.push_cluster(&vertices, None, None, &indices, 0, class);
     }
     collision.finish();
     diag::info!(
@@ -217,8 +254,9 @@ struct Ride {
     /// Where the player was last put; anywhere else means death or a
     /// teleport, which ends the ride.
     placed: [f32; 3],
-    look_written: [i32; 3],
-    look_idle: f32,
+    /// The camera's yaw (degrees) and the last fall line seen on the ground.
+    cam_yaw: Option<f32>,
+    fall: Option<Vec2>,
     /// The trick under way and the last one done (debug panel).
     trick_seen: String,
     last_trick: String,
@@ -231,6 +269,56 @@ struct Ride {
     punch: f32,
     wobble: f32,
     wobble_t: f32,
+    /// The chase camera's eased height above level behind the rider
+    /// (degrees) and the slope it follows.
+    cam_elevation: f32,
+    cam_descent: f32,
+    /// The chase camera's own smoothed target (follows the rider by its
+    /// velocity, easing out the 30 Hz steps and the bumps) and yaw.
+    cam_target: Option<Vec3>,
+    /// The body's eased pose (see [`Feel`]).
+    feel: Feel,
+}
+
+/// The rider's pose, eased toward what SSX's state asks for so nothing
+/// snaps: knees, lean, arms, a grab reaching in and letting go, and the
+/// board's turn between SSX's 30 Hz steps.
+#[derive(Default)]
+struct Feel {
+    crouch: f32,
+    lean: f32,
+    brake: f32,
+    tuck: f32,
+    /// 0 on the ground, 1 well into the air: arms up and out for balance.
+    air: f32,
+    /// Grab: how far the hand has reached (0..1), which hand, and where.
+    grab: f32,
+    grab_arm: usize,
+    grab_at: Vec3,
+    /// Knees soaking up a landing, units, springing back.
+    absorb: f32,
+    absorb_v: f32,
+    /// Arms leading a spin (-1..1).
+    spin_lead: f32,
+    last_spin: Option<f32>,
+    /// The body's drawn turn.
+    rotation: Option<Quat>,
+    /// Seconds riding (for sway and chatter), speed 0..1, steering -1..1.
+    clock: f32,
+    speed: f32,
+    steer: f32,
+    /// A grab's tweak (0..1): the board pushed out, more while SSX's tweak
+    /// is held. The board's drawn tilt under the feet (nose up, toe edge
+    /// down), radians.
+    tweak: f32,
+    board_tilt: Vec2,
+    /// The free arm thrown up in a grab (0..1).
+    style: f32,
+    /// Curling up in a flip (0..1).
+    flip_curl: f32,
+    last_flip: Option<f32>,
+    /// Turned across the rail in a grind (0..1): a boardslide.
+    slide: f32,
 }
 
 /// One jump: what the rider has done since leaving the ground.
@@ -297,7 +385,7 @@ fn trick_label(t: ssx_physics::tricks::TrickType) -> String {
 /// Points from which a landing is a big one (the bigger sound and punch).
 const BIG_TRICK: u32 = 1500;
 /// Landing FOV punch, degrees; the speed FOV and speed lines.
-const LAND_PUNCH: f32 = 7.0;
+const LAND_PUNCH: f32 = 3.5;
 const FOV_START_KMH: f32 = 60.0;
 const FOV_FULL_KMH: f32 = 140.0;
 const FOV_SPEED_ADD: f32 = 12.0;
@@ -370,9 +458,14 @@ fn update(
             authority.0.set_velocity(id, [0.0; 3]);
             look.angles[0] = ((12.0 - ps.delta_angles[0]) * ANGLE2SHORT) as i32;
             look.angles[1] = ((run.yaw - ps.delta_angles[1]) * ANGLE2SHORT) as i32;
-            host.waiting = true;
             diag::info!(World, "ssx: the menu's run on {zone}");
+        } else {
+            // A map whose spawns are the run's top (the SSX course): look
+            // down it, a little below level.
+            look.angles[0] = ((12.0 - ps.delta_angles[0]) * ANGLE2SHORT) as i32;
+            diag::info!(World, "ssx: the menu's run from the spawn on {zone}");
         }
+        host.waiting = true;
         return;
     }
     if toggle && host.rider.is_none() {
@@ -428,15 +521,25 @@ fn update(
         host.waiting = false;
     }
 
-    // On the board.
+    // On the board, once the player has had a movement frame: under
+    // external motion the legs animation is never written again, and a
+    // player with none (the menu's SSX gets on right after the map loads)
+    // is not posed at all, so the rider would not be drawn.
     if host.waiting
         && let Some(world) = &world
-        && let Some(ps) = ps.filter(|_| alive)
+        && let Some(ps) = ps.filter(|ps| alive && ps.legs_anim != 0)
     {
         host.waiting = false;
         let yaw = ps.viewangles[1].to_radians();
         let heading = to_skate(Vec3::new(yaw.cos(), yaw.sin(), 0.0)) / 0.0254;
-        let at = to_skate(Vec3::from_array(ps.origin) + Vec3::Z * 24.0);
+        let mut at = to_skate(Vec3::from_array(ps.origin) + Vec3::Z * 24.0);
+        // `JMOD_SSX_AT="x y"`: start there on the SSX course instead (tests).
+        if let Some([x, y]) = std::env::var("JMOD_SSX_AT").ok().and_then(|v| {
+            let v: Vec<f32> = v.split_whitespace().filter_map(|n| n.parse().ok()).collect();
+            <[f32; 2]>::try_from(v).ok()
+        }) {
+            at = to_skate(Vec3::new(x, y, assets::sandbox::ssx_course::height(x, y) + 24.0));
+        }
         match RiderState::spawn(&world.0, sv(at), sv(heading)) {
             Some(mut state) => {
                 let v = to_skate(Vec3::from_array(ps.velocity)) / ssx_physics::SIM_HZ / 2.0;
@@ -449,8 +552,8 @@ fn update(
                     state,
                     pending: 0.0,
                     placed: ps.origin,
-                    look_written: look.angles,
-                    look_idle: 0.0,
+                    cam_yaw: Some(ps.viewangles[1]),
+                    fall: None,
                     trick_seen: String::new(),
                     last_trick: String::new(),
                     input: Input::default(),
@@ -459,10 +562,14 @@ fn update(
                     punch: 0.0,
                     wobble: 0.0,
                     wobble_t: 0.0,
+                    cam_elevation: CAMERA_ELEVATION_MIN,
+                    cam_descent: 0.0,
+                    cam_target: None,
+                    feel: Feel::default(),
                 });
                 authority.0.set_external_motion(id, true);
                 mode.status =
-                    "SSX: W tuck, S brake, A/D carve, Space hold and let go to jump, Shift boost, arrows tricks, Q/E grab".into();
+                    "SSX: W tuck, S brake, A/D carve, Space hold and let go to jump, Shift boost, arrows or right stick tricks, Q signature, F or left trigger grind".into();
             }
             None => {
                 mode.status = "SSX: no ground under you to ride".into();
@@ -496,8 +603,11 @@ fn update(
     };
     let tricks = TrickInput {
         right_stick: ssx_physics::Vec2::new(
-            (axis(key(KeyCode::ArrowLeft), key(KeyCode::ArrowRight)) + right[0]).clamp(-1.0, 1.0),
-            (axis(key(KeyCode::ArrowDown), key(KeyCode::ArrowUp)) + right[1]).clamp(-1.0, 1.0),
+            (axis(key(KeyCode::ArrowLeft) || script("grab_left"), key(KeyCode::ArrowRight) || script("grab_right"))
+                + right[0])
+                .clamp(-1.0, 1.0),
+            (axis(key(KeyCode::ArrowDown) || script("grab_down"), key(KeyCode::ArrowUp) || script("grab_up")) + right[1])
+                .clamp(-1.0, 1.0),
         ),
         // SSX's standard controls: the right trigger boosts on the ground
         // and tweaks a grab in the air; both triggers, the signature.
@@ -513,6 +623,10 @@ fn update(
         ride.state.stopped = false;
     }
 
+    // Grinding: SSX's left trigger (or F) holds the rider to a ridge; rails
+    // catch the board without it.
+    ride.state.grind.set_l2(key(KeyCode::KeyF) || script("grind") || held(frame::GAMEPAD_LEFT_TRIGGER));
+
     // SSX's fixed steps, as many as the frame covers.
     ride.input = input;
     ride.tricks = tricks;
@@ -521,6 +635,15 @@ fn update(
         ride.pending -= STEP_SECONDS;
         ride.previous = ride.state.clone();
         ssx_physics::rider::step_with(&mut ride.state, world, &input, &tricks, ssx_physics::DT_TICKS);
+        let (was, now) = (&ride.previous.grind.carving, &ride.state.grind.carving);
+        if was.is_grinding != now.is_grinding {
+            let at = from_skate(gv(ride.state.position)).round();
+            if now.is_grinding {
+                diag::info!(World, "ssx: grinding at {at} (rail {})", now.super_grind);
+            } else {
+                diag::info!(World, "ssx: off the grind at {at}");
+            }
+        }
     }
     // The last trick finished, for the debug panel.
     let t = &ride.state.tricks;
@@ -592,6 +715,8 @@ fn update(
         let up = from_skate(gv(s.alignment * ssx_physics::Vec3::Y));
         let ground = from_skate(gv(s.ground_normal)).normalize_or(Vec3::Z);
         let clean = up.dot(ground) > 0.6;
+        // The knees take the landing, harder the longer the drop.
+        ride.feel.absorb_v -= 40.0 + 90.0 * run.seconds.min(2.0);
         mode.trick.clear();
         if !name.is_empty() && run.seconds > 0.3 {
             if clean {
@@ -600,12 +725,12 @@ fn update(
                 diag::info!(World, "ssx: landed {name} +{points} ({:.1}s air)", run.seconds);
                 play(&mut sounds, if points >= BIG_TRICK { "mp_obj_captured" } else { "mp_card_slide" });
                 ride.punch = if points >= BIG_TRICK { LAND_PUNCH * 1.5 } else { LAND_PUNCH };
-                ride.wobble = if points >= BIG_TRICK { 4.0 } else { 2.5 };
+                ride.wobble = if points >= BIG_TRICK { 1.2 } else { 0.7 };
                 ride.wobble_t = 0.0;
             } else {
                 mode.landed = Some(("BAILED".to_owned(), 0.0, false));
                 diag::info!(World, "ssx: bailed {name} ({:.1}s air)", run.seconds);
-                ride.wobble = 5.0;
+                ride.wobble = 1.8;
                 ride.wobble_t = 0.0;
             }
         } else if run.seconds > 0.8 {
@@ -625,30 +750,51 @@ fn update(
     let q = ride.previous.alignment.slerp(ride.state.alignment, k);
     let nose = from_skate(gv(q * ssx_physics::Vec3::X)).normalize_or(Vec3::X);
     let up = from_skate(gv(q * ssx_physics::Vec3::Y)).normalize_or(Vec3::Z);
-    let heading = from_skate(gv(ride.state.heading)).with_z(0.0).normalize_or(Vec3::X);
-    crate::set_external_body_pose(Some(rider_pose(id.0, board, nose, up, &ride.state, &input)));
+    let heading = from_skate(gv(ride.previous.heading).lerp(gv(ride.state.heading), k)).with_z(0.0).normalize_or(Vec3::X);
+    let pose = ease_feel(&mut ride.feel, &ride.state, &input, nose, up, dt);
+    crate::set_external_body_pose(Some(rider_pose(id.0, board, &ride.feel, pose)));
     host.pose_set = true;
 
-    // The chase camera: over the shoulder, swinging back behind the board
-    // when the mouse is left alone.
+    // Where the camera looks: down the hill. Along the rider's travel while
+    // that goes downhill, else down the (averaged) fall line; held in the air unless
+    // the travel still goes forward; turning at most `CAMERA_TURN` degrees
+    // a second, so a spin, a bail or sliding back never swings it round.
+    // The mouse and the right stick don't steer it (the stick does grabs).
     let ride = host.rider.as_mut().expect("riding");
     let dt = time.delta_secs().min(0.05);
-    if look.angles == ride.look_written {
-        ride.look_idle += dt;
+    if !ride.state.in_air() {
+        let n = from_skate(gv(ride.state.ground_normal)).normalize_or(Vec3::Z);
+        // Averaged over a few seconds: a halfpipe's walls, falling to either
+        // side in turn, cancel out to the way down the pipe.
+        let fall = n.truncate();
+        if fall.length() > 0.05 {
+            let k = 1.0 - (-0.5 * dt).exp();
+            let mixed = ride.fall.map_or(fall.normalize(), |old| old.lerp(fall.normalize(), k));
+            ride.fall = Some(mixed.normalize_or(fall.normalize()));
+        }
+    }
+    let travel = velocity.truncate();
+    let current = ride.cam_yaw.get_or_insert_with(|| heading.y.atan2(heading.x).to_degrees());
+    let forward = Vec2::from_angle(current.to_radians());
+    let goes_down = ride.fall.is_none_or(|fall| travel.normalize_or_zero().dot(fall) > -0.2);
+    let wanted = if travel.length() > 150.0 && goes_down && (!ride.state.in_air() || travel.normalize().dot(forward) > 0.0) {
+        Some(travel)
+    } else if !ride.state.in_air() {
+        ride.fall
     } else {
-        ride.look_idle = 0.0;
+        None
+    };
+    if let Some(wanted) = wanted {
+        let target = wanted.y.atan2(wanted.x).to_degrees();
+        let diff = (target - *current + 540.0).rem_euclid(360.0) - 180.0;
+        let step = (diff * (1.0 - (-3.0 * dt).exp())).clamp(-CAMERA_TURN * dt, CAMERA_TURN * dt);
+        *current = (*current + step + 540.0).rem_euclid(360.0) - 180.0;
     }
-    if let Some(ps) = ps
-        && ride.look_idle > FOLLOW_AFTER
-        && ride.state.speed() * KMH > 8.0
-    {
-        let current = look.angles[1] as f32 / ANGLE2SHORT + ps.delta_angles[1];
-        let behind = heading.y.atan2(heading.x).to_degrees();
-        let diff = (behind - current + 540.0).rem_euclid(360.0) - 180.0;
-        let k = (dt * FOLLOW_RATE).min(1.0);
-        look.angles[1] = ((current + diff * k - ps.delta_angles[1]) * ANGLE2SHORT) as i32;
+    let cam_yaw = *current;
+    if let Some(ps) = ps {
+        look.angles[0] = ((12.0 - ps.delta_angles[0]) * ANGLE2SHORT) as i32;
+        look.angles[1] = ((cam_yaw - ps.delta_angles[1]) * ANGLE2SHORT) as i32;
     }
-    ride.look_written = look.angles;
     // The feel: the view widens with speed and boost, speed lines, and a
     // landing punch with a wobble that rings out.
     let ride = host.rider.as_mut().expect("riding");
@@ -667,6 +813,54 @@ fn update(
         CAMERA_RANGE,
         crate::occupancy::third_person::CG_THIRD_PERSON_ANGLE_MP,
     )));
+    // The chase camera: behind the view's yaw, up off the slope the rider
+    // is going down (eased, so bumps and jumps don't shake it).
+    let view_yaw = cam_yaw;
+    // The slope along the view from the ground's normal (steadier than the
+    // rider's vertical speed over bumps); held in the air.
+    let descent = if ride.state.in_air() {
+        ride.cam_descent
+    } else {
+        let n = from_skate(gv(ride.state.ground_normal)).normalize_or(Vec3::Z);
+        let (sy, cy) = view_yaw.to_radians().sin_cos();
+        ((n.x * cy + n.y * sy) / n.z.max(0.2)).atan().to_degrees().clamp(-20.0, 55.0)
+    };
+    let ease = 1.0 - (-1.8 * dt).exp();
+    ride.cam_descent += (descent - ride.cam_descent) * ease;
+    let elevation = (ride.cam_descent + CAMERA_ABOVE_SLOPE).clamp(CAMERA_ELEVATION_MIN, CAMERA_ELEVATION_MAX);
+    ride.cam_elevation += (elevation - ride.cam_elevation) * ease;
+    // The target rides with the rider's velocity and eases onto the rider:
+    // no lag at speed, but the bumps and steps are smoothed out (more so up
+    // and down than across).
+    // Aimed at the drawn body, not just above the board: upside down in a
+    // flip the body hangs below the board, and aiming above it left the
+    // rider at the bottom of the screen. In the air the height follows
+    // closely (jumps and flips move it fast); on the snow, gently.
+    let body_up = ride.feel.rotation.map_or(Vec3::Z, |r| r * Vec3::Z);
+    let wanted = board + body_up * CAMERA_BODY_UP + Vec3::Z * (CAMERA_TARGET_HEIGHT - CAMERA_BODY_UP);
+    let vertical = if ride.state.in_air() { 12.0 } else { 5.0 };
+    let target = match ride.cam_target {
+        Some(at) if at.distance(wanted) < 400.0 => {
+            let ahead = at + velocity * dt;
+            let off = wanted - ahead;
+            let (kh, kv) = (1.0 - (-14.0 * dt).exp(), 1.0 - (-vertical * dt).exp());
+            ahead + Vec3::new(off.x * kh, off.y * kh, off.z * kv)
+        }
+        _ => wanted,
+    };
+    ride.cam_target = Some(target);
+    let (yaw, slope) = (view_yaw.to_radians(), ride.cam_descent.max(0.0).to_radians());
+    let ahead = Vec3::new(yaw.cos() * slope.cos(), yaw.sin() * slope.cos(), -slope.sin());
+    crate::occupancy::third_person::set_chase_camera(Some(crate::occupancy::third_person::ChaseCamera {
+        target: target.to_array(),
+        // Looking ahead down the run on the snow; in the air the aim eases
+        // back onto the rider, who otherwise drops to the bottom of the
+        // screen under a view of sky.
+        aim: (target + ahead * CAMERA_LOOK_AHEAD * (1.0 - 0.95 * ride.feel.air)).to_array(),
+        yaw: view_yaw,
+        elevation: ride.cam_elevation,
+        range: CAMERA_RANGE,
+    }));
     let state = match ride.state.state {
         RideState::Riding => "riding",
         RideState::Airborne | RideState::Jump => "in the air",
@@ -674,7 +868,7 @@ fn update(
     };
     mode.status = format!("SSX: {state} at {:.0} km/h", mode.speed_kmh);
     mode.hud = format!(
-        "SSX {:.0} km/h | W tuck  S brake  A/D carve (air: spin/flip)  Space jump  Shift boost/tweak  arrows grabs  Q signature",
+        "SSX {:.0} km/h | W tuck  S brake  A/D carve (air: spin/flip)  Space jump  Shift boost/tweak  arrows/right stick grabs  Q signature  F grind",
         mode.speed_kmh
     );
     if mode.debug {
@@ -704,6 +898,7 @@ fn end(
     }
     if host.camera_set {
         crate::occupancy::third_person::set_third_person_camera(None);
+        crate::occupancy::third_person::set_chase_camera(None);
         extras.force_third_person = false;
         host.camera_set = false;
     }
@@ -725,81 +920,221 @@ const M: f32 = 1.0 / 0.0254;
 /// How far the body sinks below standing (knees bent), units.
 const CROUCH: f32 = 9.0;
 
-/// The soldier standing sideways on the board (regular stance: left foot
-/// forward, chest to the toe side), knees bent, arms out; leaning into the
-/// carve and folding up in a tuck.
-fn rider_pose(
-    entity: u32,
-    board: Vec3,
+/// What the body's pose is eased from this frame (the board's frame).
+struct PoseFrame {
     nose: Vec3,
     up: Vec3,
-    state: &RiderState,
-    input: &Input,
-) -> crate::ExternalBodyPose {
+}
+
+/// Eases the rider's pose toward what SSX's state and input ask for.
+fn ease_feel(feel: &mut Feel, state: &RiderState, input: &Input, nose: Vec3, up: Vec3, dt: f32) -> PoseFrame {
     use ssx_physics::tricks::TrickType;
-    // Body axes: x to the toe side, y along the board (the front foot's
-    // side), z up off the board.
-    let toe = nose.cross(up).normalize_or(Vec3::NEG_Y);
-    let along = up.cross(toe);
-    let base = Quat::from_mat3(&Mat3::from_cols(toe, along, up));
+    let ease = |value: &mut f32, target: f32, rate: f32| *value += (target - *value) * (1.0 - (-rate * dt).exp());
     let air = state.in_air();
-    // Carving: lean into the turn; braking: sit back on the heel edge.
-    let lean = Quat::from_rotation_y(state.lean.clamp(-0.6, 0.6) * 0.5 - input.brake * 0.25);
-    let rotation = base * lean;
     let t = &state.tricks;
     let grab = if air && t.is_tricking { t.trick_type_locked } else { TrickType::None };
     // Knees: bent riding, deeper in a tuck or wound up for a jump, legs
     // pulled up in the air and further for a grab.
     let crouch = CROUCH
         + input.tuck * 6.0
-        + state.jump.compression.clamp(0.0, 1.0) * 8.0
-        + if air { 8.0 } else { 0.0 }
-        + if grab != TrickType::None { 10.0 } else { 0.0 };
+        + state.jump.compression.clamp(0.0, 1.0) * 9.0
+        + if air { 7.0 } else { 0.0 }
+        + if grab != TrickType::None { 11.0 } else { 0.0 }
+        + if state.grind.carving.is_grinding { 4.0 } else { 0.0 };
+    let rate = if crouch > feel.crouch { 9.0 } else { 6.0 };
+    ease(&mut feel.crouch, crouch, rate);
+    ease(&mut feel.lean, state.lean.clamp(-0.6, 0.6), 7.0);
+    ease(&mut feel.brake, input.brake, 8.0);
+    ease(&mut feel.tuck, input.tuck, 6.0);
+    ease(&mut feel.air, if air { 1.0 } else { 0.0 }, if air { 3.0 } else { 9.0 });
+    feel.clock += dt;
+    ease(&mut feel.speed, (state.speed() * KMH / 90.0).clamp(0.0, 1.0), 3.0);
+    ease(&mut feel.steer, input.steer, 5.0);
+    // The landing: a damped spring in the knees.
+    feel.absorb_v += (-90.0 * feel.absorb - 14.0 * feel.absorb_v) * dt;
+    feel.absorb = (feel.absorb + feel.absorb_v * dt).clamp(-18.0, 0.0);
+    if feel.absorb == -18.0 && feel.absorb_v < 0.0 {
+        feel.absorb_v = 0.0;
+    }
+    // A grab: the hand reaches in over a moment and lets go the same way.
+    // (front hand 0, back hand 1; toe edge +1 or heel edge -1; between the
+    // feet, the nose or the tail.)
+    // With each, the board's tweak: (nose up, toe edge down) radians at a
+    // full tweak.
+    let target = match grab {
+        TrickType::Indy => Some((1, 1.0, -0.05, -0.2, 0.35)),
+        TrickType::Mute => Some((0, 1.0, 0.1, 0.2, 0.4)),
+        TrickType::Melon => Some((0, -1.0, 0.05, 0.1, -0.55)),
+        TrickType::Stalefish => Some((1, -1.0, -0.1, -0.15, -0.45)),
+        TrickType::Nose => Some((0, 0.0, 0.62, 0.55, 0.0)),
+        TrickType::None => None,
+        _ => Some((1, 0.0, -0.62, -0.55, 0.0)),
+    };
+    let tweaking = target.is_some() && t.is_tweaking;
+    ease(&mut feel.tweak, if tweaking { 1.0 } else { 0.0 }, if tweaking { 5.0 } else { 7.0 });
+    match target {
+        Some((arm, edge, along, pitch, roll)) => {
+            if feel.grab < 0.05 || feel.grab_arm == arm {
+                feel.grab_arm = arm;
+                feel.grab_at = Vec3::new(edge * 0.13, along, 0.0);
+            }
+            ease(&mut feel.grab, 1.0, 11.0);
+            ease(&mut feel.style, 1.0, 6.0);
+            let k = 0.45 + 0.55 * feel.tweak;
+            let tilt = Vec2::new(pitch, roll) * k;
+            feel.board_tilt += (tilt - feel.board_tilt) * (1.0 - (-8.0 * dt).exp());
+        }
+        None => {
+            ease(&mut feel.grab, 0.0, 7.0);
+            ease(&mut feel.style, 0.0, 4.0);
+            feel.board_tilt *= (-9.0 * dt).exp();
+        }
+    }
+    // A flip curls the body up, opening again as it ends.
+    let flip = state.air.flip.angle;
+    let flip_rate = match (air, feel.last_flip) {
+        (true, Some(last)) if dt > 0.0 => ((flip - last) / dt).abs() / 8.0,
+        _ => 0.0,
+    };
+    feel.last_flip = air.then_some(flip);
+    ease(&mut feel.flip_curl, flip_rate.min(1.0), 6.0);
+    // Grinding: the board swings across the rail.
+    let grinding = state.grind.carving.is_grinding;
+    ease(&mut feel.slide, if grinding { 1.0 } else { 0.0 }, if grinding { 10.0 } else { 6.0 });
+    // Arms lead a spin: they swing ahead of the turn, easing back after.
+    let spin = state.air.spin.angle;
+    let rate = match (air, feel.last_spin) {
+        (true, Some(last)) if dt > 0.0 => ((spin - last) / dt).clamp(-12.0, 12.0) / 12.0,
+        _ => 0.0,
+    };
+    feel.last_spin = air.then_some(spin);
+    ease(&mut feel.spin_lead, rate, 6.0);
+    // The board's turn, smoothed a little past SSX's own between-step blend
+    // (a landing snaps the board flat to the slope).
+    // On the snow, drawn at most `MAX_EDGE` off it: SSX tilts the board far
+    // over in a hard carve (past 50 degrees), which drawn as it is lays the
+    // rider down in the snow.
+    const MAX_EDGE: f32 = 0.52;
+    let mut up = up;
+    let ground = from_skate(gv(state.ground_normal)).normalize_or(Vec3::Z);
+    let edge = up.angle_between(ground);
+    if !air && edge > MAX_EDGE {
+        up = Quat::IDENTITY.slerp(Quat::from_rotation_arc(up, ground), 1.0 - MAX_EDGE / edge) * up;
+    }
+    let toe = nose.cross(up).normalize_or(Vec3::NEG_Y);
+    let along = up.cross(toe);
+    let want = Quat::from_mat3(&Mat3::from_cols(toe, along, up));
+    let rotation = match feel.rotation {
+        Some(r) if r.dot(want).abs() > 0.5 => r.slerp(want, 1.0 - (-22.0 * dt).exp()),
+        _ => want,
+    };
+    feel.rotation = Some(rotation);
+    PoseFrame { nose, up }
+}
+
+/// The soldier standing sideways on the board (regular stance: left foot
+/// forward, chest to the toe side), knees bent, arms out; leaning into the
+/// carve and folding up in a tuck. Everything comes eased from [`Feel`].
+///
+/// The board is placed first (tilted in a tweak), then the ankles are put
+/// on it and the grabbing hand on its edge, all as points in body space: the
+/// limbs bend to fit, so the boots never go through it whatever the hips do.
+fn rider_pose(entity: u32, board: Vec3, feel: &Feel, frame: PoseFrame) -> crate::ExternalBodyPose {
+    let _ = (frame.nose, frame.up);
+    // Body axes: x to the toe side, y along the board (the front foot's
+    // side), z up off the board.
+    let base = feel.rotation.unwrap_or(Quat::IDENTITY);
+    // Carving: lean into the turn; braking: sit back on the heel edge.
+    let lean = Quat::from_rotation_y(feel.lean * 0.35 - feel.brake * 0.25);
+    // A grind turns board and body across the rail.
+    let slide = Quat::from_rotation_z(feel.slide * std::f32::consts::FRAC_PI_2);
+    let rotation = base * slide * lean;
+    // Chatter: the board buzzing over the snow at speed, on the ground.
+    let ground = (1.0 - feel.air) * feel.speed;
+    let chatter = ground * 0.45 * ((feel.clock * 41.0).sin() * 0.6 + (feel.clock * 26.7).sin() * 0.4);
+    let crouch = (feel.crouch - feel.absorb + chatter + feel.flip_curl * 6.0).max(0.0);
     let feet = board - rotation * Vec3::Z * crouch;
-    let limb = |offset: Vec3, pole: Vec3| crate::ArmReach {
+    // The board in body space: its base under the boots, `crouch` above
+    // the body's origin, turned about its middle by the tweak.
+    let [_, _, thick, _] = BOARD;
+    let tilt = Quat::from_rotation_x(feel.board_tilt.x) * Quat::from_rotation_y(feel.board_tilt.y);
+    let board_at = Mat4::from_rotation_translation(tilt, Vec3::Z * (crouch + 0.3));
+    let on_board = |p: Vec3| board_at.transform_point3(p);
+    let limb = |offset: Vec3, pole: Vec3, weight: f32| crate::ArmReach {
         wrist: Vec3::ZERO,
         offset: offset * M,
         relative: 1.0,
         pole,
+        weight,
+    };
+    // Ankles over the bindings: their joint sits this far above the sole.
+    const ANKLE: f32 = 4.5;
+    const STANCE: f32 = 9.5;
+    let leg = |front: f32| crate::ArmReach {
+        wrist: on_board(Vec3::new(0.8, front * STANCE, thick + ANKLE)),
+        offset: Vec3::ZERO,
+        relative: 0.0,
+        pole: Vec3::new(1.0, front * 0.25, 0.4),
         weight: 1.0,
     };
-    let down = 0.92 - crouch / M;
-    let leg = |front: f32| limb(Vec3::new(0.04, front * 0.16, -down), Vec3::new(1.0, 0.0, 0.4));
-    // Arms: out for balance, forward in a tuck, up when braking.
-    let reach = 0.5 - input.tuck * 0.25;
+    // Arms: out for balance (up and wider in the air), forward in a tuck,
+    // up when braking, swinging ahead of a spin and wrapping in with it,
+    // flung wide by a landing, out along the rail in a grind.
+    let flare = (-feel.absorb / 18.0).clamp(0.0, 1.0);
+    let wrap = feel.spin_lead.abs();
+    let reach = 0.5 - feel.tuck * 0.25 + feel.air * 0.08 - wrap * 0.18 + flare * 0.12 + feel.slide * 0.12;
+    let sway = |front: f32| (feel.clock * 1.7 + front * 1.3).sin() * (0.015 + 0.03 * ground);
     let arm = |front: f32| {
-        limb(
-            Vec3::new(0.12 + input.tuck * 0.3, front * reach, -0.18 + input.brake * 0.2),
-            Vec3::new(-0.2, front, -0.6),
+        Vec3::new(
+            0.12 + feel.tuck * 0.3 - feel.air * 0.06 + feel.spin_lead * front * 0.25 + sway(front) * 0.5
+                + feel.flip_curl * 0.2,
+            front * reach,
+            -0.18 + feel.brake * 0.2 + feel.air * 0.22 + sway(-front) + feel.steer * front * 0.07 * (1.0 - feel.air)
+                + flare * 0.3 + feel.slide * 0.15,
         )
     };
-    // A grab: one hand to the board (front hand +1, back hand -1; toe edge
-    // or heel edge; between the feet, the nose or the tail).
-    let to_board = (crouch / M) - 1.42;
-    let hand = |edge: f32, along: f32| limb(Vec3::new(edge * 0.14, along, to_board), Vec3::new(0.3, 0.0, -1.0));
-    let mut arms = [Some(arm(1.0)), Some(arm(-1.0))];
-    let grabbed = match grab {
-        TrickType::Indy => Some((1, hand(1.0, -0.05))),
-        TrickType::Mute => Some((0, hand(1.0, 0.1))),
-        TrickType::Melon => Some((0, hand(-1.0, 0.05))),
-        TrickType::Stalefish => Some((1, hand(-1.0, -0.1))),
-        TrickType::Nose => Some((0, hand(0.0, 0.55))),
-        TrickType::None => None,
-        _ => Some((1, hand(0.0, -0.55))),
-    };
-    if let Some((i, h)) = grabbed {
-        arms[i] = Some(h);
+    let pole = |front: f32| Vec3::new(-0.2, front, -0.6);
+    let mut arms = [Some(limb(arm(1.0), pole(1.0), 1.0)), Some(limb(arm(-1.0), pole(-1.0), 1.0))];
+    let mut fists = [0.3, 0.3];
+    if feel.grab > 0.01 {
+        // The grabbing hand: from its balance spot to the board's edge.
+        let i = feel.grab_arm.min(1);
+        let front = if i == 0 { 1.0 } else { -1.0 };
+        let t = feel.grab * feel.grab * (3.0 - 2.0 * feel.grab);
+        let edge = on_board(Vec3::new(feel.grab_at.x * M, feel.grab_at.y * M, thick + 2.5));
+        arms[i] = Some(crate::ArmReach {
+            wrist: edge,
+            offset: arm(front) * M,
+            relative: 1.0 - t,
+            pole: pole(front).lerp(Vec3::new(0.3, 0.0, -1.0), t),
+            weight: 1.0,
+        });
+        fists[i] = 0.3 + 0.6 * t;
+        // The other arm thrown up and out for style, hand open.
+        let other = 1 - i;
+        let o_front = -front;
+        let s = feel.style * feel.style * (3.0 - 2.0 * feel.style);
+        let style = Vec3::new(-0.08, o_front * 0.42, 0.5 + feel.tweak * 0.1);
+        arms[other] = Some(limb(arm(o_front).lerp(style, s), pole(o_front).lerp(Vec3::new(-0.5, o_front, 0.2), s), 1.0));
+        fists[other] = 0.3 - 0.25 * s;
     }
     crate::ExternalBodyPose {
         entity,
         placement: Transform::from_translation(feet).with_rotation(rotation),
         arms,
         legs: [Some(leg(1.0)), Some(leg(-1.0))],
-        fists: [0.3, 0.3],
-        // The board is drawn in the gun's place, under the feet (off: the
-        // rider stops drawing with it).
-        weapon_mesh: std::env::var_os("JMOD_SSX_BOARD").map(|_| (board_mesh(), Mat4::from_translation(Vec3::Z * 1.0))),
+        fists,
+        // The board drawn with the body, in one of its own materials.
+        weapon_mesh: Some((board_mesh(), board_at)),
         hide_weapon: true,
+        // The upper body: twisting into the carve and ahead of a spin,
+        // bending over a tuck, a grab or a flip, sitting up to brake,
+        // turning back along the rail in a grind.
+        spine: Quat::from_rotation_z(
+            -feel.steer * 0.16 * (1.0 - feel.air) + feel.spin_lead * 0.5 - feel.slide * 0.5,
+        ) * Quat::from_rotation_y(
+            feel.tuck * 0.22 + feel.grab * 0.42 + feel.flip_curl * 0.35 - feel.brake * 0.08 - flare * 0.1,
+        ),
         ..default()
     }
 }

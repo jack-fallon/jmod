@@ -173,7 +173,7 @@ pub(crate) fn register_debug_move_commands(registry: &mut ConsoleRegistry) {
         "ssx [on|off|status|play|debug] - SSX snowboarding (play: the main menu's SSX, Cliffhanger's run): SSX (2012)'s rider physics on this map (needs your SSX files, JMOD_SSX_DISC; bare toggles)",
     ));
     registry.register(crate::CommandSpec::new("ssx_key").usage(
-        "ssx_key <tuck|brake|left|right|jump|boost> <1|0> | off - hold an SSX key for scripts",
+        "ssx_key <tuck|brake|left|right|jump|boost|grind|grab_up|grab_down|grab_left|grab_right> <1|0> | off - hold an SSX key for scripts",
     ));
     registry.register(crate::CommandSpec::new("faith_key").usage("faith_key <jump|crouch|turn|melee|forward|back|left|right> <1|0> | off - hold a Faith Runner key for scripts"));
     registry.register(crate::CommandSpec::new("skate").usage("skate [on|off|status] - local Skate gameplay (bare toggles; also in the spawn and mod menus)"));
@@ -568,7 +568,8 @@ pub(crate) fn route_debug_move_commands(
                 );
             }
             "ssx_key" => {
-                const KEYS: [&str; 6] = ["tuck", "brake", "left", "right", "jump", "boost"];
+                const KEYS: [&str; 11] =
+                    ["tuck", "brake", "left", "right", "jump", "boost", "grind", "grab_up", "grab_down", "grab_left", "grab_right"];
                 let Some(ssx) = ssx.as_deref_mut() else { continue };
                 match (cmd.args.first().map(String::as_str), cmd.args.get(1).map(String::as_str)) {
                     (Some("off"), None) => ssx.script_keys.clear(),
@@ -579,7 +580,7 @@ pub(crate) fn route_debug_move_commands(
                         }
                     }
                     _ => echo(
-                        "usage: ssx_key <tuck|brake|left|right|jump|boost> <1|0> | off".into(),
+                        "usage: ssx_key <tuck|brake|left|right|jump|boost|grind|grab_up|grab_down|grab_left|grab_right> <1|0> | off".into(),
                         &mut console,
                         &mut line,
                     ),

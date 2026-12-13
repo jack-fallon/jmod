@@ -29,8 +29,9 @@ pub struct ExternalBodyPose {
     pub follows: Vec<(&'static str, &'static str, &'static str, f32)>,
     /// Don't draw the held gun and its attachments.
     pub hide_weapon: bool,
-    /// Draw this mesh in the gun's place, at this body-model-space
-    /// transform (a Skate board). Implies no gun or attachments.
+    /// A rigid mesh drawn with the body, at this body-model-space transform
+    /// (the SSX board), in one of the body's own materials. Implies no gun
+    /// or attachments.
     pub weapon_mesh: Option<(std::sync::Arc<ExternalMesh>, Mat4)>,
     /// Left and right arm reaching over the animated pose ([`reach_arms`]).
     pub arms: [Option<ArmReach>; 2],
@@ -45,6 +46,9 @@ pub struct ExternalBodyPose {
     /// Degrees to turn the spine (`back_low` and all above it) back upright
     /// before anything else: MW2's runs hunch over a rifle that isn't there.
     pub straighten: f32,
+    /// Then turn the spine (`back_low` and above) by this, model space: an
+    /// upper body twisting into a turn or bending over a tuck.
+    pub spine: Quat,
 }
 
 /// One arm posed over the body's own animation (Faith Runner's unarmed
@@ -72,6 +76,12 @@ pub(crate) fn reach_arms(dobj: &assets::DObj, world: &mut [Mat4], pose: &Externa
         // Back about the body's left axis (model +y).
         let pivot = world[spine].w_axis.truncate();
         rotate_subtree(dobj, world, count, spine, pivot, Quat::from_rotation_y(-pose.straighten.to_radians()));
+    }
+    if !pose.spine.abs_diff_eq(Quat::IDENTITY, 1e-4)
+        && let Some(spine) = find("back_low")
+    {
+        let pivot = world[spine].w_axis.truncate();
+        rotate_subtree(dobj, world, count, spine, pivot, pose.spine);
     }
     if let Some((bone, target)) = pose.anchor
         && let Some(i) = find(bone)
@@ -249,7 +259,6 @@ pub(crate) fn apply(
     dobj: &assets::DObj,
     world: &mut [Mat4],
     pose: &ExternalBodyPose,
-    gun_model: usize,
 ) {
     let count = dobj.bones.len().min(world.len());
     let find = |name: &str| dobj.find(name).filter(|&i| i < count);
@@ -340,14 +349,6 @@ pub(crate) fn apply(
         delta[i] = d;
         world[i] = Mat4::from_rotation_translation(d * bind[i].0, position[i]);
     }
-    // The gun model's root carries the replacement mesh: its skin matrix
-    // becomes the requested transform.
-    if let Some((_, transform)) = &pose.weapon_mesh
-        && let Some(slot) = dobj.models.get(gun_model)
-        && slot.base < count
-    {
-        world[slot.base] = *transform * dobj.bones[slot.base].bind_world;
-    }
     for &(bone, a, b, amount) in &pose.follows {
         if let (Some(i), Some(a), Some(b)) = (find(bone), find(a), find(b)) {
             let base = dobj.bones[i]
@@ -358,143 +359,5 @@ pub(crate) fn apply(
             delta[i] = base.slerp(leader, amount);
             world[i] = Mat4::from_rotation_translation(delta[i] * bind[i].0, position[i]);
         }
-    }
-}
-
-type MeshCache = std::collections::HashMap<(usize, u64), &'static assets::WorldWeaponEntry>;
-static MESHES: std::sync::Mutex<Option<MeshCache>> = std::sync::Mutex::new(None);
-
-/// The gun entry rebuilt around `mesh`: one rigid surface per mesh surface,
-/// each borrowing a gun surface's material. Built once per gun and mesh.
-pub(crate) fn weapon_entry_for(
-    gun: &assets::WorldWeaponEntry,
-    mesh: &ExternalMesh,
-) -> Option<&'static assets::WorldWeaponEntry> {
-    let key = (std::sync::Arc::as_ptr(&gun.skel) as usize, mesh.key);
-    let mut cache = MESHES.lock().ok()?;
-    let cache = cache.get_or_insert_with(Default::default);
-    if let Some(entry) = cache.get(&key) {
-        return Some(entry);
-    }
-    let source = &gun.skel;
-    let gun_surfaces = source.surface_vertex_ranges.len();
-    if gun_surfaces == 0 {
-        return None;
-    }
-    let mut skel = (**source).clone();
-    skel.name = format!("{}+external", source.name);
-    skel.positions.clear();
-    skel.normals.clear();
-    skel.colors.clear();
-    skel.uvs.clear();
-    skel.indices.clear();
-    skel.surface_materials.clear();
-    skel.surface_vertex_ranges.clear();
-    skel.surface_index_ranges.clear();
-    skel.surface_part_bits.clear();
-    skel.surface_deformed.clear();
-    skel.surface_vert_list_count.clear();
-    skel.vert_skin.clear();
-    skel.packed_vertices.clear();
-    // Borrow only gun surfaces whose material is bound (drawable).
-    let bound: Vec<usize> = (0..gun_surfaces)
-        .filter(|&i| {
-            matches!(gun.material_edges.get(i), Some(assets::AssetEdge::Bound(_)))
-                && gun.material_keys.get(i).is_some_and(Option::is_some)
-        })
-        .collect();
-    if bound.is_empty() {
-        return None;
-    }
-    let mut material_keys = Vec::new();
-    let mut material_edges = Vec::new();
-    for surface in &mesh.surfaces {
-        let from = bound[surface.material_from.min(bound.len() - 1)];
-        let first = skel.positions.len();
-        let index_start = skel.indices.len();
-        for (v, &p) in surface.positions.iter().enumerate() {
-            let n = surface.normals.get(v).copied().unwrap_or([0.0, 0.0, 1.0]);
-            let uv = surface.uvs.get(v).copied().unwrap_or_default();
-            skel.positions.push(p);
-            skel.normals.push(n);
-            skel.colors.push([1.0; 4]);
-            skel.uvs.push(uv);
-            skel.vert_skin.push(assets::VertSkin {
-                bones: [0; 4],
-                weights: [1.0, 0.0, 0.0, 0.0],
-                weight_u16: [0; 4],
-            });
-            skel.packed_vertices.push(packed_vertex(p, n, uv));
-        }
-        skel.indices
-            .extend(surface.indices.iter().map(|&i| first as u32 + i));
-        skel.surface_vertex_ranges
-            .push((first, surface.positions.len()));
-        skel.surface_index_ranges
-            .push((index_start, surface.indices.len()));
-        skel.surface_materials
-            .push(source.surface_materials.get(from).copied().flatten());
-        skel.surface_part_bits.push(
-            source
-                .surface_part_bits
-                .get(from)
-                .copied()
-                .unwrap_or([0; 6]),
-        );
-        skel.surface_deformed.push(Some(false));
-        skel.surface_vert_list_count.push(None);
-        material_keys.push(gun.material_keys.get(from).cloned().flatten());
-        material_edges.push(gun.material_edges.get(from)?.clone());
-    }
-    let surfaces = u16::try_from(mesh.surfaces.len()).ok()?;
-    skel.lod_surf_span = [(0, surfaces); 4];
-    skel.rigid_verts = skel.positions.len();
-    skel.blend_verts = 0;
-    let entry: &'static assets::WorldWeaponEntry = Box::leak(Box::new(assets::WorldWeaponEntry {
-        namespace: gun.namespace,
-        skel: std::sync::Arc::new(skel),
-        material_keys,
-        material_edges,
-    }));
-    cache.insert(key, entry);
-    Some(entry)
-}
-
-fn packed_vertex(position: [f32; 3], normal: [f32; 3], uv: [f32; 2]) -> [u8; 32] {
-    let mut out = [0u8; 32];
-    for (k, value) in position.iter().enumerate() {
-        out[k * 4..k * 4 + 4].copy_from_slice(&value.to_le_bytes());
-    }
-    out[12..16].copy_from_slice(&1.0f32.to_le_bytes());
-    out[16..20].copy_from_slice(&u32::MAX.to_le_bytes());
-    let tex = (u32::from(half(uv[0])) << 16) | u32::from(half(uv[1]));
-    out[20..24].copy_from_slice(&tex.to_le_bytes());
-    let n = Vec3::from_array(normal).normalize_or(Vec3::Z);
-    let tangent = n.any_orthonormal_vector();
-    out[24..28].copy_from_slice(&unit_vec(n).to_le_bytes());
-    out[28..32].copy_from_slice(&unit_vec(tangent).to_le_bytes());
-    out
-}
-
-fn unit_vec(v: Vec3) -> u32 {
-    let c = |x: f32| {
-        (x * dpvs_iw4::SKIN_PACKED_UNIT_VEC_SCALE + dpvs_iw4::SKIN_PACKED_UNIT_VEC_BIAS)
-            .clamp(0.0, 255.0) as u8
-    };
-    u32::from_le_bytes([c(v.x), c(v.y), c(v.z), dpvs_iw4::SKIN_PACKED_UNIT_VEC_W])
-}
-
-/// f32 to IEEE half (round toward zero; UVs only).
-fn half(value: f32) -> u16 {
-    let bits = value.to_bits();
-    let sign = ((bits >> 16) & 0x8000) as u16;
-    let exponent = ((bits >> 23) & 0xff) as i32 - 127 + 15;
-    let mantissa = bits & 0x007f_ffff;
-    if exponent <= 0 {
-        sign
-    } else if exponent >= 31 {
-        sign | 0x7c00
-    } else {
-        sign | ((exponent as u16) << 10) | ((mantissa >> 13) as u16)
     }
 }

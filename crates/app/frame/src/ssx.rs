@@ -38,8 +38,9 @@ pub struct SsxMode {
     pub score: u32,
 }
 
-/// The main menu's SSX: this map, loaded as Sandbox.
-pub const SSX_MENU_ZONE: &str = "iw4:cliffhanger";
+/// The main menu's SSX: the SSX course (`assets::sandbox::ssx_course`, over
+/// Cliffhanger), loaded as Sandbox. Its spawns are the run's top.
+pub const SSX_MENU_ZONE: &str = "sandbox_ssx";
 
 /// A run's top on a map: the zone (as the menus name it, without `iw4:`),
 /// where to stand and which way is downhill (yaw, degrees).

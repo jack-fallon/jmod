@@ -68,6 +68,13 @@ planters, benches and lamps, a kerbed 70 x 184 m concrete lot with a 10 m grid t
 buildings round it. City pieces that would stand there are still drawn from the generator's random
 sequence and dropped, so the rest of the city does not move.
 
+Built-in map `ssx` (`map sandbox_ssx`, the main menu's SSX) is a snowboard course built from code
+over Cliffhanger (`assets/src/sandbox/ssx_course.rs`): terrain tiles sampled from one height
+function, ramp-block kickers, grind rails (narrow ramp blocks falling with the slope),
+Cliffhanger's pines and boulders, and the event dressing in `ssx_dressing.rs`; see [SSX.md](SSX.md).
+`JMOD_SANDBOX_LIST_PROPS=1` logs every prop a host offers with its size (like
+`JMOD_SANDBOX_LIST_MATERIALS` for materials), to pick a new map's dressing.
+
 Skate parks (`assets/src/sandbox/skatepark.rs`): a map's `parks` (`skate`, `origin`, `yaw`) place
 converted Skate 3 maps (`<JMOD_SKATE_ASSETS>/../maps/<name>.skate`). Their visible triangles become
 merged sandbox surfaces in host looks chosen from the name each Skate material keeps in its retail
@@ -490,7 +497,7 @@ swimming).
   recent, sort by name/size/type, size filter, prefabs as picture tiles by folder.
 - **Arrange**: align, spread, mirror on X/Y/Z (inspector or Edit → Arrange); Cmd-drag a side
   handle to resize both sides.
-- **Shapes**: `sphere`; **tint** (`tint: [r, g, b]`, the world vertex colour).
+- **Shapes**: `sphere`; **tint** (`tint: [r, g, b]`, the world vertex colour, packed BGRA as IW4 reads it).
 - **Prefabs**: `folder/name`, a picture saved beside each (`<name>.png`), starter kits in
   `prefabs/starter/` (written once).
 - **Effects and sounds** (`effects: [{fx, origin, angles}]`, `sounds: [{alias, origin}]`): joined to
