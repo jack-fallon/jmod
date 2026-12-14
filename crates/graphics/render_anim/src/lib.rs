@@ -47,6 +47,7 @@ mod minecraft_mining;
 mod minecraft_minimap;
 mod minecraft_sounds;
 pub mod minecraft_world;
+pub mod minecraft_zombies;
 pub mod physgun_model;
 pub mod faith;
 mod style_cam;

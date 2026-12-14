@@ -103,4 +103,15 @@ fn g_fire_missile(world: &mut FrameWorld, tick: crate::Tick, shot: &AcceptedShot
         stuck_pane: None,
         stuck_player: None,
     });
+    crate::wonder::on_fire(
+        world,
+        tick,
+        crate::identities::DamageSource::Projectile(id),
+        shot.attacker,
+        shot.attacker_life,
+        shot.weapon,
+        shot.origin,
+        dir,
+        time_ms,
+    );
 }

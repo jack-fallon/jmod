@@ -431,6 +431,37 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
         stats_tables: t5_stats,
         report: t5_report,
     } = t5_weapon_walk.await;
+    // BO1's zombies and campaign guns join BO1's multiplayer ones.
+    let (mut t5_weapons, mut t5_fpv, mut t5_world_guns, mut t5_xanims, mut t5_fx, mut t5_projectiles) =
+        (t5_weapons, t5_fpv, t5_world_guns, t5_xanims, t5_fx, t5_projectiles);
+    let extra = {
+        let progress = progress.clone();
+        pool.spawn(async move {
+            walk_t5_extra_weapon_zones(&progress, material_seed, || {
+                load_jobs::open(JobKind::ImageDecode).namespace("t5")
+            })
+        })
+        .await
+    };
+    let T5ExtraWeapons {
+        weapons: extra_weapons,
+        fpv: extra_fpv,
+        world_guns: extra_world,
+        material_seed: extra_seed,
+        xanims: extra_xanims,
+        fx: extra_fx,
+        projectiles: extra_projectiles,
+        images: t5_extra_images,
+        report: extra_report,
+    } = extra;
+    let mut material_seed = extra_seed;
+    t5_weapons.absorb_new(extra_weapons);
+    t5_fpv.absorb(extra_fpv);
+    t5_world_guns.absorb(extra_world);
+    t5_xanims.absorb(extra_xanims);
+    t5_fx.absorb_missing(extra_fx);
+    t5_projectiles.absorb(extra_projectiles);
+    common_report.extend(extra_report);
     let t5_ids = t5_weapons.len();
     let t5_fpv_n = t5_fpv.len();
     let t5_xanim_n = t5_xanims.len();
@@ -678,6 +709,10 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     common_report.extend(t6_report);
     let t6_captured = t6_weapons.len();
     weapons.absorb(t6_weapons);
+    let flashes = weapons.match_flashbangs_to_mw2();
+    common_report.push(format!("flashbangs matched to MW2's: {flashes}"));
+    let (balanced, pap_matched) = weapons.balance_t5_extras();
+    common_report.push(format!("BO1 campaign/zombies guns balanced: {balanced}, Pack-a-Punch matched to base: {pap_matched}"));
     let t6_sound_names = t6_content
         .as_ref()
         .map_or_else(std::collections::BTreeSet::new, |content| {
@@ -834,6 +869,8 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
         "T6 configurations: prepared={} refused={}",
         t6_prepared.prepared, t6_prepared.refused
     ));
+    let pap = apply_pap_camo(&mut weapons, &mut fpv_meshes, &mut world_weapons, &mut material_seed);
+    common_report.push(format!("pack-a-punch camo: {pap}"));
     weapons.resolve_fpv_mesh_edges(&fpv_meshes);
     weapons.resolve_fpv_hands(&fpv_meshes, &crate::BodyMeshCatalog::default());
     weapons.resolve_world_model_edges(&world_weapons);
@@ -944,11 +981,13 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     load_pool()
         .spawn(async move {
             let mut kept = Vec::new();
-            for (namespace, pending) in [
+            let mut batches = vec![
                 ("t5", t5_images),
                 ("iw5", foreign_images),
                 ("iw5", bundle_images),
-            ] {
+            ];
+            batches.extend(t5_extra_images.into_iter().map(|pending| ("t5", Some(pending))));
+            for (namespace, pending) in batches {
                 let Some(pending) = pending else {
                     continue;
                 };
@@ -996,4 +1035,84 @@ fn walk_iw5_stats_tables(
         population.cac_tables.len()
     );
     (population.cac_tables, vec![line])
+}
+
+/// BO1 paints Pack-a-Punched guns with its camo through each gun material's
+/// camo slot, which the MW2 techniques BO1 materials draw with never read.
+/// Each upgraded gun gets copies of its view and world models whose camo-able
+/// materials (those with the slot) take the PaP colour and specular maps.
+fn apply_pap_camo(
+    weapons: &mut crate::WeaponBuild,
+    fpv: &mut asset_model::FpvMeshBuild,
+    world: &mut asset_model::WorldWeaponBuild,
+    materials: &mut asset_material::MaterialCatalog,
+) -> String {
+    use asset_core::{AssetNamespace, AssetRef, MaterialKey};
+    const COLOR_MAP: u32 = 0xa0ab_1041;
+    const SPECULAR_MAP: u32 = 0x34ec_ccb3;
+    const CAMO_MAP: u32 = 0xbdba_9390;
+    let t5 = AssetNamespace::T5;
+    let (Some(colour), spec) = (
+        materials.image_index_by_key(t5, "camo_packapunch_c"),
+        materials.image_index_by_key(t5, "camo_packapunch_spec"),
+    ) else {
+        return "no camo_packapunch_c loaded".into();
+    };
+    let mut models: Vec<(Option<String>, Option<String>)> = Vec::new();
+    weapons.retarget_t5_upgraded_models(&mut |view, world| {
+        models.push((view.map(str::to_owned), world.map(str::to_owned)));
+        (None, None)
+    });
+    // Every material key the upgraded guns' models use.
+    let mut keys: Vec<MaterialKey> = Vec::new();
+    for (view, world_model) in &models {
+        if let Some(entry) = view.as_deref().and_then(|v| fpv.get(t5, v)) {
+            keys.extend(entry.material_keys.iter().flatten().cloned());
+        }
+        if let Some(entry) = world_model.as_deref().and_then(|w| world.get(t5, w)) {
+            keys.extend(entry.material_keys.iter().flatten().cloned());
+        }
+    }
+    keys.sort_by(|a, b| a.name.cmp(&b.name));
+    keys.dedup();
+    let mut camo: std::collections::HashMap<String, MaterialKey> = std::collections::HashMap::new();
+    for key in keys {
+        let Some(index) = materials.material_index_by_key(&key) else { continue };
+        let source = &materials.materials[index.order()];
+        if !source.textures.iter().any(|t| t.name_hash == CAMO_MAP) {
+            continue;
+        }
+        let mut copy = source.clone();
+        let name = format!("{}_pap", source.name.as_str());
+        copy.name = AssetRef::Real(name.clone());
+        for texture in &mut copy.textures {
+            // BO1's PaP colour map is near black: its look is all in the
+            // glossy pattern of the specular map, which MW2's techniques
+            // show too faintly; the pattern doubles as the colour.
+            if texture.name_hash == COLOR_MAP {
+                texture.image = Some(spec.unwrap_or(colour));
+            } else if texture.name_hash == SPECULAR_MAP && spec.is_some() {
+                texture.image = spec;
+            }
+        }
+        materials.materials.push(copy);
+        camo.insert(key.name.clone(), MaterialKey { namespace: t5, name });
+    }
+    let mut remap = |key: &MaterialKey| (key.namespace == t5).then(|| camo.get(&key.name).cloned()).flatten();
+    let mut guns = 0;
+    let mut iter = models.into_iter();
+    weapons.retarget_t5_upgraded_models(&mut |_, _| {
+        let Some((view, world_model)) = iter.next() else { return (None, None) };
+        let view = view.and_then(|v| {
+            let name = format!("{v}_pap");
+            fpv.insert_variant(t5, &v, &name, &mut remap, materials).then_some(name)
+        });
+        let world_model = world_model.and_then(|w| {
+            let name = format!("{w}_pap");
+            world.insert_variant(t5, &w, &name, &mut remap, materials).then_some(name)
+        });
+        guns += usize::from(view.is_some() || world_model.is_some());
+        (view, world_model)
+    });
+    format!("{} camo materials, {guns} guns", camo.len())
 }

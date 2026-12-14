@@ -2094,10 +2094,13 @@ pub(crate) fn setup_egui(mut settings: ResMut<EguiGlobalSettings>) {
 pub(crate) fn sync_ui_camera(
     mut commands: Commands,
     editor: Res<Editor>,
+    studio: Res<crate::studio::Studio>,
+    gungame: Res<crate::gungame::GunGameOrder>,
     cameras: Query<Entity, With<EditorUiCamera>>,
 ) {
     let have = !cameras.is_empty();
-    if editor.active && !have {
+    let want = editor.active || studio.wants_egui() || gungame.editor_open;
+    if want && !have {
         commands.spawn((
             Camera2d,
             Camera { order: 400, clear_color: ClearColorConfig::None, ..default() },
@@ -2105,7 +2108,7 @@ pub(crate) fn sync_ui_camera(
             PrimaryEguiContext,
             EditorUiCamera,
         ));
-    } else if !editor.active && have {
+    } else if !want && have {
         for entity in &cameras {
             commands.entity(entity).try_despawn();
         }

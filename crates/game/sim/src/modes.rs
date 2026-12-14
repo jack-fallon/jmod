@@ -5,8 +5,9 @@ use crate::frame::FrameWorld;
 use crate::world::{ClientId, Tick};
 use crate::{ClientLifecycle, CustomMode, DamageSource};
 
-/// Gun Game ladder, in MW2 script names; missing entries are skipped.
-const GUN_GAME_LADDER: [&str; 18] = [
+/// The built-in Gun Game ladder, in MW2 script names; missing entries are
+/// skipped. A host can set its own (`SimState::set_gun_game_ladder`).
+pub const GUN_GAME_LADDER: [&str; 18] = [
     "ak47_mp",
     "m4_mp",
     "scar_mp",
@@ -29,6 +30,10 @@ const GUN_GAME_LADDER: [&str; 18] = [
 
 
 fn ladder(world: &FrameWorld) -> Vec<u32> {
+    let custom = world.gun_game_ladder();
+    if !custom.is_empty() {
+        return custom.to_vec();
+    }
     GUN_GAME_LADDER
         .iter()
         .filter_map(|name| world.weapon_index_by_script_name(name))

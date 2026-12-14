@@ -348,6 +348,8 @@ impl Plugin for ConsolePlugin {
             .init_resource::<crate::trickshot_menu::TrickshotMenu>()
             .init_resource::<crate::sandbox_menu::SpawnMenu>()
             .init_resource::<crate::map_editor::Editor>()
+            .init_resource::<crate::studio::Studio>()
+            .init_resource::<crate::gungame::GunGameOrder>()
             .init_resource::<frame::EditorMode>()
             .init_resource::<crate::sandbox_menu::PadInjection>()
             .init_resource::<crate::sandbox_menu::SkinChoice>()
@@ -388,12 +390,33 @@ impl Plugin for ConsolePlugin {
                     crate::map_editor::thumbs::shoot_prefab.after(crate::map_editor::drive_editor),
                 ),
             )
+            .add_systems(
+                Update,
+                (
+                    crate::studio::route_studio_commands.after(ConsoleDispatchSet),
+                    crate::gungame::route_gungame_commands.after(ConsoleDispatchSet),
+                    crate::gungame::apply_gun_game_ladder,
+                    crate::mczombies::route_mczombies_commands.after(ConsoleDispatchSet),
+                    crate::mczombies::update_zombies_hud,
+                    crate::studio::drive_photo_mode
+                        .after(crate::studio::route_studio_commands)
+                        .after(crate::map_editor::drive_editor),
+                    crate::studio::apply_environment.after(crate::studio::route_studio_commands),
+                    crate::studio::update_weather
+                        .after(crate::studio::apply_environment)
+                        .after(crate::studio::drive_photo_mode),
+                ),
+            )
             .add_plugins(bevy_egui::EguiPlugin::default())
             .add_systems(Startup, crate::map_editor::setup_egui)
             .init_resource::<crate::map_editor::thumbs::ThumbBake>()
             .add_systems(
                 bevy_egui::EguiPrimaryContextPass,
-                crate::map_editor::editor_ui,
+                (
+                    crate::map_editor::editor_ui,
+                    crate::studio::studio_ui,
+                    crate::gungame::gungame_ui,
+                ),
             )
             .add_systems(
                 Update,
@@ -621,6 +644,7 @@ fn publish_client_action_input(
         presented,
         local,
         prepared_weapons,
+        studio_block,
     ): (
         Res<frame::NativeMouseInput>,
         Local<ButtonInput<MouseButton>>,
@@ -634,8 +658,10 @@ fn publish_client_action_input(
         Res<net::PresentedSnapshot>,
         Res<net::LocalPresentClient>,
         Option<Res<assets::PreparedWeapons>>,
+        (Res<crate::studio::Studio>, Res<crate::gungame::GunGameOrder>),
     ),
 ) {
+    let studio_blocks = studio_block.0.blocks_input() || studio_block.1.editor_open;
     gamepad_state.usable_in_reach = presented
         .alive_player(local.0)
         .is_some_and(|ps| ps.cursor_hint != 0);
@@ -744,7 +770,7 @@ fn publish_client_action_input(
     publish_gamepad_input(
         &gamepads,
         &native_gamepad,
-        console.open || menu.0 || spawn_menu.open || keys.just_pressed(KeyCode::Escape),
+        console.open || menu.0 || spawn_menu.open || studio_blocks || keys.just_pressed(KeyCode::Escape),
         mod_menu.swallow | trick_menu.swallow | spawn_menu.pad_swallow,
         &settings,
         now,
@@ -773,6 +799,7 @@ fn publish_client_action_input(
         || menu.0
         || spawn_menu.open
         || inventory_open
+        || studio_blocks
         || keys.just_pressed(KeyCode::Escape)
     {
         out.mouse_x = 0.0;
@@ -1290,6 +1317,7 @@ fn sync_cursor_grab(
     console: Res<ConsoleState>,
     spawn_menu: Res<crate::sandbox_menu::SpawnMenu>,
     editor: Res<crate::map_editor::Editor>,
+    (studio, gungame): (Res<crate::studio::Studio>, Res<crate::gungame::GunGameOrder>),
     menu: Option<Res<MenuEnabled>>,
     minecraft: Option<Res<frame::MinecraftUi>>,
     screen: Option<Res<AppScreen>>,
@@ -1314,6 +1342,10 @@ fn sync_cursor_grab(
     // another app in front keeps a free mouse.
     let grab = if editor.active {
         window.focused && (editor.flying || editor.orbit.is_some()) && !console.open
+    } else if studio.photo.is_some() {
+        window.focused && studio.photo_flying() && !console.open
+    } else if studio.wants_pointer() || gungame.editor_open {
+        false
     } else {
         window.focused && in_game && !console.open && !menu_open && !spawn_menu.open
     };
@@ -1338,7 +1370,7 @@ fn sync_cursor_grab(
         // lock.
         // The editor catches the mouse where it is: moving it to the centre
         // would turn the view.
-        if want == CursorGrabMode::Locked && !*centred && !editor.active {
+        if want == CursorGrabMode::Locked && !*centred && !editor.active && studio.photo.is_none() {
             let centre = Vec2::new(window.width(), window.height()) * 0.5;
             window.set_cursor_position(Some(centre));
             cursor.visible = false;
@@ -1475,6 +1507,9 @@ fn setup_console(
     crate::debug_vision::register(&mut registry);
     crate::debug_distortion::register(&mut registry);
     crate::debug_fog::register(&mut registry);
+    crate::studio::register(&mut registry);
+    crate::gungame::register(&mut registry);
+    crate::mczombies::register(&mut registry);
     crate::debug_smc::register_smc_enable_commands(&mut registry);
     crate::debug_sm::register_sm_commands(&mut registry);
     crate::debug_lod::register_lod_ramp_commands(&mut registry);
@@ -1625,6 +1660,8 @@ fn setup_console(
     crate::debug_move::spawn_showpos_hud(&mut commands, font.clone());
     crate::physgun_beam::spawn_physgun_beams(&mut commands, font.clone());
     crate::web_line::spawn_web_line(&mut commands);
+    crate::studio::spawn_weather_overlay(&mut commands);
+    crate::mczombies::spawn_zombies_hud(&mut commands, font.clone());
     crate::chute_line::spawn_chute_line(&mut commands);
     crate::rope_line::spawn_rope_line(&mut commands);
     crate::speed_lines::spawn_speed_lines(&mut commands);
@@ -2532,7 +2569,7 @@ fn abort_script_on_wait_timeout(
 }
 
 fn dispatch_console_command(
-    time: Res<Time>,
+    (time, real_time): (Res<Time>, Res<Time<Real>>),
     registry: Res<ConsoleRegistry>,
     mut dispatch: ResMut<ConsoleDispatch>,
     mut queue: ResMut<ConsoleCommandQueue>,
@@ -2816,7 +2853,9 @@ fn dispatch_console_command(
         }
     }
     if dispatch.wait_remaining > 0.0 {
-        dispatch.wait_remaining = (dispatch.wait_remaining - time.delta_secs()).max(0.0);
+        // Photo mode stops the game clock; a script's waits keep counting.
+        let delta = if crate::studio::photo_active() { real_time.delta_secs() } else { time.delta_secs() };
+        dispatch.wait_remaining = (dispatch.wait_remaining - delta).max(0.0);
         return;
     }
     if let Some(command) = queue.0.pop_front() {

@@ -1193,7 +1193,9 @@ pub fn find_t5_localized_zones(
     language: Option<&str>,
 ) -> Result<Vec<ZoneFile>, String> {
     let (dir, prefix) = language_archive(anchor, language, crate::ZoneGame::T5)?;
-    Ok(["code_post_gfx_mp", "common_mp", "ui_mp"]
+    // The zombies and campaign zones name the guns jmod borrows from them
+    // (Ray Gun, Thunder Gun, PPSh): after multiplayer's, whose strings win.
+    Ok(["code_post_gfx_mp", "common_mp", "ui_mp", "common_zombie", "common"]
         .into_iter()
         .filter_map(|stem| t5_localized_zone(&dir, &prefix, stem))
         .collect())

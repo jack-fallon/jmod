@@ -9,9 +9,14 @@ pub enum ModelKind {
 /// T5 world guns end in `_world` (`t5_weapon_ak47_world`), but some carry a
 /// suffix: the G11 is `t5_weapon_g11_world_mp`, and the second gun of a
 /// dual-wield pair is `t5_weapon_cz75_dw_rh_world`, `t5_weapon_asp_world_dw_rh`
-/// or `t5_weapon_skorpion_dw_rh`.
+/// or `t5_weapon_skorpion_dw_rh`. Moon's Wave Gun spells it `t5_weapn_`
+/// (`t5_weapn_raygun_moon_combined_world`).
+fn t5_weapon_rest(name: &str) -> Option<&str> {
+    name.strip_prefix("t5_weapon_").or_else(|| name.strip_prefix("t5_weapn_"))
+}
+
 fn is_t5_world_weapon(name: &str) -> bool {
-    let Some(rest) = name.strip_prefix("t5_weapon_") else {
+    let Some(rest) = t5_weapon_rest(name) else {
         return false;
     };
     rest.ends_with("_world")
@@ -24,8 +29,10 @@ fn is_t5_world_weapon(name: &str) -> bool {
 /// `t5_weapon_coltpython_rh` / `_lh`; `t5_weapon_skorpion_dw_rh` is a world
 /// model.
 fn is_t5_hand_viewmodel(name: &str) -> bool {
-    name.strip_prefix("t5_weapon_").is_some_and(|rest| {
-        (rest.ends_with("_rh") || rest.ends_with("_lh")) && !rest.contains("dw_")
+    t5_weapon_rest(name).is_some_and(|rest| {
+        ((rest.ends_with("_rh") || rest.ends_with("_lh")) && !rest.contains("dw_"))
+            // Moon's Wave Gun: `t5_weapn_raygun_moon_combined_vm`.
+            || rest.ends_with("_vm")
     })
 }
 
@@ -70,5 +77,8 @@ mod tests {
         assert_eq!(model_kind("t5_weapon_coltpython_rh"), Some(ModelKind::Fpv));
         assert_eq!(model_kind("t5_weapon_coltpython_lh"), Some(ModelKind::Fpv));
         assert_eq!(model_kind("t5_weapon_law_stow"), None);
+        assert_eq!(model_kind("t5_weapn_raygun_moon_combined_vm"), Some(ModelKind::Fpv));
+        assert_eq!(model_kind("t5_weapn_raygun_moon_front_vm"), Some(ModelKind::Fpv));
+        assert_eq!(model_kind("t5_weapn_raygun_moon_combined_world"), Some(ModelKind::WorldWeapon));
     }
 }

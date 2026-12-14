@@ -183,6 +183,16 @@ struct SoundSource {
     absent: Absent,
 }
 
+/// BO1 zones whose weapons jmod borrows, read for those weapons' sounds.
+pub const T5_EXTRA_SOUND_ZONES: [&str; 6] = [
+    "common_zombie",
+    "zombie_theater",
+    "zombie_cod5_factory",
+    "zombie_pentagon",
+    "zombie_moon",
+    "fullahead",
+];
+
 fn sound_sources(games: &GamesRoot, map: &Path) -> (Vec<SoundSource>, Vec<SoundSource>) {
     let runtime = |name: &'static str, merge, absent| SoundSource {
         namespace: AssetNamespace::Iw4,
@@ -249,6 +259,14 @@ fn sound_sources(games: &GamesRoot, map: &Path) -> (Vec<SoundSource>, Vec<SoundS
             fastfile_t6::ZONE_VERSION_PC,
         ),
     ];
+    let mut after_map = after_map;
+    // BO1's zombies and campaign guns' sounds, from the zones their weapons
+    // come from (unless `JMOD_T5_EXTRA_WEAPONS=0` leaves those guns out).
+    if !std::env::var("JMOD_T5_EXTRA_WEAPONS").is_ok_and(|v| v == "0") {
+        for zone in T5_EXTRA_SOUND_ZONES {
+            after_map.push(donor(AssetNamespace::T5, zone, fastfile_t5::ZONE_VERSION_PC));
+        }
+    }
     (before_map, after_map)
 }
 

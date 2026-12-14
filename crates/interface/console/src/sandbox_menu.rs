@@ -1220,15 +1220,19 @@ const WEAPON_CATEGORIES: [&str; 9] = [
 ];
 
 /// The WEAPONS tab's game filter; the first shows every game.
-const WEAPON_GAMES: [&str; 7] = ["All Games", "COD4", "WaW", "MW2", "BO1", "MW3", "BO2"];
+pub(crate) const WEAPON_GAMES: [&str; 9] =
+    ["All Games", "COD4", "WaW", "MW2", "BO1", "BO1 Zombies", "BO1 Campaign", "MW3", "BO2"];
 
 /// The game a weapon key (`iw4:mp5k`) comes from, as players name it.
-fn weapon_game(short: &str) -> Option<&'static str> {
-    Some(match short.split_once(':')?.0 {
+pub(crate) fn weapon_game(short: &str) -> Option<&'static str> {
+    let (namespace, name) = short.split_once(':')?;
+    Some(match namespace {
         "iw3" => "COD4",
         "t4" => "WaW",
         "iw4" => "MW2",
         "iw5" => "MW3",
+        "t5" if assets::is_t5_extra_weapon(name) && name.ends_with("_sp") => "BO1 Campaign",
+        "t5" if assets::is_t5_extra_weapon(name) => "BO1 Zombies",
         "t5" => "BO1",
         "t6" => "BO2",
         "nx1" => "NX1",
@@ -1236,7 +1240,7 @@ fn weapon_game(short: &str) -> Option<&'static str> {
     })
 }
 
-fn weapon_category(category: Option<assets::CacAuthoredCategory>) -> &'static str {
+pub(crate) fn weapon_category(category: Option<assets::CacAuthoredCategory>) -> &'static str {
     use assets::CacAuthoredCategory as C;
     match category {
         Some(C::Assault) => "Assault",
@@ -1580,6 +1584,10 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
             item: Item::Op(SandboxOp::CarePackage),
         }],
         Tab::Modes => vec![
+            line("Environment: Time, Weather, Fog", "env open"),
+            line("Photo Mode", "photomode on"),
+            line("Gun Game: Edit Gun Order", "gungame open"),
+            line("Minecraft Zombies (in the Minecraft world)", "mczombies on"),
             line("Titanfall Pilot Movement", "movestyle pilot"),
             line("Counter-Strike Mode (KZ)", "movestyle kz"),
             line("Counter-Strike Mode (Auto-Bhop / Surf)", "movestyle bhop"),

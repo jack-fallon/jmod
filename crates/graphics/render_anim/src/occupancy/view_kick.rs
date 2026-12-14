@@ -25,6 +25,74 @@ use crate::occupancy::third_person::{
 use render_scene::{FlyCamera, FpvLens, SimCamera, transform_from_iw_view};
 use render_scene::{WorldCameraPose, WorldScriptModelInstance};
 
+/// Stair smoothing (upstream iw4L #122): the eye eases over each step of a
+/// staircase instead of jumping a whole step a frame. Collision and jumping
+/// are untouched; only the camera height lags a step and catches up.
+const MAX_VIEW_STEP: f32 = 18.0;
+const STEP_VIEW_DECAY_SECS: f32 = 0.055;
+const PMF_MANTLE: u32 = 0x4;
+const PMF_LADDER: u32 = 0x8;
+
+#[derive(Clone, Copy)]
+struct StepViewSample {
+    origin: [f32; 3],
+    vertical_speed: f32,
+    ground: i32,
+    command_time: i32,
+    teleport: u32,
+}
+
+#[derive(Default)]
+struct StepView {
+    previous: Option<StepViewSample>,
+    offset: f32,
+}
+
+impl StepView {
+    fn update(&mut self, ps: &playerstate_iw4::PlayerState, frame_secs: f32) -> f32 {
+        if ps.pm_type != 0 || ps.pm_flags & (PMF_MANTLE | PMF_LADDER) != 0 {
+            *self = Self::default();
+            return 0.0;
+        }
+        let current = StepViewSample {
+            origin: ps.origin,
+            vertical_speed: ps.velocity[2],
+            ground: ps.ground_entity_num,
+            command_time: ps.command_time,
+            teleport: ps.e_flags & playerstate_iw4::eflags::TELEPORT,
+        };
+        let Some(previous) = self.previous.replace(current) else {
+            return 0.0;
+        };
+        let delta: [f32; 3] = std::array::from_fn(|i| current.origin[i] - previous.origin[i]);
+        let command_ms = current.command_time.wrapping_sub(previous.command_time);
+        let horizontal = delta[0].hypot(delta[1]);
+        if current.teleport != previous.teleport
+            || !(0..=150).contains(&command_ms)
+            || horizontal > 48.0
+            || delta[2].abs() > MAX_VIEW_STEP
+        {
+            self.offset = 0.0;
+            return 0.0;
+        }
+        self.offset *= (-frame_secs.max(0.0) / STEP_VIEW_DECAY_SECS).exp();
+        if horizontal > 0.1
+            && current.ground != playerstate_iw4::ENTITYNUM_NONE
+            && current.ground == previous.ground
+        {
+            // Keep the rise already accounted for by motion along a ramp.
+            let slope_rise =
+                (previous.vertical_speed + current.vertical_speed) * (command_ms as f32 * 0.0005);
+            let step = delta[2] - slope_rise;
+            if step.abs() >= 2.0 && delta[2].signum() == step.signum() {
+                self.offset = (self.offset - step.clamp(-delta[2].abs(), delta[2].abs()))
+                    .clamp(-MAX_VIEW_STEP, MAX_VIEW_STEP);
+            }
+        }
+        self.offset
+    }
+}
+
 fn kick_params(k: &WeaponKickFacts) -> KickParams {
     KickParams {
         f_ads_view_kick_center_speed: k.f_ads_view_kick_center_speed,
@@ -105,6 +173,7 @@ pub struct SessionViewKick {
     pub v_dmg_pitch: f32,
 
     pub v_dmg_roll: f32,
+    step_view: StepView,
     last_weapon_id: u32,
     last_origin: [f32; 3],
     last_velocity: [f32; 3],
@@ -137,6 +206,7 @@ impl SessionViewKick {
         self.damage_time = 0;
         self.v_dmg_pitch = 0.0;
         self.v_dmg_roll = 0.0;
+        self.step_view = StepView::default();
         self.last_origin = [0.0; 3];
         self.last_velocity = [0.0; 3];
         self.last_ground_entity = 0;
@@ -268,9 +338,11 @@ pub fn sync_camera_from_presented(
 ) {
     kick.killcam_focus_distance = None;
     if !sim_cam.enabled {
+        kick.step_view = StepView::default();
         return;
     }
     let Some(ps) = presented.player(local.0) else {
+        kick.step_view = StepView::default();
         return;
     };
     // Skate's camera, or a driven vehicle's chase camera.
@@ -476,7 +548,7 @@ pub fn sync_camera_from_presented(
         ps.origin[2] + offset[2] + ps.view_height_current,
     ];
     let bob = bg_view_org_bob(org);
-    origin[2] += bob.vertical;
+    origin[2] += bob.vertical + kick.step_view.update(ps, clock.frametime_secs());
 
     let (fwd, right, up) = angle_vectors(angles);
     origin[0] += bob.horizontal * right[0];

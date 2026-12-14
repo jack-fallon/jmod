@@ -185,7 +185,19 @@ fn is_sound_source(path: &Path, game: ZoneGame) -> bool {
             "localized_common_mp",
         ],
         ZoneGame::Iw5 => &["common_mp", "localized_common_mp"],
-        ZoneGame::T5 => &["code_post_gfx_mp", "common_mp", "localized_common_mp"],
+        // The zombies and campaign zones whose weapons jmod borrows (see
+        // `T5_EXTRA_SOUND_ZONES`).
+        ZoneGame::T5 => &[
+            "code_post_gfx_mp",
+            "common_mp",
+            "localized_common_mp",
+            "common_zombie",
+            "zombie_theater",
+            "zombie_cod5_factory",
+            "zombie_pentagon",
+            "zombie_moon",
+            "fullahead",
+        ],
         ZoneGame::T6 => &["common_mp"],
         ZoneGame::Iw3 | ZoneGame::T4 => &[],
         ZoneGame::Nx1 => &[],

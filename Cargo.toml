@@ -16,6 +16,7 @@ members = [
     "crates/content/asset_audio",
     "crates/content/asset_game",
     "crates/formats/asset_iw4",
+    "crates/formats/bink",
     "crates/content/asset_material",
     "crates/content/asset_model",
     "crates/content/asset_transport",
@@ -120,6 +121,7 @@ sha2 = "0.10"
 png = "0.18"
 anim_iw4 = { path = "crates/game/anim_iw4" }
 asset_iw4 = { path = "crates/formats/asset_iw4" }
+bink = { path = "crates/formats/bink" }
 asset_core = { path = "crates/content/asset_core" }
 asset_anim = { path = "crates/content/asset_anim" }
 asset_audio = { path = "crates/content/asset_audio" }

@@ -393,6 +393,47 @@ impl FpvMeshBuild {
         self.retain(entry.key(), entry);
     }
 
+    /// A copy of the model `name` as `new_name`, its material keys put
+    /// through `remap` (`None` keeps a surface's own). `false` when `name`
+    /// is not here or no surface changed.
+    pub fn insert_variant(
+        &mut self,
+        ns: AssetNamespace,
+        name: &str,
+        new_name: &str,
+        remap: &mut dyn FnMut(&asset_core::MaterialKey) -> Option<asset_core::MaterialKey>,
+        materials: &MaterialDefinitions,
+    ) -> bool {
+        let Some(source) = self.catalog.get(ns, name) else {
+            return false;
+        };
+        let mut changed = false;
+        let keys: Vec<_> = source
+            .material_keys
+            .iter()
+            .map(|key| {
+                let swapped = key.as_ref().and_then(|key| remap(key));
+                changed |= swapped.is_some();
+                swapped.or_else(|| key.clone())
+            })
+            .collect();
+        if !changed {
+            return false;
+        }
+        let mut skel = (*source.skel).clone();
+        skel.name = new_name.to_owned();
+        let mut entry = FpvMeshEntry {
+            namespace: ns,
+            skel: std::sync::Arc::new(skel),
+            material_keys: keys,
+            material_edges: Vec::new(),
+        };
+        entry.resolve_materials(materials);
+        let key = entry.key();
+        self.retain(key, entry);
+        true
+    }
+
     fn retain(&mut self, key: FpvMeshKey, entry: FpvMeshEntry) {
         if let Some(&pos) = self.catalog.indices.get(&key) {
             self.catalog.zones[pos] = self.capture_zone;

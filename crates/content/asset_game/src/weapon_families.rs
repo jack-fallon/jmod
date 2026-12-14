@@ -480,6 +480,7 @@ impl WeaponFamilies {
         }
         out.synthesize_from_weapons(AssetNamespace::Iw3, &IW3_ATTACHMENTS, &|b| IW3_SNIPERS.contains(&b), content);
         out.synthesize_from_weapons(AssetNamespace::T4, &T4_ATTACHMENTS, &t4_sniper, content);
+        out.synthesize_t5_extras(content);
         out.describe_registry(content);
         for family in &out.families {
             let key = family.key.asset_key();
@@ -611,6 +612,77 @@ impl WeaponFamilies {
             });
         }
         self.tables.insert(namespace, tables);
+    }
+
+    /// BO1's zombies (`ray_gun_zm`, `thundergun_upgraded_zm`, `zombie_stg44`)
+    /// and campaign (`ppsh_sp`) guns, walked from the zombies and campaign
+    /// zones: no class table names them, so each gun is its own family,
+    /// slotted by its weapon class like COD4's.
+    fn synthesize_t5_extras(&mut self, content: &impl FamilyContent) {
+        use CacAuthoredCategory as C;
+        let mut names = content.names_in(AssetNamespace::T5);
+        names.retain(|(_, name)| is_t5_extra_weapon(name));
+        names.sort_by(|a, b| a.1.cmp(&b.1));
+        // A zombies gun that is another loaded gun again (`ak74u_zm` is BO1's
+        // AK-74u, `zombie_stg44` WaW's STG-44, `mp40_zm` the campaign MP40)
+        // is left out; its Pack-a-Punched version stays.
+        let campaign: std::collections::HashSet<String> = names
+            .iter()
+            .filter_map(|(_, name)| name.strip_suffix("_mp").unwrap_or(name).strip_suffix("_sp").map(str::to_owned))
+            .collect();
+        let taken: std::collections::HashSet<String> = self
+            .families
+            .iter()
+            .map(|family| family.key.base.trim_start_matches("iw5_").to_owned())
+            .collect();
+        names.retain(|(_, name)| match t5_zombie_repeat_stem(name) {
+            Some(stem) => !taken.contains(&stem) && !campaign.contains(&stem),
+            None => true,
+        });
+        for (id, name) in names {
+            let key = FamilyKey::new(AssetNamespace::T5, &name);
+            if self.by_key.contains_key(&key) {
+                continue;
+            }
+            let Some((weap_class, inventory, display)) = content.class_facts(id) else {
+                continue;
+            };
+            let category = match weap_class {
+                0 if name.contains("l96") || name.contains("dragunov") || name.contains("mosin_scope") => Some(C::Sniper),
+                0 => Some(C::Assault),
+                1 => Some(C::Sniper),
+                2 => Some(C::Lmg),
+                3 => Some(C::Smg),
+                4 => Some(C::Shotgun),
+                5 => Some(C::Pistol),
+                7 => Some(C::Projectile),
+                _ => Some(C::Special),
+            };
+            let slot = match (inventory, category) {
+                (1, _) => offhand_slot(crate::cac_offhand_bucket(content.offhand_class(id))),
+                (_, Some(C::Pistol | C::Projectile)) => FamilySlot::Secondary,
+                _ => FamilySlot::Primary,
+            };
+            if slot == FamilySlot::Other {
+                self.excluded.push((key.asset_key(), "not a class slot".to_owned()));
+            } else if let Err(refusal) = content.admission(id) {
+                self.excluded.push((key.asset_key(), refusal.to_string()));
+            }
+            self.by_key.insert(key.clone(), self.families.len());
+            self.families.push(WeaponFamily {
+                key,
+                item_group: String::new(),
+                category,
+                slot,
+                display_key: display,
+                image: content
+                    .hud_image(id)
+                    .map(|image| format!("t5:material/{image}"))
+                    .unwrap_or_default(),
+                base: Some(id),
+                attachments: Vec::new(),
+            });
+        }
     }
 
     fn read_stats(
@@ -1046,6 +1118,80 @@ mod loadout_choice_tests {
     fn real_guns_stay() {
         for gun in ["m4_mp", "gewehr43_mp", "iw5_fnfiveseven_mp", "insas_mp", "m40a3_mp", "deserteagle_mp", "usp_mp", "claymore_mp"] {
             assert_eq!(not_a_loadout_choice(gun), None, "{gun} should stay");
+        }
+    }
+}
+
+/// The gun a BO1 zombies gun copies, for one that is not Pack-a-Punched:
+/// `ak74u_zm` → `ak74u`, `zombie_stg44` → `stg44`, `zombie_kar98k` →
+/// `kar98k`. `None` for upgraded guns and others.
+pub fn t5_zombie_repeat_stem(name: &str) -> Option<String> {
+    let name = name.strip_suffix("_mp").unwrap_or(name);
+    if name.contains("upgraded") {
+        return None;
+    }
+    if let Some(stem) = name.strip_suffix("_zm") {
+        return Some(stem.to_owned());
+    }
+    name.strip_prefix("zombie_").map(str::to_owned)
+}
+
+/// A BO1 zombies or campaign gun a player can hold: not the perk bottles,
+/// the knife and syrette flourishes, the hellhound's bite, equipment, or a
+/// dual-wield gun's left half.
+pub fn is_t5_extra_weapon(name: &str) -> bool {
+    let name = name.strip_suffix("_mp").unwrap_or(name);
+    let zombies = name.ends_with("_zm") || name.starts_with("zombie_");
+    let campaign = name.ends_with("_sp");
+    if !zombies && !campaign {
+        return false;
+    }
+    const NOT_GUNS: [&str; 22] = [
+        "perk_bottle",
+        "knuckle_crack",
+        "flourish",
+        "syrette",
+        "dog_bite",
+        "equip_",
+        "lower_",
+        "zombie_melee",
+        "bullet_crouch",
+        "cymbal_monkey",
+        "black_hole_bomb",
+        "quantum_bomb",
+        "frag_grenade",
+        "sticky_grenade",
+        "claymore",
+        "bouncing_betty",
+        "smoke",
+        "flashlight",
+        "knife_zm",
+        "bowie_knife",
+        "player_sp",
+        "minigun_zm",
+    ];
+    if NOT_GUNS.iter().any(|bad| name.contains(bad)) {
+        return false;
+    }
+    // The left gun of a dual-wield pair (`cz75lh_zm`, `microwavegunlh_zm`).
+    let stem = name
+        .trim_end_matches("_zm")
+        .trim_end_matches("_upgraded")
+        .trim_end_matches("_sp");
+    !stem.ends_with("lh")
+}
+
+#[cfg(test)]
+mod t5_extra_names {
+    use super::is_t5_extra_weapon;
+
+    #[test]
+    fn zombie_and_campaign_guns_are_offered() {
+        for gun in ["ray_gun_zm", "thundergun_upgraded_zm", "tesla_gun_zm", "microwavegundw_zm", "zombie_stg44", "ppsh_sp", "m1911_zm"] {
+            assert!(is_t5_extra_weapon(gun), "{gun}");
+        }
+        for not_gun in ["zombie_perk_bottle_jugg", "cz75lh_zm", "microwavegunlh_upgraded_zm", "dog_bite_zm", "ak47_mp", "syrette_sp", "zombie_cymbal_monkey", "knife_zm"] {
+            assert!(!is_t5_extra_weapon(not_gun), "{not_gun}");
         }
     }
 }

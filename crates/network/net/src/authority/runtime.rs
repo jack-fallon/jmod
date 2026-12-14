@@ -595,11 +595,33 @@ fn retire_departed_peers(
 fn apply_final_killcam_timescale(
     seats: Res<ActiveKillcams>,
     clock: Res<AuthorityClock>,
+    host: Res<HostTimeScale>,
     mut time: ResMut<bevy::time::Time<bevy::time::Virtual>>,
 ) {
-    let scale = seats.final_slowmo_scale(clock.time_ms).unwrap_or(1.0);
+    let scale = seats.final_slowmo_scale(clock.time_ms).unwrap_or(1.0) * host.0.clamp(0.0, 4.0);
+    // Zero holds the clock still (photo mode's freeze).
+    if scale <= 1e-4 {
+        if !time.is_paused() {
+            time.pause();
+        }
+        return;
+    }
+    if time.is_paused() {
+        time.unpause();
+    }
     if (time.relative_speed() - scale).abs() > 1e-3 {
         time.set_relative_speed(scale);
+    }
+}
+
+/// The host's own speed for its match clock, on top of the final killcam's
+/// slow motion: 1 runs normally, 0 freezes it (photo mode), between slows it.
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct HostTimeScale(pub f32);
+
+impl Default for HostTimeScale {
+    fn default() -> Self {
+        Self(1.0)
     }
 }
 
@@ -1622,6 +1644,7 @@ pub fn register_listen_runtime(app: &mut App) {
         .init_resource::<DumpConfigurationChangeLog>()
         .init_resource::<LastAuthorityRoster>()
         .init_resource::<PendingConnectionFaults>()
+        .init_resource::<HostTimeScale>()
         .add_systems(Update, apply_final_killcam_timescale);
     let role = *app.world().resource::<RuntimeRole>();
     if role != RuntimeRole::Dedicated {

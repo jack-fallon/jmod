@@ -122,3 +122,15 @@ IW4L is licensed under the [Apache License 2.0](../../LICENSE), and
 above and the bundled fonts. That licence covers IW4L's own source code. Call
 of Duty, Modern Warfare, Black Ops and the related assets, trademarks and
 intellectual property belong to their respective owners.
+
+## Ported 2026-12-13
+
+- Stair smoothing (#122): `StepView` in `render_anim/src/occupancy/view_kick.rs` eases the
+  eye over steps up to 18 units (not while mantling or on ladders).
+- Offhand pickups (#122): `sim/src/item.rs::grab_number` puts claymores, grenades and other
+  offhand items in the offhand slots instead of swapping them for the gun in hand. jmod's
+  planted-throwable retrieval stays in `retrieve.rs`.
+- Bink 1 decoder (#118): `crates/formats/bink`, copied as-is and not yet used by the game.
+  `cargo test -p bink -- --ignored` decodes the retail videos named by `JMOD_BINK`. See
+  `docs/dev/CAMPAIGN.md`.
+- Not ported: the Bevy removal, Theater→Blender export (#121), campaign scripts (#117/#119).

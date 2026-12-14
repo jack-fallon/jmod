@@ -128,6 +128,7 @@ pub fn trim(
         world_triangles(draw, sky_material, &mut visit);
     }
     static_model_triangles(world, &targets, &mut visit);
+    script_model_boxes(world, &mut visit);
 
     let mut added: Vec<asset_world::ClipBrush> = Vec::new();
     let existing = clip.brushes.len();
@@ -418,6 +419,36 @@ fn static_model_triangles(
         let placed: Vec<[f32; 3]> = points.iter().map(|&p| place(p)).collect();
         for t in tris {
             visit(t.map(|i| placed[i as usize]));
+        }
+    }
+}
+
+/// Script models (the destructible cars and trucks, toys, crates): each
+/// one's box, placed, as triangles. Their own collision is rough (bone
+/// boxes), so the player clip the map puts round them must stay.
+fn script_model_boxes(world: &PreparedWorld, visit: &mut dyn FnMut([[f32; 3]; 3])) {
+    use asset_world::MapXModelSceneAsset as A;
+    // The 12 triangles of a box, as corner numbers (bit a set: max on axis a).
+    const FACES: [[usize; 4]; 6] = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
+    for instance in &world.script_model_instances {
+        let Some(asset) = world.map_xmodel_scene_assets.get(&instance.current_model) else {
+            continue;
+        };
+        let skel = match asset {
+            A::Iw4(skel) | A::Iw5(skel) | A::T5(skel) => skel,
+            A::Unavailable { .. } => continue,
+        };
+        let Some((lo, hi)) = skel.bounds else {
+            continue;
+        };
+        let corner = |c: usize| {
+            let local = [0, 1, 2].map(|a| if c >> a & 1 == 0 { lo[a] } else { hi[a] });
+            instance.transform.transform_point(bevy::math::Vec3::from_array(local)).to_array()
+        };
+        let corners: Vec<[f32; 3]> = (0..8).map(corner).collect();
+        for [a, b, c, d] in FACES {
+            visit([corners[a], corners[b], corners[c]]);
+            visit([corners[a], corners[c], corners[d]]);
         }
     }
 }

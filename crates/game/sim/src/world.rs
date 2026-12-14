@@ -410,6 +410,9 @@ pub struct SimState {
     clients: Vec<(ClientId, ClientMatchState)>,
     physics: crate::PhysicsTweaks,
     mode: crate::CustomMode,
+    /// Gun Game's ladder as the host set it (weapon indices, first to last);
+    /// empty means the built-in MW2 ladder.
+    gun_game_ladder: Arc<[u32]>,
 
     prediction_remote_bodies: Vec<PredictionRemoteBody>,
 
@@ -648,6 +651,7 @@ impl Default for SimState {
             clients: Vec::new(),
             physics: crate::PhysicsTweaks::default(),
             mode: crate::CustomMode::Normal,
+            gun_game_ladder: Arc::from(Vec::new()),
             prediction_remote_bodies: Vec::new(),
             area_entity_world: None,
             entity_collision_capabilities: Vec::new(),
@@ -3260,6 +3264,18 @@ impl SimState {
 
     pub(crate) fn set_mode(&mut self, mode: crate::CustomMode) {
         self.mode = mode;
+    }
+
+    /// The host's Gun Game ladder (weapon indices); empty restores the
+    /// built-in one. Indices that are not weapons are dropped.
+    pub fn set_gun_game_ladder(&mut self, ladder: &[u32]) {
+        let rows = self.content.data.weapon_script_names.len() as u32;
+        let kept: Vec<u32> = ladder.iter().copied().filter(|&w| w != 0 && w < rows).collect();
+        self.gun_game_ladder = Arc::from(kept);
+    }
+
+    pub fn gun_game_ladder(&self) -> &[u32] {
+        &self.gun_game_ladder
     }
 
     /// The custom rules a match starts with (Gun Game picked as its mode).

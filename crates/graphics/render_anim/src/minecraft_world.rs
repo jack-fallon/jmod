@@ -125,6 +125,7 @@ struct Runtime {
     /// Boxes of each shape id, to reuse an id for a repeated shape.
     shape_ids: HashMap<Vec<[u32; 6]>, u16>,
     was_alive: bool,
+    zombies: crate::minecraft_zombies::Zombies,
 }
 
 /// The player's MW2 body stands in the inventory's character window, on a
@@ -372,6 +373,7 @@ fn update(
                     world.seed,
                     world.stream.player_spawn
                 );
+                crate::minecraft_zombies::world_loaded(Some(world.seed));
                 runtime.world = Some(world);
                 runtime.shapes.clear();
                 runtime.shape_ids.clear();
@@ -404,6 +406,7 @@ fn update(
         hand,
         minimap,
         steps,
+        zombies,
         ..
     } = &mut *runtime;
     let Some(world) = world.as_mut() else {
@@ -824,6 +827,7 @@ fn update(
         for (amount, from) in hits {
             sim::voxel::push_player_damage(local.0.0, amount, from.map(|b| sim::voxel::to_map(origin, b)));
         }
+        zombies.drive(dt, day, entities, &world.scene, &world.registries.blocks, feet, alive);
         // The inventory: MW2 guns as items, the HUD's clicks, the hotbar's
         // gun, and what the HUD shows.
         let owned: Vec<u32> = ps
@@ -1057,6 +1061,7 @@ fn update(
 }
 
 fn stop(runtime: &mut Runtime, view: &mut MinecraftWorldView) {
+    crate::minecraft_zombies::world_loaded(None);
     if runtime.world.take().is_some() || runtime.loading.take().is_some() || view.active {
         sim::voxel::deactivate();
         view.active = false;

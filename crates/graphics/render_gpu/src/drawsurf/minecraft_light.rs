@@ -39,6 +39,8 @@ struct McLight {
     volume: [f32; 4],
     /// MinecraftOSS's environment uniform.
     environment: [[f32; 4]; 16],
+    /// Studio's ground snow: `x` how much lies (0 none).
+    snow: [f32; 4],
 }
 
 const LIGHT_SIZE: u64 = std::mem::size_of::<McLight>() as u64;
@@ -253,6 +255,28 @@ fn prepare_light(
         light.block_origin[3] = world.eye_light[1];
     } else if !world.active {
         resources.volume_held = None;
+        let snow = render_frame::ground_snow::get();
+        if snow > 0.0
+            && let Some(exec) = exec
+            && let Some(clip_from_world) = exec.clip_from_world
+        {
+            // No Minecraft light (mode 0), but the pixel's place for the snow.
+            let origin = exec.view_origin;
+            light.world_rel_from_clip = (clip_from_world * Mat4::from_translation(origin))
+                .inverse()
+                .to_cols_array();
+            let viewmodel_clip_from_world = exec.viewmodel_clip_from_world.unwrap_or(clip_from_world);
+            light.viewmodel_rel_from_clip = (viewmodel_clip_from_world * Mat4::from_translation(origin))
+                .inverse()
+                .to_cols_array();
+            light.view_origin = [origin.x, origin.y, origin.z, 0.0];
+            light.snow[0] = snow;
+            gpu.idle_written = false;
+            if let Some(resources) = gpu.resources.as_ref() {
+                queue.write_buffer(&resources.camera_view, 0, bytemuck::bytes_of(&light));
+            }
+            return;
+        }
         if gpu.idle_written {
             return;
         }
@@ -272,6 +296,7 @@ struct McLight {
     block_origin: vec4<f32>,
     volume: vec4<f32>,
     environment: array<vec4<f32>, 16>,
+    snow: vec4<f32>,
 }
 @group(2) @binding(0) var<uniform> mc_light: McLight;
 @group(2) @binding(1) var mc_volume: texture_3d<f32>;
@@ -322,6 +347,7 @@ fn mc_fog(pos: vec3<f32>) -> f32 {
 struct McPixel {
     p: vec3<f32>,
     n: vec3<f32>,
+    view_model: f32,
 }
 
 // View model pixels sit in the nearest band of window depth.
@@ -333,15 +359,54 @@ const MC_VIEWMODEL_DEPTH: f32 = 1.0 - 0.015625;
 // projected their own way, from the rest.
 fn mc_enter(clip: vec4<f32>, depth: f32) -> McPixel {
     var h = mc_light.world_rel_from_clip * clip;
+    var view_model = 0.0;
     if depth > MC_VIEWMODEL_DEPTH {
         h = mc_light.viewmodel_rel_from_clip * clip;
+        view_model = 1.0;
     }
     let rel = h.xyz / h.w;
     var n = cross(dpdx(rel), dpdy(rel));
     if dot(n, rel) > 0.0 {
         n = -n;
     }
-    return McPixel(mc_light.view_origin.xyz + rel, n);
+    return McPixel(mc_light.view_origin.xyz + rel, n, view_model);
+}
+
+fn mc_hash(p: vec2<f32>) -> f32 {
+    return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453);
+}
+
+fn mc_noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(mc_hash(i), mc_hash(i + vec2<f32>(1.0, 0.0)), u.x),
+        mix(mc_hash(i + vec2<f32>(0.0, 1.0)), mc_hash(i + vec2<f32>(1.0, 1.0)), u.x),
+        u.y,
+    );
+}
+
+// Snow on whatever faces up, thicker the flatter it is, in drifts. Its
+// brightness follows the lit colour's, so shade and lightmaps still show.
+fn mc_snow(px: McPixel, colour: vec4<f32>) -> vec4<f32> {
+    let amount = mc_light.snow.x;
+    let len = length(px.n);
+    if amount <= 0.0 || px.view_model > 0.5 || len < 1e-12 {
+        return colour;
+    }
+    let up = px.n.z / len;
+    let drift = mc_noise(px.p.xy / 96.0) * 0.6 + mc_noise(px.p.xy / 23.0) * 0.4;
+    let edge = mix(0.95, 0.35, amount) + (drift - 0.5) * 0.3;
+    let cover = smoothstep(edge, edge + 0.2, up) * min(amount * 1.5, 1.0) * colour.a;
+    if cover <= 0.0 {
+        return colour;
+    }
+    let lum = dot(colour.rgb, vec3<f32>(0.299, 0.587, 0.114));
+    let light = clamp(lum * 2.4 + 0.08, 0.1, 1.15);
+    let sparkle = step(0.985, mc_hash(floor(px.p.xy * 0.7))) * 0.15;
+    let snow = vec3<f32>(0.88, 0.91, 0.97) * light + vec3<f32>(sparkle * light);
+    return vec4<f32>(mix(colour.rgb, snow, cover), colour.a);
 }
 
 // Minecraft's entity lighting (entity.vsh minecraft_mix_light): ambient 0.4
@@ -361,7 +426,7 @@ fn mc_exit(px: McPixel, colour: vec4<f32>) -> vec4<f32> {
     let p = px.p;
     let mode = mc_light.view_origin.w;
     if mode == 0.0 {
-        return colour;
+        return mc_snow(px, colour);
     }
     // Map units to blocks (36 a block, as `sim::voxel::BLOCK`): X east, Z up
     // to Y up, Y north to -Z.
@@ -469,7 +534,7 @@ pub(super) fn hooked(source: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// Bump when `HOOK_WGSL` or the injection changes what a verdict means.
-const HOOK_VERDICT_FORMAT: u32 = 1;
+const HOOK_VERDICT_FORMAT: u32 = 2;
 
 /// `validate`, remembered on disk by the hooked source's hash. Checking a
 /// hook costs a full parse and validation of a ~70 KB shader, on every pass

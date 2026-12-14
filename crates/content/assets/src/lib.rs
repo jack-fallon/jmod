@@ -421,7 +421,7 @@ pub use plugin::AssetPlugin;
 pub use asset_game::{
     AttachmentChoice, AttachmentOption, ConfigurationRefusal, FamilyKey, FamilySlot, LoadoutRules,
     ResolvedConfiguration, WeaponFamilies, WeaponFamily, WeaponSelection, attachment_withheld,
-    not_a_loadout_choice,
+    is_t5_extra_weapon, not_a_loadout_choice,
 };
 pub use map_load_process::MapLoadProcess;
 pub use prepared::{

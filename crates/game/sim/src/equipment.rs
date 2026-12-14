@@ -1492,6 +1492,16 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
         }
     }
     for info in detonated {
+        crate::wonder::on_detonate(
+            world,
+            tick,
+            DamageSource::Projectile(info.projectile.id),
+            info.projectile.owner,
+            info.projectile.owner_life,
+            info.projectile.weapon,
+            info.origin,
+            projectile_birth_ms(&info.projectile),
+        );
         let marker = matches!(
             world.weapon_script_name(info.projectile.weapon),
             gamemode_iw4::killstreaks::AIRDROP_MARKER_WEAPON

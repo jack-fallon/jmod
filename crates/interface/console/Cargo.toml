@@ -21,6 +21,7 @@ playerstate_iw4.workspace = true
 net = { path = "../../network/net" }
 render = { path = "../../graphics/render" }
 render_frontend.workspace = true
+render_frame.workspace = true
 render_material.workspace = true
 render_scene.workspace = true
 render_anim.workspace = true

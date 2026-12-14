@@ -133,6 +133,62 @@ plain test walls.
 **Menu Font Size** (Options > HUD > Fonts) makes the menu text smaller or bigger when you pick
 your own menu font.
 
+## Environment, photo mode and Gun Game
+
+The spawn menu's **SANDBOX** tab has these at the top. They also work in any match you host.
+
+- **Environment** (`env`): time of day (dawn, noon, dusk, night, or a day cycle of a few
+  minutes), weather (rain, storm with lightning, snow, blizzard, fog, ash), fog distance and
+  colour, and brightness, contrast, saturation and tint. Rain and snow stop under roofs.
+  **Save for this map** keeps the settings, which load each time you play that map. Maps keep
+  their own lighting, so night is a colour grade plus fog, not a new sky.
+- **Photo Mode** (`photomode`): the game slows to a stop. Hold the right mouse button to fly
+  (WASD, Q/E down and up, Shift faster), scroll to zoom, Z/C to roll, F to freeze or resume,
+  H to hide the HUD, and F12 or Enter to take a picture. Esc leaves. `timescale <0..4>` sets
+  the match speed.
+- **Gun Game: Edit Gun Order** (`gungame open`): pick the guns of the Gun Game ladder, in your
+  own order, from every loaded game, or start from a preset (classic, random, one game,
+  pistols, snipers). The order is saved and used by every Gun Game you host (`map <map> gun`).
+
+## BO1 zombies and campaign guns
+
+With Black Ops 1 installed, the Ray Gun, Thunder Gun, Wunderwaffe DG-2, Winter's Howl, Wave Gun
+and the other zombies guns (with their Pack-a-Punched versions), plus campaign guns such as the
+PPSh, STG-44, MP40 and Mosin, load with the other weapons. In the spawn menu's WEAPONS tab they
+are under **BO1 Zombies** and **BO1 Campaign**, and Create a Class offers them with BO1's guns.
+Bots don't pick them. `JMOD_T5_EXTRA_WEAPONS=0` leaves them out.
+
+A zombies gun that is just another loaded gun again (the zombies AK-74u, STG-44 or MP40) is
+left out; its Pack-a-Punched version stays. The Wunderwaffe's bolt arcs from the player it hits
+to up to four more nearby, the Thunder Gun blows away everyone in a short cone in front of you,
+and two Winter's Howl blasts freeze a player. Guns with no sprint animation of their own lower to the side when
+you sprint. BO1's flash grenade blinds as far and as long as MW2's. Pack-a-Punched guns wear
+BO1's Pack-a-Punch camo.
+
+BO1 made its campaign and zombies guns to fight AI and zombies, so they hit far harder than
+multiplayer guns (a Sten bullet did 100). Here each one hits like its BO1 multiplayer namesake
+(the zombies Galil like the multiplayer Galil), and the WWII guns BO1 multiplayer lacks get
+multiplayer-scale damage: the Sten, MP40, Thompson and Type 100 take four or more body shots,
+the PPSh five or more, the STG-44 and FG42 hit like assault rifles, and the Kar98k and Mosin
+need two body shots unless scoped. A Pack-a-Punched gun hits, fires and holds exactly what its
+plain version does; only its camo and sound differ.
+
+## Minecraft Zombies
+
+In the Minecraft world (`map minecraft:overworld`), `mczombies on` (or the SANDBOX tab's tile)
+turns it to midnight and starts zombies rounds: each round sends more monsters out of the dark
+around you, skeletons and creepers join in later rounds, and every fifth round is all spiders.
+Kills earn 100 points.
+
+| Command | |
+| --- | --- |
+| `mczombies box` | Mystery Box, 950 points: a random gun, sometimes a wonder weapon |
+| `mczombies pap` | Pack-a-Punch the BO1 zombies gun you hold, 5000 points |
+| `mczombies status` / `off` | round and points / stop |
+| `mc time <day/noon/dusk/night/midnight/ticks>` | set the time |
+| `mc summon <mob> [count]` | summon mobs near you (`mc summon zombie 5`) |
+| `mc seed` | this world's seed (`JMOD_MINECRAFT_SEED` starts a world from one) |
+
 ## Reporting a bug
 
 Click **Logs…** in the app's window and attach `game-stdout.log` to a
@@ -172,3 +228,9 @@ Tricks are called out as you do them and score when you land clean.
 It needs your own SSX (2012) Xbox 360 files: set `JMOD_SSX_DISC` to the
 folder with `cache0.big`. SANDBOX > SSX Snowboarding turns it on or off on
 any map.
+
+### Snow on the ground
+
+While it snows (Environment panel, or `env weather snow`), snow settles on everything that faces up
+and melts away when it stops. The "Snow on the ground" slider (`env ground <0..1>`) sets how deep
+it gets; `env ground` sets it straight away instead of building up.

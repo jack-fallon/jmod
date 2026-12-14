@@ -3214,7 +3214,10 @@ fn pair_t5_dual_wield(entries: &mut [CatalogWeapon]) {
         };
         // The left-hand weapon names its right-hand gun back; only the
         // right-hand gun is held.
-        if !partner.trim_end_matches("_mp").ends_with("lh") {
+        // Zombies names end in `_zm` (`microwavegunlh_zm`), Pack-a-Punched
+        // ones in `_upgraded_zm` (`cz75lh_upgraded_zm`).
+        let bare = partner.trim_end_matches("_mp").trim_end_matches("_zm").trim_end_matches("_upgraded");
+        if !bare.ends_with("lh") {
             continue;
         }
         let Some((Some(gun), anims)) = left_hands.get(partner) else {
@@ -6871,6 +6874,208 @@ impl WeaponBuild {
         self.registry.revision = mint_weapon_revision();
     }
 
+    /// Other games' flashbangs (projectile explosion type 2) take MW2's
+    /// flashbang radii, fuse and explosion and bounce sounds, so they blind
+    /// as far and as long as MW2's and are heard: BO1's flash plays its
+    /// bang from script, which jmod does not run. Returns how many changed.
+    /// BO1's Pack-a-Punched guns: `swap(view, world)` names the camo copies
+    /// of a gun's view and world models. How many guns changed.
+    pub fn retarget_t5_upgraded_models(
+        &mut self,
+        swap: &mut dyn FnMut(Option<&str>, Option<&str>) -> (Option<String>, Option<String>),
+    ) -> usize {
+        let mut n = 0;
+        let mut views: HashMap<String, String> = HashMap::new();
+        for row in &mut self.registry.rows {
+            if row.namespace != crate::AssetNamespace::T5 || !row.name.contains("upgraded") {
+                continue;
+            }
+            let (view, world) = swap(row.gun_xmodel.as_deref(), row.world_model.as_deref());
+            if view.is_some() || world.is_some() {
+                n += 1;
+            }
+            if let Some(view) = view {
+                if let Some(old) = row.gun_xmodel.take() {
+                    views.insert(old, view.clone());
+                }
+                row.gun_xmodel = Some(view);
+            }
+            if let Some(world) = world {
+                row.world_model = Some(world);
+            }
+        }
+        // A Pack-a-Punched dual-wield gun's left gun (paired from its
+        // upgraded left-hand weapon) wears the camo too.
+        for row in &mut self.registry.rows {
+            if row.namespace != crate::AssetNamespace::T5 || !row.name.contains("upgraded") {
+                continue;
+            }
+            if let Some(new) = row.secondary_gun_xmodel.as_ref().and_then(|old| views.get(old)) {
+                row.secondary_gun_xmodel = Some(new.clone());
+            }
+        }
+        n
+    }
+
+    /// BO1's campaign and zombies guns carry damage scaled for AI and
+    /// zombies (a Sten bullet does 100, ×4 to the head; a zombies Python
+    /// 1000), so against 100-health players they kill in one hit. Each
+    /// takes the damage, falloff and hit multipliers of its BO1
+    /// multiplayer namesake (or the nearest MW2 one); guns BO1
+    /// multiplayer lacks (the WWII ones) get multiplayer-scale numbers of
+    /// their own. Then each Pack-a-Punched gun hits, fires and holds
+    /// exactly what its plain version does: PaP only changes its look and
+    /// sound. Returns (balanced, Pack-a-Punch rows matched to their base).
+    pub fn balance_t5_extras(&mut self) -> (usize, usize) {
+        use crate::AssetNamespace::{Iw4, T5};
+        let rows = &mut self.registry.rows;
+        let is_extra = |name: &str| {
+            let n = normalize_weapon_name(name);
+            n.ends_with("_zm") || n.ends_with("_sp") || n.starts_with("zombie_")
+        };
+        let mut index: HashMap<(crate::AssetNamespace, String), usize> = HashMap::new();
+        for (i, row) in rows.iter().enumerate().skip(1) {
+            index.entry((row.namespace, normalize_weapon_name(&row.name))).or_insert(i);
+        }
+        let donor_of = |stem: &str| -> Option<usize> {
+            let candidates = t5_extra_donors(stem);
+            candidates.iter().find_map(|name| {
+                index
+                    .get(&(T5, (*name).to_owned()))
+                    .copied()
+                    .filter(|&i| !is_extra(&rows[i].name) && !rows[i].name.contains("upgraded"))
+                    .or_else(|| index.get(&(Iw4, (*name).to_owned())).copied())
+            })
+        };
+        let mut plan: Vec<(usize, Option<usize>, Option<[i32; 2]>)> = Vec::new();
+        for (i, row) in rows.iter().enumerate().skip(1) {
+            if row.namespace != T5 || !is_extra(&row.name) {
+                continue;
+            }
+            let stem = t5_extra_stem(&row.name);
+            let own = t5_extra_own_damage(&stem);
+            let donor = donor_of(&stem).or_else(|| own.and_then(|(d, _)| donor_of(d)));
+            if donor.is_none() && own.is_none() {
+                continue;
+            }
+            plan.push((i, donor, own.map(|(_, dmg)| dmg)));
+        }
+        let mut balanced = 0;
+        for (i, donor, own) in plan {
+            if let Some(d) = donor {
+                let src = rows[d].facts;
+                copy_combat_balance(&mut rows[i].facts, &src);
+            }
+            if let Some([near, far]) = own {
+                let f = &mut rows[i].facts;
+                if f.weap_type == weapon_iw4::WEAPTYPE_BULLET {
+                    f.damage = near;
+                    f.min_damage = far;
+                    f.damage_curve = None;
+                } else {
+                    // A projectile: direct hit, then its blast.
+                    f.damage = near;
+                    f.explosion_inner_damage = far;
+                    f.explosion_outer_damage = far / 3;
+                    f.explosion_radius = if far > 0 { f.explosion_radius.clamp(48, 96) } else { 0 };
+                    f.explosion_radius_min = 0;
+                }
+            }
+            balanced += 1;
+        }
+        // Pack-a-Punch: the plain version's numbers, all of them.
+        let mut pap = 0;
+        let upgraded: Vec<usize> = (1..rows.len())
+            .filter(|&i| rows[i].namespace == T5 && rows[i].name.contains("upgraded"))
+            .collect();
+        for i in upgraded {
+            let Some(base) = t5_pap_base_names(&rows[i].name).iter().find_map(|name| {
+                index.get(&(T5, name.clone())).copied().filter(|&b| b != i && !rows[b].name.contains("upgraded"))
+            }) else {
+                continue;
+            };
+            let src = rows[base].facts;
+            let f = &mut rows[i].facts;
+            copy_combat_balance(f, &src);
+            f.fire_time_ms = src.fire_time_ms;
+            f.fire_delay_ms = src.fire_delay_ms;
+            if f.weap_type == src.weap_type {
+                f.shots_per_fire = src.shots_per_fire;
+            }
+            f.clip_size = src.clip_size;
+            f.max_ammo = src.max_ammo;
+            f.start_ammo = src.start_ammo;
+            pap += 1;
+        }
+        (balanced, pap)
+    }
+
+    pub fn match_flashbangs_to_mw2(&mut self) -> usize {
+        let rows = &mut self.registry.rows;
+        let Some(mw2) = rows
+            .iter()
+            .find(|row| row.namespace == crate::AssetNamespace::Iw4 && normalize_weapon_name(&row.name) == "flash_grenade")
+            .map(|row| (row.facts, row.sounds.proj_explosion.clone(), row.sounds.bounce.clone()))
+        else {
+            return 0;
+        };
+        let (facts, explosion, bounce) = mw2;
+        let mut changed = 0;
+        for row in rows.iter_mut().skip(1) {
+            if row.namespace == crate::AssetNamespace::Iw4 || row.facts.projectile_explosion_type != 2 {
+                continue;
+            }
+            row.facts.explosion_radius = facts.explosion_radius;
+            row.facts.explosion_radius_min = facts.explosion_radius_min;
+            row.facts.fuse_time_ms = facts.fuse_time_ms;
+            if row.sounds.proj_explosion.is_none() {
+                // BO1's script plays its own bang (`_flashgrenades.gsc`).
+                row.sounds.proj_explosion = if row.namespace == crate::AssetNamespace::T5 {
+                    Some("wpn_flash_grenade_explode".to_owned())
+                } else {
+                    explosion.clone()
+                };
+            }
+            if row.sounds.bounce.iter().all(Option::is_none) {
+                row.sounds.bounce = bounce.clone();
+            }
+            changed += 1;
+        }
+        changed
+    }
+
+    /// [`Self::absorb`] without the rows whose namespace and name this build
+    /// already has: zones that each carry the same weapon (BO1's zombies
+    /// maps all ship `ak47_zm`) give it once.
+    pub fn absorb_new(&mut self, mut other: Self) {
+        if !self.registry.rows.is_empty() && !other.registry.rows.is_empty() {
+            let have: std::collections::HashSet<(crate::AssetNamespace, String)> = self
+                .registry
+                .rows
+                .iter()
+                .skip(1)
+                .map(|row| (row.namespace, normalize_weapon_name(&row.name)))
+                .collect();
+            let mut slots = std::mem::take(&mut other.combat_slots).into_iter();
+            let mut kept_rows = Vec::with_capacity(other.registry.rows.len());
+            let mut kept_slots = Vec::with_capacity(other.registry.rows.len());
+            for (i, row) in std::mem::take(&mut other.registry.rows).into_iter().enumerate() {
+                let slot = slots.next();
+                if i > 0 && have.contains(&(row.namespace, normalize_weapon_name(&row.name))) {
+                    continue;
+                }
+                kept_rows.push(row);
+                if let Some(slot) = slot {
+                    kept_slots.push(slot);
+                }
+            }
+            other.registry.rows = kept_rows;
+            other.combat_slots = kept_slots;
+            other.registry.rebuild_name_maps();
+        }
+        self.absorb(other);
+    }
+
     pub fn resolve_combat_fx(&mut self, fx: &crate::FxCatalog, tracers: &crate::TracerCatalog) {
         let n = self.registry.rows.len().min(self.combat_slots.len());
         for i in 1..n {
@@ -7254,10 +7459,34 @@ impl WeaponBuild {
     }
 
     pub fn resolve_sz_xanim_edges(&mut self, xanims: &crate::XAnimCatalog) {
+        // szXAnims slots of sprint in, loop and out.
+        const SPRINT_SLOTS: [usize; 3] = [23, 24, 25];
         for row in &mut self.registry.rows {
             let mut edges = [AssetEdge::Absent; WEAPON_ANIM_SLOTS];
             for (edge, hint) in edges.iter_mut().zip(row.sz_xanims.iter()) {
                 *edge = xanim_hint_edge(hint.as_deref(), row.namespace.content(), xanims);
+            }
+            // BO1's zombies and campaign guns ship no sprint anims (BO1
+            // plays them from scripts' shared sets): sprint plays idle under
+            // a pose, as WaW's guns do.
+            if row.namespace == crate::AssetNamespace::T5
+                && SPRINT_SLOTS.iter().all(|&slot| !edges[slot].is_bound())
+                && edges[1].is_bound()
+            {
+                for slot in SPRINT_SLOTS {
+                    edges[slot] = edges[1];
+                    row.sz_xanims[slot] = row.sz_xanims[1].clone();
+                }
+                if row.facts.movement.procedural_sprint.is_none() {
+                    row.facts.movement.procedural_sprint = Some(weapon_iw4::ProceduralSprintPose {
+                        ofs: [-1.0, 1.5, -1.5],
+                        rot: [12.0, 35.0, 0.0],
+                        ducked_ofs: [-1.0, 1.5, -1.0],
+                        ducked_rot: [10.0, 30.0, 0.0],
+                        pivot: [0.0; 3],
+                        side_sign: -1.0,
+                    });
+                }
             }
             row.sz_xanim_edges = edges;
             row.sz_xanim_right_edges = std::array::from_fn(|slot| {
@@ -7391,11 +7620,29 @@ impl WeaponBuild {
     }
 
     pub fn resolve_fpv_mesh_edges(&mut self, fpv: &crate::FpvMeshCatalog) {
+        // BO1's campaign guns name campaign hands (`,viewhands_usmc`) no
+        // loaded zone has; they wear the first BO1 hands that are loaded.
+        let t5_hands = self
+            .registry
+            .rows
+            .iter()
+            .filter(|row| row.namespace == crate::AssetNamespace::T5)
+            .filter_map(|row| row.hand_xmodel.as_deref())
+            .find(|name| fpv_model_edge(Some(name), crate::AssetNamespace::T5.content(), fpv).is_bound())
+            .map(str::to_owned);
         for row in &mut self.registry.rows {
             row.gun_xmodel_edge =
                 fpv_model_edge(row.gun_xmodel.as_deref(), row.namespace.content(), fpv);
             row.hand_xmodel_edge =
                 fpv_model_edge(row.hand_xmodel.as_deref(), row.namespace.content(), fpv);
+            if row.namespace == crate::AssetNamespace::T5
+                && row.hand_xmodel.is_some()
+                && !row.hand_xmodel_edge.is_bound()
+                && let Some(hands) = &t5_hands
+            {
+                row.hand_xmodel = Some(hands.clone());
+                row.hand_xmodel_edge = fpv_model_edge(Some(hands), row.namespace.content(), fpv);
+            }
             row.rocket_model_edge =
                 fpv_model_edge(row.rocket_model.as_deref(), row.namespace.content(), fpv);
             row.attachment_view_model_edges = row
@@ -10117,6 +10364,99 @@ fn iw5_anim_timer(facts: &mut WeaponBodyFacts, slot: usize) -> Option<&mut i32> 
     })
 }
 
+/// A BO1 campaign or zombies gun's bare name: `zombie_thompson_upgraded`
+/// and `mp40_zm` become `thompson` and `mp40`.
+fn t5_extra_stem(name: &str) -> String {
+    let n = normalize_weapon_name(name).replace("_upgraded", "");
+    let n = n.strip_suffix("_zm").or_else(|| n.strip_suffix("_sp")).unwrap_or(&n);
+    let n = n.strip_prefix("zombie_").unwrap_or(n);
+    n.replace("_player", "")
+}
+
+/// The multiplayer weapons a BO1 campaign or zombies gun takes its numbers
+/// from, best first: its BO1 multiplayer namesake, then MW2's nearest.
+fn t5_extra_donors(stem: &str) -> Vec<&str> {
+    match stem {
+        "m1911" | "tokarevtt30" | "waltherp38" | "fullahead_flashlight_pistol" => vec!["m1911", "usp"],
+        "doublebarrel" => vec!["rottweil72", "ranger"],
+        "shotgun" => vec!["ithaca", "spas12"],
+        "china_lake" => vec!["china_lake", "m79"],
+        "m72_law" | "rpg" | "panzerschreck" => vec!["m72_law", "rpg"],
+        "frag_grenade" | "frag_grenade_german" | "frag_grenade_russian" => vec!["frag_grenade"],
+        "sticky_grenade" => vec!["sticky_grenade", "semtex"],
+        "explosive_bolt" => vec!["explosive_bolt", "crossbow_explosive", "semtex"],
+        "gl_m16" => vec!["gl_m16"],
+        _ => {
+            let mut out = vec![stem];
+            if let Some((first, _)) = stem.split_once('_') {
+                out.push(first);
+            }
+            out
+        }
+    }
+}
+
+/// Guns BO1 multiplayer lacks: the class donor whose falloff and hit
+/// multipliers they take, and their own near/far damage (for a projectile,
+/// direct hit and blast), on MW2's 100-health scale.
+fn t5_extra_own_damage(stem: &str) -> Option<(&'static str, [i32; 2])> {
+    Some(match stem {
+        // 535 rpm: four close, five far, like the MP5K.
+        "mp40" | "sten" => ("mp5k", [35, 22]),
+        // 1250 rpm: the fastest, so the weakest.
+        "ppsh" => ("mpl", [25, 18]),
+        "thompson" => ("mp5k", [35, 22]),
+        "type100_smg" => ("mp5k", [32, 20]),
+        "stg44" => ("ak47", [40, 30]),
+        "fg42" => ("rpk", [38, 30]),
+        "gewehr43" | "m1carbine" => ("m14", [50, 40]),
+        // Bolt rifles: a chest shot kills only scoped, as MW2's snipers.
+        "kar98k" | "mosin" => ("l96a1", [60, 60]),
+        "mosin_scope" => ("l96a1", [70, 70]),
+        "ray_gun" => ("china_lake", [40, 40]),
+        "microwavegundw" | "microwavegunlh" => ("china_lake", [45, 0]),
+        "knife_ballistic" | "knife_ballistic_bowie" => ("crossbow_explosive", [150, 0]),
+        _ => return None,
+    })
+}
+
+/// The plain gun a Pack-a-Punched one was made from, by the names it may
+/// go by: `zombie_thompson_upgraded` is `zombie_thompson`, and
+/// `aug_acog_mk_upgraded_zm` is `aug_acog_mk_zm` or `aug_acog_zm`.
+fn t5_pap_base_names(name: &str) -> Vec<String> {
+    let plain = normalize_weapon_name(name).replace("_upgraded", "");
+    let mut out = vec![plain.clone()];
+    let (body, suffix) = plain
+        .strip_suffix("_zm")
+        .map_or((plain.as_str(), ""), |b| (b, "_zm"));
+    let tokens: Vec<&str> = body.split('_').collect();
+    for cut in (1..tokens.len()).rev() {
+        let mut t = tokens.clone();
+        t.remove(cut);
+        out.push(format!("{}{suffix}", t.join("_")));
+    }
+    out
+}
+
+/// A weapon's damage numbers: what it does when it hits, not how it fires.
+fn copy_combat_balance(dst: &mut WeaponBodyFacts, src: &WeaponBodyFacts) {
+    let bullet = weapon_iw4::WEAPTYPE_BULLET;
+    dst.damage = src.damage;
+    dst.min_damage = src.min_damage;
+    dst.min_player_damage = src.min_player_damage;
+    dst.max_damage_range = src.max_damage_range;
+    dst.min_damage_range = src.min_damage_range;
+    dst.damage_curve = src.damage_curve;
+    dst.location_damage_mult = src.location_damage_mult;
+    dst.explosion_inner_damage = src.explosion_inner_damage;
+    dst.explosion_outer_damage = src.explosion_outer_damage;
+    dst.explosion_radius = src.explosion_radius;
+    dst.explosion_radius_min = src.explosion_radius_min;
+    if dst.weap_type == bullet && src.weap_type == bullet {
+        dst.shots_per_fire = src.shots_per_fire;
+    }
+}
+
 fn normalize_weapon_name(name: &str) -> String {
     let lower = name.to_ascii_lowercase();
     lower.strip_suffix("_mp").unwrap_or(&lower).to_owned()
@@ -10197,4 +10537,33 @@ pub struct FpvAssemblyCensus {
     pub linked: usize,
     pub refused: usize,
     pub clip_tables: usize,
+}
+
+#[cfg(test)]
+mod t5_extra_balance_tests {
+    use super::*;
+
+    #[test]
+    fn stems_drop_zombies_and_campaign_markers() {
+        assert_eq!(t5_extra_stem("zombie_thompson_upgraded"), "thompson");
+        assert_eq!(t5_extra_stem("sten_sp"), "sten");
+        assert_eq!(t5_extra_stem("ak74u_upgraded_zm"), "ak74u");
+        assert_eq!(t5_extra_stem("panzerschreck_player_sp"), "panzerschreck");
+    }
+
+    #[test]
+    fn pap_finds_its_plain_gun() {
+        assert!(t5_pap_base_names("aug_acog_mk_upgraded_zm").contains(&"aug_acog_zm".to_owned()));
+        assert_eq!(t5_pap_base_names("zombie_kar98k_upgraded")[0], "zombie_kar98k");
+        assert_eq!(t5_pap_base_names("ray_gun_upgraded_zm")[0], "ray_gun_zm");
+    }
+
+    #[test]
+    fn wwii_smgs_need_several_hits() {
+        for stem in ["sten", "ppsh", "mp40", "thompson", "type100_smg"] {
+            let (_, [near, _]) = t5_extra_own_damage(stem).unwrap();
+            // Even a 1.4x headshot leaves a 100-health player standing.
+            assert!((near as f32) * 1.4 < 100.0, "{stem}");
+        }
+    }
 }

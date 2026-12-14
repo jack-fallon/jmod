@@ -577,8 +577,14 @@ fn grab_number(world: &mut FrameWorld, walker: ClientId, number: i32) {
             *slot = next;
         }
     } else {
+        // Equipment (a claymore, a grenade) goes to its offhand slot: it
+        // never swaps out a gun or becomes the held weapon (upstream #122).
+        let offhand_class = world
+            .equipment_facts_for(weapon)
+            .filter(|facts| facts.is_offhand())
+            .map_or(0, |facts| facts.offhand_class);
         let current = current_primary_weapon(world, &ps);
-        if current != 0 && primary_count(world, &ps) >= 2 {
+        if offhand_class == 0 && current != 0 && primary_count(world, &ps) >= 2 {
             swapped_entnum = drop_current_primary_at(
                 world,
                 walker,
@@ -589,8 +595,15 @@ fn grab_number(world: &mut FrameWorld, walker: ClientId, number: i32) {
         }
         if let Some(mut next) = world.player(walker).copied() {
             give_weapon_to_ps_akimbo(&mut next, weapon, akimbo);
+            match offhand_class {
+                1 | 4 | 5 => next.offhand_primary = offhand_class,
+                2 | 3 => next.offhand_secondary = offhand_class,
+                _ => {}
+            }
 
-            if let Some(facts) = world.combat_facts_for(weapon) {
+            if offhand_class == 0
+                && let Some(facts) = world.combat_facts_for(weapon)
+            {
                 let hand = weapon_iw4::spawn_weapon_hand(weapon, &facts);
                 next.weaponstate_primary = hand.weaponstate;
                 next.weapon_time = hand.weapon_time;
@@ -625,7 +638,10 @@ fn grab_number(world: &mut FrameWorld, walker: ClientId, number: i32) {
         meta.set_ammo(weapon, clip, stock);
         meta.mirror_held_ammo(next.weapon);
     }
-    if !already_has {
+    let picked_offhand = world
+        .equipment_facts_for(weapon)
+        .is_some_and(|facts| facts.is_offhand());
+    if !already_has && !picked_offhand {
         let meta = world.client_meta_mut(walker);
         meta.set_quick_reload_ready(weapon, true);
         meta.weapon_shot_count = 0;

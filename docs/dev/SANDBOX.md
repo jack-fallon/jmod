@@ -870,3 +870,77 @@ present every map also loads MW3's `common_mp` as a weapon bundle (MW3 guns anyw
 map's load goes from ~10 s to ~19 s warm. `JMOD_IW5_WEAPONS=0` leaves it out. A map's first load
 compiles its GPU pipelines cold (Seatown: about a minute), later loads hit the cache.
 
+
+## Environment, photo mode, Gun Game order, Minecraft Zombies (2026-12-13)
+
+- `console/src/studio.rs`: the Environment panel (`env`) and photo mode (`photomode`).
+  Time of day is a colour grade on the map's film vision (`FilmVisionView::select`) plus
+  `MapFrameFog`, keyed by hour (`DAY_KEYS`). Maps have baked lighting and the sky is in the
+  world's drawsurfs, so the sky is not swapped. Weather is a UI overlay: up to 420 particles
+  projected from a 700-unit cylinder around the camera. Each 96-unit cell is traced upward once
+  (`trace_world`, open if it hits SURF_SKY) to keep rain out from under roofs. Settings per map:
+  `settings/Environment/<map>.txt`. Photo mode detaches the camera like the editor
+  (`SimCamera.enabled=false`, local cmds off, `UiDraw(false)`) and pauses through
+  `net::HostTimeScale`, which also backs `timescale`.
+- `console/src/gungame.rs`: the Gun Game order window. Keys are saved in `settings/gungame.txt`
+  and resolved to registry ids into `SimState::set_gun_game_ladder` (authority and
+  prediction). `sim::modes::ladder()` uses that ladder when it is set, otherwise
+  `GUN_GAME_LADDER`.
+- BO1 extra weapons: `session_load/common_walks.rs::walk_t5_extra_weapon_zones` walks
+  `common_zombie`, `zombie_theater`, `zombie_cod5_factory`, `zombie_pentagon`, `zombie_moon` and
+  `fullahead` with the MP lane after BO1's own common walk; the material seed is passed along.
+  163 weapons on a full install (probe: `cargo test -p assets --lib t5_extra_weapon_probe -- --ignored --nocapture`).
+  The SP and zombies WeaponDefs parse with the MP layout. `WeaponFamilies::synthesize_t5_extras`
+  makes each playable one (`is_t5_extra_weapon`) a family with no attachments. Their names
+  come from `en_common_zombie` and `en_common` (`find_t5_localized_zones`). Bots skip them
+  (`bot_loadout.rs`).
+- Minecraft Zombies: `render_anim/src/minecraft_zombies.rs` (rounds, spawns through
+  `ServerHandle::summon`, kills counted as hostiles near the player dropping) and
+  `console/src/mczombies.rs` (`mczombies`, `mc`, Mystery Box / Pack-a-Punch via `give`, HUD).
+  Not done yet: zombies digging through blocks, perks, wall buys, hellhounds as their own mob
+  (spider rounds stand in).
+
+### Follow-ups (2026-12-13, second pass)
+
+- Snow and ash keep to a 360-unit cylinder 220 units up and 160 down around the camera, with
+  flakes of 2 to 14 px (rain keeps the wide one); up to 700 particles.
+- Player-clip trim (`sandbox/player_clip.rs`) counts script models (destructible cars and
+  trucks, toys) by their placed boxes, so the clip round them stays: 82 more brushes kept on
+  mp_complex.
+- BO1 extra zones are sound sources (`asset_audio` `T5_EXTRA_SOUND_ZONES`): the weapon walk
+  captures their aliases, and the bank takes them as donors.
+- `WeaponFamilies::synthesize_t5_extras` leaves out `x_zm` / `zombie_x` when `x` is already a
+  family or a campaign `x_sp` (`t5_zombie_repeat_stem`).
+- `WeaponBuild::match_flashbangs_to_mw2`: non-MW2 flashbangs (explosion type 2) take MW2's
+  radii and fuse; BO1's get `wpn_flash_grenade_explode`, which BO1 plays from script.
+- BO1 guns with no sprint anims (zombies, campaign) play idle under a procedural sprint pose
+  (`resolve_sz_xanim_edges`).
+- BO1 campaign guns with campaign hands that aren't loaded wear BO1 MP hands
+  (`resolve_fpv_mesh_edges`).
+- `sim/src/wonder.rs`: Wunderwaffe chain (96-unit hit, 300-unit arcs, 4 arcs), Thunder Gun
+  cone (1050 units, cos 0.82, knockback), 300 damage each hit; Winter's Howl cone (600, cos
+  0.9, 55 damage); Wave Gun nearest player in a narrow cone (1500, cos 0.985, 300). PaP
+  versions are the same.
+- Balance (`WeaponBuild::balance_t5_extras`, run after `match_flashbangs_to_mw2`): BO1
+  `_zm`/`_sp`/`zombie_` rows carry AI-scale damage (Sten 100, x4 head; zombies Python 1000).
+  Each copies damage, falloff, hit multipliers, blast and pellets from its BO1 MP namesake
+  (`t5_extra_donors`, MW2 fallback); WWII guns without one use `t5_extra_own_damage`
+  (class donor + own near/far). Then each `upgraded` row copies all of that plus fire time,
+  pellets, clip and ammo from its plain row (`t5_pap_base_names`). 123 rows, 49 PaP matched.
+- Wave Gun / Zap Guns: Moon names their models `t5_weapn_raygun_moon_*_vm` / `_world`
+  (BO1's misspelling); `asset_model::model_kind` now accepts the `t5_weapn_` prefix and the
+  `_vm` suffix, so they load and can be given.
+- Zombies dual wield: `pair_t5_dual_wield` only paired a left-hand partner ending `lh`/`lh_mp`,
+  so `_zm` pairs (Zap Guns, zombies dual CZ75) drew no left gun; it now strips `_zm` and
+  `_upgraded`. `retarget_t5_upgraded_models` also moves a PaP dual gun's left model onto its
+  `_pap` variant.
+- Ground snow: `render_frame::ground_snow` (set by Studio, eased in `update_weather`) feeds the
+  `snow` field of the pass-shader hook in `render_gpu/src/drawsurf/minecraft_light.rs`;
+  `mc_snow` whitens up-facing world pixels (normal from derivatives, view model excluded) with
+  noise drifts, keeping the lit brightness. Blizzard fog/grade toned down.
+- Pack-a-Punch camo (`apply_pap_camo` in `session_load/common_cache.rs`): BO1 gun materials
+  with a camo slot (`0xbdba9390`) are copied as `<name>_pap` with colour and specular maps set
+  to `camo_packapunch_spec` (BO1's `camo_packapunch_c` is near black; its look is in the
+  gloss), and each `_upgraded` gun gets `<model>_pap` view/world models
+  (`insert_variant` on the FPV and world weapon builds). 124 materials, 51 guns.
+- Open: body/weapon lighting mismatch (not reproduced).

@@ -60,3 +60,20 @@ pub use sun_shadow::{
     SunShadowViewport,
 };
 pub use texture_bind::TextureBindIdentity;
+
+/// How much snow lies on the ground, 0 to 1: Studio's weather sets it, and
+/// every map pass whitens surfaces that face up by it.
+pub mod ground_snow {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static AMOUNT: AtomicU32 = AtomicU32::new(0);
+
+    pub fn set(amount: f32) {
+        AMOUNT.store(amount.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+    }
+
+    #[must_use]
+    pub fn get() -> f32 {
+        f32::from_bits(AMOUNT.load(Ordering::Relaxed))
+    }
+}

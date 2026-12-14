@@ -1403,3 +1403,138 @@ pub(super) fn walk_cod4_weapon_bundle(progress: &LoadProgress) -> crate::lane::C
         },
     }
 }
+
+/// BO1 zones walked for their weapons on top of `common_mp`: the zombies
+/// guns (Ray Gun, Thunder Gun, Wunderwaffe, Winter's Howl, Wave Gun and the
+/// Pack-a-Punched versions) and a campaign zone with the WWII guns (PPSh,
+/// STG-44, MP40, Mosin). `JMOD_T5_EXTRA_WEAPONS=0` leaves them out; a zone
+/// that is not installed is skipped.
+pub(super) const T5_EXTRA_WEAPON_ZONES: [&str; 6] = [
+    "common_zombie",
+    "zombie_theater",
+    "zombie_cod5_factory",
+    "zombie_pentagon",
+    "zombie_moon",
+    "fullahead",
+];
+
+pub(super) struct T5ExtraWeapons {
+    pub(super) weapons: WeaponBuild,
+    pub(super) fpv: FpvMeshBuild,
+    pub(super) world_guns: WorldWeaponBuild,
+    pub(super) material_seed: MaterialCatalog,
+    pub(super) xanims: XAnimBuild,
+    pub(super) fx: FxCatalog,
+    pub(super) projectiles: crate::ProjectileMeshBuild,
+    pub(super) images: Vec<PendingImages>,
+    pub(super) report: Vec<String>,
+}
+
+pub(super) fn t5_extra_weapons_enabled() -> bool {
+    !std::env::var("JMOD_T5_EXTRA_WEAPONS").is_ok_and(|v| v == "0")
+}
+
+/// Walks each extra BO1 zone in turn, the material catalog passed along so a
+/// zone's materials join the ones before it.
+pub(super) fn walk_t5_extra_weapon_zones(
+    progress: &LoadProgress,
+    material_seed: MaterialCatalog,
+    job: impl Fn() -> load_jobs::Job,
+) -> T5ExtraWeapons {
+    let mut out = T5ExtraWeapons {
+        weapons: WeaponBuild::default(),
+        fpv: FpvMeshBuild::default(),
+        world_guns: WorldWeaponBuild::default(),
+        material_seed,
+        xanims: XAnimBuild::default(),
+        fx: FxCatalog::default(),
+        projectiles: crate::ProjectileMeshBuild::default(),
+        images: Vec::new(),
+        report: Vec::new(),
+    };
+    if !t5_extra_weapons_enabled() {
+        out.report.push("t5 extra weapons: off (JMOD_T5_EXTRA_WEAPONS=0)".into());
+        return out;
+    }
+    let root = match games_root_from_env() {
+        Ok(root) => root,
+        Err(error) => {
+            out.report.push(format!("t5 extra weapons: {error}"));
+            return out;
+        }
+    };
+    #[cfg(test)]
+    let probe_zones: Vec<String> = std::env::var("JMOD_PROBE_ZONES")
+        .map(|z| z.split(',').map(str::to_owned).collect())
+        .unwrap_or_else(|_| T5_EXTRA_WEAPON_ZONES.map(str::to_owned).to_vec());
+    #[cfg(test)]
+    let zones: Vec<&str> = probe_zones.iter().map(String::as_str).collect();
+    #[cfg(not(test))]
+    let zones = T5_EXTRA_WEAPON_ZONES;
+    for zone in zones {
+        let found = match find_zone_file_version(&root, zone, fastfile_t5::ZONE_VERSION_PC) {
+            Ok(found) => found,
+            Err(_) => {
+                out.report.push(format!("t5 extra weapons: {zone} not installed"));
+                continue;
+            }
+        };
+        let stage = progress.begin_scoped(StageId::CommonAssets, "t5_extra_weapons", None);
+        let opened = open_zone_shared(&found.path);
+        stage.finish_from(&opened);
+        let image = match opened {
+            Ok(image) => image,
+            Err(error) => {
+                out.report.push(format!("t5 extra weapons: open {zone}: {error}"));
+                continue;
+            }
+        };
+        let seed = std::mem::take(&mut out.material_seed);
+        let mut census = lane(image.game).load_common_mp(&found.path, &image, progress, true, seed);
+        if let Some(held) = hold_image_plan("T5 extra weapons", census.pending_images.take(), job()) {
+            out.images.push(held.enqueue(progress));
+        }
+        let weapons_n = census.weapons.len();
+        let before = out.weapons.len();
+        out.weapons.absorb_new(census.weapons);
+        let fpv = out.fpv.absorb(census.fpv);
+        let world = out.world_guns.absorb(census.world_weapons);
+        let xanims = out.xanims.absorb(census.xanims);
+        out.fx.absorb_missing(census.fx);
+        out.projectiles.absorb(census.projectile_meshes);
+        out.material_seed = census.material_population;
+        out.report.extend(census.report.into_iter().filter(|line| line.contains("stopped") || line.contains("drift")));
+        out.report.push(format!(
+            "t5 extra weapons: {zone} weapons={weapons_n} new={} fpv=+{fpv} world=+{world} xanims=+{xanims}",
+            out.weapons.len() - before
+        ));
+    }
+    out
+}
+
+#[cfg(test)]
+mod t5_extra_probe {
+    /// `cargo test -p assets --lib t5_extra_weapon_probe -- --ignored --nocapture`
+    /// with JMOD_GAMES set: what the extra BO1 zones give.
+    #[test]
+    #[ignore]
+    fn t5_extra_weapon_probe() {
+        let progress = super::LoadProgress::default();
+        let walked = super::walk_t5_extra_weapon_zones(&progress, super::MaterialCatalog::default(), || {
+            super::load_jobs::open(super::load_jobs::JobKind::ImageDecode).namespace("t5")
+        });
+        for line in &walked.report {
+            eprintln!("{line}");
+        }
+        let names: Vec<&str> = (0..walked.weapons.len() as u32).map(|i| walked.weapons.name_of(i)).collect();
+        eprintln!("{} weapons: {}", names.len(), names.join(" "));
+        let show = std::env::var("JMOD_PROBE_WEAPONS").unwrap_or_default();
+        for want in show.split(',').filter(|w| !w.is_empty()) {
+            for id in 0..walked.weapons.len() as u32 {
+                if walked.weapons.name_of(id) == want {
+                    eprintln!("== {want}\n{:#?}\n{:#?}", walked.weapons.facts_of(id), walked.weapons.sounds_of(id));
+                }
+            }
+        }
+    }
+}

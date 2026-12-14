@@ -453,7 +453,7 @@ pub(crate) fn apply_explode_glass_blast(
     );
 }
 
-fn player_radius_vis_scale(world: &FrameWorld, inflictor: [f32; 3], target: ClientId) -> f32 {
+pub(crate) fn player_radius_vis_scale(world: &FrameWorld, inflictor: [f32; 3], target: ClientId) -> f32 {
     let Some(ps) = world.player(target) else {
         return 1.0;
     };

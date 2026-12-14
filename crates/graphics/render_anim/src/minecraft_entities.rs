@@ -312,6 +312,25 @@ impl Entities {
         true
     }
 
+    /// A mob of `kind` (`minecraft:zombie`) at a block position.
+    pub(crate) fn summon(&mut self, kind: &str, at: [f64; 3]) {
+        self.server.summon(kind.to_owned(), at, None);
+    }
+
+    /// Living monsters within `range` blocks of `feet`.
+    pub(crate) fn hostiles_near(&self, feet: [f64; 3], range: f64) -> usize {
+        let w = &self.world;
+        let near = |p: DVec3| p.distance(DVec3::from_array(feet)) <= range;
+        w.zombies().iter().filter(|e| e.zombie.health > 0.0 && near(e.zombie.body.position)).count()
+            + w.skeletons().iter().filter(|e| e.skeleton.health > 0.0 && near(e.skeleton.body.position)).count()
+            + w.creepers()
+                .iter()
+                .filter(|e| e.creeper.health > 0.0 && !e.creeper.exploded && near(e.creeper.body.position))
+                .count()
+            + w.spiders().iter().filter(|e| e.spider.health > 0.0 && near(e.spider.body.position)).count()
+            + w.witches().iter().filter(|e| e.witch.health > 0.0 && near(e.witch.body.position)).count()
+    }
+
     /// A block the player placed, for the level the mobs walk in.
     pub(crate) fn placed(&mut self, scene: &HandcraftedScene, pos: (i32, i32, i32)) {
         self.server.player_edit(scene, pos, PlayerEdit::Place);
