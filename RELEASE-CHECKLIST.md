@@ -14,6 +14,7 @@ priority:
 - [x] `mac-launcher/package.sh` makes `dist/jmod-<date>-macos-<arch>/` containing `jmod.app`, `Future Warfare.app`, `Licenses/`, `README.md` (from `docs/players/GUIDE.md`) and a zip.
 - [x] The game (`jmod-game`, `jmod-master`) sits inside `Contents/MacOS`. The working folder is the jmod folder beside the apps (Maps, Screenshots, Logs, Settings, Data).
 - [x] On first run, the launcher asks for the game folders (`launcher.m`). It seeds the starter sandbox maps from `Contents/Resources/Data` without overwriting anything.
+- [x] Starter maps follow your edits: `package.sh` first runs `mac-launcher/sync-starter-maps.sh`, which copies each starter map (and its thumbnail) from your `Maps/` folder into `mac-launcher/defaults/sandbox/maps` when yours differs, and lists what it changed. Commit those files with the release. `sync-starter-maps.sh --check` only lists them. A new map ships once you copy it into `defaults/sandbox/maps` yourself; maps rebuilt from code (rooftops, industrial, ssx) are skipped.
 - [x] No game files: `package.sh` fails if any `.ff/.iwd/.xpak/.iwi/.sabs/.sabl/.pak/.xex` file ends up in the output.
 - [x] No updater: only `-p launcher -p jmod-master` are built, and `package.sh` fails if anything named `*updater*` ends up in the output.
 - [x] LICENSE, NOTICE and the two font licences that NOTICE requires are inside each app and beside the apps.

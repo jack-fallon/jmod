@@ -1118,3 +1118,10 @@ dressed for Christmas. It was laid out by script, not by hand in the editor:
 - A Sandbox map that places props waits for the prop indexes (`skins::wait_for_indexes`) before
   choosing what to borrow. Without it a new install's first load of an Xmas map had no
   decorations: the index was still building in the background (~25 s, once).
+
+## Starter maps in a release (2026-12-15)
+
+The maps a release ships are `mac-launcher/defaults/sandbox/maps/*.json` and `Thumbnails/*.png`
+(in git). The ones you edit in the game are in `Maps/` (git-ignored). `package.sh` runs
+`mac-launcher/sync-starter-maps.sh` first, which refreshes every shipped map from `Maps/` when
+yours differs (invalid JSON and maps rebuilt from code are left alone); `--check` only reports.

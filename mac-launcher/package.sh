@@ -46,6 +46,8 @@ bin_dir() { if [ "$1" = "$HOST" ]; then echo "$PACKAGE_TARGET/play"; else echo "
 target_flag() { [ "$1" = "$HOST" ] || echo "--target $(triple "$1")"; }
 
 cd "$ROOT"
+# Ship your latest edits of the starter maps (Maps/ -> defaults/sandbox/maps).
+"$HERE/sync-starter-maps.sh"
 if [ "$BUILD" = 1 ]; then
   # Encoded flags preserve paths containing spaces.
   sep=$'\x1f'
