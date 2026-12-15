@@ -144,7 +144,52 @@ pub fn base_name(name: &str) -> &str {
     base
 }
 
+/// BO2's zombies-only guns (walked from the zombies zones) and the MW2 gun
+/// each stands in on, by full name: the plain zombies copies of
+/// multiplayer guns (`an94_zm`) and the Pack-a-Punched ones, whose camo
+/// BO2 sets from script, have none and so are not taken.
+const ZM_STAND_INS: &[(&str, &str)] = &[
+    ("ak47_zm", "ak47_mp"),
+    ("ak74u_zm", "mp5k_mp"),
+    ("barretm82_zm", "barrett_mp"),
+    ("blundergat_zm", "model1887_mp"),
+    ("blundersplat_zm", "model1887_mp"),
+    ("c96_zm", "beretta393_mp"),
+    ("fnfal_zm", "fal_mp"),
+    ("galil_zm", "ak47_mp"),
+    // Jet Gun: left out; the match refuses its weapon id (to look into).
+    ("m14_zm", "fal_mp"),
+    ("m16_zm", "m16_mp"),
+    ("m1911_zm", "usp_mp"),
+    ("m32_zm", "m79_mp"),
+    ("mg08_zm", "m240_mp"),
+    ("mp40_zm", "ump45_mp"),
+    ("mp44_zm", "ak47_mp"),
+    ("mp5k_zm", "mp5k_mp"),
+    ("python_zm", "coltanaconda_mp"),
+    ("ray_gun_zm", "usp_mp"),
+    // Ray Gun Mark II: left out; its model is only referenced from the
+    // zombies zones here, so it would wear the Vector stand-in.
+    ("rnma_zm", "coltanaconda_mp"),
+    ("rottweil72_zm", "ranger_mp"),
+    ("rpd_zm", "rpd_mp"),
+    ("slipgun_zm", "m79_mp"),
+    ("slowgun_zm", "kriss_mp"),
+    ("thompson_zm", "ump45_mp"),
+    ("uzi_zm", "uzi_mp"),
+    ("staff_fire_zm", "m79_mp"),
+    ("staff_air_zm", "m79_mp"),
+    ("staff_lightning_zm", "m79_mp"),
+    ("staff_water_zm", "m79_mp"),
+    ("riotshield_zm", "riotshield_mp"),
+    ("alcatraz_shield_zm", "riotshield_mp"),
+    ("tomb_shield_zm", "riotshield_mp"),
+];
+
 pub fn stand_in_for(name: &str) -> Option<&'static str> {
+    if name.ends_with("_zm") {
+        return ZM_STAND_INS.iter().find(|(t6, _)| *t6 == name).map(|(_, iw4)| *iw4);
+    }
     let base = base_name(name);
     STAND_INS
         .iter()

@@ -70,6 +70,27 @@ pub struct T6Content {
     pub report: Vec<String>,
 }
 
+impl T6Content {
+    /// Another zone's capture joined to this one: its models, and what this
+    /// one does not have of its materials, techniques, clips and sounds.
+    pub fn absorb(&mut self, other: T6Content) {
+        let have: std::collections::HashSet<String> =
+            self.models.iter().map(|model| model.skel.name.clone()).collect();
+        self.models
+            .extend(other.models.into_iter().filter(|model| !have.contains(&model.skel.name)));
+        for (name, material) in other.materials {
+            self.materials.entry(name).or_insert(material);
+        }
+        for (name, techset) in other.techsets {
+            self.techsets.entry(name).or_insert(techset);
+        }
+        self.sound_names.extend(other.sound_names);
+        self.note_sounds.extend(other.note_sounds);
+        self.xanims.absorb(other.xanims);
+        self.report.extend(other.report);
+    }
+}
+
 fn melee_weapon(load: &fastfile_t6::ZoneLoad) -> Option<asset_game::T6Melee> {
     use fastfile_t6::weapon::{WeaponView, def, weap_anim};
     let weapon = load

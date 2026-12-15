@@ -153,11 +153,70 @@ pub(super) fn load_com_world(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSi
 }
 
 pub(super) fn load_game_world(s: &mut ZoneStream<'_>) -> Result<()> {
-    // GameWorldMp is only its name; the SP world carries path data jmod does
-    // not read yet.
+    // GameWorldMp is only its name.
     let p = asset_header(s, 4, 4)?;
     follow_name(s, p, 0)?;
     s.pop()
+}
+
+const PATH_NODE: usize = 128;
+const PATH_LINK: usize = 12;
+const PATH_BASE_NODE: usize = 16;
+const PATH_NODE_TREE: usize = 16;
+
+/// COD4's campaign `GameWorldSp`: its name and the AI path data (nodes and
+/// their links, base nodes, chains, visibility and the node tree), walked
+/// only so the zone cursor lands on the next asset.
+pub(super) fn load_game_world_sp(s: &mut ZoneStream<'_>) -> Result<()> {
+    let p = asset_header(s, 4, 44)?;
+    follow_name(s, p, 0)?;
+    load_path_data(s, p.at(4))?;
+    s.pop()
+}
+
+/// `PathData`: nodeCount, nodes, basenodes (runtime), chainNodeCount,
+/// chainNodeForNode, nodeForChainNode, visBytes, pathVis, nodeTreeCount,
+/// nodeTree.
+fn load_path_data(s: &mut ZoneStream<'_>, d: Ptr) -> Result<()> {
+    let nodes = s.u32_at(d, 0)? as usize;
+    if let Some(arr) = always_array(s, d.at(4), 4, PATH_NODE * nodes)? {
+        for i in 0..nodes {
+            // pathnode_constant_t: totalLinkCount at 62, Links at 64.
+            let node = arr.at(i * PATH_NODE);
+            let links = s.u16_at(node, 62)? as usize;
+            always_array(s, node.at(64), 4, PATH_LINK * links)?;
+        }
+    }
+    // Base nodes are runtime memory: no bytes in the zone.
+    always_array_in(s, XFILE_BLOCK_RUNTIME, d.at(8), 16, PATH_BASE_NODE * nodes)?;
+    always_array(s, d.at(16), 2, 2 * nodes)?;
+    // OpenAssetTools counts this one by nodeCount too, not chainNodeCount.
+    always_array(s, d.at(20), 2, 2 * nodes)?;
+    let vis = count_i32(s, d, 24)?;
+    always_array(s, d.at(28), 1, vis)?;
+    let trees = count_i32(s, d, 32)?;
+    if let Some(arr) = always_array(s, d.at(36), 4, PATH_NODE_TREE * trees)? {
+        for i in 0..trees {
+            load_path_node_tree_info(s, arr.at(i * PATH_NODE_TREE))?;
+        }
+    }
+    Ok(())
+}
+
+/// A `pathnode_tree_t`'s union: a leaf (axis < 0) holds a node list, an
+/// inner node two child trees.
+fn load_path_node_tree_info(s: &mut ZoneStream<'_>, tree: Ptr) -> Result<()> {
+    if s.i32_at(tree, 0)? < 0 {
+        let n = count_i32(s, tree, 8)?;
+        always_array(s, tree.at(12), 2, 2 * n)?;
+    } else {
+        for child in [8, 12] {
+            if let Some((node, true)) = reusable(s, tree.at(child), 4, PATH_NODE_TREE)? {
+                load_path_node_tree_info(s, node)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn load_map_ents(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -> Result<()> {

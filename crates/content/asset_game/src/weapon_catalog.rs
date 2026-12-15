@@ -7010,6 +7010,111 @@ impl WeaponBuild {
         (balanced, pap)
     }
 
+    /// COD4, WaW, MW2 and MW3's borrowed campaign and zombies guns carry
+    /// AI-scale damage. Each takes the damage, falloff and hit multipliers
+    /// of the nearest multiplayer gun of its own game (`sp_extra_donor`);
+    /// WaW's Pack-a-Punched guns then copy their plain multiplayer version
+    /// exactly, as BO1's do. Run after `balance_t5_extras` (WaW's Ray Gun
+    /// takes BO1's). Returns (balanced, Pack-a-Punch matched).
+    pub fn balance_sp_extras(&mut self) -> (usize, usize) {
+        use crate::AssetNamespace as N;
+        let rows = &mut self.registry.rows;
+        let mut index: HashMap<(crate::AssetNamespace, String), usize> = HashMap::new();
+        for (i, row) in rows.iter().enumerate().skip(1) {
+            index.entry((row.namespace, normalize_weapon_name(&row.name))).or_insert(i);
+        }
+        let mut plan = Vec::new();
+        for (i, row) in rows.iter().enumerate().skip(1) {
+            if !matches!(row.namespace, N::Iw3 | N::T4 | N::Iw4 | N::Iw5 | N::T6) || row.name.contains("upgraded") {
+                continue;
+            }
+            let name = normalize_weapon_name(&row.name);
+            // BO2 zombies' own guns: their MW2 stand-in's damage; the Ray
+            // Guns BO1's; the shields keep theirs.
+            let t6 = (row.namespace == N::T6 && name.ends_with("_zm") && !name.contains("shield"))
+                .then(|| match name.as_str() {
+                    "ray_gun_zm" | "raygun_mark2_zm" => Some((N::T5, "ray_gun_zm".to_owned())),
+                    _ => crate::weapon_t6::stand_in_for(&name).map(|iw4| (N::Iw4, normalize_weapon_name(iw4))),
+                })
+                .flatten();
+            if let Some((ns, donor)) = t6 {
+                if let Some(&d) = index.get(&(ns, donor)) {
+                    plan.push((i, d));
+                }
+                continue;
+            }
+            if let Some((ns, donor)) = sp_extra_donor(row.namespace, &name)
+                && let Some(&d) = index.get(&(ns, donor.to_owned()))
+            {
+                plan.push((i, d));
+            }
+        }
+        let balanced = plan.len();
+        // Campaign and zombies guns draw no multiplayer crosshair of their
+        // own: each takes its donor's (MW2's M4's without one). BO2's keep
+        // their stand-in's, set when they were dressed.
+        let fallback = index.get(&(N::Iw4, "m4".to_owned())).copied();
+        let donor_of: HashMap<usize, usize> = plan.iter().copied().collect();
+        let extras: Vec<usize> = (1..rows.len())
+            .filter(|&i| {
+                matches!(rows[i].namespace, N::Iw3 | N::T4 | N::Iw5)
+                    && crate::weapon_families::extra_weapon_group(rows[i].namespace, &rows[i].name).is_some()
+            })
+            .collect();
+        for &i in &extras {
+            let pap_base = (rows[i].namespace == N::T4)
+                .then(|| t4_pap_base(&normalize_weapon_name(&rows[i].name)))
+                .flatten()
+                .and_then(|b| index.get(&(N::T4, b)).copied());
+            let Some(d) = donor_of
+                .get(&i)
+                .or_else(|| pap_base.as_ref().and_then(|b| donor_of.get(b)))
+                .copied()
+                .or(fallback)
+            else {
+                continue;
+            };
+            let src = rows[d].facts;
+            let reticle = rows[d].reticle.clone();
+            let row = &mut rows[i];
+            row.reticle = reticle;
+            row.own_reticle = false;
+            let f = &mut row.facts;
+            f.i_reticle_side_size = src.i_reticle_side_size;
+            f.i_reticle_min_ofs = src.i_reticle_min_ofs;
+            f.hip_reticle_side_pos = src.hip_reticle_side_pos;
+            f.ads_crosshair_in_frac = src.ads_crosshair_in_frac;
+            f.ads_crosshair_out_frac = src.ads_crosshair_out_frac;
+        }
+        for (i, d) in plan {
+            let src = rows[d].facts;
+            copy_combat_balance(&mut rows[i].facts, &src);
+        }
+        let mut pap = 0;
+        let upgraded: Vec<usize> = (1..rows.len())
+            .filter(|&i| rows[i].namespace == N::T4 && rows[i].name.contains("upgraded"))
+            .collect();
+        for i in upgraded {
+            let name = normalize_weapon_name(&rows[i].name);
+            let Some(base) = t4_pap_base(&name).and_then(|b| index.get(&(N::T4, b)).copied()) else {
+                continue;
+            };
+            let src = rows[base].facts;
+            let f = &mut rows[i].facts;
+            copy_combat_balance(f, &src);
+            f.fire_time_ms = src.fire_time_ms;
+            f.fire_delay_ms = src.fire_delay_ms;
+            if f.weap_type == src.weap_type {
+                f.shots_per_fire = src.shots_per_fire;
+            }
+            f.clip_size = src.clip_size;
+            f.max_ammo = src.max_ammo;
+            f.start_ammo = src.start_ammo;
+            pap += 1;
+        }
+        (balanced, pap)
+    }
+
     pub fn match_flashbangs_to_mw2(&mut self) -> usize {
         let rows = &mut self.registry.rows;
         let Some(mw2) = rows
@@ -7047,6 +7152,55 @@ impl WeaponBuild {
     /// [`Self::absorb`] without the rows whose namespace and name this build
     /// already has: zones that each carry the same weapon (BO1's zombies
     /// maps all ship `ak47_zm`) give it once.
+    /// Keeps the rows `keep` names (with the suffix it gives them:
+    /// `javelin` becomes `javelin_sp`) and their alternate modes, which take
+    /// the same suffix; drops the rest. Campaign and zombies zones carry
+    /// every gun of their level, and most are multiplayer's again under the
+    /// same bare names. Returns how many rows stay.
+    pub fn keep_renamed(&mut self, keep: &dyn Fn(&str) -> Option<&'static str>) -> usize {
+        let mut suffix: HashMap<String, &'static str> = HashMap::new();
+        for row in self.registry.rows.iter().skip(1) {
+            if let Some(tag) = keep(&row.name) {
+                suffix.insert(row.name.clone(), tag);
+            }
+        }
+        let alternates: Vec<(String, &'static str)> = self
+            .registry
+            .rows
+            .iter()
+            .skip(1)
+            .filter_map(|row| Some((row.alternate_weapon.clone()?, *suffix.get(&row.name)?)))
+            .collect();
+        for (alt, tag) in alternates {
+            suffix.entry(alt).or_insert(tag);
+        }
+        let mut slots = std::mem::take(&mut self.combat_slots).into_iter();
+        let mut kept_rows = Vec::new();
+        let mut kept_slots = Vec::new();
+        for (i, mut row) in std::mem::take(&mut self.registry.rows).into_iter().enumerate() {
+            let slot = slots.next();
+            if i > 0 {
+                let Some(tag) = suffix.get(&row.name) else {
+                    continue;
+                };
+                row.name = format!("{}{tag}", row.name);
+                if let Some(alt) = row.alternate_weapon.as_mut()
+                    && let Some(alt_tag) = suffix.get(alt.as_str())
+                {
+                    *alt = format!("{alt}{alt_tag}");
+                }
+            }
+            kept_rows.push(row);
+            if let Some(slot) = slot {
+                kept_slots.push(slot);
+            }
+        }
+        self.registry.rows = kept_rows;
+        self.combat_slots = kept_slots;
+        self.registry.rebuild_name_maps();
+        self.registry.rows.len().saturating_sub(1)
+    }
+
     pub fn absorb_new(&mut self, mut other: Self) {
         if !self.registry.rows.is_empty() && !other.registry.rows.is_empty() {
             let have: std::collections::HashSet<(crate::AssetNamespace, String)> = self
@@ -10436,6 +10590,53 @@ fn t5_pap_base_names(name: &str) -> Vec<String> {
         out.push(format!("{}{suffix}", t.join("_")));
     }
     out
+}
+
+/// The multiplayer gun a borrowed campaign gun takes its damage from.
+fn sp_extra_donor(namespace: crate::AssetNamespace, name: &str) -> Option<(crate::AssetNamespace, &'static str)> {
+    use crate::AssetNamespace as N;
+    let donor = match (namespace, name) {
+        (N::Iw3, "at4_sp" | "javelin_sp" | "stinger_sp") => "rpg",
+        (N::Iw3, "m14_scoped_silencer_sp") => "m21",
+        (N::Iw3, "m4m203_silencer_sp" | "m4m203_silencer_reflex_sp") => "m4",
+        (N::T4, "walther_sp") => "colt",
+        (N::T4, "panzerschrek_sp") => "bazooka",
+        // The Ray Gun hits as BO1's, already scaled for players.
+        (N::T4, "ray_gun_zm") => return Some((N::T5, "ray_gun_zm")),
+        (N::Iw4, "colt45_sp") => "usp",
+        (N::Iw4, "dragunov_sp") => "m21",
+        (N::Iw4, "g36c_reflex_sp" | "m4_sd_cloth_sp") => "m4",
+        (N::Iw4, "m40a3_sp" | "remington700_sp") => "cheytac",
+        (N::Iw4, "m60e4_sp") => "m240",
+        (N::Iw4, "masada_silencer_mt_camo_on_sp") => "masada",
+        (N::Iw4, "skorpion_sp") => "tmp",
+        (N::Iw5, "ak74u_sp") => "iw5_m4",
+        (N::Iw5, "beretta_sp") => "iw5_usp45",
+        (N::Iw5, "m1014_sp") => "iw5_spas12",
+        (N::Iw5, "m14_scoped_sp") => "iw5_mk14",
+        (N::Iw5, "m240_sp") => "iw5_pecheneg",
+        (N::Iw5, "m79_sp") => "m320",
+        (N::Iw5, "pp2000_sp") => "iw5_mp9",
+        (N::Iw5, "rpd_sp") => "iw5_mk46",
+        _ => return None,
+    };
+    Some((namespace, donor))
+}
+
+/// The plain gun a WaW Pack-a-Punched one was made from: `zombie_thompson_
+/// upgraded_zm` is multiplayer's `thompson`, `ray_gun_upgraded_zm` the Ray
+/// Gun.
+fn t4_pap_base(name: &str) -> Option<String> {
+    let stem = name.strip_suffix("_zm")?.strip_suffix("_upgraded")?;
+    let stem = stem.strip_prefix("zombie_").unwrap_or(stem);
+    let stem = stem.strip_suffix("_zombie").unwrap_or(stem);
+    Some(match stem {
+        "ray_gun" | "tesla_gun" => format!("{stem}_zm"),
+        "doublebarrel" => "doublebarreledshotgun".to_owned(),
+        "sw_357" => "357magnum".to_owned(),
+        "panzerschrek" => "bazooka".to_owned(),
+        other => other.to_owned(),
+    })
 }
 
 /// A weapon's damage numbers: what it does when it hits, not how it fires.

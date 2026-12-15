@@ -116,9 +116,9 @@ pub(crate) fn weapon_choices(
         .map(|family| {
             let short = family.key.short();
             let key = family.display_key.trim_start_matches('@');
-            let label = strings
-                .and_then(|s| s.0.text(key))
+            let label = assets::extra_weapon_caption(family.key.namespace, &family.key.base)
                 .map(str::to_owned)
+                .or_else(|| strings.and_then(|s| s.0.text(key)).map(str::to_owned))
                 .unwrap_or_else(|| short.split_once(':').map_or(short.as_str(), |(_, n)| n).to_ascii_uppercase());
             let game = crate::sandbox_menu::weapon_game(&short);
             Choice {

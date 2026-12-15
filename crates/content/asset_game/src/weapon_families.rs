@@ -440,7 +440,9 @@ pub fn not_a_loadout_choice(base: &str) -> Option<&'static str> {
     } else if matches!(base.as_str(), "none" | "defaultweapon" | "default" | "briefcase_bomb" | "killstreak")
         || ["turret", "minigun", "ac130", "airstrike", "artillery", "helicopter", "sentry", "remote", "uav", "airdrop", "carepackage", "strafe", "predator", "dog", "nuke", "lowpoly", "zombie"]
             .iter()
-            .any(|word| has(word))
+            // WaW's Pack-a-Punched zombies guns (`zombie_mp40_upgraded_zm`)
+            // are guns, not the zombies' own weapons.
+            .any(|word| has(word) && !(*word == "zombie" && base.ends_with("_upgraded_zm")))
         || base.starts_with("killstreak")
     {
         "killstreak, vehicle or placeholder weapon"
@@ -481,6 +483,9 @@ impl WeaponFamilies {
         out.synthesize_from_weapons(AssetNamespace::Iw3, &IW3_ATTACHMENTS, &|b| IW3_SNIPERS.contains(&b), content);
         out.synthesize_from_weapons(AssetNamespace::T4, &T4_ATTACHMENTS, &t4_sniper, content);
         out.synthesize_t5_extras(content);
+        for namespace in [AssetNamespace::Iw3, AssetNamespace::T4, AssetNamespace::Iw4, AssetNamespace::Iw5, AssetNamespace::T6] {
+            out.synthesize_extras(namespace, content);
+        }
         out.describe_registry(content);
         for family in &out.families {
             let key = family.key.asset_key();
@@ -509,6 +514,9 @@ impl WeaponFamilies {
             return;
         }
         let mut names = content.names_in(namespace);
+        // Campaign and zombies guns (`at4_sp`, `ray_gun_zm`) are families of
+        // their own; see `synthesize_extras`.
+        names.retain(|(_, name)| extra_weapon_group(namespace, name).is_none());
         if names.is_empty() {
             return;
         }
@@ -619,7 +627,6 @@ impl WeaponFamilies {
     /// zones: no class table names them, so each gun is its own family,
     /// slotted by its weapon class like COD4's.
     fn synthesize_t5_extras(&mut self, content: &impl FamilyContent) {
-        use CacAuthoredCategory as C;
         let mut names = content.names_in(AssetNamespace::T5);
         names.retain(|(_, name)| is_t5_extra_weapon(name));
         names.sort_by(|a, b| a.1.cmp(&b.1));
@@ -640,49 +647,96 @@ impl WeaponFamilies {
             None => true,
         });
         for (id, name) in names {
-            let key = FamilyKey::new(AssetNamespace::T5, &name);
-            if self.by_key.contains_key(&key) {
-                continue;
-            }
-            let Some((weap_class, inventory, display)) = content.class_facts(id) else {
-                continue;
-            };
-            let category = match weap_class {
-                0 if name.contains("l96") || name.contains("dragunov") || name.contains("mosin_scope") => Some(C::Sniper),
-                0 => Some(C::Assault),
-                1 => Some(C::Sniper),
-                2 => Some(C::Lmg),
-                3 => Some(C::Smg),
-                4 => Some(C::Shotgun),
-                5 => Some(C::Pistol),
-                7 => Some(C::Projectile),
-                _ => Some(C::Special),
-            };
-            let slot = match (inventory, category) {
-                (1, _) => offhand_slot(crate::cac_offhand_bucket(content.offhand_class(id))),
-                (_, Some(C::Pistol | C::Projectile)) => FamilySlot::Secondary,
-                _ => FamilySlot::Primary,
-            };
-            if slot == FamilySlot::Other {
-                self.excluded.push((key.asset_key(), "not a class slot".to_owned()));
-            } else if let Err(refusal) = content.admission(id) {
-                self.excluded.push((key.asset_key(), refusal.to_string()));
-            }
-            self.by_key.insert(key.clone(), self.families.len());
-            self.families.push(WeaponFamily {
-                key,
-                item_group: String::new(),
-                category,
-                slot,
-                display_key: display,
-                image: content
-                    .hud_image(id)
-                    .map(|image| format!("t5:material/{image}"))
-                    .unwrap_or_default(),
-                base: Some(id),
-                attachments: Vec::new(),
+            self.push_extra(AssetNamespace::T5, id, &name, content);
+        }
+    }
+
+    /// The campaign, zombies and Special Ops guns jmod borrows from COD4,
+    /// WaW, MW2, MW3 and BO2 (`javelin_sp`, `ray_gun_zm`): each its own
+    /// family, slotted by its weapon class. A BO2 zombies gun that is a
+    /// multiplayer gun again (`an94_zm`) is left out; its Pack-a-Punched
+    /// version stays.
+    fn synthesize_extras(&mut self, namespace: AssetNamespace, content: &impl FamilyContent) {
+        let mut names = content.names_in(namespace);
+        names.retain(|(_, name)| extra_weapon_group(namespace, name).is_some());
+        names.sort_by(|a, b| a.1.cmp(&b.1));
+        if namespace == AssetNamespace::T6 {
+            let taken: std::collections::HashSet<String> = self
+                .families
+                .iter()
+                .filter(|family| family.key.namespace == AssetNamespace::T6)
+                .map(|family| family.key.base.trim_end_matches("_mp").to_owned())
+                .collect();
+            names.retain(|(_, name)| match t5_zombie_repeat_stem(name) {
+                Some(stem) => !taken.contains(&stem),
+                None => true,
             });
         }
+        for (id, name) in names {
+            self.push_extra(namespace, id, &name, content);
+        }
+    }
+
+    fn push_extra(&mut self, namespace: AssetNamespace, id: u32, name: &str, content: &impl FamilyContent) {
+        use CacAuthoredCategory as C;
+        let key = FamilyKey::new(namespace, name);
+        if self.by_key.contains_key(&key) {
+            return;
+        }
+        let Some((weap_class, inventory, display)) = content.class_facts(id) else {
+            return;
+        };
+        // An alternate mode (an underbarrel launcher, the ACR's heartbeat
+        // switched off) rides on its gun; it is no gun of its own.
+        let alt_mode = inventory == 3
+            || name.contains("camo_off")
+            || name.starts_with("m203_")
+            || name.starts_with("gl_")
+            || name.contains("m7_launcher")
+            || name.contains("_gl_");
+        if alt_mode && namespace != AssetNamespace::T5 {
+            return;
+        }
+        let sniper = ["l96", "dragunov", "mosin_scope", "_scoped", "m40a3", "remington700", "ptrs41", "barret", "dsr50", "ballista", "svu"]
+            .iter()
+            .any(|word| name.contains(word));
+        let category = match weap_class {
+            0 | 1 if sniper => Some(C::Sniper),
+            0 => Some(C::Assault),
+            1 => Some(C::Sniper),
+            2 => Some(C::Lmg),
+            3 => Some(C::Smg),
+            4 => Some(C::Shotgun),
+            5 => Some(C::Pistol),
+            7 => Some(C::Projectile),
+            // MW3's M79 is a grenade-class weapon held like a gun.
+            6 if inventory != 1 => Some(C::Projectile),
+            _ => Some(C::Special),
+        };
+        let slot = match (inventory, category) {
+            (1, _) => offhand_slot(crate::cac_offhand_bucket(content.offhand_class(id))),
+            (_, Some(C::Pistol | C::Projectile)) => FamilySlot::Secondary,
+            _ => FamilySlot::Primary,
+        };
+        if slot == FamilySlot::Other {
+            self.excluded.push((key.asset_key(), "not a class slot".to_owned()));
+        } else if let Err(refusal) = content.admission(id) {
+            self.excluded.push((key.asset_key(), refusal.to_string()));
+        }
+        self.by_key.insert(key.clone(), self.families.len());
+        self.families.push(WeaponFamily {
+            key,
+            item_group: String::new(),
+            category,
+            slot,
+            display_key: display,
+            image: content
+                .hud_image(id)
+                .map(|image| format!("{}:material/{image}", namespace.as_str()))
+                .unwrap_or_default(),
+            base: Some(id),
+            attachments: Vec::new(),
+        });
     }
 
     fn read_stats(
@@ -1134,6 +1188,119 @@ pub fn t5_zombie_repeat_stem(name: &str) -> Option<String> {
         return Some(stem.to_owned());
     }
     name.strip_prefix("zombie_").map(str::to_owned)
+}
+
+/// The Sandbox group of a campaign, zombies or Special Ops gun jmod
+/// borrows ("COD4 Campaign", "WaW Zombies", "BO2 Zombies"), or `None` for
+/// a multiplayer one. Borrowed guns carry `_sp` (campaign, Special Ops) or
+/// `_zm` (zombies) on their names.
+pub fn extra_weapon_group(namespace: AssetNamespace, name: &str) -> Option<&'static str> {
+    use AssetNamespace as N;
+    let n = name.strip_suffix("_mp").unwrap_or(name);
+    let sp = n.ends_with("_sp");
+    let zm = n.ends_with("_zm");
+    Some(match namespace {
+        N::T5 if is_t5_extra_weapon(name) && sp => "BO1 Campaign",
+        N::T5 if is_t5_extra_weapon(name) => "BO1 Zombies",
+        N::Iw3 if sp => "COD4 Campaign",
+        N::T4 if zm => "WaW Zombies",
+        N::Iw5 if sp => "MW3",
+        N::T6 if zm => "BO2 Zombies",
+        _ => return None,
+    })
+}
+
+/// A borrowed campaign, zombies or Special Ops gun's name as players know
+/// it, for the menus: COD4 ships no weapon strings, and the campaign ones
+/// live in zones jmod does not read for text.
+pub fn extra_weapon_caption(namespace: AssetNamespace, name: &str) -> Option<&'static str> {
+    use AssetNamespace as N;
+    Some(match (namespace, name) {
+        (N::Iw3, "at4_sp") => "AT4",
+        (N::Iw3, "javelin_sp") => "Javelin",
+        (N::Iw3, "stinger_sp") => "Stinger",
+        (N::Iw3, "m14_scoped_silencer_sp") => "M21 SD",
+        (N::Iw3, "m4m203_silencer_sp") => "M4 M203 Silenced",
+        (N::Iw3, "m4m203_silencer_reflex_sp") => "M4 M203 Silenced Red Dot",
+        (N::T4, "panzerschrek_sp") => "Panzerschreck",
+        (N::T4, "walther_sp") => "Walther P38",
+        (N::T4, "ray_gun_zm") => "Ray Gun",
+        (N::T4, "ray_gun_upgraded_zm") => "Porter's X2 Ray Gun",
+        (N::T4, "tesla_gun_zm") => "Wunderwaffe DG-2",
+        (N::T4, "tesla_gun_upgraded_zm") => "Wunderwaffe DG-3 JZ",
+        (N::T4, "m2_flamethrower_zombie_upgraded_zm") => "FIW Nitrogen Cooled",
+        (N::T4, "panzerschrek_zombie_upgraded_zm") => "Longinus",
+        (N::T4, "ptrs41_zombie_upgraded_zm") => "The Penetrator",
+        (N::T4, "zombie_30cal_upgraded_zm") => "B115 Accelerator",
+        (N::T4, "zombie_bar_upgraded_zm") => "The Widow Maker",
+        (N::T4, "zombie_colt_upgraded_zm") => "C-3000 b1at-ch35",
+        (N::T4, "zombie_doublebarrel_upgraded_zm") => "24 Bore Long Range",
+        (N::T4, "zombie_fg42_upgraded_zm") => "420 Impeller",
+        (N::T4, "zombie_gewehr43_upgraded_zm") => "G115 Compressor",
+        (N::T4, "zombie_kar98k_upgraded_zm") => "Armageddon",
+        (N::T4, "zombie_m1carbine_upgraded_zm") => "Widdershins RC-1",
+        (N::T4, "zombie_m1garand_upgraded_zm") => "M1000",
+        (N::T4, "zombie_mg42_upgraded_zm") => "Barracuda FU-A11",
+        (N::T4, "zombie_mp40_upgraded_zm") => "The Afterburner",
+        (N::T4, "zombie_ppsh_upgraded_zm") => "The Reaper",
+        (N::T4, "zombie_shotgun_upgraded_zm") => "Gut Shot",
+        (N::T4, "zombie_stg44_upgraded_zm") => "Spatz-447 +",
+        (N::T4, "zombie_sw_357_upgraded_zm") => "Sledgehammer",
+        (N::T4, "zombie_thompson_upgraded_zm") => "Gibs-O-Matic",
+        (N::Iw4, "colt45_sp") => "M1911 .45",
+        (N::Iw4, "dragunov_sp") => "Dragunov",
+        (N::Iw4, "g36c_reflex_sp") => "G36C Red Dot",
+        (N::Iw4, "m40a3_sp") => "M40A3",
+        (N::Iw4, "m4_sd_cloth_sp") => "M4A1 SD (cloth wrap)",
+        (N::Iw4, "m60e4_sp") => "M60E4",
+        (N::Iw4, "masada_silencer_mt_camo_on_sp") => "ACR Silenced Heartbeat",
+        (N::Iw4, "remington700_sp") => "R700",
+        (N::Iw4, "skorpion_sp") => "Skorpion",
+        (N::Iw5, "ak74u_sp") => "AK-74u",
+        (N::Iw5, "beretta_sp") => "M9",
+        (N::Iw5, "m1014_sp") => "M1014",
+        (N::Iw5, "m14_scoped_sp") => "M14 EBR Scoped",
+        (N::Iw5, "m240_sp") => "M240",
+        (N::Iw5, "m79_sp") => "M79 Thumper",
+        (N::Iw5, "ninebang_grenade_sp") => "9-Bang",
+        (N::Iw5, "pp2000_sp") => "PP2000",
+        (N::Iw5, "rpd_sp") => "RPD",
+        (N::T6, "ak47_zm") => "AK-47",
+        (N::T6, "ak74u_zm") => "AK-74u",
+        (N::T6, "barretm82_zm") => "Barrett M82A1",
+        (N::T6, "blundergat_zm") => "Blundergat",
+        (N::T6, "blundersplat_zm") => "Acidgat",
+        (N::T6, "c96_zm") => "Mauser C96",
+        (N::T6, "fnfal_zm") => "FAL",
+        (N::T6, "galil_zm") => "Galil",
+        (N::T6, "jetgun_zm") => "Jet Gun",
+        (N::T6, "m14_zm") => "M14",
+        (N::T6, "m16_zm") => "M16",
+        (N::T6, "m1911_zm") => "M1911",
+        (N::T6, "m32_zm") => "War Machine",
+        (N::T6, "mg08_zm") => "MG08/15",
+        (N::T6, "mp40_zm") => "MP40",
+        (N::T6, "mp44_zm") => "STG-44",
+        (N::T6, "mp5k_zm") => "MP5",
+        (N::T6, "python_zm") => "Python",
+        (N::T6, "ray_gun_zm") => "Ray Gun",
+        (N::T6, "raygun_mark2_zm") => "Ray Gun Mark II",
+        (N::T6, "rnma_zm") => "Remington New Model Army",
+        (N::T6, "rottweil72_zm") => "Olympia",
+        (N::T6, "rpd_zm") => "RPD",
+        (N::T6, "slipgun_zm") => "Sliquifier",
+        (N::T6, "slowgun_zm") => "Paralyzer",
+        (N::T6, "thompson_zm") => "M1927",
+        (N::T6, "uzi_zm") => "Uzi",
+        (N::T6, "staff_fire_zm") => "Staff of Fire",
+        (N::T6, "staff_air_zm") => "Staff of Wind",
+        (N::T6, "staff_lightning_zm") => "Staff of Lightning",
+        (N::T6, "staff_water_zm") => "Staff of Ice",
+        (N::T6, "riotshield_zm") => "Zombie Shield",
+        (N::T6, "alcatraz_shield_zm") => "Zombie Shield (Mob of the Dead)",
+        (N::T6, "tomb_shield_zm") => "Zombie Shield (Origins)",
+        _ => return None,
+    })
 }
 
 /// A BO1 zombies or campaign gun a player can hold: not the perk bottles,

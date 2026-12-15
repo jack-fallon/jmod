@@ -200,10 +200,9 @@ fn gun_rows(weapons: &WeaponRegistry) -> Vec<GunRow> {
         .weapon_families()
         .offered()
         .filter(|family| matches!(family.slot, FamilySlot::Primary | FamilySlot::Secondary))
-        // Bots keep to multiplayer guns, not BO1's zombies and campaign ones.
-        .filter(|family| {
-            !(family.key.namespace == assets::AssetNamespace::T5 && assets::is_t5_extra_weapon(&family.key.base))
-        })
+        // Bots keep to multiplayer guns, not campaign, zombies or Special
+        // Ops ones.
+        .filter(|family| assets::extra_weapon_group(family.key.namespace, &family.key.base).is_none())
         .filter_map(|family| {
             let id = family.base?;
             Some(GunRow {

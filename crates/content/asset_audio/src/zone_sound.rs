@@ -202,7 +202,14 @@ fn is_sound_source(path: &Path, game: ZoneGame) -> bool {
         ZoneGame::Iw3 | ZoneGame::T4 => &[],
         ZoneGame::Nx1 => &[],
     };
-    names.iter().any(|name| stem.eq_ignore_ascii_case(name))
+    // Campaign and Special Ops zones whose weapons jmod borrows: their walk
+    // claims the sounds too, so the bank does not read them twice.
+    let extra: &[&str] = match game {
+        ZoneGame::Iw5 => &crate::sound_load::IW5_EXTRA_ZONES,
+        ZoneGame::T6 => &crate::sound_load::T6_EXTRA_ZONES,
+        _ => &[],
+    };
+    names.iter().chain(extra).any(|name| stem.eq_ignore_ascii_case(name))
 }
 
 type Stored = Result<Arc<SoundCatalog>, String>;

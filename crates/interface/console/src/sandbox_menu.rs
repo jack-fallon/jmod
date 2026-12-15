@@ -1220,24 +1220,37 @@ const WEAPON_CATEGORIES: [&str; 9] = [
 ];
 
 /// The WEAPONS tab's game filter; the first shows every game.
-pub(crate) const WEAPON_GAMES: [&str; 9] =
-    ["All Games", "COD4", "WaW", "MW2", "BO1", "BO1 Zombies", "BO1 Campaign", "MW3", "BO2"];
+pub(crate) const WEAPON_GAMES: [&str; 12] = [
+    "All Games",
+    "COD4",
+    "COD4 Campaign",
+    "WaW",
+    "WaW Zombies",
+    "MW2",
+    "BO1",
+    "BO1 Zombies",
+    "BO1 Campaign",
+    "MW3",
+    "BO2",
+    "BO2 Zombies",
+];
 
-/// The game a weapon key (`iw4:mp5k`) comes from, as players name it.
+/// The game a weapon key (`iw4:mp5k`) comes from, as players name it: a
+/// campaign, zombies or Special Ops gun names its mode too.
 pub(crate) fn weapon_game(short: &str) -> Option<&'static str> {
+    use assets::AssetNamespace as N;
     let (namespace, name) = short.split_once(':')?;
-    Some(match namespace {
-        "iw3" => "COD4",
-        "t4" => "WaW",
-        "iw4" => "MW2",
-        "iw5" => "MW3",
-        "t5" if assets::is_t5_extra_weapon(name) && name.ends_with("_sp") => "BO1 Campaign",
-        "t5" if assets::is_t5_extra_weapon(name) => "BO1 Zombies",
-        "t5" => "BO1",
-        "t6" => "BO2",
-        "nx1" => "NX1",
+    let (ns, game) = match namespace {
+        "iw3" => (N::Iw3, "COD4"),
+        "t4" => (N::T4, "WaW"),
+        "iw4" => (N::Iw4, "MW2"),
+        "iw5" => (N::Iw5, "MW3"),
+        "t5" => (N::T5, "BO1"),
+        "t6" => (N::T6, "BO2"),
+        "nx1" => return Some("NX1"),
         _ => return None,
-    })
+    };
+    Some(assets::extra_weapon_group(ns, name).unwrap_or(game))
 }
 
 pub(crate) fn weapon_category(category: Option<assets::CacAuthoredCategory>) -> &'static str {
@@ -1539,9 +1552,9 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
                     .map(|family| {
                         let short = family.key.short();
                         let key = family.display_key.trim_start_matches('@');
-                        let label = strings
-                            .and_then(|strings| strings.0.text(key))
+                        let label = assets::extra_weapon_caption(family.key.namespace, &family.key.base)
                             .map(str::to_owned)
+                            .or_else(|| strings.and_then(|strings| strings.0.text(key)).map(str::to_owned))
                             .unwrap_or_else(|| {
                                 // No localized name (COD4 ships none in
                                 // common_mp): the bare weapon name.

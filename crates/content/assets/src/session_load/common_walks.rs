@@ -935,8 +935,46 @@ pub(super) fn walk_t6_weapon_bundle(
     report.extend(census.report);
     let mut weapons = census.weapons;
     weapons.apply_stats_tables(&tables);
-    (weapons, census.t6_content, tables, report)
+    let mut content = census.t6_content;
+    // BO2 zombies' own guns (Ray Gun Mark II, Blundergat, the Origins
+    // staffs): only the ones with a zombies stand-in are captured.
+    if asset_audio::sp_extra_weapons_enabled() {
+        for zone in asset_audio::T6_EXTRA_ZONES {
+            let Ok(found) = find_zone_file_version(&root, zone, fastfile_t6::ZONE_VERSION_PC) else {
+                report.push(format!("t6 zm weapons: {zone} not installed"));
+                continue;
+            };
+            let stage = progress.begin_scoped(StageId::CommonAssets, "t6_zm_weapons", None);
+            let opened = open_zone_shared(&found.path).map_err(|error| error.to_string());
+            stage.finish_from(&opened);
+            let image = match opened {
+                Ok(image) => image,
+                Err(error) => {
+                    report.push(format!("t6 zm weapons: open {zone}: {error}"));
+                    continue;
+                }
+            };
+            let census = lane(image.game).load_common_mp(
+                &found.path,
+                &image,
+                progress,
+                false,
+                MaterialCatalog::default(),
+            );
+            let before = weapons.len();
+            weapons.absorb_new(census.weapons);
+            report.push(format!("t6 zm weapons: {zone} +{}", weapons.len() - before));
+            match (&mut content, census.t6_content) {
+                (Some(content), Some(more)) => content.absorb(more),
+                (slot @ None, more) => *slot = more,
+                _ => {}
+            }
+        }
+    }
+    (weapons, content, tables, report)
 }
+
+
 
 const T6_RUNTIME_DECALS: [&str; 2] = ["mc/mtl_clan_tag", "mc/mtl_player_icon"];
 
@@ -1441,28 +1479,11 @@ pub(super) fn walk_t5_extra_weapon_zones(
     material_seed: MaterialCatalog,
     job: impl Fn() -> load_jobs::Job,
 ) -> T5ExtraWeapons {
-    let mut out = T5ExtraWeapons {
-        weapons: WeaponBuild::default(),
-        fpv: FpvMeshBuild::default(),
-        world_guns: WorldWeaponBuild::default(),
-        material_seed,
-        xanims: XAnimBuild::default(),
-        fx: FxCatalog::default(),
-        projectiles: crate::ProjectileMeshBuild::default(),
-        images: Vec::new(),
-        report: Vec::new(),
-    };
     if !t5_extra_weapons_enabled() {
+        let mut out = T5ExtraWeapons::empty(material_seed);
         out.report.push("t5 extra weapons: off (JMOD_T5_EXTRA_WEAPONS=0)".into());
         return out;
     }
-    let root = match games_root_from_env() {
-        Ok(root) => root,
-        Err(error) => {
-            out.report.push(format!("t5 extra weapons: {error}"));
-            return out;
-        }
-    };
     #[cfg(test)]
     let probe_zones: Vec<String> = std::env::var("JMOD_PROBE_ZONES")
         .map(|z| z.split(',').map(str::to_owned).collect())
@@ -1470,28 +1491,73 @@ pub(super) fn walk_t5_extra_weapon_zones(
     #[cfg(test)]
     let zones: Vec<&str> = probe_zones.iter().map(String::as_str).collect();
     #[cfg(not(test))]
-    let zones = T5_EXTRA_WEAPON_ZONES;
-    for zone in zones {
-        let found = match find_zone_file_version(&root, zone, fastfile_t5::ZONE_VERSION_PC) {
+    let zones = T5_EXTRA_WEAPON_ZONES.to_vec();
+    walk_extra_weapon_zones(
+        "t5 extra weapons",
+        fastfile_t5::ZONE_VERSION_PC,
+        &zones,
+        progress,
+        material_seed,
+        job,
+    )
+}
+
+impl T5ExtraWeapons {
+    pub(super) fn empty(material_seed: MaterialCatalog) -> Self {
+        T5ExtraWeapons {
+            weapons: WeaponBuild::default(),
+            fpv: FpvMeshBuild::default(),
+            world_guns: WorldWeaponBuild::default(),
+            material_seed,
+            xanims: XAnimBuild::default(),
+            fx: FxCatalog::default(),
+            projectiles: crate::ProjectileMeshBuild::default(),
+            images: Vec::new(),
+            report: Vec::new(),
+        }
+    }
+}
+
+/// Walks campaign, zombies or Special Ops zones of one game (by zone
+/// version) for their weapons, in order: a later zone only adds weapons the
+/// earlier ones did not have. A zone that is not installed is skipped.
+pub(super) fn walk_extra_weapon_zones(
+    tag: &str,
+    version: u32,
+    zones: &[&str],
+    progress: &LoadProgress,
+    material_seed: MaterialCatalog,
+    job: impl Fn() -> load_jobs::Job,
+) -> T5ExtraWeapons {
+    let mut out = T5ExtraWeapons::empty(material_seed);
+    let root = match games_root_from_env() {
+        Ok(root) => root,
+        Err(error) => {
+            out.report.push(format!("{tag}: {error}"));
+            return out;
+        }
+    };
+    for &zone in zones {
+        let found = match find_zone_file_version(&root, zone, version) {
             Ok(found) => found,
             Err(_) => {
-                out.report.push(format!("t5 extra weapons: {zone} not installed"));
+                out.report.push(format!("{tag}: {zone} not installed"));
                 continue;
             }
         };
-        let stage = progress.begin_scoped(StageId::CommonAssets, "t5_extra_weapons", None);
+        let stage = progress.begin_scoped(StageId::CommonAssets, "extra_weapons", None);
         let opened = open_zone_shared(&found.path);
         stage.finish_from(&opened);
         let image = match opened {
             Ok(image) => image,
             Err(error) => {
-                out.report.push(format!("t5 extra weapons: open {zone}: {error}"));
+                out.report.push(format!("{tag}: open {zone}: {error}"));
                 continue;
             }
         };
         let seed = std::mem::take(&mut out.material_seed);
         let mut census = lane(image.game).load_common_mp(&found.path, &image, progress, true, seed);
-        if let Some(held) = hold_image_plan("T5 extra weapons", census.pending_images.take(), job()) {
+        if let Some(held) = hold_image_plan("extra weapons", census.pending_images.take(), job()) {
             out.images.push(held.enqueue(progress));
         }
         let weapons_n = census.weapons.len();
@@ -1503,12 +1569,72 @@ pub(super) fn walk_t5_extra_weapon_zones(
         out.fx.absorb_missing(census.fx);
         out.projectiles.absorb(census.projectile_meshes);
         out.material_seed = census.material_population;
-        out.report.extend(census.report.into_iter().filter(|line| line.contains("stopped") || line.contains("drift")));
+        let all = std::env::var_os("JMOD_PROBE_REPORT").is_some();
+        out.report.extend(census.report.into_iter().filter(|line| all || line.contains("stopped") || line.contains("drift")));
         out.report.push(format!(
-            "t5 extra weapons: {zone} weapons={weapons_n} new={} fpv=+{fpv} world=+{world} xanims=+{xanims}",
+            "{tag}: {zone} weapons={weapons_n} new={} fpv=+{fpv} world=+{world} xanims=+{xanims}",
             out.weapons.len() - before
         ));
     }
+    out
+}
+
+/// Which campaign, zombies or Special Ops guns jmod borrows from a game's
+/// SP zones, and the suffix each takes (`javelin` → `javelin_sp`): only
+/// guns its multiplayer lacks. Their zones are listed with the sound
+/// sources (`asset_audio::IW3_EXTRA_ZONES` and the rest).
+fn sp_extra_keep(namespace: crate::AssetNamespace, name: &str) -> Option<&'static str> {
+    use crate::AssetNamespace as N;
+    let sp: &[&str] = match namespace {
+        // AT4, Javelin, Stinger, M21 SD, M4 M203 silenced (+ red dot).
+        N::Iw3 => &["at4", "javelin", "stinger", "m14_scoped_silencer", "m4m203_silencer", "m4m203_silencer_reflex"],
+        // MW3's campaign AK-74u (multiplayer has none); it joins the MW3 tab.
+        N::Iw5 => &["ak74u"],
+        _ => &[],
+    };
+    if sp.contains(&name) {
+        return Some("_sp");
+    }
+    // World at War zombies: the Ray Gun, the Wunderwaffe DG-2 and Der Riese's
+    // Pack-a-Punched guns (the plain zombies guns are multiplayer's again).
+    if namespace == N::T4
+        && (name.starts_with("ray_gun") || name.starts_with("tesla_gun") || name.ends_with("_upgraded"))
+        && name != "kar98k_scoped_zombie"
+    {
+        return Some("_zm");
+    }
+    None
+}
+
+/// COD4, WaW, MW2 or MW3's borrowed campaign, zombies and Special Ops
+/// guns, walked from the zones in `asset_audio::*_EXTRA_ZONES`, kept and
+/// renamed by `sp_extra_keep`. Their materials start from an empty
+/// catalog: the match absorbs them after multiplayer's, whose same-named
+/// materials win.
+pub(super) fn walk_sp_extra_weapons(
+    namespace: crate::AssetNamespace,
+    progress: &LoadProgress,
+) -> T5ExtraWeapons {
+    use crate::AssetNamespace as N;
+    let (tag, version, zones): (&str, u32, &[&str]) = match namespace {
+        N::Iw3 => ("cod4 sp weapons", fastfile_iw3::ZONE_VERSION_PC, &asset_audio::IW3_EXTRA_ZONES),
+        N::T4 => ("waw sp/zm weapons", fastfile_iw3::ZONE_VERSION_T4, &asset_audio::T4_EXTRA_ZONES),
+        N::Iw5 => ("mw3 sp weapons", fastfile_iw5::ZONE_VERSION_PC, &asset_audio::IW5_EXTRA_ZONES),
+        _ => return T5ExtraWeapons::empty(MaterialCatalog::default()),
+    };
+    if !asset_audio::sp_extra_weapons_enabled() {
+        let mut out = T5ExtraWeapons::empty(MaterialCatalog::default());
+        out.report.push(format!("{tag}: off (JMOD_SP_WEAPONS=0)"));
+        return out;
+    }
+    let mut out = walk_extra_weapon_zones(tag, version, zones, progress, MaterialCatalog::default(), || {
+        load_jobs::open(load_jobs::JobKind::ImageDecode).namespace(namespace.as_str())
+    });
+    let walked = out.weapons.len();
+    let kept = out.weapons.keep_renamed(&|name| sp_extra_keep(namespace, name));
+    let names: Vec<&str> = (1..=kept as u32).map(|id| out.weapons.name_of(id)).collect();
+    let line = format!("{tag}: kept {kept} of {walked}: {}", names.join(" "));
+    out.report.push(line);
     out
 }
 
@@ -1523,11 +1649,44 @@ mod t5_extra_probe {
         let walked = super::walk_t5_extra_weapon_zones(&progress, super::MaterialCatalog::default(), || {
             super::load_jobs::open(super::load_jobs::JobKind::ImageDecode).namespace("t5")
         });
+        print_probe(&walked);
+    }
+
+    /// `JMOD_PROBE_VERSION=5 JMOD_PROBE_ZONES=killhouse,... cargo test -p assets --lib
+    /// extra_weapon_probe -- --ignored --nocapture`: what any game's zones give.
+    #[test]
+    #[ignore]
+    fn extra_weapon_probe() {
+        let progress = super::LoadProgress::default();
+        let version: u32 = std::env::var("JMOD_PROBE_VERSION").unwrap().parse().unwrap();
+        let zones = std::env::var("JMOD_PROBE_ZONES").unwrap();
+        let zones: Vec<&str> = zones.split(',').collect();
+        let walked = super::walk_extra_weapon_zones("probe", version, &zones, &progress, super::MaterialCatalog::default(), || {
+            super::load_jobs::open(super::load_jobs::JobKind::ImageDecode).namespace("probe")
+        });
+        print_probe(&walked);
+    }
+
+    fn print_probe(walked: &super::T5ExtraWeapons) {
         for line in &walked.report {
             eprintln!("{line}");
         }
         let names: Vec<&str> = (0..walked.weapons.len() as u32).map(|i| walked.weapons.name_of(i)).collect();
         eprintln!("{} weapons: {}", names.len(), names.join(" "));
+        if std::env::var_os("JMOD_PROBE_ROWS").is_some() {
+            for id in 0..walked.weapons.len() as u32 {
+                let facts = walked.weapons.facts_of(id);
+                eprintln!(
+                    "row|{}|{}|{}|{}|{}|{}",
+                    walked.weapons.name_of(id),
+                    walked.weapons.gun_xmodel_of(id).unwrap_or("-"),
+                    facts.map_or(-1, |f| f.weap_class),
+                    facts.map_or(-1, |f| f.inventory_type),
+                    facts.map_or(-1, |f| f.damage),
+                    walked.weapons.display_name_key_of(id).unwrap_or("-"),
+                );
+            }
+        }
         let show = std::env::var("JMOD_PROBE_WEAPONS").unwrap_or_default();
         for want in show.split(',').filter(|w| !w.is_empty()) {
             for id in 0..walked.weapons.len() as u32 {

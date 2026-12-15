@@ -80,6 +80,7 @@ pub(super) async fn walk_prepared_match(
         t5_fx,
         iw5_materials,
         iw3_materials,
+        sp_extra_materials,
         strings,
         nx1_sound,
         nx1_hud,
@@ -449,6 +450,7 @@ pub(super) async fn walk_prepared_match(
 
     let iw5_linked = global.absorb_asset_population_host_materials_win(iw5_materials);
     let iw3_linked = global.absorb_asset_population_host_materials_win(iw3_materials);
+    let _sp_extra_linked = global.absorb_asset_population_host_materials_win(sp_extra_materials);
     report.push(format!("cod4 weapon materials: linked={}", iw3_linked.len()));
     report.push(format!(
         "iw5 leftover materials: donor={iw5_mat_n} linked={} pool={}",

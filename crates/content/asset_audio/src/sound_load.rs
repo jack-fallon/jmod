@@ -193,6 +193,22 @@ pub const T5_EXTRA_SOUND_ZONES: [&str; 6] = [
     "fullahead",
 ];
 
+/// COD4, WaW, MW2 and MW3 campaign, zombies and Special Ops zones whose
+/// weapons jmod borrows (the Javelin, the Ray Gun, MW2's Dragunov): the
+/// weapon walk reads them, and so does the sound bank, for those weapons'
+/// sounds. `JMOD_SP_WEAPONS=0` leaves them out.
+pub const IW3_EXTRA_ZONES: [&str; 3] = ["launchfacility_a", "scoutsniper", "airlift"];
+pub const T4_EXTRA_ZONES: [&str; 2] = ["nazi_zombie_factory", "nazi_zombie_prototype"];
+/// MW3: only the campaign AK-74u is borrowed (its smallest zone).
+pub const IW5_EXTRA_ZONES: [&str; 1] = ["so_deltacamp"];
+/// BO2 zombies zones whose own guns jmod borrows: Origins, Mob of the Dead,
+/// TranZit, Buried and Die Rise.
+pub const T6_EXTRA_ZONES: [&str; 5] = ["zm_tomb", "zm_prison", "zm_transit", "zm_buried", "zm_highrise"];
+
+pub fn sp_extra_weapons_enabled() -> bool {
+    !std::env::var("JMOD_SP_WEAPONS").is_ok_and(|v| v == "0")
+}
+
 fn sound_sources(games: &GamesRoot, map: &Path) -> (Vec<SoundSource>, Vec<SoundSource>) {
     let runtime = |name: &'static str, merge, absent| SoundSource {
         namespace: AssetNamespace::Iw4,
@@ -265,6 +281,20 @@ fn sound_sources(games: &GamesRoot, map: &Path) -> (Vec<SoundSource>, Vec<SoundS
     if !std::env::var("JMOD_T5_EXTRA_WEAPONS").is_ok_and(|v| v == "0") {
         for zone in T5_EXTRA_SOUND_ZONES {
             after_map.push(donor(AssetNamespace::T5, zone, fastfile_t5::ZONE_VERSION_PC));
+        }
+    }
+    if sp_extra_weapons_enabled() {
+        for zone in IW3_EXTRA_ZONES {
+            after_map.push(donor(AssetNamespace::Iw3, zone, fastfile_iw3::ZONE_VERSION_PC));
+        }
+        for zone in T4_EXTRA_ZONES {
+            after_map.push(donor(AssetNamespace::T4, zone, fastfile_iw3::ZONE_VERSION_T4));
+        }
+        for zone in IW5_EXTRA_ZONES {
+            after_map.push(donor(AssetNamespace::Iw5, zone, fastfile_iw5::ZONE_VERSION_PC));
+        }
+        for zone in T6_EXTRA_ZONES {
+            after_map.push(donor(AssetNamespace::T6, zone, fastfile_t6::ZONE_VERSION_PC));
         }
     }
     (before_map, after_map)

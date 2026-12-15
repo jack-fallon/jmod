@@ -90,6 +90,9 @@ pub(super) struct CommonProducts {
     pub(super) iw5_materials: MaterialCatalog,
     /// COD4's weapon-bundle materials, absorbed per match like MW3's.
     pub(super) iw3_materials: MaterialCatalog,
+    /// COD4, WaW, MW2 and MW3 campaign weapons' materials, absorbed after
+    /// every other catalog so multiplayer's same-named materials win.
+    pub(super) sp_extra_materials: MaterialCatalog,
     pub(super) strings: LocalizeCatalog,
     pub(super) nx1_sound: Option<asset_audio::SoundCatalog>,
     pub(super) nx1_hud: crate::MenuCatalog,
@@ -358,6 +361,18 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
         let progress = progress.clone();
         pool.spawn(async move { walk_waw_weapon_bundle(&progress) })
     };
+    // COD4's campaign guns, WaW's zombies guns and MW3's campaign AK-74u.
+    let sp_extra_walks: Vec<_> = [
+        crate::AssetNamespace::Iw3,
+        crate::AssetNamespace::T4,
+        crate::AssetNamespace::Iw5,
+    ]
+    .into_iter()
+    .map(|namespace| {
+        let progress = progress.clone();
+        pool.spawn(async move { (namespace, walk_sp_extra_weapons(namespace, &progress)) })
+    })
+    .collect();
 
     let common_open = {
         let anchor = anchor.clone();
@@ -705,6 +720,36 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
         weapons.len(),
         weapons.namespace_count(crate::AssetNamespace::T5)
     ));
+    let mut sp_extra_materials = MaterialCatalog::default();
+    let mut sp_extra_images = Vec::new();
+    for task in sp_extra_walks {
+        let (namespace, extra) = task.await;
+        let T5ExtraWeapons {
+            weapons: extra_weapons,
+            fpv: extra_fpv,
+            world_guns: extra_world,
+            material_seed: extra_materials,
+            xanims: extra_xanims,
+            fx: extra_fx,
+            projectiles: extra_projectiles,
+            images,
+            report,
+        } = extra;
+        common_report.extend(report);
+        let n = extra_weapons.len();
+        weapons.absorb(extra_weapons);
+        let fpv = fpv_meshes.absorb(extra_fpv);
+        let world = world_weapons.absorb(extra_world);
+        let anims = xanims.absorb(extra_xanims);
+        common_fx.absorb_missing(extra_fx);
+        projectile_meshes.absorb(extra_projectiles);
+        sp_extra_materials.absorb_asset_population(extra_materials);
+        sp_extra_images.extend(images.into_iter().map(|pending| (namespace.as_str(), pending)));
+        common_report.push(format!(
+            "{} sp extra absorb: weapons={n} fpv=+{fpv} world_guns=+{world} xanims=+{anims}",
+            namespace.as_str()
+        ));
+    }
     let (t6_weapons, mut t6_content, t6_tables, t6_report) = t6_weapon_walk.await;
     common_report.extend(t6_report);
     let t6_captured = t6_weapons.len();
@@ -713,6 +758,8 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     common_report.push(format!("flashbangs matched to MW2's: {flashes}"));
     let (balanced, pap_matched) = weapons.balance_t5_extras();
     common_report.push(format!("BO1 campaign/zombies guns balanced: {balanced}, Pack-a-Punch matched to base: {pap_matched}"));
+    let (balanced, pap_matched) = weapons.balance_sp_extras();
+    common_report.push(format!("COD4/WaW/MW2/MW3 campaign/zombies guns balanced: {balanced}, WaW Pack-a-Punch matched to base: {pap_matched}"));
     let t6_sound_names = t6_content
         .as_ref()
         .map_or_else(std::collections::BTreeSet::new, |content| {
@@ -923,6 +970,7 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     iw5_materials.mark_images_common_owned();
     let mut iw3_materials = iw3_materials;
     iw3_materials.mark_images_common_owned();
+    sp_extra_materials.mark_images_common_owned();
     let set = Arc::new(CommonSet {
         id: NEXT_COMMON_PROFILE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         key,
@@ -952,6 +1000,7 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
             t5_fx,
             iw5_materials,
             iw3_materials,
+            sp_extra_materials,
             strings,
             nx1_sound,
             nx1_hud,
@@ -987,6 +1036,7 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
                 ("iw5", bundle_images),
             ];
             batches.extend(t5_extra_images.into_iter().map(|pending| ("t5", Some(pending))));
+            batches.extend(sp_extra_images.into_iter().map(|(namespace, pending)| (namespace, Some(pending))));
             for (namespace, pending) in batches {
                 let Some(pending) = pending else {
                     continue;
