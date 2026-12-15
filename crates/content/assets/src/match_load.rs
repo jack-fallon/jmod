@@ -198,7 +198,11 @@ fn start_match_load(
                 diag::warn!(World, "LAN map sharing: {error}");
             }
         }
-        sandbox::skins::set_library(sandbox::library_wants(map.as_ref()));
+        let wants = sandbox::library_wants(map.as_ref());
+        if !wants.is_empty() {
+            sandbox::skins::wait_for_indexes(|| progress.is_canceled());
+        }
+        sandbox::skins::set_library(wants);
         let attach_map = match load_prepared_match(zone_ff, common_mp, progress).await {
             MatchLoadOutcome::Ready(prepared) => prepared,
             MatchLoadOutcome::Canceled => return Ok(None),
@@ -217,6 +221,7 @@ fn start_match_load(
                 }
             }
         };
+        render_frame::roof_map::set(sandbox::roof::build(&prepared));
         Ok(Some(PreparedMatchReady { prepared, request_id, load_key, zone }))
     });
     inflight.0 = true;

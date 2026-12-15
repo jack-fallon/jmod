@@ -39,7 +39,7 @@ struct McLight {
     volume: [f32; 4],
     /// MinecraftOSS's environment uniform.
     environment: [[f32; 4]; 16],
-    /// Studio's ground snow: `x` how much lies (0 none).
+    /// Studio's ground snow: `x` how much lies (0 none); `y` the overcast sky.
     snow: [f32; 4],
 }
 
@@ -79,6 +79,8 @@ struct Resources {
     volume: bevy::render::render_resource::Texture,
     volume_held: Option<Arc<([i32; 3], Vec<u8>)>>,
     volume_corner: [i32; 3],
+    /// The roof map the volume texture holds while Minecraft is off.
+    roof_held: Option<Arc<render_frame::roof_map::RoofMap>>,
     camera: BindGroup,
     off: BindGroup,
 }
@@ -173,6 +175,7 @@ fn create(device: &RenderDevice, queue: &RenderQueue, registry: &ExactPipelineRe
         volume,
         volume_held: None,
         volume_corner: [0; 3],
+        roof_held: None,
         camera,
         off,
     }
@@ -223,6 +226,7 @@ fn prepare_light(
                     },
                 );
                 resources.volume_corner = volume.0;
+                resources.roof_held = None;
             }
             resources.volume_held = Some(volume);
         }
@@ -256,7 +260,8 @@ fn prepare_light(
     } else if !world.active {
         resources.volume_held = None;
         let snow = render_frame::ground_snow::get();
-        if snow > 0.0
+        let overcast = render_frame::overcast::get();
+        if (snow > 0.0 || overcast > 0.0)
             && let Some(exec) = exec
             && let Some(clip_from_world) = exec.clip_from_world
         {
@@ -271,6 +276,21 @@ fn prepare_light(
                 .to_cols_array();
             light.view_origin = [origin.x, origin.y, origin.z, 0.0];
             light.snow[0] = snow;
+            light.snow[1] = overcast;
+            // The roof map, packed into the (idle) light volume: snow stays
+            // off what is under a roof.
+            let roof = render_frame::roof_map::get();
+            if let Some(resources) = gpu.resources.as_mut() {
+                if let Some(map) = roof.as_ref()
+                    && resources.roof_held.as_ref().is_none_or(|held| !Arc::ptr_eq(held, map))
+                {
+                    upload_roof(&queue, &resources.volume, map);
+                    resources.roof_held = Some(map.clone());
+                }
+                if let Some(map) = resources.roof_held.as_ref().filter(|_| roof.is_some()) {
+                    light.volume = [map.origin[0], map.origin[1], map.texel, 1.0];
+                }
+            }
             gpu.idle_written = false;
             if let Some(resources) = gpu.resources.as_ref() {
                 queue.write_buffer(&resources.camera_view, 0, bytemuck::bytes_of(&light));
@@ -286,6 +306,32 @@ fn prepare_light(
         return;
     };
     queue.write_buffer(&resources.camera_view, 0, bytemuck::bytes_of(&light));
+}
+
+/// Texel (i, j) of the 512² roof map is volume texel (i % 64, j % 64,
+/// i / 64 + 8 * (j / 64)); a height is two bytes, high first.
+fn upload_roof(queue: &RenderQueue, volume: &bevy::render::render_resource::Texture, map: &render_frame::roof_map::RoofMap) {
+    use render_frame::roof_map::SIZE;
+    let n = MINECRAFT_LIGHT_VOLUME as usize;
+    if map.snow.len() < SIZE * SIZE || SIZE != n * 8 {
+        return;
+    }
+    let mut bytes = vec![0u8; n * n * n * 2];
+    for j in 0..SIZE {
+        for i in 0..SIZE {
+            let h = map.snow[j * SIZE + i];
+            let (x, y, z) = (i % n, j % n, i / n + 8 * (j / n));
+            let at = ((z * n + y) * n + x) * 2;
+            bytes[at] = (h >> 8) as u8;
+            bytes[at + 1] = (h & 0xff) as u8;
+        }
+    }
+    queue.write_texture(
+        TexelCopyTextureInfo { texture: volume, mip_level: 0, origin: Origin3d::ZERO, aspect: TextureAspect::All },
+        &bytes,
+        TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(n as u32 * 2), rows_per_image: Some(n as u32) },
+        Extent3d { width: n as u32, height: n as u32, depth_or_array_layers: n as u32 },
+    );
 }
 
 const HOOK_WGSL: &str = r#"
@@ -348,9 +394,17 @@ struct McPixel {
     p: vec3<f32>,
     n: vec3<f32>,
     view_model: f32,
+    // From the eye towards the pixel, unit length; with `far` 1 the pixel is
+    // at infinity (the sky, drawn on the far plane) and `p` is not to be used.
+    dir: vec3<f32>,
+    far: f32,
 }
 
 // View model pixels sit in the nearest band of window depth.
+// False in model shaders: snow from a pixel's facet normal makes a
+// soldier's curved surfaces look faceted, so models stay clear.
+const MC_SNOW_ON: bool = true;
+
 const MC_VIEWMODEL_DEPTH: f32 = 1.0 - 0.015625;
 
 // Taken on entry, where derivatives are in uniform control flow: the pixel in
@@ -369,7 +423,10 @@ fn mc_enter(clip: vec4<f32>, depth: f32) -> McPixel {
     if dot(n, rel) > 0.0 {
         n = -n;
     }
-    return McPixel(mc_light.view_origin.xyz + rel, n, view_model);
+    let toward = h.xyz * select(1.0, -1.0, h.w < 0.0);
+    let dir = toward / max(length(toward), 1e-20);
+    let far = select(0.0, 1.0, abs(h.w) <= length(h.xyz) * 1e-6 || !(length(rel) < 1e9));
+    return McPixel(mc_light.view_origin.xyz + rel, n, view_model, dir, far);
 }
 
 fn mc_hash(p: vec2<f32>) -> f32 {
@@ -387,26 +444,94 @@ fn mc_noise(p: vec2<f32>) -> f32 {
     );
 }
 
+// Something solid over this point (a roof, a ceiling, a porch): the roof map
+// in the light volume while Minecraft is off (`volume.w` is 1).
+fn mc_under_roof(p: vec3<f32>) -> bool {
+    let map = mc_light.volume;
+    if map.w < 0.5 {
+        return false;
+    }
+    let t = (p.xy - map.xy) / map.z;
+    if any(t < vec2<f32>(0.0)) || any(t >= vec2<f32>(512.0)) {
+        return false;
+    }
+    let i = vec2<i32>(t);
+    let c = vec3<i32>(i.x % 64, i.y % 64, i.x / 64 + 8 * (i.y / 64));
+    let b = round(textureLoad(mc_volume, c, 0).rg * 255.0);
+    let h = b.x * 256.0 + b.y;
+    if h < 0.5 {
+        return false;
+    }
+    // 48: a ceiling is 90+ over its floor, while a lawn can lie 25 under the
+    // paving beside it (Nuketown's), which is no roof.
+    return p.z < h - 32768.0 - 48.0;
+}
+
 // Snow on whatever faces up, thicker the flatter it is, in drifts. Its
 // brightness follows the lit colour's, so shade and lightmaps still show.
 fn mc_snow(px: McPixel, colour: vec4<f32>) -> vec4<f32> {
     let amount = mc_light.snow.x;
     let len = length(px.n);
-    if amount <= 0.0 || px.view_model > 0.5 || len < 1e-12 {
+    if !MC_SNOW_ON || amount <= 0.0 || px.view_model > 0.5 || len < 1e-12 {
         return colour;
     }
     let up = px.n.z / len;
+    if mc_under_roof(px.p) {
+        return colour;
+    }
     let drift = mc_noise(px.p.xy / 96.0) * 0.6 + mc_noise(px.p.xy / 23.0) * 0.4;
     let edge = mix(0.95, 0.35, amount) + (drift - 0.5) * 0.3;
-    let cover = smoothstep(edge, edge + 0.2, up) * min(amount * 1.5, 1.0) * colour.a;
+    // Steep rock gets a light frosting, so far cliffs don't read as desert.
+    // Patchy (snow caught on ledges and in cracks), strongest on the gentler
+    // slopes and still a dusting on near-vertical rock.
+    let crack = mc_noise(px.p.xy / 11.0 + vec2<f32>(px.p.z / 17.0, 0.0));
+    let frost = amount * smoothstep(-0.15, 0.45, up) * (0.35 + 0.45 * smoothstep(0.35, 0.7, crack + (drift - 0.5) * 0.4));
+    let cover = max(smoothstep(edge, edge + 0.2, up) * min(amount * 1.5, 1.0), frost) * colour.a;
     if cover <= 0.0 {
         return colour;
     }
     let lum = dot(colour.rgb, vec3<f32>(0.299, 0.587, 0.114));
-    let light = clamp(lum * 2.4 + 0.08, 0.1, 1.15);
-    let sparkle = step(0.985, mc_hash(floor(px.p.xy * 0.7))) * 0.15;
-    let snow = vec3<f32>(0.88, 0.91, 0.97) * light + vec3<f32>(sparkle * light);
+    // Light from the ground's lit colour, at a low gain: sun and shade still
+    // part, but the texture under the snow (grass blades, paving lines)
+    // barely shows through, so a lawn reads as snow and not white grass.
+    // Capped under white, so the snow stays darker than the sky.
+    let light = clamp(0.5 + lum * 0.7, 0.42, 0.88);
+    // Shade on snow goes blue (lit by the sky, not the sun).
+    let sunlit = smoothstep(0.62, 0.84, light);
+    let tint = mix(vec3<f32>(0.78, 0.84, 0.97), vec3<f32>(0.93, 0.94, 0.97), sunlit);
+    // The snow's own surface: soft drifts, wind ripples and a fine grain,
+    // which hide what is left of the ground's pattern.
+    let ripple = mc_noise(vec2<f32>(px.p.x / 40.0 + px.p.y / 90.0, px.p.y / 14.0 - px.p.x / 70.0));
+    let grain = mc_noise(px.p.xy / 3.5);
+    let packed = 0.88 + 0.12 * drift + (ripple - 0.5) * 0.05 + (grain - 0.5) * 0.04;
+    let sparkle = step(0.985, mc_hash(floor(px.p.xy * 0.7))) * 0.12;
+    let snow = tint * light * packed + vec3<f32>(sparkle * light);
     return vec4<f32>(mix(colour.rgb, snow, cover), colour.a);
+}
+
+// An overcast sky: far pixels above the horizon (the sky box, the tops of far
+// hills) greyed towards cloud cover, keeping the clouds' own light and dark.
+fn mc_overcast(px: McPixel, colour: vec4<f32>) -> vec4<f32> {
+    let amount = mc_light.snow.y;
+    if amount <= 0.0 || px.view_model > 0.5 {
+        return colour;
+    }
+    // The sky only: the far plane, or the sky box well past the playable
+    // world. Real hills keep their own colour, so the skyline reads.
+    var dist = 1e9;
+    if px.far < 0.5 {
+        dist = length(px.p - mc_light.view_origin.xyz);
+    }
+    if dist < 12000.0 {
+        return colour;
+    }
+    let elevation = px.dir.z;
+    let w = smoothstep(12000.0, 20000.0, dist) * smoothstep(-0.03, 0.10, elevation) * amount;
+    let lum = dot(colour.rgb, vec3<f32>(0.299, 0.587, 0.114));
+    let cloud = vec3<f32>(0.46, 0.50, 0.57) + vec3<f32>(min(lum, 0.8) * 0.32);
+    // A grey-blue band at the horizon, darker than the snow below it.
+    let haze = mix(vec3<f32>(0.68, 0.72, 0.78), cloud, smoothstep(0.0, 0.35, elevation));
+    return vec4<f32>(mix(colour.rgb, haze, w), colour.a);
 }
 
 // Minecraft's entity lighting (entity.vsh minecraft_mix_light): ambient 0.4
@@ -426,7 +551,7 @@ fn mc_exit(px: McPixel, colour: vec4<f32>) -> vec4<f32> {
     let p = px.p;
     let mode = mc_light.view_origin.w;
     if mode == 0.0 {
-        return mc_snow(px, colour);
+        return mc_overcast(px, mc_snow(px, colour));
     }
     // Map units to blocks (36 a block, as `sim::voxel::BLOCK`): X east, Z up
     // to Y up, Y north to -Z.
@@ -445,6 +570,14 @@ fn mc_exit(px: McPixel, colour: vec4<f32>) -> vec4<f32> {
 /// The exact pass shader with the Minecraft lighting added, or `None` when
 /// its shape is not the generator's or the result does not validate.
 fn inject(source: &str) -> Option<String> {
+    if source.contains("struct DxVaryings {") {
+        return inject_dx(source).and_then(validated);
+    }
+    inject_sm3(source).and_then(validated)
+}
+
+/// The SM3 generator's pass shaders (MW2's and most others').
+fn inject_sm3(source: &str) -> Option<String> {
     const VARYING_LIMIT: usize = 16;
     let struct_start = source.find("struct Sm3Varyings {")?;
     let base_line = source[struct_start..].find("sm3_constant_base: u32,")? + struct_start;
@@ -492,7 +625,93 @@ fn inject(source: &str) -> Option<String> {
     }
     tail.push_str(&rest[cursor..]);
     out.push_str(&tail);
+    Some(out)
+}
 
+/// The DX bytecode translator's pass shaders (Black Ops' world): one
+/// `DxVaryings(...)` return per vertex entry, its first value the clip
+/// position.
+fn inject_dx(source: &str) -> Option<String> {
+    const VARYING_LIMIT: usize = 16;
+    let struct_start = source.find("struct DxVaryings {")?;
+    let base_line = source[struct_start..].find("sm3_constant_base: u32,")? + struct_start;
+    let line_start = source[..base_line].rfind('\n')? + 1;
+    let location_at = source[line_start..base_line].find("@location(")? + line_start + 10;
+    let location_end = source[location_at..].find(')')? + location_at;
+    let base_location: usize = source[location_at..location_end].parse().ok()?;
+    let world_location = base_location + 1;
+    if world_location >= VARYING_LIMIT {
+        return None;
+    }
+    let line_end = source[base_line..].find('\n')? + base_line + 1;
+
+    // Global directives (`diagnostic(...)`) must stay above every
+    // declaration, the hook's included.
+    let mut directives_end = 0;
+    while source[directives_end..].starts_with("diagnostic(") {
+        directives_end += source[directives_end..].find('\n')? + 1;
+    }
+    let mut out = String::with_capacity(source.len() + HOOK_WGSL.len() + 1024);
+    out.push_str(&source[..directives_end]);
+    out.push_str(HOOK_WGSL);
+    out.push_str(&source[directives_end..line_end]);
+    out.push_str(&format!("    @location({world_location}) mc_world: vec4<f32>,\n"));
+    let mut rest = &source[line_end..];
+    const RETURN: &str = "return DxVaryings(";
+    const TAIL: &str = ", sm3_constant_base);";
+    let mut returns = 0;
+    while let Some(found) = rest.find(RETURN) {
+        let args_at = found + RETURN.len();
+        let close = rest[args_at..].find(TAIL)? + args_at;
+        let args = &rest[args_at..close];
+        // The first value, up to its comma at depth 0.
+        let mut depth = 0i32;
+        let mut first_end = args.len();
+        for (i, c) in args.char_indices() {
+            match c {
+                '(' | '<' => depth += 1,
+                ')' | '>' => depth -= 1,
+                ',' if depth == 0 => {
+                    first_end = i;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let position = args[..first_end].trim();
+        out.push_str(&rest[..close]);
+        out.push_str(&format!(", sm3_constant_base, {position});"));
+        rest = &rest[close + TAIL.len()..];
+        returns += 1;
+    }
+    if returns == 0 {
+        return None;
+    }
+
+    const SIGNATURE_END: &str = ") -> @location(0) vec4<f32> {\n";
+    let mut cursor = 0;
+    let mut entries = 0;
+    while let Some(found) = rest[cursor..].find(SIGNATURE_END) {
+        let open = cursor + found + SIGNATURE_END.len();
+        out.push_str(&rest[cursor..open]);
+        out.push_str("    let mc_px = mc_enter(varyings.mc_world, varyings.position.z);\n");
+        let body_end = rest[open..].find("\n}\n").map(|i| open + i)?;
+        let body = &rest[open..body_end];
+        let ret_at = body.rfind("    return ")?;
+        let value = body[ret_at + "    return ".len()..].trim_end().strip_suffix(';')?;
+        out.push_str(&body[..ret_at]);
+        out.push_str(&format!("    return mc_exit(mc_px, {value});"));
+        cursor = body_end;
+        entries += 1;
+    }
+    if entries == 0 {
+        return None;
+    }
+    out.push_str(&rest[cursor..]);
+    Some(out)
+}
+
+fn validated(out: String) -> Option<String> {
     match validate_cached(&out) {
         Ok(()) => {
             INJECTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -514,10 +733,14 @@ static INJECTED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::ne
 static SKIPPED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// `source` with the Minecraft lighting, or unchanged when it cannot be
-/// added.
-pub(super) fn hooked(source: &str) -> std::borrow::Cow<'_, str> {
+/// added. Model shaders (`vertex_type` packed) take no ground snow.
+pub(super) fn hooked(source: &str, vertex_type: u8) -> std::borrow::Cow<'_, str> {
     use std::sync::atomic::Ordering::Relaxed;
+    let model = vertex_type == asset_iw4::vertex_decl::PACKED_VERTEX_TYPE;
     match inject(source) {
+        Some(out) if model => {
+            std::borrow::Cow::Owned(out.replacen("const MC_SNOW_ON: bool = true;", "const MC_SNOW_ON: bool = false;", 1))
+        }
         Some(out) => std::borrow::Cow::Owned(out),
         None => {
             let skipped = SKIPPED.fetch_add(1, Relaxed) + 1;

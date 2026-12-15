@@ -73,6 +73,15 @@ pub struct MapSettings {
     pub primary: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secondary: Option<String>,
+    /// The map's own Environment (weather, snow, fog, grade, time of day),
+    /// as the `env` panel's `key = value` pairs. It is the map's look until a
+    /// player saves their own under Settings/Environment.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub environment: std::collections::BTreeMap<String, String>,
+    /// Listed with the multiplayer maps (Create Game, PLAY) as well as in
+    /// Sandbox, and played there like any map in any mode.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub multiplayer: bool,
 }
 
 impl MapSettings {
@@ -1187,6 +1196,31 @@ pub fn builtin(name: &str) -> Option<SandboxMap> {
 /// the SSX course).
 pub fn built_from_code(name: &str) -> bool {
     name == FAITH_COURSE_MAP || name == SKATE_DISTRICT_MAP || name == super::ssx_course::SSX_COURSE_MAP
+}
+
+/// The maps whose files ask to be listed with the multiplayer maps
+/// (`settings.multiplayer`). Read again at most every few seconds.
+pub fn multiplayer_maps() -> Vec<String> {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(Instant, Vec<String>)>> = Mutex::new(None);
+    let Ok(mut cache) = CACHE.lock() else { return Vec::new() };
+    if let Some((at, maps)) = cache.as_ref()
+        && at.elapsed() < Duration::from_secs(3)
+    {
+        return maps.clone();
+    }
+    let maps: Vec<String> = list_sandbox_maps()
+        .into_iter()
+        .filter(|name| {
+            std::fs::read_to_string(sandbox_map_path(name))
+                .ok()
+                .and_then(|text| serde_json::from_str::<SandboxMap>(&text).ok())
+                .is_some_and(|map| map.settings.multiplayer)
+        })
+        .collect();
+    *cache = Some((Instant::now(), maps.clone()));
+    maps
 }
 
 /// Reads a map file; a built-in map missing its file is written first

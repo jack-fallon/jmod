@@ -10,6 +10,7 @@ pub mod in_place;
 pub mod layout;
 pub mod share;
 mod piece;
+pub mod roof;
 pub mod player_clip;
 pub(crate) mod props;
 mod skate_images;
@@ -37,7 +38,10 @@ pub fn attach_props(
     if std::env::var_os("JMOD_SANDBOX_LIST_PROPS").is_some() {
         let all: Vec<String> = props
             .iter()
-            .map(|p| format!("{} {:.0}x{:.0}x{:.0}", p.name, p.maxs[0] - p.mins[0], p.maxs[1] - p.mins[1], p.maxs[2] - p.mins[2]))
+            .map(|p| {
+                let size = format!("{} {:.0}x{:.0}x{:.0}", p.name, p.maxs[0] - p.mins[0], p.maxs[1] - p.mins[1], p.maxs[2] - p.mins[2]);
+                if p.parts.is_empty() { size } else { format!("{size} ({} fitted boxes)", p.parts.len()) }
+            })
             .collect();
         diag::info!(World, "sandbox: props: {}", all.join(", "));
     }
@@ -144,6 +148,36 @@ pub fn build(prepared: PreparedMatch, zone: &str) -> PreparedMatch {
 
 /// Replaces the host's world with `map` (named `name` for the editor).
 pub(crate) fn build_map(mut prepared: PreparedMatch, name: String, map: layout::SandboxMap) -> PreparedMatch {
+    // A whole-world copy of another game's map (BO1's Nuketown): its world
+    // can't be cut into pieces, so it loads as it is and the map's edits,
+    // props and look go on top, as a retail map's own edits would.
+    if map.host_models
+        && map.pieces.len() == 1
+        && map.pieces[0].from.iter().all(|v| *v <= -60000.0)
+        && map.pieces[0].to.iter().all(|v| *v >= 60000.0)
+        && map.pieces[0].offset == [0.0; 3]
+        && prepared.world.draw.as_ref().is_some_and(|draw| {
+            !matches!(draw.retail_vertices, asset_world::RetailWorldVertexPayload::Iw4(_))
+        })
+    {
+        let host = map.host.clone();
+        diag::info!(World, "sandbox: `{name}` is a whole copy of `{host}`; loading it in place");
+        let mut prepared = in_place::apply(prepared, &host, map);
+        if let Some(source) = prepared.world.sandbox_source.as_mut() {
+            source.name = name;
+        }
+        return prepared;
+    }
+    // A whole copy of the host where it stood (Xmas Rust) still fits the
+    // host's minimap; moved or cut pieces don't, and lose it.
+    let whole = map.pieces.len() == 1
+        && map.pieces[0].from.iter().all(|v| *v <= -60000.0)
+        && map.pieces[0].to.iter().all(|v| *v >= 60000.0)
+        && map.pieces[0].offset == [0.0; 3];
+    let host_facts = whole.then(|| {
+        let facts = &prepared.prepared_map.facts;
+        (facts.minimap_corners.clone(), facts.north_yaw, facts.compass.clone())
+    });
     let Some(host) = prepared.world.draw.take() else {
         diag::warn!(
             World,
@@ -490,6 +524,12 @@ pub(crate) fn build_map(mut prepared: PreparedMatch, name: String, map: layout::
         map.spawns.clone()
     };
     replace_world_contents(&mut prepared, built, sun, &spawns, rooftops);
+    if let Some((corners, north_yaw, compass)) = host_facts {
+        let facts = &mut prepared.prepared_map.facts;
+        facts.minimap_corners = corners;
+        facts.north_yaw = north_yaw;
+        facts.compass = compass;
+    }
     let host_list = host_set.map_or_else(Vec::new, |set| host_models::restore(&mut prepared, set, &map));
     gameplay::install(&mut prepared, &map);
     diag::info!(

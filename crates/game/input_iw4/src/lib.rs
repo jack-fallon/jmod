@@ -390,7 +390,11 @@ pub fn cl_input_cmd(
             }
             apply_pair(&mut client.kb.throw_btn, cmd_id, key, now_msec, frame_msec);
         }
-        59 | 60 => apply_pair(&mut client.kb.sprint, cmd_id, key, now_msec, frame_msec),
+        // Sprint is "Sprint / Hold Breath", as in MW2: scoped in, it holds breath.
+        59 | 60 => {
+            apply_pair(&mut client.kb.holdbreath, cmd_id, key, now_msec, frame_msec);
+            apply_pair(&mut client.kb.sprint, cmd_id, key, now_msec, frame_msec);
+        }
         61 | 62 => apply_pair(&mut client.kb.scores, cmd_id, key, now_msec, frame_msec),
         63 | 64 => apply_pair(&mut client.kb.talk, cmd_id, key, now_msec, frame_msec),
         65 => panic!("togglemenu not this slice"),
@@ -601,6 +605,7 @@ pub fn sample_move(client: &mut ClientInput, now_msec: i32, frame_msec: u32) -> 
         client.stance_latch,
         cmd_buttons(&client.kb),
     );
+    playerstate_iw4::buttons::local_breath::set(client.kb.holdbreath.active);
     let axes = key_move_from_fractions(
         movement_key_state(&mut client.kb.forward, now_msec, frame_msec),
         movement_key_state(&mut client.kb.back, now_msec, frame_msec),

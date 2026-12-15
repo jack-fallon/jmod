@@ -1147,6 +1147,16 @@ fn commit_script_model_draw_plan(
             *slot = true;
         }
     }
+    // Compacting copies every live asset's vertices and starts a new plan
+    // generation, which rebuilds the merged model geometry from scratch: a
+    // map dressed with hundreds of props paid ~20 ms whenever a few changed
+    // their LOD while walking. Assets no row uses stay (one switching back
+    // finds its old entry; Xmas Nuketown levels off near 200) until they
+    // are many.
+    let dead = keep.iter().filter(|k| !**k).count();
+    if dead <= 512.max(4 * (keep.len() - dead)) {
+        keep.fill(true);
+    }
     remap.clear();
     remap.resize(keep.len(), None);
     let mut next_index = 0usize;

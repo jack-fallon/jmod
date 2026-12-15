@@ -272,8 +272,21 @@ impl WorldModelLightingCache {
                             tile_writes.push(atlas.image.id(), entry, &tile);
                         }
                     }
+                    // The sun as a model's primary light under a roof: maps
+                    // whose grid does not say a spot is indoors (BO1's) light
+                    // a present in a garage like one in the yard, as nothing
+                    // shadows it there. The roof map knows better.
+                    let sun_primary = grid.sun_primary_light_index;
+                    let primary = if sampled.picked_primary != 0
+                        && u32::from(sampled.picked_primary) <= sun_primary
+                        && render_frame::roof_map::get().is_some_and(|roof| roof.covers(origin))
+                    {
+                        0
+                    } else {
+                        sampled.picked_primary
+                    };
                     self.lighting_info[slot as usize] = lighting_iw4::lighting_info_from_bytes(
-                        sampled.picked_primary,
+                        primary,
                         scene.reflection_probe_for_lighting_origin(origin),
                     );
                     self.packed_lighting[slot as usize] = Some([

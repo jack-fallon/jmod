@@ -458,7 +458,7 @@ fn run_screen_cmds(
             ScreenCmd::Emit(UiIntent::Quit) => quit = true,
             ScreenCmd::Emit(UiIntent::LoadMap(zone)) => {
                 if let Some(pending) = pending.as_mut() {
-                    pending.0 = Some(zone.clone());
+                    pending.0 = Some(crate::screens::launch_zone(zone));
                 } else {
                     diag::warn!(Ui, "menu: UiIntent::LoadMap with no PendingMenuMap");
                 }
@@ -506,7 +506,7 @@ fn run_screen_cmds(
                             diag::warn!(Ui, "menu: public lobby has no master action boundary");
                             continue;
                         };
-                        action.0 = Some(net::MasterMenuAction::Host { map, mode });
+                        action.0 = Some(net::MasterMenuAction::Host { map: crate::screens::launch_zone(&map), mode });
                         setup.privacy = GamePrivacy::Public;
                     } else {
                         if let Some(action) = master_action.as_mut() {
@@ -649,14 +649,14 @@ fn run_screen_cmds(
                             .as_ref()
                             .map_or("dm", |setup| setup.selected_mode.token());
                         action.0 = Some(net::MasterMenuAction::StartMatch {
-                            map: map.clone(),
+                            map: crate::screens::launch_zone(map),
                             mode: mode.to_owned(),
                         });
                     }
                 }
                 if !*public {
                     if let Some(pending) = pending.as_mut() {
-                        pending.0 = Some(map.clone());
+                        pending.0 = Some(crate::screens::launch_zone(map));
                     }
                 }
             }
@@ -673,7 +673,7 @@ fn run_screen_cmds(
                     continue;
                 };
                 action.0 = Some(net::MasterMenuAction::HostLan {
-                    map,
+                    map: crate::screens::launch_zone(&map),
                     mode: setup.selected_mode.token().to_owned(),
                 });
                 setup.privacy = GamePrivacy::Public;

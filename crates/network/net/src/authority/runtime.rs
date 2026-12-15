@@ -893,6 +893,57 @@ struct FanoutQueues<'w> {
     exit_level: MessageWriter<'w, ExitLevelCalled>,
 }
 
+/// How long a player may stay dead with no killcam running and no respawn
+/// queued before the host respawns them anyway.
+const STUCK_DEAD_MS: i32 = 4_000;
+
+/// A safety net under the death timelines: a dead player that no timeline,
+/// killcam seat or queued respawn covers would stay dead until they picked a
+/// class again (seen in a playtest on a Sandbox map in FFA). Queue the
+/// respawn the timeline should have queued.
+fn rescue_stuck_dead(
+    pending: &mut PendingDeathTimelines,
+    seats: &ActiveKillcams,
+    snapshot: &sim::Snapshot,
+    now_ms: i32,
+    dead_since: &mut HashMap<ClientId, i32>,
+) {
+    let playing = matches!(
+        snapshot.meta.phase,
+        sim::MatchPhase::Warmup | sim::MatchPhase::Playing
+    );
+    if !playing || pending.holding_everyone() {
+        dead_since.clear();
+        return;
+    }
+    dead_since.retain(|id, _| {
+        snapshot
+            .meta
+            .for_client(*id)
+            .is_some_and(|m| m.lifecycle == ClientLifecycle::Dead)
+    });
+    for (id, meta) in &snapshot.meta.clients {
+        if meta.lifecycle != ClientLifecycle::Dead {
+            continue;
+        }
+        if pending.owns(*id) || seats.get(*id).is_some() {
+            dead_since.remove(id);
+            continue;
+        }
+        let since = *dead_since.entry(*id).or_insert(now_ms);
+        if now_ms.saturating_sub(since) >= STUCK_DEAD_MS {
+            diag::warn!(
+                Sim,
+                "respawn: client {} dead {}ms with no killcam or queued respawn; respawning",
+                id.0,
+                now_ms.saturating_sub(since)
+            );
+            pending.queue_spawn_client(*id);
+            dead_since.remove(id);
+        }
+    }
+}
+
 fn fanout_loopback(
     mut commands: Commands,
     loopback: Option<ResMut<ListenLoopback>>,
@@ -909,6 +960,7 @@ fn fanout_loopback(
     clock: Res<AuthorityClock>,
     mut kc_stats: ResMut<ScriptKillcamEmitStats>,
     trace: Option<ResMut<AuthorityPhaseTrace>>,
+    mut dead_since: Local<HashMap<ClientId, i32>>,
 ) {
     push_phase(trace, "Fanout");
     let Some(tick) = server_tick.0.as_ref() else {
@@ -1124,6 +1176,13 @@ fn fanout_loopback(
     for id in ended_notifies.iter().chain(abort_notifies.iter()).copied() {
         pending_deaths.on_ordinary_seat_finished(id);
     }
+    rescue_stuck_dead(
+        &mut pending_deaths,
+        &seats,
+        &tick.snapshot,
+        clock.time_ms,
+        &mut dead_since,
+    );
     for id in pending_deaths.take_spawn_client() {
         let still_dead = tick
             .snapshot

@@ -944,3 +944,177 @@ compiles its GPU pipelines cold (Seatown: about a minute), later loads hit the c
   gloss), and each `_upgraded` gun gets `<model>_pap` view/world models
   (`insert_variant` on the FPV and world weapon builds). 124 materials, 51 guns.
 - Open: body/weapon lighting mismatch (not reproduced).
+
+## Xmas Rust and vibemapping (2026-12-14)
+
+`Maps/xmas_rust.json` is a retail copy of mp_rust (one whole-world piece, `host_models`)
+dressed for Christmas. It was laid out by script, not by hand in the editor:
+
+- **A map's own Environment**: `settings.environment` holds the `env` panel's `key = value`
+  pairs as strings (`weather`, `intensity`, `ground_snow`, `overcast`, `fog_*`, `grade_*`, …).
+  `studio::apply_environment` uses them when the player has no
+  `Settings/Environment/<map>.txt` of their own (`map_own_environment`).
+- **Overcast sky** (`env overcast`, `Environment::overcast`): `render_frame::overcast` →
+  `McLight.snow.y` → `mc_overcast` in the pass-shader hook (`minecraft_light.rs`). Pixels past
+  3500 units and above the horizon go to a grey cloud deck that keeps the clouds' light and dark.
+  The sky is drawn on the far plane, so `mc_enter` also gives the pixel's direction and a
+  `far` flag (the clip-space point is at infinity there).
+- **Photo mode by script**: `photomode at x y z [yaw] [pitch]` (pitch up is positive) and
+  `photomode shot <name>`. The shot now hides the panels for ~10 frames and queues
+  `screenshot <name> !`: before, the screenshot waited behind any `wait` in `--cmds` and caught
+  the Photo Mode window.
+- **Spawn points**: `JMOD_LOG_SPAWNS=1` logs every spawn point at match install, to keep
+  decorations off them.
+- Layout: the decorations come from `mp_crash_snow` (`candy_cane`, `foliage_xmas_tree`,
+  `giftbox_01`..`05`, `snow_tree_lights01`, `snowman`), borrowed through the prop library. The
+  palms (`foliage_tree_palm_tall_2_static`) and tropical plants are hidden with `host_edits`
+  (index = static model slot, as in `export-gltf`'s `#slot-` names) and replaced by Rust's own
+  `foliage_cod5_tree_pine05_sm`. Ground heights came from the `export-gltf` world triangles.
+  Shots are in `Screenshots/xmas_rust/`.
+
+### Xmas Rust, second pass (2026-12-14)
+
+- Retail copies keep each host script model's `gameobject`, `targetname` and `script_exploder`
+  (`host_models::restore`), so the mode filter in `match_apply` drops bomb-site crates and other
+  mode pieces outside their modes, as on the retail map.
+- Prop collision: `PropDef::parts` (`props::fitted_parts`) cuts a prop into 4 height bands, each
+  boxed round its own vertices, used when they fill under 80% of the whole box (a snowman's body
+  over its wide base). `clip::append_props` writes one cmodel per scale with those brushes.
+- `settings.multiplayer: true` lists a Sandbox map in Create Game / PLAY (the SANDBOX tab) as
+  `sandbox:<name>`; `screens::launch_zone` turns it into its zone for every launch path.
+- The Environment also applies on the class menu (`AppScreen::ClassSelect`).
+- Layout rule: big decorations stand outside the perimeter fence; inside, only gifts under step
+  height (18) at the foot of walls, 220+ units from spawns.
+
+- Contrast pass: ground snow is `lum * 1.55 + 0.03` capped at 0.86 with drift shading (it used to clip
+  to white), the overcast only greys the sky box (12000+ units or the far plane), not real hills, and
+  ground snow starts settled when a map loads instead of building up from bare ground.
+  Photo-mode shots skip the colour grade, so check grades with a plain `screenshot`.
+- Steep faces get a patchy frost (`frost` in `mc_snow`), so far cliffs read as snowy rock.
+- Inside dressing: candy canes (walk-through, `WALK_THROUGH`) flat to the wall beside each gift pile,
+  and three dead-end corners with a small tree (scale 0.32, trunk-only collision), gifts and a glow.
+
+## Xmas Nuketown, roof map, hold breath (2026-12-14)
+
+- **Other games' maps as copies**: a Sandbox map whose only piece is the whole world, with
+  `host_models`, over a non-MW2 host (`"host": "t5:mp_nuked"`) loads that map in place and puts
+  the file's edits, props, lights and look on top (`sandbox::build_map` hands it to
+  `in_place::apply`). Cutting pieces still needs an MW2 host (the paste used to leave an empty world
+  and panic in `CM_AreaEntities`).
+- `JMOD_DUMP_MAP_LAYOUT=<file>` writes an in-place map's world faces and placed models as JSON
+  (layout planning where `export-gltf` is MW2-only).
+- **Roof map** (`sandbox::roof`, `render_frame::roof_map`): at every match load the opaque world is
+  rasterised from above into 512² heights round the spawns (+2500). With ground snow on and
+  Minecraft off, it is packed into the snow pass's idle light volume and `mc_under_roof` keeps snow
+  off floors indoors (see Xmas pass 3: carports and porches are snowed).
+- Ground snow is `0.3 + lum * 1.2` (0.2–0.86), so dark ground (a lawn's bed) still snows white.
+- Xmas Nuketown: 1040 host models hidden (lawn grass, flower beds, potted plants), leafy yard
+  trees swapped for pines, a town tree down the south street, pines/snowmen/lit trees past the
+  fences, candy-cane front walks, porch presents and a small tree in each house.
+- **Hold breath**: `+sprint` also drives `+holdbreath` (MW2's "Sprint / Hold Breath"), so Shift and
+  L3 steady a scope: `view_kick::hold_breath_scale` takes the idle sway to 0 for up to 4.5 s, then a
+  1 s gasp (sway up to 3×) until the key is let go. Measured on the Intervention: frame-to-frame
+  scope difference ~1000–1400 free, 28–103 held, ~1000 after the gasp.
+
+## Xmas pass 2 (2026-12-14, after a playtest)
+
+- Renamed: `Maps/xmas_rust.json`, `Maps/xmas_nuketown.json` ("Xmas Rust", "Xmas Nuketown");
+  pictures in `Screenshots/xmas_<map>/before_after/`.
+- **Props lit by the sun indoors**: BO1's grid hands every model the sun as its primary light, so a
+  present in a garage was lit like one in the yard. `model_lighting_cache` drops the sun for any
+  model the roof map covers (`RoofMap::covers`).
+- **Snow on BO1 surfaces**: Black Ops' world shaders come from the DX translator (`DxVaryings`),
+  which `minecraft_light::inject` did not know, so 64+ pass shaders had no snow (lawn squares stayed
+  green). `inject_dx` patches them (directives such as `diagnostic(...)` kept on top).
+- **Roof map**: a 3×3 grey opening drops thin things overhead (wires, branches) that kept snow off
+  lawns in dots, and the test is 48 units (a lawn can lie 25 under paving beside it).
+- Snow shading: low gain on the ground's lit colour (0.5 + lum × 0.7), blue-tinted shade, ripples
+  and grain, so a lawn reads as snow and not white grass.
+- Nuketown dressing: canes out of the front walks, into the planters, by the mailboxes and at the
+  town sign; porch sconces lit; presents and a coloured glow at each yard pine; a third indoor pile.
+- Bots no longer wear `t5:c_zom_snow_camo_fb_zt` (Call of the Dead's ice-climber zombie, drawn
+  giant over a player-sized hitbox): in `OWNER_DROPS`.
+
+## Xmas pass 3 (2026-12-14): snow on every outdoor surface, a festive neighbourhood
+
+- **Snow indoors only stays off**: the roof map now keeps a second layer, `RoofMap::snow`, set only
+  for texels that are *indoors*, and the shader's `mc_under_roof` reads that. Carports, porches,
+  decks and patios are snowed edge to edge (no blocky roof-shadow edge). `roof::build` decides
+  indoors per texel: roofed (48+ units under the top surface) and walled in, i.e. looking out
+  along 8 directions at most one reaches open sky before a wall (a doorway). A wall is a steep
+  triangle 40+ units tall whose foot is 64+ units below the roof over it (a roof's fascia or a
+  beam does not close a carport). `tidy` then fills one-texel gaps and the texels a room's own
+  walls stand in, and drops indoor scraps under 36 texels. `upload_roof` sends `snow`; `heights`
+  (top surface) still serves model lighting (`covers`).
+- **Props from MW3 and Black Ops**: the prop library looks a name up in the MW2 index, then in
+  the MW3/Black Ops index (`other_index().source_of_prop`), and the donor walker lends it from that
+  zone (it already walked IW5/T5 zones for bodies). Xmas Nuketown borrows `bw_christmas_light`
+  (a string of bulbs, Boardwalk), `p_dsc_icicles_256` (Discovery), `dcburning_wwii_memorial_wreath`,
+  and snowy pines from Contingency/Compact and `foliage_pine_bush_snow`.
+- **Nuketown dressing**, all generated:
+  - Eave lights: roof edges traced from the roof map (texels 90+ over the floor beside one 60+
+    lower), straight runs fitted per house (RANSAC + least squares, gables keep their slope as
+    `pitch`), a 1.5× string every ~150 units 6 out from the edge and a coloured light every ~160;
+    icicle strips under the level eaves.
+  - Wreaths in the front windows (window centres from the shutter hinges).
+  - Hedges: strings along both sides of each boxy hedge, two rings of rising strings round each
+    round one, a coloured glow inside.
+  - A string on every picket and backyard fence panel.
+  - A snowy pine wood (70 trees) out in the desert on every side, set on the terrain's top.
+- The Boardwalk bulbs are the unlit model (Boardwalk lights them with effects), so they read warm
+  white; colour comes from the map lights beside them.
+- `extract_gpu_load_progress` logs a pipeline still waiting after 600 frames, and
+  `consume_gpu_load_progress` lets the load through once the map's own set is warm and drawing and
+  only stray pipelines have waited 5 s (the Winter Crash 90 s hang after a Nuketown match).
+
+
+## Xmas pass 4 (2026-12-14, after a playtest)
+
+- **Roof map on other maps**: Studio's snow had stopped settling on mp_estate (a skybox lid, not
+  flagged as sky, roofed every texel) and on mp_dome (a layer under the whole map made every
+  texel "roofed"). `roof::build` now ignores triangles wholly 2500+ (`CEILING`) over the
+  highest spawn. A texel's floor (`low`) is the highest surface 48 to 600 (`STOREY`) units under
+  its top, not its lowest surface. A look-out ray that runs its full reach under cover without
+  meeting a wall counts as open, so wide canopies and layered plains are not rooms.
+- **No snow on models**: snow from a pixel's facet normal made soldiers look faceted. Pass shaders
+  for packed (model) vertices get `MC_SNOW_ON = false` (`minecraft_light::hooked`). World
+  surfaces and the static models drawn with them (trees) keep it.
+- **Walk-through decorations**: `christmas_light`, `icicle` and `wreath` props have no collision
+  (`props::WALK_THROUGH`).
+- Xmas Nuketown dropped the strings wound round its round hedges. The boxy-hedge strings ("Hedge
+  lights") and the fence strings ("Fence lights") stay, walk-through, in their own outliner
+  groups, so the editor's "Select all of 📁 group" plus Delete removes a set at once. The map is
+  now hand-tuned in the editor, so the generator is no longer re-run over it.
+- **Minimap on whole-host copies**: a pieces-built map whose single piece is the whole host at
+  zero offset (Xmas Rust) keeps the host's minimap corners, north and compass.
+- `JMOD_MUTE=1` sets Bevy's `GlobalVolume` to silent at app build, before settings are applied.
+
+## Xmas Shipment (2026-12-15)
+
+- `Maps/xmas_shipment.json`: a whole copy of `iw3:mp_shipment` (one piece covering everything at
+  zero offset, `host_models`), loaded in place like Xmas Nuketown, with Nuketown's snowy
+  Environment. Pictures in `Screenshots/xmas_shipment/before_after/`.
+- Everything inside the arena is on the containers: strings round each roof edge that faces open
+  air, icicles under the long sides, wreaths on the ends, strings across the two middle lanes
+  roof to roof, presents/snowmen/two lit trees on the roofs. Lights along the arena wall, the
+  depot tree, snowmen and lit pines outside the north fence, a snowy pine wood on open ground
+  past the walls. The 529 green `foliage_litegrass_squareclump` are hidden (`host_edits`); the
+  dry grass stays as stalks in the snow.
+- The containers were measured off the world from above (`JMOD_DUMP_MAP_LAYOUT`): ground 192,
+  roofs 298 (one high) and 406 (two high), the arena wall top 272.
+
+## Map Environment defaults (2026-12-15)
+
+- Environment panel → **Save as the map's default** / `env save map`: writes the Environment into
+  `settings.environment` of the Sandbox map's file and drops the per-machine override
+  (`Settings/Environment/<map>.txt`), which would otherwise win (`studio::save_env_to_map`).
+- The map editor's save keeps the file's `settings.environment` (`Editor::file_now`); the editor
+  never sets it.
+- The colour grade stacks on the host's own film vision (contrast multiplies). Rust's vision is
+  contrast 1.45 / brightness +0.15, so Xmas Rust uses contrast 0.75 / brightness -0.10.
+- Fixed: the match intro's return to the map vision at the end of the countdown dropped the
+  Environment's grade for the rest of the match. `FilmVisionView::preset()` lets the studio see it
+  and put its own back.
+- A Sandbox map that places props waits for the prop indexes (`skins::wait_for_indexes`) before
+  choosing what to borrow. Without it a new install's first load of an Xmas map had no
+  decorations: the index was still building in the background (~25 s, once).

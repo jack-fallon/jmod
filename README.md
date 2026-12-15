@@ -2,13 +2,19 @@
 
 JMOD is a Sandbox and multiplayer project built on [IW4L](https://github.com/vladtrc/iw4L). Build and explore familiar Call of Duty maps, mix content from different games in a match, or play NX1 maps in the separate Future Warfare edition.
 
-**Public Alpha 1 · `v0.2.0-alpha.1`**
+**Public Alpha 2 · `v0.2.0-alpha.2`**
 
 [Get started](docs/players/SETUP.md) · [Supported games](#supported-games) · [Releases](https://github.com/jack-fallon/jmod/releases) · [Known issues](#known-issues)
 
 ## Sandbox
 
 Build on existing maps or make your own in the map editor. Place props, move and resize them with the Physics Gun, or connect surfaces with the Portal Gun. **Rooftops** is built for traversal and sandbox purposes. **Vacant After Hours** takes a familiar map into a Backrooms-style office labyrinth.
+
+**Xmas Rust**, **Xmas Nuketown** and **Xmas Shipment** are snowed-in Christmas versions of three classic maps, with lights, presents and trees, made with jmod's map tools. Each needs the game its map comes from (MW2, Black Ops, Call of Duty 4).
+
+![Xmas Nuketown: the town tree, candy canes and presents in the snow](docs/screenshots/xmas-nuketown.jpg)
+
+*Xmas Nuketown. This map requires Black Ops files.*
 
 ![Map editor showing Pitstop with a motel sign selected](docs/screenshots/map-editor.jpg)
 
@@ -99,7 +105,7 @@ Press **F12** to save a screenshot to the jmod folder's **Screenshots**.
 - Future Warfare: the HUD shows no ammo count in the G3's launcher mode.
 - JMOD can leave the player stuck after dying in Free-for-All on Nuked (`mp_nuked`). Demolition bots may stand still after switching matches.
 - In JMOD, **Change Class Now** and **Next Life** can apply at the wrong time. WaW headshot killfeed behavior and original WaW Create-a-Class artwork are still being checked.
-- MW2-style sniper hold breath and Chopper Gunner sounds are incomplete.
+- Chopper Gunner sounds are incomplete.
 - BO2 maps are experimental. Player Card, prestige, and controller options changes are still being playtested.
 
 Found something else? [Report a bug](https://github.com/jack-fallon/jmod/issues/new?template=bug_report.yml) with your log attached.

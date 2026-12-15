@@ -286,8 +286,13 @@ pub(crate) fn restore(prepared: &mut PreparedMatch, set: HostSet, map: &SandboxM
             instance.lighting_origin[a] += moved[a];
         }
         // Drawn only: its destructible and script data name the host's
-        // collision models, which this world replaces.
-        instance.metadata = Default::default();
+        // collision models, which this world replaces. Its game-mode tag,
+        // name and exploder stay, so bomb sites and other mode pieces are
+        // kept only in their modes (and swap to wrecked as they do there).
+        let old = std::mem::take(&mut instance.metadata);
+        instance.metadata.gameobject = old.gameobject;
+        instance.metadata.targetname = old.targetname;
+        instance.metadata.script_exploder = old.script_exploder;
         kept_scripts.push(instance);
     }
     diag::info!(

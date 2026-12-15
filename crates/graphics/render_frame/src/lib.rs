@@ -63,6 +63,77 @@ pub use texture_bind::TextureBindIdentity;
 
 /// How much snow lies on the ground, 0 to 1: Studio's weather sets it, and
 /// every map pass whitens surfaces that face up by it.
+/// Studio's overcast sky, 0..1: the far sky greyed to cloud cover.
+/// The loaded map's roofs seen from above: the highest opaque world surface
+/// over each texel, so weather (snow on the ground) stays off what is under
+/// a roof.
+pub mod roof_map {
+    use std::sync::{Arc, Mutex};
+
+    /// Texels on a side.
+    pub const SIZE: usize = 512;
+    /// A height of `NONE` means open (no surface over the texel).
+    pub const NONE: u16 = 0;
+
+    #[derive(Debug)]
+    pub struct RoofMap {
+        /// The map-space corner of texel (0, 0) (least x, least y).
+        pub origin: [f32; 2],
+        /// Map units a texel covers.
+        pub texel: f32,
+        /// `SIZE * SIZE` heights, row by row along x: `z + 32768` rounded
+        /// up (so never `NONE` for a real surface), or `NONE`.
+        pub heights: Vec<u16>,
+        /// As `heights`, but `NONE` where the spot is outdoors though roofed
+        /// (a porch, a carport): what the snow pass reads, so snow keeps
+        /// off floors indoors only.
+        pub snow: Vec<u16>,
+    }
+
+    impl RoofMap {
+        /// True when a surface lies more than 48 units over `p`: the same
+        /// test the snow pass makes (`mc_under_roof`).
+        #[must_use]
+        pub fn covers(&self, p: [f32; 3]) -> bool {
+            let i = ((p[0] - self.origin[0]) / self.texel).floor();
+            let j = ((p[1] - self.origin[1]) / self.texel).floor();
+            if i < 0.0 || j < 0.0 || i >= SIZE as f32 || j >= SIZE as f32 {
+                return false;
+            }
+            let h = self.heights[j as usize * SIZE + i as usize];
+            h != NONE && p[2] < f32::from(h) - 32768.0 - 48.0
+        }
+    }
+
+    static MAP: Mutex<Option<Arc<RoofMap>>> = Mutex::new(None);
+
+    pub fn set(map: Option<RoofMap>) {
+        if let Ok(mut slot) = MAP.lock() {
+            *slot = map.map(Arc::new);
+        }
+    }
+
+    #[must_use]
+    pub fn get() -> Option<Arc<RoofMap>> {
+        MAP.lock().ok().and_then(|slot| slot.clone())
+    }
+}
+
+pub mod overcast {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static AMOUNT: AtomicU32 = AtomicU32::new(0);
+
+    pub fn set(amount: f32) {
+        AMOUNT.store(amount.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+    }
+
+    #[must_use]
+    pub fn get() -> f32 {
+        f32::from_bits(AMOUNT.load(Ordering::Relaxed))
+    }
+}
+
 pub mod ground_snow {
     use std::sync::atomic::{AtomicU32, Ordering};
 

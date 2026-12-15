@@ -1627,7 +1627,14 @@ pub(super) fn leave_game() -> Screen {
     }
 }
 
-pub(super) fn selected_game_map<'a>(maps: &'a [String], setup: Option<&GameSetupDraft>) -> Option<&'a str> {
+pub(super) fn selected_game_map<'a>(maps: &'a [String], setup: Option<&'a GameSetupDraft>) -> Option<&'a str> {
+    // A Sandbox map listed for multiplayer isn't in the menu's own list.
+    if let Some(selected) = setup.and_then(|setup| setup.selected_map.as_deref())
+        && selected.starts_with("sandbox:")
+        && super::offered_maps(maps).iter().any(|map| map == selected)
+    {
+        return Some(selected);
+    }
     if let Some(selected) = setup.and_then(|setup| setup.selected_map.as_deref())
         && maps.iter().any(|map| map == selected)
     {
@@ -1639,4 +1646,22 @@ pub(super) fn selected_game_map<'a>(maps: &'a [String], setup: Option<&GameSetup
     maps.iter()
         .find(|map| map.starts_with("iw4:"))
         .map(String::as_str)
+}
+
+#[cfg(test)]
+mod picked_sandbox_map_tests {
+    /// A Sandbox map picked in Create Game stays picked (it used to fall back
+    /// to the first MW2 map). Needs a `Maps/xmas_rust.json` listed for
+    /// multiplayer in `JMOD_MAPS_DIR` (run with it set to the jmod Maps folder).
+    #[test]
+    #[ignore]
+    fn picked_multiplayer_sandbox_map_is_kept() {
+        let maps = vec!["iw4:mp_abandon".to_owned(), "iw4:mp_rust".to_owned()];
+        let setup = crate::menu::GameSetupDraft {
+            selected_map: Some("sandbox:xmas_rust".into()),
+            ..Default::default()
+        };
+        assert_eq!(super::selected_game_map(&maps, Some(&setup)), Some("sandbox:xmas_rust"));
+        assert_eq!(crate::screens::launch_zone("sandbox:xmas_rust"), "sandbox_xmas_rust");
+    }
 }

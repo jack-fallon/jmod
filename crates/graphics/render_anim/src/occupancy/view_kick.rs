@@ -233,6 +233,56 @@ pub fn reset_view_kick_on_life_started(
     }
 }
 
+/// MW2's hold breath: scoped in, holding Sprint / Hold Breath (Shift, L3)
+/// stills the scope's sway for up to `HOLD_SECS`; then the player gasps and
+/// the sway comes back stronger for a moment, until the key is let go.
+const HOLD_SECS: f32 = 4.5;
+const GASP_SECS: f32 = 1.0;
+const GASP_SCALE: f32 = 3.0;
+
+struct HoldBreath {
+    scale: f32,
+    held_for: f32,
+    gasp: f32,
+    spent: bool,
+}
+
+static HOLD_BREATH: std::sync::Mutex<HoldBreath> =
+    std::sync::Mutex::new(HoldBreath { scale: 1.0, held_for: 0.0, gasp: 0.0, spent: false });
+
+fn hold_breath_scale(scoped: bool, dt: f32) -> f32 {
+    let Ok(mut b) = HOLD_BREATH.lock() else { return 1.0 };
+    let pressed = playerstate_iw4::buttons::local_breath::held();
+    if !pressed {
+        b.spent = false;
+    }
+    let holding = scoped && pressed && !b.spent;
+    if holding {
+        b.held_for += dt;
+        if b.held_for >= HOLD_SECS {
+            b.spent = true;
+            b.gasp = GASP_SECS;
+        }
+    } else {
+        // Breath comes back twice as fast as it is spent.
+        b.held_for = (b.held_for - dt * 2.0).max(0.0);
+    }
+    b.gasp = (b.gasp - dt).max(0.0);
+    let target = if !scoped {
+        1.0
+    } else if holding && b.gasp <= 0.0 {
+        0.0
+    } else {
+        1.0 + (GASP_SCALE - 1.0) * (b.gasp / GASP_SECS)
+    };
+    let rate = if target < b.scale { 8.0 } else { 3.0 };
+    b.scale += (target - b.scale) * (rate * dt).min(1.0);
+    if !scoped {
+        b.scale = 1.0;
+    }
+    b.scale
+}
+
 pub fn tick_session_view_kick(
     clock: Res<CgFrameClock>,
     presented: Res<PresentedSnapshot>,
@@ -516,7 +566,10 @@ pub fn sync_camera_from_presented(
             aim_down_sight: facts.aim_down_sight,
             idle: facts.idle,
             frametime: clock.frametime_secs(),
-            hold_breath_scale: 1.0,
+            hold_breath_scale: hold_breath_scale(
+                facts.overlay_reticle != 0 && ps.f_weapon_pos_frac >= 1.0,
+                clock.frametime_secs(),
+            ),
             weap_idle_time: kick.weap_idle_time,
             view_last_idle_factor: kick.view_last_idle_factor,
         }),

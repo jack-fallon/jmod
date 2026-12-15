@@ -245,6 +245,28 @@ pub fn build_index_in_background() {
         .ok();
 }
 
+/// Builds whichever prop index is missing and waits for both, so a Sandbox
+/// map's props from other maps are found on a player's first load too
+/// (about 30 s, once; later loads read the saved index). Stops waiting
+/// when `canceled` says so.
+pub fn wait_for_indexes(canceled: impl Fn() -> bool) {
+    build_index_in_background();
+    build_other_index_in_background();
+    let pending = || {
+        (index().is_none() && index_progress().is_some())
+            || (other_index().is_none() && other_index_progress().is_some())
+    };
+    if !pending() {
+        return;
+    }
+    let started = std::time::Instant::now();
+    diag::info!(World, "sandbox: building the prop index before placing props (first run)");
+    while pending() && !canceled() {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    diag::info!(World, "sandbox: prop index ready after {:.1}s", started.elapsed().as_secs_f32());
+}
+
 /// Walks each zone for its soldiers, vehicles and props, a few at once,
 /// counting progress in `building`.
 fn walk_index(
@@ -643,8 +665,17 @@ pub(crate) fn start_donors(
         if here_props.contains(&name) {
             continue;
         }
-        match index.as_deref().and_then(|index| index.source_of_prop(name)) {
-            Some(source) if source.zone != here => lend_from(&source.zone.clone(), vec![name.clone()]),
+        // An MW2 map's copy first, then MW3 and Black Ops (a string of
+        // Christmas lights from Boardwalk).
+        let other = other_index();
+        let source = index
+            .as_deref()
+            .and_then(|index| index.source_of_prop(name))
+            .or_else(|| other.as_deref().and_then(|other| other.source_of_prop(name)));
+        match source {
+            Some(source) if source.zone != here && source.zone != here_key => {
+                lend_from(&source.zone.clone(), vec![name.clone()])
+            }
             Some(_) => {}
             None => report.push(format!("prop library: `{name}` is in no indexed map")),
         }

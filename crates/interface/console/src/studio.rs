@@ -115,6 +115,8 @@ pub(crate) struct Environment {
     pub wind: f32,
     /// 0..1: how deep the snow settles on the ground while it snows.
     pub ground_snow: f32,
+    /// 0..1: the far sky greyed to a low cloud deck.
+    pub overcast: f32,
     pub fog_on: bool,
     /// Distance (units) at which the fog is half way.
     pub fog_distance: f32,
@@ -139,6 +141,7 @@ impl Default for Environment {
             intensity: 0.6,
             wind: 0.2,
             ground_snow: 1.0,
+            overcast: 0.0,
             fog_on: false,
             fog_distance: 2500.0,
             fog_start: 0.0,
@@ -155,14 +158,14 @@ impl Default for Environment {
 
 impl Environment {
     fn is_default_look(&self) -> bool {
-        !self.time_on && !self.fog_on && !self.grade_on && self.weather == Weather::Clear
+        !self.time_on && !self.fog_on && !self.grade_on && self.weather == Weather::Clear && self.overcast <= 0.0
     }
 
     /// `key=value` lines, as saved under Settings/Environment/<map>.txt.
     fn to_text(&self) -> String {
         let c = |v: [f32; 3]| format!("{} {} {}", v[0], v[1], v[2]);
         format!(
-            "time_on={}\nhour={}\ncycle={}\ncycle_minutes={}\nweather={}\nintensity={}\nwind={}\nground_snow={}\nfog_on={}\nfog_distance={}\nfog_start={}\nfog_opacity={}\nfog_color={}\ngrade_on={}\nbrightness={}\ncontrast={}\nsaturation={}\ntint={}\n",
+            "time_on={}\nhour={}\ncycle={}\ncycle_minutes={}\nweather={}\nintensity={}\nwind={}\nground_snow={}\novercast={}\nfog_on={}\nfog_distance={}\nfog_start={}\nfog_opacity={}\nfog_color={}\ngrade_on={}\nbrightness={}\ncontrast={}\nsaturation={}\ntint={}\n",
             self.time_on,
             self.hour,
             self.cycle,
@@ -171,6 +174,7 @@ impl Environment {
             self.intensity,
             self.wind,
             self.ground_snow,
+            self.overcast,
             self.fog_on,
             self.fog_distance,
             self.fog_start,
@@ -204,6 +208,7 @@ impl Environment {
                 "intensity" => env.intensity = f(env.intensity).clamp(0.0, 1.0),
                 "wind" => env.wind = f(env.wind).clamp(-1.0, 1.0),
                 "ground_snow" => env.ground_snow = f(env.ground_snow).clamp(0.0, 1.0),
+                "overcast" => env.overcast = f(env.overcast).clamp(0.0, 1.0),
                 "fog_on" => env.fog_on = b(),
                 "fog_distance" => env.fog_distance = f(env.fog_distance).clamp(50.0, 50000.0),
                 "fog_start" => env.fog_start = f(env.fog_start).clamp(0.0, 20000.0),
@@ -343,6 +348,8 @@ pub(crate) struct Photo {
     /// Frames left before the screenshot is queued (panels are hidden first).
     shot: u8,
     taken: u32,
+    /// The next picture's file name (`photomode shot <name>`).
+    shot_name: Option<String>,
 }
 
 const WEATHER_PARTICLES: usize = 700;
@@ -441,11 +448,11 @@ fn env_path(map: &str) -> std::path::PathBuf {
 
 pub(crate) fn register(registry: &mut ConsoleRegistry) {
     registry.register(crate::CommandSpec::new("env").usage(
-        "env [open|close|reset|save|load|time <0-24|off>|cycle <minutes|off>|weather <clear|rain|storm|snow|blizzard|fog|ash> [intensity]|wind <-1..1>|ground <0..1>|fog <distance|off>] — the Environment panel".to_owned(),
+        "env [open|close|reset|save|load|time <0-24|off>|cycle <minutes|off>|weather <clear|rain|storm|snow|blizzard|fog|ash> [intensity]|wind <-1..1>|ground <0..1>|overcast <0..1>|fog <distance|off>] — the Environment panel; `env save map` writes it into a Sandbox map's file as its default".to_owned(),
     ));
     registry.register(
         crate::CommandSpec::new("photomode")
-            .usage("photomode [on|off|shot|freeze <0|1>|fov <deg>|roll <deg>] — free camera for screenshots".to_owned()),
+            .usage("photomode [on|off|shot [name]|at <x> <y> <z> [yaw] [pitch]|freeze <0|1>|fov <deg>|roll <deg>] — free camera for screenshots (pitch: up is positive)".to_owned()),
     );
     registry.register(crate::CommandSpec::new("timescale").usage("timescale <0..4> — the host's match speed (0 freezes)".to_owned()));
 }
@@ -568,6 +575,13 @@ fn env_command(studio: &mut Studio, args: &[&str], identity: Option<&frame::Laun
             }
             _ => "env ground <0..1>".into(),
         },
+        ["overcast", v] => match v.parse::<f32>() {
+            Ok(v) if v.is_finite() => {
+                env.overcast = v.clamp(0.0, 1.0);
+                format!("overcast sky {:.0}%", env.overcast * 100.0)
+            }
+            _ => "env overcast <0..1>".into(),
+        },
         ["fog", "off"] => {
             env.fog_on = false;
             "fog: the map's own".into()
@@ -584,11 +598,15 @@ fn env_command(studio: &mut Studio, args: &[&str], identity: Option<&frame::Laun
             Some(map) => save_env(studio, &map),
             None => "env save: no map".into(),
         },
+        ["save", "map"] => match current_map(identity) {
+            Some(map) => save_env_to_map(studio, &map),
+            None => "env save map: no map".into(),
+        },
         ["load"] => match current_map(identity) {
             Some(map) => load_env(studio, &map),
             None => "env load: no map".into(),
         },
-        _ => "usage: env [open|close|reset|save|load|time ..|cycle ..|weather ..|wind ..|ground ..|fog ..]".into(),
+        _ => "usage: env [open|close|reset|save [map]|load|time ..|cycle ..|weather ..|wind ..|ground ..|overcast ..|fog ..]".into(),
     }
 }
 
@@ -618,6 +636,45 @@ fn save_env(studio: &mut Studio, map: &str) -> String {
         Ok(()) => format!("environment saved for {map}: loads with the map"),
         Err(e) => format!("env save: {}: {e}", path.display()),
     }
+}
+
+/// Writes the Environment into a Sandbox map's own file
+/// (`settings.environment`), so it is the map's default for everyone who
+/// plays it. Drops this machine's saved override, which would hide it.
+fn save_env_to_map(studio: &mut Studio, zone: &str) -> String {
+    let Some(name) = assets::sandbox::layout::sandbox_map_name(zone) else {
+        return "env save map: only Sandbox maps have a map file".into();
+    };
+    let mut file = match assets::sandbox::layout::load(&name) {
+        Ok(file) => file,
+        Err(e) => return format!("env save map: {e}"),
+    };
+    file.settings.environment = studio
+        .env
+        .to_text()
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+    match assets::sandbox::layout::save(&name, &file) {
+        Ok(path) => {
+            let _ = std::fs::remove_file(env_path(zone));
+            format!("environment saved into {}: the map's default", path.display())
+        }
+        Err(e) => format!("env save map: {e}"),
+    }
+}
+
+/// A Sandbox map's own Environment (`settings.environment` in its file).
+fn map_own_environment(zone: &str) -> Option<Environment> {
+    let name = assets::sandbox::layout::sandbox_map_name(zone)?;
+    let map = assets::sandbox::layout::load(&name).ok()?;
+    let pairs = &map.settings.environment;
+    if pairs.is_empty() {
+        return None;
+    }
+    let text: String = pairs.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
+    Some(Environment::from_text(&text))
 }
 
 fn load_env(studio: &mut Studio, map: &str) -> String {
@@ -651,13 +708,33 @@ fn photo_command(
             studio.photo = None;
             "photo mode off".into()
         }
-        ["shot"] => match studio.photo.as_mut() {
+        ["shot", name @ ..] if name.len() <= 1 => match studio.photo.as_mut() {
             Some(p) => {
-                p.shot = 3;
+                p.shot = 12;
+                p.shot_name = name.first().map(|n| (*n).to_owned());
                 "photo: taking a picture".into()
             }
             None => "photo mode is off".into(),
         },
+        ["at", x, y, z, rest @ ..] if rest.len() <= 2 => {
+            let num = |s: &str| s.parse::<f32>().ok().filter(|v| v.is_finite());
+            let (Some(x), Some(y), Some(z)) = (num(x), num(y), num(z)) else {
+                return "photomode at <x> <y> <z> [yaw] [pitch]".into();
+            };
+            match studio.photo.as_mut() {
+                Some(p) => {
+                    p.position = Vec3::new(x, y, z);
+                    if let Some(yaw) = rest.first().and_then(|v| num(v)) {
+                        p.yaw = yaw.to_radians();
+                    }
+                    if let Some(pitch) = rest.get(1).and_then(|v| num(v)) {
+                        p.pitch = pitch.clamp(-89.0, 89.0).to_radians();
+                    }
+                    format!("photo: camera at {x} {y} {z}")
+                }
+                None => "photo mode is off".into(),
+            }
+        }
         ["freeze", v] => match studio.photo.as_mut() {
             Some(p) => {
                 p.freeze = matches!(*v, "1" | "on" | "true");
@@ -679,7 +756,7 @@ fn photo_command(
             }
             _ => "photomode roll <deg> (photo mode on)".into(),
         },
-        _ => "usage: photomode [on|off|shot|freeze <0|1>|fov <deg>|roll <deg>]".into(),
+        _ => "usage: photomode [on|off|shot [name]|at <x> <y> <z> [yaw] [pitch]|freeze <0|1>|fov <deg>|roll <deg>]".into(),
     }
 }
 
@@ -724,6 +801,7 @@ fn enter_photo(studio: &mut Studio, camera: Option<&Transform>, fov: f32, world:
         settle: 0,
         shot: 0,
         taken: 0,
+        shot_name: None,
     });
     "photo mode on: hold right mouse to fly, wheel zooms, Z/C roll, F12 or Enter takes a picture".into()
 }
@@ -784,7 +862,7 @@ pub(crate) fn drive_photo_mode(
             return;
         }
         if (keys.just_pressed(KeyCode::F12) || keys.just_pressed(KeyCode::Enter)) && photo.shot == 0 {
-            photo.shot = 3;
+            photo.shot = 12;
         }
         if keys.just_pressed(KeyCode::KeyF) {
             photo.freeze = !photo.freeze;
@@ -867,12 +945,13 @@ pub(crate) fn drive_photo_mode(
     // backbuffer is captured.
     if photo.shot > 0 {
         photo.shot -= 1;
-        if photo.shot == 1 {
+        if photo.shot == 10 {
             photo.taken += 1;
             let stamp = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
-            queue.push_line(&format!("screenshot photo_{stamp}_{}", photo.taken));
+            let name = photo.shot_name.take().unwrap_or_else(|| format!("photo_{stamp}_{}", photo.taken));
+            queue.push_line(&format!("screenshot {name} !"));
             studio.status = "picture saved in Screenshots".into();
         }
     }
@@ -895,7 +974,8 @@ pub(crate) fn apply_environment(
     identity: Option<Res<frame::LaunchIdentity>>,
     screen: Option<Res<frame::AppScreen>>,
 ) {
-    let in_game = screen.as_deref().is_some_and(|s| matches!(s, frame::AppScreen::InGame));
+    // The class menu stands over the map too: its look (and snow) shows there.
+    let in_game = screen.as_deref().is_some_and(|s| matches!(s, frame::AppScreen::InGame | frame::AppScreen::ClassSelect));
     let map = current_map(identity.as_deref()).filter(|_| in_game);
     if map != studio.map_key {
         // A new map: its own look again, or what was saved for it.
@@ -909,6 +989,9 @@ pub(crate) fn apply_environment(
             if env_path(map).exists() {
                 let msg = load_env(&mut studio, map);
                 diag::info!(Console, "{msg}");
+            } else if let Some(env) = map_own_environment(map) {
+                diag::info!(Console, "environment from the map file for {map}");
+                studio.env = env;
             } else {
                 studio.env = Environment::default();
             }
@@ -943,7 +1026,10 @@ pub(crate) fn apply_environment(
 
     // Film vision.
     let target = film_target(&env, scene.film_vision, studio.flash);
-    if studio.applied_film != Some(target)
+    // The match intro hands the map's own vision back when the countdown
+    // ends; put the Environment's look back over it.
+    let replaced = target.is_some() && film.as_deref().is_some_and(|film| film.preset() != target);
+    if (studio.applied_film != Some(target) || replaced)
         && let (Some(mut film), Some(glow)) = (film, glow.as_deref())
     {
         let duration = if target.is_none() { 400 } else { 0 };
@@ -1147,7 +1233,8 @@ pub(crate) fn update_weather(
     >,
     mut flash: Query<(&mut BackgroundColor, &mut Visibility), With<LightningFlash>>,
 ) {
-    let in_game = screen.as_deref().is_some_and(|s| matches!(s, frame::AppScreen::InGame));
+    // The class menu stands over the map too: its look (and snow) shows there.
+    let in_game = screen.as_deref().is_some_and(|s| matches!(s, frame::AppScreen::InGame | frame::AppScreen::ClassSelect));
     let fall = studio.env.weather.falls().filter(|_| in_game && studio.env.intensity > 0.0);
     // Snow settles while it snows (a blizzard faster) and melts after.
     let settle = if fall == Some(Fall::Snow) {
@@ -1168,8 +1255,10 @@ pub(crate) fn update_weather(
             if settle > now { (now + rate * dt).min(settle) } else { (now - rate * dt).max(settle) }
         }
     };
-    studio.ground_now = Some(ground);
+    // Out of a match it starts over: a map loads with its snow already down.
+    studio.ground_now = in_game.then_some(ground);
     render_frame::ground_snow::set(ground);
+    render_frame::overcast::set(if in_game { studio.env.overcast } else { 0.0 });
     let flash_alpha = if in_game { studio.flash * 0.28 } else { 0.0 };
     for (mut colour, mut vis) in &mut flash {
         if flash_alpha > 0.005 {
@@ -1425,6 +1514,7 @@ fn environment_panel(
     ui.add_enabled_ui(matches!(env.weather, Weather::Snow | Weather::Blizzard), |ui| {
         ui.add(egui::Slider::new(&mut env.ground_snow, 0.0..=1.0).text("Snow on the ground"));
     });
+    ui.add(egui::Slider::new(&mut env.overcast, 0.0..=1.0).text("Overcast sky"));
     ui.separator();
 
     ui.heading("Fog");
@@ -1477,8 +1567,16 @@ fn environment_panel(
             studio.status = "back to the map's own look".into();
         }
         if let Some(map) = map {
-            if ui.button("Save for this map").on_hover_text("Loads every time this map starts").clicked() {
+            if ui.button("Save for this map").on_hover_text("Loads every time this map starts, on this computer").clicked() {
                 studio.status = save_env(studio, map);
+            }
+            if assets::sandbox::layout::sandbox_map_name(map).is_some()
+                && ui
+                    .button("Save as the map's default")
+                    .on_hover_text("Writes it into the map's file, so everyone who plays the map gets it")
+                    .clicked()
+            {
+                studio.status = save_env_to_map(studio, map);
             }
             if env_path(map).exists() && ui.button("Forget").clicked() {
                 let _ = std::fs::remove_file(env_path(map));
@@ -1513,7 +1611,7 @@ fn photo_panel(ui: &mut egui::Ui, studio: &mut Studio, queue: &mut ConsoleQueue)
     ui.checkbox(&mut photo.show_hud, "Show HUD (H)");
     ui.horizontal(|ui| {
         if ui.button("Take picture (F12)").clicked() {
-            photo.shot = 3;
+            photo.shot = 12;
         }
         if ui.button("Environment…").clicked() {
             queue.push_line("env open");

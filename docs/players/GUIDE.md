@@ -106,6 +106,12 @@ map list the next time the app opens.
 
 A map made from a game's props needs that game installed to play it.
 
+## Hold breath
+
+Scoped in, hold **Shift** (keyboard) or **L3** (controller), the Sprint key, to steady the scope
+for about 4.5 seconds; hold too long and you gasp, and the sway comes back stronger until you let
+go.
+
 ## Movement styles and the grapple
 
 In Sandbox, the spawn menu's **SANDBOX** tab (or the N menu) switches everyone's movement and
@@ -139,13 +145,17 @@ The spawn menu's **SANDBOX** tab has these at the top. They also work in any mat
 
 - **Environment** (`env`): time of day (dawn, noon, dusk, night, or a day cycle of a few
   minutes), weather (rain, storm with lightning, snow, blizzard, fog, ash), fog distance and
-  colour, and brightness, contrast, saturation and tint. Rain and snow stop under roofs.
-  **Save for this map** keeps the settings, which load each time you play that map. Maps keep
+  colour, brightness, contrast, saturation and tint, and an **Overcast sky** slider
+  (`env overcast <0..1>`) that greys the sky to low cloud. Rain and snow stop under roofs.
+  **Save for this map** keeps the settings, which load each time you play that map on this
+  computer. On a Sandbox map, **Save as the map's default** (`env save map`) writes them into the
+  map's own file instead, so everyone who plays it gets them. Maps keep
   their own lighting, so night is a colour grade plus fog, not a new sky.
 - **Photo Mode** (`photomode`): the game slows to a stop. Hold the right mouse button to fly
   (WASD, Q/E down and up, Shift faster), scroll to zoom, Z/C to roll, F to freeze or resume,
   H to hide the HUD, and F12 or Enter to take a picture. Esc leaves. `timescale <0..4>` sets
-  the match speed.
+  the match speed. From the console, `photomode at <x> <y> <z> [yaw] [pitch]` puts the camera
+  at a point and `photomode shot <name>` saves `Screenshots/<name>.png`.
 - **Gun Game: Edit Gun Order** (`gungame open`): pick the guns of the Gun Game ladder, in your
   own order, from every loaded game, or start from a preset (classic, random, one game,
   pistols, snipers). The order is saved and used by every Gun Game you host (`map <map> gun`).
@@ -234,3 +244,35 @@ any map.
 While it snows (Environment panel, or `env weather snow`), snow settles on everything that faces up
 and melts away when it stops. The "Snow on the ground" slider (`env ground <0..1>`) sets how deep
 it gets; `env ground` sets it straight away instead of building up.
+
+### Xmas Nuketown
+
+Black Ops' Nuketown dressed for Christmas: strings of lights and icicles along every roof edge,
+wreaths in the front windows, lights on the hedges and along the fences, the town tree at
+the end of the street, candy canes in the front planters, by the mailboxes and at the town sign,
+presents on the porches and under a tree in each house, porch lights on, decorated yard pines,
+snowmen and lit pines past the backyard fences, and a snowy pine wood all round. Snow covers
+everything outdoors, porches and carports too, but not floors indoors. Some decorations come from
+MW3 and Black Ops maps; without those games they are left out. In **Create Game → Choose
+Map → SANDBOX**, for any mode. Needs Black Ops 1. To move decorations yourself, open it in the
+map editor: load the map and press F6 (or start with `jmod-game editor xmas_nuketown`), drag them
+and save (Ctrl+S).
+
+### Xmas Shipment
+
+Call of Duty 4's Shipment as a snowed-in Christmas shipping depot: strings of lights and icicles
+along the container roofs, strings across the lanes between the middle containers, wreaths on
+the container doors, presents, snowmen and two lit trees up on the container roofs, lights along
+the arena wall, the depot's big tree outside the north fence and a snowy pine wood all round.
+Everything inside the arena hangs on the containers or sits on their roofs, so the lanes, cover
+and sightlines are the original map's. In **Create Game → Choose Map → SANDBOX**, for any mode.
+Needs Call of Duty 4. Some decorations come from MW2, MW3 and Black Ops maps; without those games
+they are left out. Move them yourself in the map editor (F6, or `jmod-game editor xmas_shipment`).
+
+### Xmas Rust
+
+**Sandbox → Xmas Rust** is Rust in winter: snow falling and lying, an overcast sky, a
+decorated tree with presents in the south-west square, candy canes, snowmen, light-strung trees
+and pines where the palms were. Its decorations come from Winter Crash, so they need MW2's DLC
+maps; without them they show as missing models and the map still plays. It is also in **Create Game → Choose Map → SANDBOX**, for any mode.
+A Sandbox map file with `"settings": {"multiplayer": true}` is listed there the same way.

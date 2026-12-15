@@ -13,8 +13,8 @@
 #
 # What goes in, and what never does:
 #   Contents/MacOS/   the launcher, jmod-game, jmod-master
-#   Contents/Resources/Maps/   jmod's starter Sandbox maps, copied into the
-#                     jmod folder's Maps when missing
+#   Contents/Resources/Maps/   jmod's starter Sandbox maps (and Thumbnails/),
+#                     copied into the jmod folder's Maps when missing
 #   Contents/Resources/Licenses/   LICENSE, NOTICE and bundled dependency licences
 #   Contents/Resources/ffmpeg      Future Warfare only, and only with --ffmpeg
 #   No game files (MW2, NX1 or any other), no updater, no checkout paths.
@@ -106,6 +106,11 @@ for app in "jmod" "Future Warfare"; do
   maps="$dst/Contents/Resources/Maps"
   mkdir -p "$maps"
   cp "$HERE/defaults/sandbox/maps/"*.json "$maps/"
+  # Their pictures, seeded into Maps/Thumbnails like the maps.
+  if [ -d "$HERE/defaults/sandbox/maps/Thumbnails" ]; then
+    mkdir -p "$maps/Thumbnails"
+    cp "$HERE/defaults/sandbox/maps/Thumbnails/"*.png "$maps/Thumbnails/"
+  fi
   licenses "$dst/Contents/Resources/Licenses"
   if [ "$app" = "Future Warfare" ] && [ -n "$FFMPEG" ]; then
     cp "$FFMPEG" "$dst/Contents/Resources/ffmpeg"; chmod +x "$dst/Contents/Resources/ffmpeg"

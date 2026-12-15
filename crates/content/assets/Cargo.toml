@@ -21,6 +21,7 @@ asset_model.workspace = true
 outfits.workspace = true
 asset_transport.workspace = true
 asset_world.workspace = true
+render_frame.workspace = true
 weapon_iw4.workspace = true
 fastfile_iw4.workspace = true
 fastfile_nx1.workspace = true

@@ -147,6 +147,9 @@ fn apply_in_place(mut prepared: PreparedMatch, zone: &str, map: SandboxMap) -> P
         apply_changes(clip, changes);
     }
     let list: Vec<HostModel> = host_models::restore_in_place(&mut prepared, set, &whole);
+    if let Some(path) = std::env::var_os("JMOD_DUMP_MAP_LAYOUT") {
+        dump_layout(std::path::Path::new(&path), &geometry, &list);
+    }
     diag::info!(World, "map edits: `{name}` applied to `{zone}` ({} edits)", map.host_edits.len());
     prepared.world.sandbox_source = Some(SandboxSource {
         name,
@@ -480,5 +483,33 @@ mod name_tests {
         for zone in ["t5:mp_cracked", "iw3:mp_crash", "t4:mp_airfield", "iw5:mp_seatown", "t6:mp_raid"] {
             assert_eq!(zone_of(&edits_name(zone)).as_deref(), Some(zone));
         }
+    }
+}
+
+/// Layout aid (`JMOD_DUMP_MAP_LAYOUT=<file>`): the world's faces and the
+/// placed models as JSON, to plan a map's dressing outside the game.
+fn dump_layout(path: &std::path::Path, geometry: &WorldGeometry, models: &[HostModel]) {
+    let faces: Vec<_> = geometry
+        .faces
+        .iter()
+        .zip(&geometry.material)
+        .map(|(tri, material)| {
+            let name = geometry.material_names.get(*material as usize).cloned().unwrap_or_default();
+            serde_json::json!({ "v": tri, "m": name })
+        })
+        .collect();
+    let models: Vec<_> = models
+        .iter()
+        .map(|m| {
+            serde_json::json!({
+                "kind": format!("{:?}", m.kind), "index": m.index, "model": m.model,
+                "origin": m.origin, "angles": m.angles, "scale": m.scale, "mins": m.mins, "maxs": m.maxs,
+            })
+        })
+        .collect();
+    let text = serde_json::json!({ "faces": faces, "models": models }).to_string();
+    match std::fs::write(path, text) {
+        Ok(()) => diag::info!(World, "map layout written to {}", path.display()),
+        Err(error) => diag::warn!(World, "map layout: {error}"),
     }
 }

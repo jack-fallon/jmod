@@ -338,6 +338,9 @@ const OWNER_DROPS: &[(&str, &str)] = &[
     ("iw5", "mp_body_henchmen_assault_d"),
     ("iw5", "mp_body_henchmen_shotgun_a"),
     ("iw5", "body_villain_makarov_prague_escape"),
+    // Call of the Dead's ice-climber zombie: a giant beside a player (its
+    // hitbox stays player-sized), seen on a bot in Xmas Nuketown 2026-12-14.
+    ("t5", "c_zom_snow_camo_fb_zt"),
 ];
 
 /// Sides the owner moved after playtesting.

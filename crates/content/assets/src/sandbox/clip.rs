@@ -140,15 +140,25 @@ pub fn append_props(clip: &mut ClipCollision, props: &mut [PropDef]) {
                 break 'props;
             };
             let (lo, hi) = (lo.map(|v| v * scale), hi.map(|v| v * scale));
+            let boxes: Vec<([f32; 3], [f32; 3])> = if prop.parts.is_empty() {
+                vec![(lo, hi)]
+            } else {
+                prop.parts.iter().map(|(a, b)| (a.map(|v| v * scale), b.map(|v| v * scale))).collect()
+            };
+            if usize::from(brush_index) + boxes.len() > usize::from(u16::MAX) {
+                break 'props;
+            }
             clip.cmodels.push(ClipCmodel {
                 mins: lo,
                 maxs: hi,
                 radius: radius(lo, hi),
                 first_brush: leaf_index,
-                num_brushes: 1,
+                num_brushes: boxes.len() as u16,
             });
-            clip.leafbrushes.push(brush_index);
-            clip.brushes.push(box_brush(lo, hi, PROP_SURFACE_FLAGS));
+            for (n, (a, b)) in boxes.into_iter().enumerate() {
+                clip.leafbrushes.push(brush_index + n as u16);
+                clip.brushes.push(box_brush(a, b, PROP_SURFACE_FLAGS));
+            }
         }
         prop.cmodel = Some(first);
     }

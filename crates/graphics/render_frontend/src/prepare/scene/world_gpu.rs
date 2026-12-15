@@ -369,6 +369,8 @@ pub(crate) fn consume_gpu_load_progress(
     covered: Res<WindowCovered>,
     time: Res<Time<Real>>,
     mut undrawn_since: Local<Option<std::time::Duration>>,
+    mut waiting_since: Local<Option<std::time::Duration>>,
+    mut stuck_logged: Local<bool>,
 ) {
     if let Some(job) = job.as_mut() {
         job.request_pending_shaders(&progress.pending_shaders);
@@ -398,18 +400,39 @@ pub(crate) fn consume_gpu_load_progress(
         demand.overlay_gpu_wait,
         world_gen,
     );
-    let warmed = job_phase_live
+    let warm_but_waiting = job_phase_live
         && progress.warmup.initialized
         && progress.generation == world_gen
         && progress.warmup.ready + progress.warmup.failed == progress.warmup.total
-        && progress.waiting_n == 0
         && progress.working_not_ready == 0;
+    // A pipeline that never leaves the queue (its shader went with an earlier
+    // map) must not hold every later load: once this world's own set is warm
+    // and drawing, a wait that has not moved for a while is let go.
+    let now = time.elapsed();
+    let stuck = if warm_but_waiting && progress.waiting_n > 0 && progress.working_hits > 0 {
+        let since = *waiting_since.get_or_insert(now);
+        let stuck = now.saturating_sub(since) >= STUCK_PIPELINE_WAIT;
+        if stuck && !*stuck_logged {
+            *stuck_logged = true;
+            diag::warn!(
+                World,
+                "world spawn: {} pipeline(s) queued for {:.0}s while this map is warm and drawing; not waiting on them",
+                progress.waiting_n,
+                STUCK_PIPELINE_WAIT.as_secs_f32()
+            );
+        }
+        stuck
+    } else {
+        *waiting_since = None;
+        *stuck_logged = false;
+        false
+    };
+    let warmed = warm_but_waiting && (progress.waiting_n == 0 || stuck);
     // A window that opens already covered (or never gets a drawable) sends no
     // `WindowOccluded`, since winit reports changes only, and draws nothing
     // to hit: once warm-up is whole and nothing has drawn for a while, that
     // is the covered case too.
     let undrawn = warmed && progress.working_hits == 0 && !covered.0;
-    let now = time.elapsed();
     let since = if undrawn { *undrawn_since.get_or_insert(now) } else { now };
     if !undrawn {
         *undrawn_since = None;
@@ -427,6 +450,10 @@ pub(crate) fn consume_gpu_load_progress(
         // whole set is all it can show.
         && (progress.working_hits > 0 || covered.0 || stalled);
 }
+
+/// How long pipelines may sit queued, with the map's own set warm and
+/// drawing, before the load stops waiting on them.
+const STUCK_PIPELINE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// How long a fully warmed world may draw nothing before the wait stops
 /// expecting a frame.

@@ -564,6 +564,7 @@ dependencies = [
  "lighting_iw4",
  "outfits",
  "png",
+ "render_frame",
  "render_material",
  "rustls",
  "rustls-pemfile",

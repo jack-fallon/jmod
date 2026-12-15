@@ -150,7 +150,7 @@ pub fn resolve_stack<'a>(
         .collect()
 }
 
-fn selected_game_map<'a>(maps: &'a [String], setup: Option<&GameSetupDraft>) -> Option<&'a str> {
+fn selected_game_map<'a>(maps: &'a [String], setup: Option<&'a GameSetupDraft>) -> Option<&'a str> {
     if !diag::edition::is_future_warfare() {
         return jmod::selected_game_map(maps, setup);
     }
@@ -709,11 +709,27 @@ fn iw4_usermaps() -> &'static [String] {
 /// The maps Create Game and PLAY list: every discovered map but IW4x's
 /// `zone/dlc` ports of other games' maps (see `is_offered_map`).
 pub(crate) fn offered_maps(menu_maps: &[String]) -> Vec<String> {
-    menu_maps
+    let mut maps: Vec<String> = menu_maps
         .iter()
         .filter(|map| is_offered_map(map))
         .cloned()
-        .collect()
+        .collect();
+    // Sandbox maps made for multiplayer (`settings.multiplayer`).
+    for map in assets::sandbox::layout::multiplayer_maps() {
+        let map = format!("sandbox:{map}");
+        if !maps.contains(&map) {
+            maps.push(map);
+        }
+    }
+    maps
+}
+
+/// The zone a listed map loads as: `sandbox:<name>` is its Sandbox zone.
+pub(crate) fn launch_zone(map: &str) -> String {
+    match map.strip_prefix("sandbox:") {
+        Some(name) => assets::sandbox::layout::sandbox_zone_for_map(name),
+        None => map.to_owned(),
+    }
 }
 
 /// Whether a map is offered. IW4x's `zone/dlc` ports of other games' maps

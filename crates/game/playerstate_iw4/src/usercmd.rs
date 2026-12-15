@@ -50,6 +50,19 @@ pub mod buttons {
 
     pub const BREATH: u32 = 0x2000;
 
+    /// This machine's player is holding the breath button (the local view's
+    /// scope steadies off it; the server never needs it).
+    pub mod local_breath {
+        use core::sync::atomic::{AtomicBool, Ordering};
+        static HELD: AtomicBool = AtomicBool::new(false);
+        pub fn set(held: bool) {
+            HELD.store(held, Ordering::Relaxed);
+        }
+        pub fn held() -> bool {
+            HELD.load(Ordering::Relaxed)
+        }
+    }
+
     pub const FRAG: u32 = 0x4000;
 
     pub const SMOKE: u32 = 0x8000;

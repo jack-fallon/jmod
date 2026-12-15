@@ -705,6 +705,11 @@ pub fn apply_prepared_match(
             care_package_cmodel,
         } = plan;
         let spawn_count = prepared_map.spawns.len();
+        if std::env::var_os("JMOD_LOG_SPAWNS").is_some() {
+            for spawn in &prepared_map.spawns {
+                diag::info!(Sim, "spawn point {} {:?} yaw {}", spawn.classname, spawn.origin, spawn.angles[1]);
+            }
+        }
 
         let facts = std::mem::take(&mut prepared_map.facts);
         let gravity = facts.gravity;

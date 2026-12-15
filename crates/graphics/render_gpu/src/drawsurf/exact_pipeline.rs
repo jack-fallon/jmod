@@ -245,7 +245,7 @@ fn build_port(
     let (shader, created) = match existing {
         Some(shader) => (shader, None),
         None => {
-            let wgsl = super::minecraft_light::hooked(source.wgsl());
+            let wgsl = super::minecraft_light::hooked(source.wgsl(), module.port.vertex_type);
             let Some(shader) = scoped_gpu_build(device, &label, || unsafe {
                 device.create_shader_module(ShaderModuleDescriptor {
                     label: Some(&label),

@@ -1982,7 +1982,11 @@ impl Editor {
         file.blocks = self.blocks.clone();
         file.spawns = self.spawns.clone();
         markers::into_map(&self.markers, &mut file);
+        // The Environment is set in the Environment panel ("Save as the
+        // map's default"), not here: keep what the file has.
+        let environment = std::mem::take(&mut file.settings.environment);
         file.settings = self.settings.clone();
+        file.settings.environment = environment;
         file.host_edits = self.host_edits.clone();
         if let Some(catalog) = catalog.filter(|_| !self.saved_pending) {
             file.props = placed_props(&self.props, catalog, &self.prop_groups, &self.prop_movers, &self.prop_loose);

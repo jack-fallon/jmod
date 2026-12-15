@@ -131,6 +131,18 @@ impl PendingDeathTimelines {
         self.spawn_when_seat_ends.insert(victim);
     }
 
+    /// Whether a death timeline or a queued respawn already covers `id`.
+    pub fn owns(&self, id: ClientId) -> bool {
+        self.by_victim.contains_key(&id)
+            || self.spawn_when_seat_ends.contains(&id)
+            || self.spawn_after.contains(&id)
+    }
+
+    /// A final killcam or the round-end wait holds every dead player.
+    pub fn holding_everyone(&self) -> bool {
+        self.final_kc.is_some() || self.round_end.is_some()
+    }
+
     pub fn on_ordinary_seat_finished(&mut self, viewer: ClientId) {
         if self.spawn_when_seat_ends.remove(&viewer) {
             self.spawn_after.insert(viewer);

@@ -72,6 +72,7 @@ fn extract_gpu_load_progress(
     pipelines: Res<bevy::render::render_resource::PipelineCache>,
     working_set: Res<render_gpu::ColourWorkingSet>,
     warmup: Res<render_gpu::WorldPipelineWarmup>,
+    mut stuck_frames: Local<u32>,
 ) {
     use render_frontend::prepare::scene::world_gpu::{GpuLoadProgress, OverlayWarmup};
 
@@ -97,6 +98,37 @@ fn extract_gpu_load_progress(
     progress.working_failed = working_set.pipeline_failed;
     let pending = std::mem::take(&mut progress.pending_shaders);
     progress.pending_shaders = waiting_pipeline_shaders(&pipelines, pending);
+    log_stuck_pipelines(&pipelines, &mut stuck_frames);
+}
+
+/// Names pipelines that have waited a long time for their shaders: such a
+/// pipeline holds a load's overlay forever (Winter Crash, 2026-12-14).
+fn log_stuck_pipelines(pipelines: &bevy::render::render_resource::PipelineCache, frames: &mut u32) {
+    use bevy::render::render_resource::PipelineDescriptor;
+    if pipelines.waiting_pipelines().next().is_none() {
+        *frames = 0;
+        return;
+    }
+    *frames = frames.saturating_add(1);
+    if *frames != 600 {
+        return;
+    }
+    let waiting: std::collections::HashSet<_> = pipelines.waiting_pipelines().collect();
+    for (index, pipeline) in pipelines.pipelines().enumerate() {
+        if !waiting.contains(&index) {
+            continue;
+        }
+        if let PipelineDescriptor::RenderPipelineDescriptor(desc) = &pipeline.descriptor {
+            diag::warn!(
+                World,
+                "pipeline {index} still waiting after 600 frames: label={:?} vertex={:?} fragment={:?} state={:?}",
+                desc.label,
+                desc.vertex.shader.path(),
+                desc.fragment.as_ref().map(|f| f.shader.path()),
+                pipeline.state
+            );
+        }
+    }
 }
 
 fn waiting_pipeline_shaders(

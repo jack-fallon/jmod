@@ -1,0 +1,2967 @@
+{
+ "title": "Xmas Rust",
+ "host": "mp_rust",
+ "blocks": [],
+ "props": [
+  {
+   "model": "foliage_xmas_tree",
+   "origin": [
+    60,
+    -500,
+    -241.6
+   ],
+   "yaw": 20,
+   "scale": 2.0,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    -25.9,
+    -401.6,
+    -240.5
+   ],
+   "yaw": 201.3,
+   "scale": 1.5,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    -54.2,
+    -433.6,
+    -240.0
+   ],
+   "yaw": 46.4,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    -36.8,
+    -507.4,
+    -240.4
+   ],
+   "yaw": 228.3,
+   "scale": 2.0,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    -40.6,
+    -570.3,
+    -243.8
+   ],
+   "yaw": 29.8,
+   "scale": 2.0,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "giftbox_05",
+   "origin": [
+    5.9,
+    -605.5,
+    -241.8
+   ],
+   "yaw": 286.9,
+   "scale": 1.5,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    60.8,
+    -582.8,
+    -240.5
+   ],
+   "yaw": 159.1,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    85.6,
+    -603.7,
+    -240.4
+   ],
+   "yaw": 79.6,
+   "scale": 2.0,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    127.4,
+    -585.5,
+    -241.9
+   ],
+   "yaw": 120.3,
+   "scale": 1.5,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    157.1,
+    -555.1,
+    -242.9
+   ],
+   "yaw": 95.2,
+   "scale": 1.5,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "giftbox_05",
+   "origin": [
+    149.7,
+    -492.3,
+    -242.0
+   ],
+   "yaw": 8.2,
+   "scale": 2.0,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    176.0,
+    -442.0,
+    -235.4
+   ],
+   "yaw": 125.8,
+   "scale": 1.5,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    135.4,
+    -416.3,
+    -241.3
+   ],
+   "yaw": 19.4,
+   "scale": 2.0,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    93.7,
+    -374.4,
+    -241.9
+   ],
+   "yaw": 257.5,
+   "scale": 2.0,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    36.1,
+    -421.6,
+    -242.3
+   ],
+   "yaw": 107.8,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    233.2,
+    -400.0,
+    -229.6
+   ],
+   "yaw": 120.0,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    60.0,
+    -300.0,
+    -243.5
+   ],
+   "yaw": 180.0,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    -113.2,
+    -400.0,
+    -241.0
+   ],
+   "yaw": 240.0,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    -113.2,
+    -600.0,
+    -255.1
+   ],
+   "yaw": 300.0,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    60.0,
+    -700.0,
+    -240.8
+   ],
+   "yaw": 0.0,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    233.2,
+    -600.0,
+    -237.5
+   ],
+   "yaw": 60.0,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "model": "snowman",
+   "origin": [
+    -200,
+    -390,
+    -242.8
+   ],
+   "yaw": 80,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    -153.0,
+    -412.4,
+    -242.9
+   ],
+   "yaw": 23.3,
+   "scale": 0.75,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    -210.5,
+    -346.2,
+    -241.0
+   ],
+   "yaw": 356.6,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    -229.9,
+    -424.6,
+    -246.5
+   ],
+   "yaw": 339.7,
+   "group": "Snowmen"
+  },
+  {
+   "model": "snowman",
+   "origin": [
+    330,
+    -390,
+    -235.1
+   ],
+   "yaw": 100,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    310.4,
+    -342.9,
+    -235.4
+   ],
+   "yaw": 182.5,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    288.4,
+    -431.6,
+    -232.8
+   ],
+   "yaw": 31.4,
+   "scale": 0.75,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    381.5,
+    -386.2,
+    -232.7
+   ],
+   "yaw": 30.3,
+   "group": "Snowmen"
+  },
+  {
+   "model": "snowman",
+   "origin": [
+    -660,
+    420,
+    -207.3
+   ],
+   "yaw": 0,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    -663.9,
+    466.6,
+    -204.1
+   ],
+   "yaw": 258.8,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    -692.4,
+    384.5,
+    -202.2
+   ],
+   "yaw": 243.6,
+   "scale": 0.75,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    -606.8,
+    396.3,
+    -218.7
+   ],
+   "yaw": 176.6,
+   "group": "Snowmen"
+  },
+  {
+   "model": "snowman",
+   "origin": [
+    -650,
+    1520,
+    -208.1
+   ],
+   "yaw": 350,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    -604.5,
+    1522.6,
+    -218.1
+   ],
+   "yaw": 147.4,
+   "scale": 0.75,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    -673.5,
+    1569.8,
+    -205.8
+   ],
+   "yaw": 14.0,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    -684.8,
+    1471.5,
+    -200.3
+   ],
+   "yaw": 268.0,
+   "group": "Snowmen"
+  },
+  {
+   "model": "snowman",
+   "origin": [
+    1810,
+    1000,
+    -185.4
+   ],
+   "yaw": 180,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    1814.6,
+    1050.2,
+    -182.3
+   ],
+   "yaw": 38.6,
+   "scale": 0.75,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    1760.6,
+    977.0,
+    -198.4
+   ],
+   "yaw": 119.9,
+   "scale": 0.75,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    1857.0,
+    965.6,
+    -187.8
+   ],
+   "yaw": 165.8,
+   "scale": 0.75,
+   "group": "Snowmen"
+  },
+  {
+   "model": "snowman",
+   "origin": [
+    1000,
+    1960,
+    -214.8
+   ],
+   "yaw": 270,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    948.0,
+    1946.1,
+    -213.1
+   ],
+   "yaw": 223.8,
+   "scale": 0.75,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    1024.9,
+    1906.5,
+    -209.3
+   ],
+   "yaw": 281.7,
+   "group": "Snowmen"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    1029.3,
+    2006.1,
+    -224.0
+   ],
+   "yaw": 310.0,
+   "group": "Snowmen"
+  },
+  {
+   "model": "foliage_xmas_tree",
+   "origin": [
+    -690,
+    -430,
+    -265.8
+   ],
+   "yaw": 0,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    -622.0,
+    -446.0,
+    -261.4
+   ],
+   "yaw": 16.5,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    -685.0,
+    -376.0,
+    -254.7
+   ],
+   "yaw": 129.2,
+   "scale": 0.75,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    -757.3,
+    -425.6,
+    -266.5
+   ],
+   "yaw": 72.2,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    -707.4,
+    -484.0,
+    -266.5
+   ],
+   "yaw": 352.7,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "foliage_xmas_tree",
+   "origin": [
+    1830,
+    -430,
+    -190.3
+   ],
+   "yaw": 90,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    1889.6,
+    -392.9,
+    -189.4
+   ],
+   "yaw": 213.9,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    1796.9,
+    -367.5,
+    -188.4
+   ],
+   "yaw": 90.9,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    1766.2,
+    -466.1,
+    -195.4
+   ],
+   "yaw": 17.6,
+   "scale": 0.75,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    1859.2,
+    -476.1,
+    -192.3
+   ],
+   "yaw": 129.6,
+   "scale": 1.5,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "foliage_xmas_tree",
+   "origin": [
+    1830,
+    1990,
+    -199.9
+   ],
+   "yaw": 180,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    1873.1,
+    1936.4,
+    -240
+   ],
+   "yaw": 157.2,
+   "scale": 1.5,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    1871.6,
+    2046.5,
+    -240
+   ],
+   "yaw": 263.6,
+   "scale": 1.5,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    1789.0,
+    2049.0,
+    -204.4
+   ],
+   "yaw": 256.2,
+   "scale": 0.75,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    1776.4,
+    1942.8,
+    -206.1
+   ],
+   "yaw": 65.1,
+   "scale": 1.5,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "foliage_xmas_tree",
+   "origin": [
+    -690,
+    1990,
+    -213.7
+   ],
+   "yaw": 45,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    -692.4,
+    2045.8,
+    -240
+   ],
+   "yaw": 72.9,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    -756.8,
+    1989.8,
+    -204.1
+   ],
+   "yaw": 155.1,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    -693.3,
+    1922.5,
+    -205.6
+   ],
+   "yaw": 293.4,
+   "scale": 0.75,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    -619.3,
+    1990.2,
+    -208.6
+   ],
+   "yaw": 9.7,
+   "scale": 1.5,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "foliage_xmas_tree",
+   "origin": [
+    -710,
+    900,
+    -224.9
+   ],
+   "yaw": 10,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    -733.9,
+    970.0,
+    -211.5
+   ],
+   "yaw": 143.6,
+   "scale": 0.75,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    -761.7,
+    884.8,
+    -212.2
+   ],
+   "yaw": 271.7,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    -697.8,
+    832.3,
+    -220.9
+   ],
+   "yaw": 62.6,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    -645.9,
+    903.9,
+    -233.1
+   ],
+   "yaw": 100.9,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "foliage_xmas_tree",
+   "origin": [
+    1840,
+    520,
+    -195.7
+   ],
+   "yaw": 200,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    1802.1,
+    557.1,
+    -201.7
+   ],
+   "yaw": 312.3,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    1799.9,
+    474.5,
+    -201.7
+   ],
+   "yaw": 321.8,
+   "scale": 0.75,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    1888.9,
+    479.7,
+    -182.9
+   ],
+   "yaw": 165.6,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    1866.5,
+    566.0,
+    -191.6
+   ],
+   "yaw": 137.0,
+   "scale": 1.5,
+   "group": "Pines round the fence"
+  },
+  {
+   "model": "snow_tree_lights01",
+   "origin": [
+    -730,
+    150,
+    -223.1
+   ],
+   "yaw": 30,
+   "group": "Lit trees"
+  },
+  {
+   "model": "snow_tree_lights01",
+   "origin": [
+    -730,
+    1300,
+    -221.4
+   ],
+   "yaw": 200,
+   "group": "Lit trees"
+  },
+  {
+   "model": "snow_tree_lights01",
+   "origin": [
+    1850,
+    1350,
+    -154.4
+   ],
+   "yaw": 120,
+   "group": "Lit trees"
+  },
+  {
+   "model": "snow_tree_lights01",
+   "origin": [
+    720,
+    -500,
+    -231.0
+   ],
+   "yaw": 300,
+   "group": "Lit trees"
+  },
+  {
+   "model": "snow_tree_lights01",
+   "origin": [
+    1320,
+    -480,
+    -212.2
+   ],
+   "yaw": 60,
+   "group": "Lit trees"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    1433.7,
+    1447.5,
+    -240.0
+   ],
+   "yaw": 129.0,
+   "scale": 0.75,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    1418.1,
+    1431.9,
+    -240.0
+   ],
+   "yaw": 130.9,
+   "scale": 0.75,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    1402.5,
+    1416.3,
+    -240.0
+   ],
+   "yaw": 50.7,
+   "scale": 0.75,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    798.0,
+    1184.0,
+    -231.9
+   ],
+   "yaw": 320.3,
+   "scale": 3.0,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    820.0,
+    1184.0,
+    -231.9
+   ],
+   "yaw": 199.0,
+   "scale": 0.75,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    89.7,
+    1767.5,
+    -233.4
+   ],
+   "yaw": 208.0,
+   "scale": 0.75,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    74.1,
+    1751.9,
+    -233.4
+   ],
+   "yaw": 359.4,
+   "scale": 3.0,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    58.5,
+    1736.3,
+    -233.4
+   ],
+   "yaw": 331.5,
+   "scale": 3.0,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    1290.0,
+    124.0,
+    -237.0
+   ],
+   "yaw": 306.5,
+   "scale": 0.75,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    1268.0,
+    124.0,
+    -237.0
+   ],
+   "yaw": 54.6,
+   "scale": 3.0,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    1246.0,
+    124.0,
+    -237.0
+   ],
+   "yaw": 321.0,
+   "scale": 3.0,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    -450.0,
+    1056.0,
+    -234.8
+   ],
+   "yaw": 13.8,
+   "scale": 0.75,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_05",
+   "origin": [
+    -428.0,
+    1056.0,
+    -234.8
+   ],
+   "yaw": 9.9,
+   "scale": 3.0,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_05",
+   "origin": [
+    -102.3,
+    1319.5,
+    -228.9
+   ],
+   "yaw": 159.8,
+   "scale": 3.0,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    -117.9,
+    1303.9,
+    -228.9
+   ],
+   "yaw": 318.6,
+   "scale": 0.75,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    109.5,
+    744.3,
+    -252.0
+   ],
+   "yaw": 203.0,
+   "scale": 0.75,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    93.9,
+    759.9,
+    -252.0
+   ],
+   "yaw": 191.5,
+   "scale": 3.0,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    842.0,
+    1596.0,
+    -238.2
+   ],
+   "yaw": 211.5,
+   "scale": 3.0,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    820.0,
+    1596.0,
+    -238.2
+   ],
+   "yaw": 44.6,
+   "scale": 0.75,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    633.7,
+    -184.5,
+    -231.4
+   ],
+   "yaw": 72.3,
+   "scale": 0.75,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    618.1,
+    -200.1,
+    -231.4
+   ],
+   "yaw": 109.8,
+   "scale": 0.75,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    602.5,
+    -215.7,
+    -231.4
+   ],
+   "yaw": 102.3,
+   "scale": 0.75,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    1453.5,
+    1458.8,
+    -240.0
+   ],
+   "yaw": 45,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    1391.2,
+    1396.5,
+    -240.0
+   ],
+   "yaw": 225,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    776.0,
+    1190.0,
+    -231.9
+   ],
+   "yaw": 180,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    864.0,
+    1190.0,
+    -231.9
+   ],
+   "yaw": 0,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    109.5,
+    1778.8,
+    -233.4
+   ],
+   "yaw": 45,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    47.2,
+    1716.5,
+    -233.4
+   ],
+   "yaw": 225,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    1312.0,
+    118.0,
+    -237.0
+   ],
+   "yaw": 0,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    1224.0,
+    118.0,
+    -237.0
+   ],
+   "yaw": 180,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    -472.0,
+    1062.0,
+    -234.8
+   ],
+   "yaw": 180,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    -384.0,
+    1062.0,
+    -234.8
+   ],
+   "yaw": 0,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    -82.5,
+    1330.8,
+    -228.9
+   ],
+   "yaw": 45,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    -144.8,
+    1268.5,
+    -228.9
+   ],
+   "yaw": 225,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    120.8,
+    724.5,
+    -252.0
+   ],
+   "yaw": 315,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    58.5,
+    786.8,
+    -252.0
+   ],
+   "yaw": 135,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    864.0,
+    1590.0,
+    -238.2
+   ],
+   "yaw": 0,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    776.0,
+    1590.0,
+    -238.2
+   ],
+   "yaw": 180,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    653.5,
+    -173.2,
+    -231.4
+   ],
+   "yaw": 45,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "candy_cane",
+   "origin": [
+    591.2,
+    -235.5,
+    -231.4
+   ],
+   "yaw": 225,
+   "scale": 0.7,
+   "group": "Gifts by the walls"
+  },
+  {
+   "model": "foliage_xmas_tree",
+   "origin": [
+    746,
+    1412,
+    -232.2
+   ],
+   "yaw": 49.7,
+   "scale": 0.32,
+   "group": "Corner trees"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    803.1,
+    1422.1,
+    -232.2
+   ],
+   "yaw": 328.5,
+   "scale": 0.75,
+   "group": "Corner trees"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    787.0,
+    1453.0,
+    -232.2
+   ],
+   "yaw": 16.2,
+   "scale": 3.0,
+   "group": "Corner trees"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    756.1,
+    1469.1,
+    -232.2
+   ],
+   "yaw": 52.3,
+   "scale": 0.75,
+   "group": "Corner trees"
+  },
+  {
+   "model": "foliage_xmas_tree",
+   "origin": [
+    346,
+    1620,
+    -233.0
+   ],
+   "yaw": 238.8,
+   "scale": 0.32,
+   "group": "Corner trees"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    288.9,
+    1609.9,
+    -233.0
+   ],
+   "yaw": 358.5,
+   "scale": 0.75,
+   "group": "Corner trees"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    305.0,
+    1579.0,
+    -233.0
+   ],
+   "yaw": 163.6,
+   "scale": 3.0,
+   "group": "Corner trees"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    335.9,
+    1562.9,
+    -233.0
+   ],
+   "yaw": 231.4,
+   "scale": 0.75,
+   "group": "Corner trees"
+  },
+  {
+   "model": "foliage_xmas_tree",
+   "origin": [
+    1034,
+    1588,
+    -227.5
+   ],
+   "yaw": 219.5,
+   "scale": 0.32,
+   "group": "Corner trees"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    1044.1,
+    1530.9,
+    -227.5
+   ],
+   "yaw": 51.3,
+   "scale": 0.75,
+   "group": "Corner trees"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    1075.0,
+    1547.0,
+    -227.5
+   ],
+   "yaw": 210.3,
+   "scale": 3.0,
+   "group": "Corner trees"
+  },
+  {
+   "model": "giftbox_03",
+   "origin": [
+    1091.1,
+    1577.9,
+    -227.5
+   ],
+   "yaw": 324.4,
+   "scale": 0.75,
+   "group": "Corner trees"
+  },
+  {
+   "model": "giftbox_01",
+   "origin": [
+    600,
+    1060,
+    268.0
+   ],
+   "yaw": 15,
+   "scale": 0.75,
+   "group": "Tower top"
+  },
+  {
+   "model": "giftbox_04",
+   "origin": [
+    625,
+    1078,
+    268.0
+   ],
+   "yaw": 70,
+   "scale": 3.0,
+   "group": "Tower top"
+  },
+  {
+   "model": "giftbox_02",
+   "origin": [
+    585,
+    1085,
+    268.0
+   ],
+   "yaw": 140,
+   "scale": 0.75,
+   "group": "Tower top"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    821.7,
+    -1672.0,
+    -224.3
+   ],
+   "yaw": 308.7,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    816.1,
+    -1733.5,
+    -216.2
+   ],
+   "yaw": 164.0,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    2342.9,
+    -2888.0,
+    -280.8
+   ],
+   "yaw": 237.9,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    -1916.5,
+    -3881.1,
+    -218.3
+   ],
+   "yaw": 240.1,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    754.9,
+    -2963.1,
+    -181.5
+   ],
+   "yaw": 94.6,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    -2067.8,
+    -2885.8,
+    -95.6
+   ],
+   "yaw": 54.9,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    11969.7,
+    -3162.8,
+    -229.9
+   ],
+   "yaw": 273.1,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    11885.8,
+    -3386.0,
+    -229.6
+   ],
+   "yaw": 355.7,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    16764.7,
+    -5624.3,
+    -239.4
+   ],
+   "yaw": 149.2,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    16841.8,
+    -5796.0,
+    -250.0
+   ],
+   "yaw": 290.4,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    17315.2,
+    -5980.2,
+    -186.3
+   ],
+   "yaw": 154.3,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    6536.9,
+    -3336.3,
+    -282.9
+   ],
+   "yaw": 354.5,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    6634.0,
+    -3281.4,
+    -263.2
+   ],
+   "yaw": 43.4,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    8490.6,
+    -4554.5,
+    -271.4
+   ],
+   "yaw": 323.2,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    5974.3,
+    -2382.2,
+    -218.9
+   ],
+   "yaw": 355.1,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    4072.8,
+    -1887.7,
+    -215.4
+   ],
+   "yaw": 188.8,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    4054.5,
+    -1808.0,
+    -195.9
+   ],
+   "yaw": 111.3,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    29923.0,
+    -5512.9,
+    -82.0
+   ],
+   "yaw": 277.0,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    28966.4,
+    -5777.4,
+    -155.1
+   ],
+   "yaw": 83.6,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    25631.2,
+    -5724.4,
+    -62.3
+   ],
+   "yaw": 195.7,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    27512.2,
+    -4705.6,
+    184.6
+   ],
+   "yaw": 261.3,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    25565.5,
+    -5995.2,
+    -130.6
+   ],
+   "yaw": 204.3,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    26487.8,
+    -5938.9,
+    -140.0
+   ],
+   "yaw": 346.3,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    28083.5,
+    -5824.5,
+    -166.2
+   ],
+   "yaw": 209.8,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    26940.3,
+    -6252.0,
+    -239.3
+   ],
+   "yaw": 298.0,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    23021.5,
+    -5658.9,
+    6.3
+   ],
+   "yaw": 271.5,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    16618.6,
+    -3690.5,
+    -15.4
+   ],
+   "yaw": 339.6,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    25412.1,
+    -5943.9,
+    -117.5
+   ],
+   "yaw": 106.9,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    23153.9,
+    -6063.4,
+    -72.8
+   ],
+   "yaw": 285.5,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    24685.1,
+    -1054.3,
+    299.6
+   ],
+   "yaw": 173.2,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    25462.8,
+    -2418.2,
+    458.6
+   ],
+   "yaw": 292.1,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    12013.1,
+    -2910.3,
+    -212.4
+   ],
+   "yaw": 249.4,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    24641.7,
+    -1306.8,
+    282.1
+   ],
+   "yaw": 251.4,
+   "scale": 2.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    24557.8,
+    -1530.0,
+    282.4
+   ],
+   "yaw": 171.2,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    3206.6,
+    -11072.9,
+    -22.7
+   ],
+   "yaw": 138.5,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    6095.6,
+    -7728.2,
+    118.2
+   ],
+   "yaw": 311.3,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    6079.7,
+    -8004.3,
+    60.3
+   ],
+   "yaw": 122.9,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    2686.1,
+    -10593.8,
+    -274.9
+   ],
+   "yaw": 124.1,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    5898.1,
+    -8116.9,
+    58.2
+   ],
+   "yaw": 224.1,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    3270.7,
+    -10528.8,
+    -306.0
+   ],
+   "yaw": 159.8,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    1942.3,
+    -11417.2,
+    107.5
+   ],
+   "yaw": 353.3,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    2635.9,
+    -11130.7,
+    25.0
+   ],
+   "yaw": 328.4,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    3191.9,
+    -10710.6,
+    -253.9
+   ],
+   "yaw": 347.6,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    3255.9,
+    -10865.0,
+    -24.8
+   ],
+   "yaw": 202.0,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    3390.3,
+    -11279.8,
+    35.2
+   ],
+   "yaw": 24.1,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    -777.2,
+    -10399.4,
+    383.2
+   ],
+   "yaw": 282.7,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    -678.9,
+    -10140.8,
+    325.3
+   ],
+   "yaw": 313.9,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    938.3,
+    -9650.3,
+    -225.8
+   ],
+   "yaw": 4.1,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    -471.9,
+    -10088.2,
+    323.2
+   ],
+   "yaw": 151.0,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    1509.3,
+    -11237.4,
+    128.0
+   ],
+   "yaw": 278.8,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    -3021.3,
+    -7246.6,
+    380.0
+   ],
+   "yaw": 93.7,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    1002.7,
+    -9566.7,
+    -196.3
+   ],
+   "yaw": 308.0,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    1265.1,
+    -9647.3,
+    -181.9
+   ],
+   "yaw": 133.2,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    -3135.8,
+    -8061.6,
+    275.2
+   ],
+   "yaw": 56.7,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    -3298.5,
+    -7923.1,
+    277.3
+   ],
+   "yaw": 358.1,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    -3566.3,
+    -7992.4,
+    335.2
+   ],
+   "yaw": 199.9,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    9968.4,
+    -14061.9,
+    -315.2
+   ],
+   "yaw": 13.0,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    8926.6,
+    -13952.9,
+    -273.4
+   ],
+   "yaw": 257.0,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    7880.7,
+    -13479.4,
+    -279.7
+   ],
+   "yaw": 138.8,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    24193.8,
+    -11380.3,
+    -22.7
+   ],
+   "yaw": 187.4,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    24104.2,
+    -11186.4,
+    -24.8
+   ],
+   "yaw": 163.0,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    23780.4,
+    -11778.3,
+    25.0
+   ],
+   "yaw": 158.2,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    24466.0,
+    -11429.7,
+    35.2
+   ],
+   "yaw": 306.9,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    20561.7,
+    -13046.2,
+    325.3
+   ],
+   "yaw": 334.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    20644.0,
+    -13310.3,
+    383.2
+   ],
+   "yaw": 76.8,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    23411.6,
+    -12431.9,
+    107.5
+   ],
+   "yaw": 78.3,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    20692.1,
+    -12876.9,
+    323.2
+   ],
+   "yaw": 6.5,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    22960.1,
+    -12557.8,
+    128.0
+   ],
+   "yaw": 188.9,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    -3013.9,
+    -12976.4,
+    370.8
+   ],
+   "yaw": 274.4,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  },
+  {
+   "model": "foliage_cod5_tree_pine05_sm",
+   "origin": [
+    -3550.2,
+    -13396.9,
+    642.1
+   ],
+   "yaw": 342.0,
+   "scale": 1.5,
+   "group": "Pines for palms"
+  }
+ ],
+ "spawns": [],
+ "pieces": [
+  {
+   "from": [
+    -65536.0,
+    -65536.0,
+    -65536.0
+   ],
+   "to": [
+    65536.0,
+    65536.0,
+    65536.0
+   ],
+   "offset": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  }
+ ],
+ "host_models": true,
+ "settings": {
+  "environment": {
+   "weather": "snow",
+   "intensity": "0.45",
+   "wind": "0.15",
+   "ground_snow": "1",
+   "fog_on": "true",
+   "fog_distance": "2600",
+   "fog_start": "200",
+   "fog_opacity": "0.45",
+   "fog_color": "0.52 0.56 0.62",
+   "grade_on": "true",
+   "brightness": "-0.10",
+   "contrast": "0.75",
+   "saturation": "0.6",
+   "tint": "0.85 0.92 1.05",
+   "overcast": "0.95"
+  },
+  "multiplayer": true
+ },
+ "lights": [
+  {
+   "origin": [
+    60,
+    -500,
+    -110
+   ],
+   "radius": 420,
+   "colour": [
+    1.0,
+    0.78,
+    0.5
+   ],
+   "intensity": 1.6,
+   "group": "Tree outside the south fence"
+  },
+  {
+   "origin": [
+    -690,
+    -430,
+    -175.81420547504268
+   ],
+   "radius": 220,
+   "colour": [
+    1.0,
+    0.82,
+    0.45
+   ],
+   "intensity": 1.2,
+   "group": "Pines round the fence"
+  },
+  {
+   "origin": [
+    1830,
+    -430,
+    -100.2927654976323
+   ],
+   "radius": 220,
+   "colour": [
+    0.35,
+    1.0,
+    0.45
+   ],
+   "intensity": 1.2,
+   "group": "Pines round the fence"
+  },
+  {
+   "origin": [
+    1830,
+    1990,
+    -109.8932775199068
+   ],
+   "radius": 220,
+   "colour": [
+    0.35,
+    1.0,
+    0.45
+   ],
+   "intensity": 1.2,
+   "group": "Pines round the fence"
+  },
+  {
+   "origin": [
+    -690,
+    1990,
+    -123.69048792830262
+   ],
+   "radius": 220,
+   "colour": [
+    0.35,
+    1.0,
+    0.45
+   ],
+   "intensity": 1.2,
+   "group": "Pines round the fence"
+  },
+  {
+   "origin": [
+    -710,
+    900,
+    -134.92381762828165
+   ],
+   "radius": 220,
+   "colour": [
+    1.0,
+    0.82,
+    0.45
+   ],
+   "intensity": 1.2,
+   "group": "Pines round the fence"
+  },
+  {
+   "origin": [
+    1840,
+    520,
+    -105.70082082712574
+   ],
+   "radius": 220,
+   "colour": [
+    0.35,
+    1.0,
+    0.45
+   ],
+   "intensity": 1.2,
+   "group": "Pines round the fence"
+  },
+  {
+   "origin": [
+    746,
+    1412,
+    -162.2
+   ],
+   "radius": 170,
+   "colour": [
+    1.0,
+    0.35,
+    0.3
+   ],
+   "intensity": 1.0,
+   "group": "Corner trees"
+  },
+  {
+   "origin": [
+    346,
+    1620,
+    -163.0
+   ],
+   "radius": 170,
+   "colour": [
+    0.4,
+    1.0,
+    0.5
+   ],
+   "intensity": 1.0,
+   "group": "Corner trees"
+  },
+  {
+   "origin": [
+    1034,
+    1588,
+    -157.5
+   ],
+   "radius": 170,
+   "colour": [
+    1.0,
+    0.82,
+    0.5
+   ],
+   "intensity": 1.0,
+   "group": "Corner trees"
+  }
+ ],
+ "host_edits": [
+  {
+   "kind": "static",
+   "index": 1138,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1139,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1140,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1141,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1142,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1143,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1144,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1145,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1146,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1147,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1148,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1149,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1150,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1151,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1152,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1153,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1154,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1155,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1156,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1157,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1158,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1159,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1160,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1161,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1162,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1163,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1164,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1165,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1166,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1167,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1168,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1169,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1170,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 1171,
+   "model": "foliage_tree_palm_tall_2_static",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 836,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 837,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 838,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 839,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 840,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 841,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 842,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 843,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 844,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 845,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 846,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 847,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 848,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 849,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 850,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 851,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 852,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 853,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 854,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 855,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 856,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 857,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 858,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 859,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 860,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 861,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 862,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 863,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 864,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 865,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 866,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 867,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 868,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 869,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 870,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 871,
+   "model": "foliage_pacific_bushtree02",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 872,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 873,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 874,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 875,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 876,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 877,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 878,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 879,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 880,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 881,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 882,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 883,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 884,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 885,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 886,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 887,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 888,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 889,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 890,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 891,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 892,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 893,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 894,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 895,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 896,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  },
+  {
+   "kind": "static",
+   "index": 897,
+   "model": "foliage_pacific_tropic_shrub01",
+   "hidden": true
+  }
+ ]
+}

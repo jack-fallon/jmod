@@ -43,6 +43,11 @@ pub fn add_runtime_plugins_with_role(app: &mut App, role: RuntimeRole) {
         // Unfocused benchmarks must not inherit the window runner's 60 Hz sleep.
         app.insert_resource(bevy::winit::WinitSettings::continuous());
     }
+    if std::env::var("JMOD_MUTE").is_ok_and(|v| v == "1") {
+        // Silent from the first frame (test windows): nothing plays before
+        // the settings' volume is applied.
+        app.insert_resource(bevy::audio::GlobalVolume::new(bevy::audio::Volume::SILENT));
+    }
     app.add_plugins(AssetPlugin)
         .add_plugins(UiPlugin)
         .add_plugins(ConsolePlugin)
