@@ -105,7 +105,7 @@ says `ssx: grinding at ... (rail true)` and `ssx: off the grind at ...`.
 
 ## Debug panel and animation
 
-`ssx debug` (on by default) adds the rider's state under the controls line:
+`ssx debug` (off by default) adds the rider's state under the controls line:
 ride state and airtime, the input SSX gets, the boost meter, the trick
 phase and type and the last trick, spin and flip angles, score. The body is
 posed in code, turned with SSX's board frame (`alignment`: x the nose, y up),

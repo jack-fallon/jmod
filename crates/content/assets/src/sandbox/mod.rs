@@ -420,10 +420,15 @@ pub(crate) fn build_map(mut prepared: PreparedMatch, name: String, map: layout::
     if !min[0].is_finite() {
         (min, max) = ([-1024.0; 3], [1024.0; 3]);
     }
-    let sky = names
-        .locals_with_prefix("wc/sky")
-        .into_iter()
-        .next()
+    // A zone can hold several skies (Cliffhanger: sky_day, sky_mak1,
+    // sky_night, sky_sp_cliffhanger); the one named for the host is its own.
+    let skies = names.locals_with_prefix("wc/sky");
+    let stem = map.host.rsplit(':').next().unwrap_or(&map.host).to_ascii_lowercase();
+    let sky = skies
+        .iter()
+        .copied()
+        .find(|&material| names.name(material).to_ascii_lowercase().contains(&stem))
+        .or_else(|| skies.first().copied())
         .map(|material| {
             let mut style = style_for(&host, &names, material, sun as u8);
             style.casts_sun_shadow = false;

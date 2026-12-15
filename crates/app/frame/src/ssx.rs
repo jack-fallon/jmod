@@ -67,8 +67,8 @@ impl Default for SsxMode {
             script_keys: Vec::new(),
             hud: String::new(),
             launch: false,
-            // On while SSX is new.
-            debug: true,
+            // Off for players; `ssx debug` shows it.
+            debug: false,
             trick: String::new(),
             trick_points: 0,
             landed: None,
