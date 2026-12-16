@@ -4,9 +4,8 @@
 //! the chosen outfits' models are borrowed when a map loads
 //! ([`set_appearance_wardrobe`]).
 //!
-//! MW2 has its soldier index; MW3 and Black Ops share a second one. COD4,
-//! WaW and Black Ops II bodies stay in the compatibility report with the
-//! reason they are not offered.
+//! MW2 has its soldier index; MW3, Black Ops, COD4, WaW and Black Ops II
+//! share a second one.
 
 use std::sync::{Arc, Mutex};
 
@@ -135,9 +134,7 @@ impl OutfitCatalog {
 /// Why a game's records cannot be offered yet, if they cannot.
 fn lane_gap(game: &str) -> Option<&'static str> {
     match game {
-        "iw4" | "iw5" | "t5" => None,
-        "iw3" | "t4" => Some("no wearable capture for this game's native models yet"),
-        "t6" => Some("faction-kit capture only; no requested-outfit capture yet"),
+        "iw4" | "iw5" | "t5" | "iw3" | "t4" | "t6" => None,
         _ => Some("unknown game"),
     }
 }
@@ -171,7 +168,7 @@ fn build(
                 .iter()
                 .filter(|zone| zone.zone.starts_with(&prefix))
                 .filter(|zone| zone.names.iter().any(|n| n == record.model))
-                .min_by_key(|zone| zone.bytes)
+                .min_by_key(|zone| (!zone.lends_head_for(record.model), zone.bytes))
         });
         row.zone = source.map(|zone| zone.zone.clone());
         row.status = if let Some(gap) = lane_gap(record.game) {

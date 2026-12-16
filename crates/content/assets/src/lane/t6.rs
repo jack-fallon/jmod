@@ -1371,20 +1371,80 @@ fn capture_bodies(
     materials: &mut asset_material::MaterialCatalog,
     report: &mut Vec<String>,
 ) -> Result<asset_model::BodyMeshBuild, String> {
-    use asset_core::WalkLocalMaterialIndex;
+    let names: Vec<String> = [kits.allies.as_ref(), kits.axis.as_ref()]
+        .into_iter()
+        .flatten()
+        .map(|kit| kit.body.clone())
+        .collect();
+    let mut bodies =
+        capture_named_bodies(path, factions, shared, ipaks, &names, true, materials, report)?;
+    bodies.set_kits(kits);
+    materials.resolve_technique_set_edges();
+    Ok(bodies)
+}
+
+/// The named soldier models (bodies and heads) of `factions`, each with its
+/// materials linked into `materials` and their images decoded. `strict`
+/// fails on the first model that cannot be captured; otherwise it is left
+/// out and reported.
+#[allow(clippy::too_many_arguments)]
+fn capture_named_bodies(
+    path: &Path,
+    factions: &[fastfile_t6::ZoneLoad],
+    shared: &[fastfile_t6::ZoneLoad],
+    ipaks: &[asset_transport::IPak],
+    names: &[String],
+    strict: bool,
+    materials: &mut asset_material::MaterialCatalog,
+    report: &mut Vec<String>,
+) -> Result<asset_model::BodyMeshBuild, String> {
     let mut bodies = asset_model::BodyMeshBuild::default();
     let zones: Vec<_> = factions.iter().chain(shared).collect();
     let mut decoded = DecodedTextures::new();
     let mut techsets = BTreeMap::new();
     let mut bound = BTreeMap::new();
-    for kit in [kits.allies.as_ref(), kits.axis.as_ref()]
-        .into_iter()
-        .flatten()
-    {
-        let name = &kit.body;
+    for name in names {
         if bodies.get(name).is_some() {
             continue;
         }
+        let captured = capture_one_body(
+            path,
+            factions,
+            &zones,
+            ipaks,
+            name,
+            strict,
+            &mut decoded,
+            &mut techsets,
+            &mut bound,
+            materials,
+            report,
+        );
+        match captured {
+            Ok(skel) => bodies.insert_captured(skel, Some(materials)),
+            Err(error) if strict => return Err(error),
+            Err(error) => report.push(error),
+        }
+    }
+    Ok(bodies)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn capture_one_body(
+    path: &Path,
+    factions: &[fastfile_t6::ZoneLoad],
+    zones: &[&fastfile_t6::ZoneLoad],
+    ipaks: &[asset_transport::IPak],
+    name: &String,
+    strict: bool,
+    decoded: &mut DecodedTextures,
+    techsets: &mut BTreeMap<String, asset_material::t6_techset::T6TechniqueSet>,
+    bound: &mut BTreeMap<String, asset_core::WalkLocalMaterialIndex>,
+    materials: &mut asset_material::MaterialCatalog,
+    report: &mut Vec<String>,
+) -> Result<asset_model::ModelSkel, String> {
+    use asset_core::WalkLocalMaterialIndex;
+    {
         let (load, asset, model) = factions
             .iter()
             .find_map(|load| {
@@ -1396,81 +1456,92 @@ fn capture_bodies(
             .ok_or_else(|| format!("T6 body {name}: model missing"))?;
         let mut rows = Vec::with_capacity(model.surface_count());
         for surface in 0..model.surface_count() {
-            let slot = model
-                .material_slot(surface)
-                .ok_or("T6 body material slot missing")?;
-            let material = load
-                .asset_in(asset, slot)
-                .ok_or("T6 body material missing")?;
-            let raw_name =
-                header_str(load, &material.header, 0).ok_or("T6 body material name missing")?;
-            let material_name = asset_core::AssetRef::bare_name(raw_name);
-            if let Some(&row) = bound.get(material_name) {
-                rows.push(Some(row));
-                continue;
-            }
-            let address = load
-                .blocks
-                .ptr_at(slot)
-                .map_err(|e| format!("T6 body material pointer: {e:?}"))?
-                .ok_or("T6 body material null")?;
-            let (material_load, material) = if raw_name.starts_with(',') {
-                zones
-                    .iter()
-                    .find_map(|zone| {
-                        zone.assets
-                            .iter()
-                            .find(|asset| {
-                                asset.ty == fastfile_t6::AssetType::Material
-                                    && header_str(zone, &asset.header, 0) == Some(material_name)
-                            })
-                            .map(|asset| (*zone, asset))
-                    })
-                    .ok_or_else(|| {
-                        format!("T6 body material {material_name}: definition missing")
-                    })?
-            } else {
-                (load, material)
-            };
-            let native = capture_native(
-                material_load,
-                &zones,
-                address,
-                material,
-                ColourMapAlpha::Mask,
-                ipaks,
-                &mut decoded,
-                &mut techsets,
-                report,
-            )
-            .ok_or_else(|| format!("T6 body material {material_name}: native capture failed"))?;
-            let set = &techsets[&native.technique_set];
-            let (draw, state) = native_draw(&native, set);
-            materials.link_t6_technique_set(set, draw, report);
-            let seed = native_material_seed(
-                path,
-                material_name,
-                material,
-                &set.name,
-                false,
-                draw,
-                materials,
-                material_load,
-            )?;
-            let row = materials
-                .t6_material(
-                    seed,
-                    material_name,
-                    set,
-                    &native.textures,
-                    native.constants,
-                    state,
-                    draw,
+            let row = (|| -> Result<WalkLocalMaterialIndex, String> {
+                let slot = model
+                    .material_slot(surface)
+                    .ok_or("T6 body material slot missing")?;
+                let material = load
+                    .asset_in(asset, slot)
+                    .ok_or("T6 body material missing")?;
+                let raw_name =
+                    header_str(load, &material.header, 0).ok_or("T6 body material name missing")?;
+                let material_name = asset_core::AssetRef::bare_name(raw_name);
+                if let Some(&row) = bound.get(material_name) {
+                    return Ok(row);
+                }
+                let address = load
+                    .blocks
+                    .ptr_at(slot)
+                    .map_err(|e| format!("T6 body material pointer: {e:?}"))?
+                    .ok_or("T6 body material null")?;
+                let (material_load, material) = if raw_name.starts_with(',') {
+                    zones
+                        .iter()
+                        .find_map(|zone| {
+                            zone.assets
+                                .iter()
+                                .find(|asset| {
+                                    asset.ty == fastfile_t6::AssetType::Material
+                                        && header_str(zone, &asset.header, 0) == Some(material_name)
+                                })
+                                .map(|asset| (*zone, asset))
+                        })
+                        .ok_or_else(|| {
+                            format!("T6 body material {material_name}: definition missing")
+                        })?
+                } else {
+                    (load, material)
+                };
+                let native = capture_native(
+                    material_load,
+                    zones,
+                    address,
+                    material,
+                    ColourMapAlpha::Mask,
+                    ipaks,
+                    decoded,
+                    techsets,
+                    report,
                 )
-                .ok_or("T6 body material link failed")?;
-            let row = WalkLocalMaterialIndex::from_walk(row);
-            bound.insert(material_name.to_owned(), row);
-            rows.push(Some(row));
+                .ok_or_else(|| format!("T6 body material {material_name}: native capture failed"))?;
+                let set = &techsets[&native.technique_set];
+                let (draw, state) = native_draw(&native, set);
+                materials.link_t6_technique_set(set, draw, report);
+                let seed = native_material_seed(
+                    path,
+                    material_name,
+                    material,
+                    &set.name,
+                    false,
+                    draw,
+                    materials,
+                    material_load,
+                )?;
+                let row = materials
+                    .t6_material(
+                        seed,
+                        material_name,
+                        set,
+                        &native.textures,
+                        native.constants,
+                        state,
+                        draw,
+                    )
+                    .ok_or("T6 body material link failed")?;
+                let row = WalkLocalMaterialIndex::from_walk(row);
+                bound.insert(material_name.to_owned(), row);
+                Ok(row)
+            })();
+            match row {
+                Ok(row) => rows.push(Some(row)),
+                // A donor body keeps its other surfaces (a missing eye
+                // material leaves the eye undrawn).
+                Err(error) if !strict => {
+                    report.push(format!("T6 body {name}: {error}; surface left undrawn"));
+                    rows.push(None);
+                }
+                Err(error) => return Err(error),
+            }
         }
         let skel = asset_model::capture_model_skel_t6(model, |surface| rows[surface])
             .ok_or_else(|| format!("T6 body {name}: skeleton capture failed"))?;
@@ -1480,11 +1551,121 @@ fn capture_bodies(
             skel.positions.len(),
             skel.surface_materials.len()
         ));
-        bodies.insert_captured(skel, Some(materials));
+        Ok(skel)
     }
-    bodies.set_kits(kits);
-    materials.resolve_technique_set_edges();
-    Ok(bodies)
+}
+
+/// Walks a Black Ops II zone (a faction zone or a Zombies map) for its
+/// soldiers alone, for the Sandbox skin index and donors: every wearable
+/// body and head's name, and the ones `keep` wants with their materials
+/// linked and images decoded.
+pub(crate) fn walk_soldier_donor_t6(
+    path: &Path,
+    seed: asset_material::MaterialCatalog,
+    keep: &dyn Fn(&str) -> bool,
+) -> Result<super::iw4::SoldierDonor, String> {
+    let started = std::time::Instant::now();
+    let image = asset_transport::open_t6_zone(path).map_err(|error| format!("open: {error:?}"))?;
+    let (load, walked) = fastfile_t6::load_zone(schema()?, &image.bytes, |_, ty| {
+        ty != fastfile_t6::AssetType::SoundBank
+    });
+    drop(image);
+    let mut report = vec![match &walked {
+        Ok(_) => format!("walked {} assets", load.assets.len()),
+        Err(error) => format!("walk stopped after {} assets — {error:?}", load.assets.len()),
+    }];
+    // Every soldier model, without materials: enough to tell which can be worn.
+    let mut found = asset_model::BodyMeshBuild::default();
+    for asset in &load.assets {
+        let Some(model) = asset_model::T6Model::new(&load, asset) else {
+            continue;
+        };
+        let Some(name) = model.name() else {
+            continue;
+        };
+        if name.starts_with(',') || asset_model::model_kind(name) != Some(asset_model::ModelKind::Soldier) {
+            continue;
+        }
+        if let Some(skel) = asset_model::capture_model_skel_t6(model, |_| None) {
+            found.insert(skel);
+        }
+    }
+    let names: Vec<String> = found
+        .wearable_bodies()
+        .into_iter()
+        .chain(found.wearable_heads())
+        .map(str::to_owned)
+        .collect();
+    drop(found);
+    let wanted: Vec<String> = names.iter().filter(|name| keep(name)).cloned().collect();
+    let mut materials = seed;
+    let mut bodies = Vec::new();
+    if !wanted.is_empty() {
+        // Materials a zone names by stub are defined in the shared zones.
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let shared_names = if stem.starts_with("zm_") || stem.contains("_zm") {
+            ["code_post_gfx_zm.ff", "common_zm.ff"]
+        } else {
+            ["code_post_gfx_mp.ff", "common_mp.ff"]
+        };
+        // A Zombies mode zone (`so_zclassic_zm_prison`) names its map's
+        // materials too.
+        let map_zone = stem
+            .strip_prefix("so_")
+            .and_then(|rest| rest.split_once("_zm_"))
+            .map(|(_, map)| format!("zm_{map}.ff"));
+        let shared: Vec<fastfile_t6::ZoneLoad> = shared_names
+            .into_iter()
+            .map(str::to_owned)
+            .chain(map_zone)
+            .filter_map(|name| {
+                let image = asset_transport::open_t6_zone(path.with_file_name(&name)).ok()?;
+                let (load, result) = fastfile_t6::load_zone(schema().ok()?, &image.bytes, |_, ty| {
+                    ty != fastfile_t6::AssetType::SoundBank
+                });
+                if let Err(error) = result {
+                    report.push(format!("shared zone {name}: {error:?}"));
+                }
+                Some(load)
+            })
+            .collect();
+        let ipaks = open_ipaks(path, &mut report);
+        let factions = vec![load];
+        let mut build = capture_named_bodies(
+            path,
+            &factions,
+            &shared,
+            &ipaks,
+            &wanted,
+            false,
+            &mut materials,
+            &mut report,
+        )?;
+        materials.resolve_technique_set_edges();
+        bodies = build.take_where(|_| true);
+        let keep_materials: std::collections::HashSet<String> = bodies
+            .iter()
+            .flat_map(|(_, entry)| entry.material_keys.iter().flatten())
+            .map(|key| key.name.as_str().to_owned())
+            .collect();
+        materials.retain_materials(|material| keep_materials.contains(material.name.as_str()));
+        report.push(format!(
+            "{} bodies, {} materials; total {:.0}ms",
+            bodies.len(),
+            materials.materials.len(),
+            started.elapsed().as_secs_f32() * 1000.0
+        ));
+    }
+    Ok(super::iw4::SoldierDonor {
+        bodies,
+        materials,
+        names,
+        vehicles: Vec::new(),
+        props: Vec::new(),
+        models: Vec::new(),
+        arms: asset_model::FpvMeshBuild::default(),
+        report,
+    })
 }
 
 fn map_teams(

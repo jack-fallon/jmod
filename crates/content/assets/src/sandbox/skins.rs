@@ -343,10 +343,11 @@ fn save_index(index: &SkinIndex, path: &Path, what: &str) {
     }
 }
 
-// MW3 and Black Ops soldiers: a second index beside MW2's (whose file and
-// version stay as they are), keyed `iw5:<stem>` / `t5:<stem>`, for the
-// outfits those games add to Create a Class.
-const OTHER_INDEX_VERSION: u32 = 1;
+// Every other game's soldiers (MW3, Black Ops, COD4, World at War, Black
+// Ops II): a second index beside MW2's (whose file and version stay as they
+// are), keyed `iw5:<stem>`, `t5:<stem>`, `iw3:<stem>`, `t4:<stem>`,
+// `t6:<stem>`, for the outfits those games add to Create a Class.
+const OTHER_INDEX_VERSION: u32 = 2;
 static OTHER_INDEX: RwLock<Option<Arc<SkinIndex>>> = RwLock::new(None);
 static OTHER_BUILDING: Mutex<Option<(usize, usize)>> = Mutex::new(None);
 
@@ -383,12 +384,32 @@ pub fn source_in(game: &str, name: &str) -> Option<IndexedZone> {
         .iter()
         .filter(|zone| zone.zone.starts_with(&prefix))
         .filter(|zone| zone.names.iter().chain(&zone.vehicles).any(|n| n == name))
-        .min_by_key(|zone| zone.bytes)
+        .min_by_key(|zone| (!zone.lends_head_for(name), zone.bytes))
         .cloned()
 }
 
-/// Every MW3 and Black Ops zone that can hold characters: multiplayer maps,
-/// campaign levels, Spec Ops and Zombies, each stem once per game.
+impl IndexedZone {
+    /// Whether a body worn from this zone comes with a head: it has its own,
+    /// or the zone has one that goes with it (a World at War honor guard
+    /// is in Nacht der Untoten with only Marine heads).
+    pub fn lends_head_for(&self, body: &str) -> bool {
+        if !asset_model::is_wearable_body(body) || asset_model::body_has_own_head(body) {
+            return true;
+        }
+        let heads: Vec<&str> = self
+            .names
+            .iter()
+            .map(String::as_str)
+            .filter(|name| asset_model::is_soldier_head(name))
+            .collect();
+        asset_model::head_for_body(body, &heads).is_some()
+    }
+}
+
+/// Every other game's zone that can hold characters: multiplayer maps,
+/// campaign levels, Spec Ops and Zombies, each stem once per game. Black Ops
+/// II keeps its multiplayer soldiers in faction zones (`faction_seals_mp`),
+/// so its maps are left out; its Zombies maps carry their own cast.
 fn other_indexed_zones(root: &crate::GamesRoot) -> Vec<(String, PathBuf, bool)> {
     const NOT_MAPS: &[&str] = &[
         "localized_", "code_", "common", "patch", "ui", "frontend", "en_", "dlc", "terminal",
@@ -419,11 +440,14 @@ fn other_indexed_zones(root: &crate::GamesRoot) -> Vec<(String, PathBuf, bool)> 
             let game = match crate::zone_game_for_path(&path) {
                 Some(crate::ZoneGame::Iw5) => "iw5",
                 Some(crate::ZoneGame::T5) => "t5",
+                Some(crate::ZoneGame::Iw3) => "iw3",
+                Some(crate::ZoneGame::T4) => "t4",
+                Some(crate::ZoneGame::T6) if t6_soldier_zone(&stem) => "t6",
                 _ => continue,
             };
             let key = format!("{game}:{stem}");
             if !out.iter().any(|(k, _, _)| *k == key) {
-                let campaign = !stem.starts_with("mp_");
+                let campaign = !stem.starts_with("mp_") && !stem.starts_with("faction_");
                 out.push((key, path, campaign));
             }
         }
@@ -432,7 +456,18 @@ fn other_indexed_zones(root: &crate::GamesRoot) -> Vec<(String, PathBuf, bool)> 
     out
 }
 
-/// Builds the MW3 and Black Ops index on background threads unless it
+/// A Black Ops II zone with soldiers of its own: a faction zone, a Zombies
+/// map (not its patch, streaming `gump` or preallocation zones), or a
+/// Zombies mode zone (`so_zclassic_zm_transit`: Transit's and Buried's
+/// cast live there, not in the map).
+fn t6_soldier_zone(stem: &str) -> bool {
+    (stem.starts_with("faction_") && stem.ends_with("_mp"))
+        || stem.starts_with("so_z")
+        || (stem.starts_with("zm_")
+            && !["_patch", "_gump", "prealloc"].iter().any(|part| stem.contains(part)))
+}
+
+/// Builds the other games' index on background threads unless it
 /// exists or is being built.
 pub fn build_other_index_in_background() {
     if other_index().is_some() {
@@ -565,6 +600,9 @@ pub(crate) fn start_donors(
     let here_key = match crate::zone_game_for_path(zone_ff) {
         Some(crate::ZoneGame::Iw5) => format!("iw5:{here}"),
         Some(crate::ZoneGame::T5) => format!("t5:{here}"),
+        Some(crate::ZoneGame::Iw3) => format!("iw3:{here}"),
+        Some(crate::ZoneGame::T4) => format!("t4:{here}"),
+        Some(crate::ZoneGame::T6) => format!("t6:{here}"),
         _ => format!("iw4:{here}"),
     };
     let here = format!("iw4:{here}");

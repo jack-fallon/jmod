@@ -1467,6 +1467,13 @@ pub(crate) fn walk_soldier_donor_with_arms(
     keep: &dyn Fn(&str) -> bool,
     arms_for: &[String],
 ) -> Result<SoldierDonor, String> {
+    match crate::zone_game_for_path(path) {
+        Some(ZoneGame::Iw3 | ZoneGame::T4) => {
+            return super::iw3::walk_soldier_donor_iw3(path, seed, keep);
+        }
+        Some(ZoneGame::T6) => return super::t6::walk_soldier_donor_t6(path, seed, keep),
+        _ => {}
+    }
     let started = std::time::Instant::now();
     let image = crate::open_zone_shared(path).map_err(|error| format!("open: {error}"))?;
     let mut sink = ZoneWalkSink::default();

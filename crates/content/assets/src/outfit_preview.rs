@@ -175,8 +175,11 @@ fn load(key: &str) -> Result<PreviewMesh, String> {
                             .filter_map(|texture| materials.images.get(texture.image?))
                             .filter(|image| image.width > 0 && image.decoded.is_some())
                     };
+                    // Black Ops II skin binds a rim mask (`_m`, `rim_mask`)
+                    // as a colour map ahead of its real one.
+                    let mask = |name: &str| name.ends_with("_flir") || name.ends_with("_m") || name.contains("mask");
                     let image = colors()
-                        .find(|image| !image.name.as_str().ends_with("_flir"))
+                        .find(|image| !mask(image.name.as_str()))
                         .or_else(|| colors().next())
                         .and_then(|image| image.decoded.as_ref())?;
                     let (width, height, rgba) = asset_material::decoded_image_top_level_rgba8(image).ok()?;

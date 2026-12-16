@@ -51,6 +51,7 @@ pub fn model_kind(name: &str) -> Option<ModelKind> {
         || name.contains("_mp_body_")
         || name.contains("_mp_head_")
         || crate::soldiers::is_t5_character(name)
+        || crate::soldiers::is_t4_character(name)
     {
         Some(ModelKind::Soldier)
     } else {

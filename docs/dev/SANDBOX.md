@@ -784,6 +784,15 @@ A donor costs its zone's walk in parallel with the map's: 0.15 s (Spec Ops) to 5
 The resident map is reused only for the same wardrobe. Campaign maps without multiplayer
 bodies take their own soldiers as team kits.
 
+Other games' soldiers come from a second index (`Data/sandbox/outfit_index_other.json`, version 2:
+MW3, Black Ops, COD4, World at War and Black Ops II, ~40 s once) and are worn as `game:body`
+(`sandbox skin t6:c_zom_tomb_dempsey_fb`). COD4 and WaW zones are walked by
+`lane::iw3::walk_soldier_donor_iw3` (soldier models only; WaW's `char_*` names), Black Ops II by
+`lane::t6::walk_soldier_donor_t6`: its multiplayer soldiers live in `faction_*_mp` zones, Transit's
+and Buried's cast in the `so_z*` mode zones, which borrow their map zone's materials. WaW keeps no
+player models in its multiplayer zones; its outfits come from the campaign and
+Zombies zones. A body is borrowed from the smallest zone that also has a head for it.
+
 Campaign skeletons lack multiplayer's `pelvis`, `torso_stabilizer`, `back_low` and `back_mid`;
 played with multiplayer animations their torso folded backwards. `DObj` now evaluates those
 tracks as virtual bones and composes them into `j_mainroot`, `j_spinelower`, `j_spineupper`

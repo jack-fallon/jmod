@@ -3006,8 +3006,13 @@ fn skin_command(
                 }
             )
         }
-        // An MW3 or Black Ops outfit (`iw5:body`), from that games' index.
-        Some(want) if want.split_once(':').is_some_and(|(game, _)| matches!(game, "iw5" | "t5")) => {
+        // Another game's outfit (`iw5:body`, `t6:body`), from the other
+        // games' index.
+        Some(want)
+            if want
+                .split_once(':')
+                .is_some_and(|(game, _)| matches!(game, "iw5" | "t5" | "iw3" | "t4" | "t6")) =>
+        {
             let (game, name) = want.split_once(':').unwrap_or_default();
             let name = name.to_owned();
             let here = bodies.map(|bodies| bodies.wearable_bodies()).unwrap_or_default();

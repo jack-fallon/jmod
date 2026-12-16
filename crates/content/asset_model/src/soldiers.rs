@@ -307,6 +307,9 @@ fn arms_overlap(name: &str, body: &str, body_tokens: &[&str], body_class: &[&str
 /// of its name (`mp_body_ally_sniper_ghillie_urban` →
 /// `head_allies_sniper_ghillie_urban`), if any word is shared.
 pub fn head_for_body(body: &str, heads: &[&str]) -> Option<String> {
+    if body.starts_with("char_") {
+        return t4_head_for_body(body, heads);
+    }
     choose_head(body, heads, classify(body)).or_else(|| {
         let words = |name: &str| -> Vec<String> {
             name.split('_')
@@ -329,7 +332,51 @@ pub fn head_for_body(body: &str, heads: &[&str]) -> Option<String> {
 }
 
 pub fn is_soldier_head(name: &str) -> bool {
-    is_head_model(name) || (is_t5_character(name) && name.contains("_head"))
+    is_head_model(name)
+        || (is_t5_character(name) && name.contains("_head"))
+        // `char_ger_honorgd_headgear1` is a hat, not a head.
+        || (is_t4_character(name) && name.contains("_head") && !name.contains("_headgear"))
+}
+
+/// A World at War head for `body`: one of its faction (`ger`, `jap`,
+/// `usa`, `rus`), sharing the most words of its unit and class
+/// (`raider`, `assault`); numbers, `char`, `player` and the `bodyN` /
+/// `headN` words don't count.
+fn t4_head_for_body(body: &str, heads: &[&str]) -> Option<String> {
+    let words = |name: &str| -> Vec<String> {
+        name.split('_')
+            .filter(|word| {
+                !word.is_empty()
+                    && !word.chars().all(|c| c.is_ascii_digit())
+                    && !matches!(*word, "char" | "player" | "fullbody")
+                    && !word.starts_with("body")
+                    && !word.starts_with("head")
+            })
+            .map(str::to_owned)
+            .collect()
+    };
+    let body_words = words(body);
+    let faction = body_words.first()?.clone();
+    heads
+        .iter()
+        .filter(|head| head.starts_with("char_") && is_soldier_head(head))
+        .filter_map(|head| {
+            let head_words = words(head);
+            (head_words.first() == Some(&faction)).then(|| {
+                let shared = head_words.iter().filter(|word| body_words.contains(word)).count();
+                (shared, *head)
+            })
+        })
+        .max_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(a.1)))
+        .map(|(_, head)| head.to_owned())
+}
+
+/// A World at War character part: `char_usa_raider_player_body_assault`,
+/// `char_ger_hnrgd_player_head_smg`, or a body with its head built in
+/// (`char_ger_honorgd_fullbody`).
+pub fn is_t4_character(name: &str) -> bool {
+    name.starts_with("char_")
+        && (name.contains("_body") || name.contains("_head") || name.contains("fullbody"))
 }
 
 /// A Black Ops campaign or zombies character part: `c_cub_rebels_body1`,
@@ -350,15 +397,41 @@ pub fn is_wearable_body(name: &str) -> bool {
     is_body_model(name)
         || (name.starts_with("body_") && !name.starts_with("body_animate"))
         || (is_t5_character(name) && !name.contains("_head"))
+        || (is_t4_character(name) && !name.contains("_head"))
 }
 
 /// A body with its head built in (`body_complete_sp_usmc_ghillie_price`).
 pub fn body_has_own_head(name: &str) -> bool {
-    name.contains("_complete_") || is_t5_full_body(name)
+    name.contains("_complete_")
+        // COD4's SAS wear their balaclavas in the body model.
+        || name.starts_with("body_mp_sas_")
+        || is_t5_full_body(name)
+        || (name.starts_with("char_") && name.contains("fullbody"))
 }
 
 pub fn arms_for_body(body: &str, arms: &[&str]) -> Option<String> {
     choose_arms(body, arms, classify(body))
+}
+
+#[cfg(test)]
+mod t4_head_tests {
+    use super::head_for_body;
+
+    #[test]
+    fn waw_heads_follow_faction_and_unit() {
+        let heads = [
+            "char_usa_marine_head1_1",
+            "char_ger_honorgd_head1_1",
+            "char_ger_honorgd_headgear1",
+            "char_ger_waffen_head1_1",
+            "char_usa_raider_player_head_assault",
+        ];
+        let pick = |body| head_for_body(body, &heads);
+        assert_eq!(pick("char_ger_honorgd_body1_1").as_deref(), Some("char_ger_honorgd_head1_1"));
+        assert!(pick("char_ger_wermacht_body1_1").is_some_and(|head| head.starts_with("char_ger_")));
+        assert_eq!(pick("char_usa_raider_player_body_assault").as_deref(), Some("char_usa_raider_player_head_assault"));
+        assert_eq!(head_for_body("char_ger_honorgd_body1_1", &["char_usa_marine_head1_1"]), None);
+    }
 }
 
 #[cfg(test)]

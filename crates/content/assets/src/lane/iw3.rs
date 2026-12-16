@@ -99,6 +99,9 @@ struct Iw3Walk {
     /// Set while walking COD4's common_mp for its weapon content.
     xanims: Option<crate::XAnimBuild>,
     common: Option<Iw3CommonCapture>,
+    /// Set by a soldier donor walk: the soldier models (bodies, heads)
+    /// captured, every other model skipped.
+    soldiers: Option<Vec<asset_model::ModelSkel>>,
 }
 
 /// What a walk of COD4's common_mp keeps for the Sandbox weapon menu.
@@ -742,6 +745,19 @@ impl AssetLinkSink for Iw3Walk {
             return Ok(());
         }
         self.pending_skel = None;
+        if let Some(found) = self.soldiers.as_mut() {
+            self.pending_mesh = None;
+            self.pending_collision = None;
+            let name = name_at(s, header).unwrap_or("");
+            if !name.starts_with(',')
+                && asset_model::model_kind(name) == Some(asset_model::ModelKind::Soldier)
+                && let Some(skel) =
+                    asset_model::capture_map_skel_iw3(s, &self.strings, header, Some(&self.materials))
+            {
+                found.push(skel);
+            }
+            return Ok(());
+        }
         let name = name_at(s, header).unwrap_or("").to_owned();
         // A name starting with a comma is a stub: the model itself is in
         // another zone (the map's _load zone), walked first.
@@ -967,6 +983,99 @@ fn read_model_collision(s: &ZoneStream<'_>, header: Ptr) -> Option<clipmap_iw4::
         coll_lod: s.i16_at(header, 198).ok()?,
         contents: s.u32_at(header, 160).ok()?,
         surfs,
+    })
+}
+
+/// Walks a COD4 or World at War zone for its soldiers alone (the Sandbox
+/// skin index and donors, as `lane::iw4::walk_soldier_donor` does MW2's):
+/// keeps the bodies and heads `keep` wants, prunes the zone's materials to
+/// theirs and decodes those images from the game's IWDs.
+pub(crate) fn walk_soldier_donor_iw3(
+    path: &Path,
+    seed: crate::MaterialCatalog,
+    keep: &dyn Fn(&str) -> bool,
+) -> Result<super::iw4::SoldierDonor, String> {
+    let started = std::time::Instant::now();
+    let image = asset_transport::open_zone(path).map_err(|error| format!("open: {error:?}"))?;
+    let header = image.iw3_header().map_err(|error| format!("header: {error}"))?;
+    let mut memory = asset_transport::Iw3ZoneMemory::for_header(&header);
+    let mut stream = memory
+        .stream(&image.bytes)
+        .map_err(|error| format!("arenas: {error}"))?;
+    let mut walk = Iw3Walk {
+        materials: seed,
+        soldiers: Some(Vec::new()),
+        ..Default::default()
+    };
+    walk.materials
+        .set_capture_zone(crate::ZoneOwner::from_zone_path(path));
+    let walked = fastfile_iw3::load_zone(&mut stream, &mut walk);
+    let mut report = vec![match &walked {
+        Ok(_) => format!("walked {} assets", walk.walked),
+        Err(error) => format!("walk stopped after {} assets — {error}", walk.walked),
+    }];
+    let walk_ms = started.elapsed().as_secs_f32() * 1000.0;
+    let skels = walk.soldiers.take().unwrap_or_default();
+    let captured = std::mem::take(&mut walk.captured_materials);
+    let mut materials = std::mem::take(&mut walk.materials);
+    drop(walk);
+    drop(stream);
+    drop(memory);
+    drop(image);
+    materials.iw3_settle_namespaces(&captured);
+    materials.retarget_unrouted_techsets(waw_techset_fallbacks);
+    if crate::zone_game_for_path(path) == Some(ZoneGame::T4) {
+        waw_plain_wind_shaders(&mut materials);
+    }
+    materials.reroute_stub_materials();
+    let mut build = crate::BodyMeshBuild::default();
+    for skel in skels {
+        build.insert_captured(skel, Some(&materials));
+    }
+    let names: Vec<String> = build
+        .wearable_bodies()
+        .into_iter()
+        .chain(build.wearable_heads())
+        .map(str::to_owned)
+        .collect();
+    let bodies = build.take_where(keep);
+    let wanted: std::collections::HashSet<String> = bodies
+        .iter()
+        .flat_map(|(_, entry)| entry.material_keys.iter().flatten())
+        .map(|key| key.name.as_str().to_owned())
+        .collect();
+    materials.retain_materials(|material| wanted.contains(material.name.as_str()));
+    if !bodies.is_empty() {
+        let progress = LoadProgress::default();
+        let stage = progress.begin_scoped(StageId::Images, "skin donor", None);
+        match crate::decode_material_color_maps(
+            path,
+            &mut materials,
+            &stage,
+            crate::session_load::load_pool(),
+        ) {
+            Ok(stats) => report.push(format!(
+                "{} bodies, {} materials, images {}/{} decoded ({} missing); walk {walk_ms:.0}ms, total {:.0}ms",
+                bodies.len(),
+                materials.materials.len(),
+                stats.decoded,
+                stats.requested,
+                stats.missing,
+                started.elapsed().as_secs_f32() * 1000.0
+            )),
+            Err(error) => report.push(format!("images: {error}")),
+        }
+        stage.done();
+    }
+    Ok(super::iw4::SoldierDonor {
+        bodies,
+        materials,
+        names,
+        vehicles: Vec::new(),
+        props: Vec::new(),
+        models: Vec::new(),
+        arms: asset_model::FpvMeshBuild::default(),
+        report,
     })
 }
 
