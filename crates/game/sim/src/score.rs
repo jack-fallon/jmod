@@ -19,6 +19,7 @@ pub(crate) struct KillFacts {
     pub posthumous: bool,
     pub longshot: bool,
     pub throwing_knife: bool,
+    pub melee: bool,
 }
 
 pub(crate) fn apply_death_score(
@@ -41,7 +42,10 @@ pub(crate) fn apply_death_score(
         had
     };
 
-    let points = world.bootstrap_ref().score_kill_points;
+    // A Gun Game stab only sets the victim back (`modes::on_kill`): no
+    // points for the stabber.
+    let stab = world.mode() == crate::CustomMode::GunGame && facts.is_some_and(|f| f.melee);
+    let points = if stab { 0 } else { world.bootstrap_ref().score_kill_points };
     if let Some(attacker) = attacker
         && attacker != victim
     {
@@ -117,7 +121,9 @@ pub(crate) fn apply_death_score(
             world.recent_kills.push((attacker, now, 1));
         }
         let num_kills = world.bump_num_kills();
-        world.record_score_popup(attacker, points as f32, now);
+        if !stab {
+            world.record_score_popup(attacker, points as f32, now);
+        }
         let facts = facts.unwrap_or_default();
         if facts.one_shot {
             world.push_hud_splash(attacker, "one_shot_kill", 0, 0);

@@ -55,6 +55,7 @@ pub(crate) struct RetailPaintCtx<'w> {
     class_status: Res<'w, crate::ClassSelectStatus>,
     class_icons: Res<'w, crate::ClassSelectIconCache>,
     strings: Option<Res<'w, assets::PreparedLocalizedStrings>>,
+    mode: Option<Res<'w, sim::HostGameModeSelection>>,
 }
 
 #[derive(SystemParam)]
@@ -138,6 +139,10 @@ pub(crate) fn spawn_retail_shell(
             match_info.mode = snapshot.meta.kind.display_name().to_owned();
             match_info.team_mode = snapshot.meta.kind.is_team();
             match_info.sandbox = snapshot.meta.kind == gamemode_iw4::GameModeKind::Sandbox;
+            match_info.gun_game = paint.mode.as_deref().is_some_and(|mode| mode.is_gun_game());
+            if match_info.gun_game {
+                match_info.mode = "Gun Game".to_owned();
+            }
             let objective = match snapshot.meta.kind.token() {
                 "dm" => Some("OBJECTIVES_DM"),
                 "dom" => Some("OBJECTIVES_DOM"),
@@ -925,10 +930,11 @@ pub(crate) fn handle_menu_back(
     mut bindings: ResMut<crate::BindingView>,
     mut scratch: ResMut<ClassSetupScratch>,
     loadout: Res<ClassLoadoutCatalog>,
-    (mut focus, editor, presented): (
+    (mut focus, editor, presented, mode): (
         ResMut<crate::nav::Focus>,
         Option<Res<frame::EditorMode>>,
         Res<net::PresentedSnapshot>,
+        Option<Res<sim::HostGameModeSelection>>,
     ),
 ) {
     let Some(catalog) = catalog else {
@@ -966,7 +972,8 @@ pub(crate) fn handle_menu_back(
             occupancy.enabled.0 = true;
             let sandbox = !diag::edition::is_future_warfare() && presented.snapshot()
                 .is_some_and(|snapshot| snapshot.meta.kind == gamemode_iw4::GameModeKind::Sandbox);
-            focus.widget = Some(if sandbox { "ingame_options/change_skin" } else { "ingame_options/choose_class" }.into());
+            let gun_game = mode.as_deref().is_some_and(|mode| mode.is_gun_game());
+            focus.widget = Some(if sandbox { "ingame_options/change_skin" } else if gun_game { "ingame_options/options" } else { "ingame_options/choose_class" }.into());
         }
         return;
     }

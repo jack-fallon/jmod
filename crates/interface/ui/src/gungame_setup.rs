@@ -10,17 +10,16 @@
 /// How Gun Game orders its guns.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GunOrder {
-    /// MW2's own ladder: rifles, SMGs, a machine gun, shotguns, snipers,
-    /// pistols, the RPG.
+    /// MW2's own ladder: pistols, SMGs, shotguns, rifles, a machine gun,
+    /// snipers, the RPG.
     #[default]
     Classic,
-    /// Guns from every game, drawn fresh each match: rifles first, then
-    /// SMGs, machine guns, shotguns, snipers, pistols, a launcher last.
+    /// Guns from every game, drawn fresh each match in the same shape:
+    /// pistols first, then SMGs, shotguns, rifles, machine guns, snipers, a
+    /// launcher last.
     Random,
-    /// The same shape, from one game's guns.
+    /// One game's guns in that shape, the same list every match.
     Game(GunGameGame),
-    /// Pistols first, working up to rifles, snipers and a launcher.
-    PistolsFirst,
     /// Every gun a sniper rifle.
     Snipers,
     /// Every gun a pistol.
@@ -59,7 +58,7 @@ impl GunGameGame {
 
 impl GunOrder {
     /// Every order, as Game Setup steps through them.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 11] = [
         Self::Classic,
         Self::Random,
         Self::Game(GunGameGame::Mw2),
@@ -68,7 +67,6 @@ impl GunOrder {
         Self::Game(GunGameGame::Bo1),
         Self::Game(GunGameGame::Mw3),
         Self::Game(GunGameGame::Bo2),
-        Self::PistolsFirst,
         Self::Snipers,
         Self::Pistols,
         Self::Custom,
@@ -84,7 +82,6 @@ impl GunOrder {
             Self::Game(GunGameGame::Bo1) => "bo1",
             Self::Game(GunGameGame::Mw3) => "mw3",
             Self::Game(GunGameGame::Bo2) => "bo2",
-            Self::PistolsFirst => "pistols_first",
             Self::Snipers => "snipers",
             Self::Pistols => "pistols",
             Self::Custom => "custom",
@@ -95,8 +92,8 @@ impl GunOrder {
         let token = token.trim().to_ascii_lowercase();
         let token = match token.as_str() {
             "default" | "mw2_classic" => "classic",
-            "all" | "shuffle" => "random",
-            "pistolsfirst" | "pistols-first" => "pistols_first",
+            // Random starts with pistols now, as "Pistols first" did.
+            "all" | "shuffle" | "pistols_first" | "pistolsfirst" | "pistols-first" => "random",
             "mine" | "own" | "list" => "custom",
             other => other,
         };
@@ -114,7 +111,6 @@ impl GunOrder {
             Self::Game(GunGameGame::Bo1) => "BO1 guns",
             Self::Game(GunGameGame::Mw3) => "MW3 guns",
             Self::Game(GunGameGame::Bo2) => "BO2 guns",
-            Self::PistolsFirst => "Pistols first",
             Self::Snipers => "Snipers only",
             Self::Pistols => "Pistols only",
             Self::Custom => "My list",
@@ -123,12 +119,13 @@ impl GunOrder {
 
     /// Whether the order draws its guns at random for each match.
     pub fn is_drawn(self) -> bool {
-        !matches!(self, Self::Classic | Self::Custom)
+        self == Self::Random
     }
 
-    /// Whether the campaign and zombies switch changes anything.
+    /// Whether the order is built from the games' guns (and so the campaign
+    /// and zombies switch changes it).
     pub fn uses_extras(self) -> bool {
-        self.is_drawn()
+        !matches!(self, Self::Classic | Self::Custom)
     }
 }
 

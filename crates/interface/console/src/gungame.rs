@@ -48,7 +48,7 @@ impl Default for GunGameOrder {
 
 pub(crate) fn register(registry: &mut ConsoleRegistry) {
     registry.register(crate::CommandSpec::new("gungame").usage(
-        "gungame [edit|list|reroll|order <classic|random|mw2|cod4|waw|bo1|mw3|bo2|pistols_first|snipers|pistols|custom>|count <n>|extras <on|off>|add <weapon>|remove <n>|move <from> <to>|clear] — Gun Game's ladder".to_owned(),
+        "gungame [edit|list|reroll|order <classic|random|mw2|cod4|waw|bo1|mw3|bo2|snipers|pistols|custom>|presets [count]|count <n>|extras <on|off>|add <weapon>|remove <n>|move <from> <to>|clear] — Gun Game's ladder".to_owned(),
     ));
 }
 
@@ -56,9 +56,14 @@ pub(crate) fn register(registry: &mut ConsoleRegistry) {
 #[derive(Clone, Debug)]
 pub(crate) struct Choice {
     pub label: String,
+    /// The name without its game, for keeping one of each gun in a ladder
+    /// (WaW's and BO1's Ray Gun are the same gun).
+    pub name: String,
     pub key: String,
     pub category: &'static str,
     pub game: Option<&'static str>,
+    /// Where the weapon catalog lists it: the order within a kind.
+    pub rank: usize,
 }
 
 /// Every primary and secondary family with a gun model, named as the spawn
@@ -72,7 +77,8 @@ pub(crate) fn weapon_choices(
         .offered()
         .filter(|family| matches!(family.slot, assets::FamilySlot::Primary | assets::FamilySlot::Secondary))
         .filter(|family| family.base.is_some_and(|id| weapons.gun_xmodel_of(id).is_some()))
-        .map(|family| {
+        .enumerate()
+        .map(|(rank, family)| {
             let short = family.key.short();
             let key = family.display_key.trim_start_matches('@');
             let label = assets::extra_weapon_caption(family.key.namespace, &family.key.base)
@@ -81,6 +87,7 @@ pub(crate) fn weapon_choices(
                 .unwrap_or_else(|| short.split_once(':').map_or(short.as_str(), |(_, n)| n).to_ascii_uppercase());
             let game = crate::sandbox_menu::weapon_game(&short);
             Choice {
+                name: label.trim().to_ascii_lowercase(),
                 label: match game {
                     Some(g) => format!("{label} ({g})"),
                     None => label,
@@ -88,6 +95,7 @@ pub(crate) fn weapon_choices(
                 key: short,
                 category: crate::sandbox_menu::weapon_category(family.category),
                 game,
+                rank,
             }
         })
         .collect();
@@ -96,10 +104,22 @@ pub(crate) fn weapon_choices(
     out
 }
 
-/// Whether `choice` can be drawn for `order`: one game's guns (with its
-/// campaign and zombies guns when `extras`), or every game's.
+/// Guns the built-in orders leave out: Pack-a-Punched guns, ballistic
+/// knives (not working yet), anything that is not a gun, and WaW's and
+/// BO2's Ray Gun (BO1's is the one kept).
+fn left_out(choice: &Choice) -> bool {
+    let key = choice.key.to_ascii_lowercase();
+    ["upgraded", "ballistic", "semtex", "explosive_bolt"].iter().any(|word| key.contains(word))
+        || matches!(key.as_str(), "t4:ray_gun_zm" | "t6:ray_gun_zm")
+}
+
+/// Whether `choice` can be in a built-in order's ladder: one game's guns
+/// (with its campaign and zombies guns when `extras`), or every game's.
 fn drawable(order: GunOrder, extras: bool, choice: &Choice) -> bool {
     let Some(game) = choice.game else { return false };
+    if left_out(choice) {
+        return false;
+    }
     // Campaign and zombies groups are named "<game> <kind>".
     let extra = game.contains(' ');
     match order {
@@ -111,30 +131,47 @@ fn drawable(order: GunOrder, extras: bool, choice: &Choice) -> bool {
     }
 }
 
-/// A drawn ladder of `count` guns: each kind's share of the ladder in the
-/// order's shape (rifles first, ..., a launcher last), guns of a kind drawn
-/// at random. A kind with too few guns gives its places to the others.
-fn drawn_ladder(order: GunOrder, extras: bool, choices: &[Choice], count: usize, seed: u64) -> Vec<String> {
+/// The games in the order the built-in lists take them.
+const GAME_ORDER: [&str; 6] = ["MW2", "COD4", "WaW", "BO1", "MW3", "BO2"];
+
+fn game_rank(choice: &Choice) -> usize {
+    let game = choice.game.unwrap_or("");
+    let base = game.split(' ').next().unwrap_or(game);
+    // A game's own guns before its campaign and zombies ones.
+    GAME_ORDER.iter().position(|g| *g == base).unwrap_or(GAME_ORDER.len()) * 2 + usize::from(game.contains(' '))
+}
+
+/// `q` of `pool`, spread evenly from its first to its last.
+fn spread<T: Clone>(pool: &[T], q: usize) -> Vec<T> {
+    match (pool.len(), q) {
+        (_, 0) | (0, _) => Vec::new(),
+        (n, q) if q >= n => pool.to_vec(),
+        (_, 1) => vec![pool[0].clone()],
+        (n, q) => (0..q).map(|i| pool[(i * (n - 1) + (q - 1) / 2) / (q - 1)].clone()).collect(),
+    }
+}
+
+/// A built-in order's ladder of up to `count` guns: each kind's share in
+/// the order's shape (pistols first, ..., a launcher last), never the same
+/// gun twice. Random (`seed`) draws the guns of each kind at random; the
+/// others always give the same list, spread across each kind's guns.
+fn built_ladder(order: GunOrder, extras: bool, choices: &[Choice], count: usize, seed: Option<u64>) -> Vec<String> {
     let (plan, launcher): (&[(&str, usize)], bool) = match order {
-        GunOrder::PistolsFirst => (
-            &[("Pistols", 3), ("Shotgun", 2), ("SMG", 4), ("Assault", 4), ("LMG", 2), ("Sniper", 2)],
-            true,
-        ),
         GunOrder::Snipers => (&[("Sniper", 1)], false),
         GunOrder::Pistols => (&[("Pistols", 1)], false),
         _ => (
-            &[("Assault", 4), ("SMG", 4), ("LMG", 2), ("Shotgun", 2), ("Sniper", 2), ("Pistols", 2)],
+            &[("Pistols", 2), ("SMG", 4), ("Shotgun", 2), ("Assault", 4), ("LMG", 2), ("Sniper", 2)],
             true,
         ),
     };
-    let pool_of = |category: &str| -> Vec<&Choice> {
-        choices
-            .iter()
-            .filter(|c| c.category == category && drawable(order, extras, c))
-            .collect()
-    };
-    let mut pools: Vec<Vec<&Choice>> = plan.iter().map(|(category, _)| pool_of(category)).collect();
-    let mut launchers = if launcher { pool_of("Launchers") } else { Vec::new() };
+    // One of each gun, by name: the first game's, in catalog order.
+    let mut sorted: Vec<&Choice> = choices.iter().filter(|c| drawable(order, extras, c)).collect();
+    sorted.sort_by_key(|c| (game_rank(c), c.rank));
+    let mut seen = std::collections::HashSet::new();
+    sorted.retain(|c| seen.insert(c.name.clone()));
+    let pool_of = |category: &str| -> Vec<&Choice> { sorted.iter().copied().filter(|c| c.category == category).collect() };
+    let pools: Vec<Vec<&Choice>> = plan.iter().map(|(category, _)| pool_of(category)).collect();
+    let launchers = if launcher { pool_of("Launchers") } else { Vec::new() };
     let with_launcher = launcher && count >= 4 && !launchers.is_empty();
     let n = count - usize::from(with_launcher);
     let weight: usize = plan.iter().map(|(_, w)| w).sum();
@@ -159,23 +196,64 @@ fn drawn_ladder(order: GunOrder, extras: bool, choices: &[Choice], count: usize,
             break;
         }
     }
-    let mut rng = seed | 1;
+    let mut rng = seed.unwrap_or(1) | 1;
     let mut next = move || {
         rng ^= rng << 13;
         rng ^= rng >> 7;
         rng ^= rng << 17;
         rng
     };
-    let mut out = Vec::new();
-    for (pool, q) in pools.iter_mut().zip(quota) {
-        for _ in 0..q {
-            let pick = (next() % pool.len() as u64) as usize;
-            out.push(pool.swap_remove(pick).key.clone());
+    let mut draw = |pool: &[&Choice], q: usize| -> Vec<String> {
+        if seed.is_none() {
+            return spread(pool, q).into_iter().map(|c| c.key.clone()).collect();
         }
+        let mut pool = pool.to_vec();
+        (0..q.min(pool.len()))
+            .map(|_| {
+                let pick = (next() % pool.len() as u64) as usize;
+                pool.swap_remove(pick).key.clone()
+            })
+            .collect()
+    };
+    let mut out = Vec::new();
+    for (pool, q) in pools.iter().zip(quota) {
+        out.extend(draw(pool, q));
     }
     if with_launcher {
-        let pick = (next() % launchers.len() as u64) as usize;
-        out.push(launchers.swap_remove(pick).key.clone());
+        out.extend(draw(&launchers, 1));
+    }
+    out
+}
+
+/// Every built-in order's list at `count` guns, with and without the
+/// campaign and zombies guns, by name: for checking them.
+fn presets_report(choices: &[Choice], count: usize) -> String {
+    use std::fmt::Write;
+    let label = |key: &str| choices.iter().find(|c| c.key == key).map_or_else(|| key.to_owned(), |c| c.label.clone());
+    let mut out = format!("Gun Game presets at {count} guns\n");
+    for order in GunOrder::ALL {
+        if order == GunOrder::Custom {
+            continue;
+        }
+        for extras in [false, true] {
+            if !order.uses_extras() && extras {
+                continue;
+            }
+            let setup = ui::GunGameSetup::blank(order, count as u8, extras);
+            let keys = ladder_keys(&setup, choices, 12345);
+            let _ = writeln!(
+                out,
+                "\n## {}{} ({} guns{})",
+                order.label(),
+                if !order.uses_extras() { "" } else if extras { ", campaign & zombies on" } else { ", campaign & zombies off" },
+                keys.len(),
+                if order.is_drawn() { ", one example draw" } else { "" }
+            );
+            for (i, key) in keys.iter().enumerate() {
+                let key = if order == GunOrder::Classic { classic_key(key, choices) } else { key.clone() };
+                let _ = writeln!(out, "{:>2}. {}  [{}]", i + 1, label(&key), key);
+            }
+        }
     }
     out
 }
@@ -186,9 +264,10 @@ pub(crate) fn ladder_keys(setup: &ui::GunGameSetup, choices: &[Choice], seed: u6
     match setup.order {
         GunOrder::Custom if !setup.keys.is_empty() => setup.keys.iter().take(count).cloned().collect(),
         GunOrder::Classic | GunOrder::Custom => {
-            sim::GUN_GAME_LADDER.iter().take(count).map(|s| (*s).to_owned()).collect()
+            spread(&sim::GUN_GAME_LADDER, count).into_iter().map(str::to_owned).collect()
         }
-        order => drawn_ladder(order, setup.extras, choices, count, seed),
+        GunOrder::Random => built_ladder(GunOrder::Random, setup.extras, choices, count, Some(seed)),
+        order => built_ladder(order, setup.extras, choices, count, None),
     }
 }
 
@@ -203,6 +282,7 @@ pub(crate) fn route_gungame_commands(
     mut order: ResMut<GunGameOrder>,
     mut draft: ResMut<ui::GameSetupDraft>,
     weapons: Option<Res<assets::PreparedWeapons>>,
+    (catalog, menu_strings): (Option<Res<ui::ClassLoadoutCatalog>>, Option<Res<assets::LocalizeCatalog>>),
     mut console: ResMut<ConsoleState>,
     settings: Res<ConsoleSettings>,
     mut line: ResMut<ConsoleLine>,
@@ -231,6 +311,25 @@ pub(crate) fn route_gungame_commands(
                     setup.count,
                     if list.is_empty() { "no match ladder yet".to_owned() } else { list.join("  ") }
                 )
+            }
+            ["presets"] | ["presets", _] => {
+                let registry = weapons
+                    .as_deref()
+                    .map(|w| w.0.clone())
+                    .or_else(|| catalog.as_deref().and_then(|c| c.resolver.0.clone()));
+                match registry {
+                    Some(registry) => {
+                        let count = args.get(1).and_then(|n| n.parse::<usize>().ok()).unwrap_or(usize::from(setup.count));
+                        let choices = weapon_choices(&registry, menu_strings.as_deref());
+                        let path = diag::home::settings().join("..").join("Logs").join("gungame_presets.txt");
+                        let text = presets_report(&choices, count.clamp(1, MAX_GUNS));
+                        match std::fs::write(&path, &text) {
+                            Ok(()) => format!("gun game: every preset's list written to {}", path.display()),
+                            Err(error) => format!("gungame presets: {error}"),
+                        }
+                    }
+                    None => "gungame presets: no weapons loaded yet".into(),
+                }
             }
             ["reroll"] => {
                 order.reroll += 1;
@@ -446,18 +545,19 @@ pub(crate) fn gungame_ui(
             ui.weak(match picked {
                 GunOrder::Classic => "MW2's own ladder, first to last.",
                 GunOrder::Custom => "Your list below, first to last.",
-                _ => "Drawn fresh every match. Copy it into your list below to reorder it.",
+                GunOrder::Random => "Drawn fresh every match, pistols first. Copy one into your list below to reorder it.",
+                _ => "The same list every match, pistols first. Copy it into your list below to reorder it.",
             });
             ui.horizontal(|ui| {
-                if picked.is_drawn() && !choices.is_empty() && ui.button("Copy a draw into my list").clicked() {
+                let copy = if picked.is_drawn() { "Copy a draw into my list" } else { "Copy this list into my list" };
+                if picked.uses_extras() && !choices.is_empty() && ui.button(copy).clicked() {
                     let preview = ui::GunGameSetup::blank(picked, count as u8, extras);
                     list = ladder_keys(&preview, choices, seed());
                     list_changed = true;
                 }
                 if picked == GunOrder::Classic && ui.button("Copy Classic into my list").clicked() {
-                    list = sim::GUN_GAME_LADDER
-                        .iter()
-                        .take(count)
+                    list = spread(&sim::GUN_GAME_LADDER, count)
+                        .into_iter()
                         .map(|name| classic_key(name, choices))
                         .collect();
                     list_changed = true;
@@ -605,57 +705,90 @@ fn classic_key(name: &str, choices: &[Choice]) -> String {
 mod tests {
     use super::*;
 
-    fn gun(key: &str, category: &'static str, game: &'static str) -> Choice {
-        Choice { label: key.to_owned(), key: key.to_owned(), category, game: Some(game) }
+    fn gun(key: &str, category: &'static str, game: &'static str, rank: usize) -> Choice {
+        Choice {
+            label: key.to_owned(),
+            name: key.split_once(':').map_or(key, |(_, n)| n).to_owned(),
+            key: key.to_owned(),
+            category,
+            game: Some(game),
+            rank,
+        }
     }
 
     fn pool() -> Vec<Choice> {
         let mut out = Vec::new();
         for (i, category) in ["Assault", "SMG", "LMG", "Shotgun", "Sniper", "Pistols", "Launchers"].iter().enumerate() {
             for n in 0..6 {
-                out.push(gun(&format!("iw4:{category}{n}"), category, "MW2"));
-                out.push(gun(&format!("t5:{category}{n}"), category, if i % 2 == 0 { "BO1" } else { "BO1 Zombies" }));
+                out.push(gun(&format!("iw4:{category}{n}"), category, "MW2", out.len()));
+                out.push(gun(&format!("t5:{category}B{n}"), category, if i % 2 == 0 { "BO1" } else { "BO1 Zombies" }, out.len()));
             }
         }
         out
     }
 
     #[test]
-    fn drawn_ladders_hold_the_count_with_a_launcher_last() {
+    fn ladders_hold_the_count_start_with_a_pistol_and_end_with_a_launcher() {
         let choices = pool();
         for count in [5, 12, 18, 30] {
-            let ladder = drawn_ladder(GunOrder::Random, true, &choices, count, 42);
-            assert_eq!(ladder.len(), count);
-            assert!(ladder.last().unwrap().contains("Launchers"));
-            let mut seen = ladder.clone();
-            seen.sort();
-            seen.dedup();
-            assert_eq!(seen.len(), count, "no gun twice");
+            for seed in [None, Some(42)] {
+                let ladder = built_ladder(GunOrder::Random, true, &choices, count, seed);
+                assert_eq!(ladder.len(), count);
+                assert!(ladder[0].contains("Pistols"), "{ladder:?}");
+                assert!(ladder.last().unwrap().contains("Launchers"));
+                let mut seen = ladder.clone();
+                seen.sort();
+                seen.dedup();
+                assert_eq!(seen.len(), count, "no gun twice");
+            }
         }
     }
 
     #[test]
-    fn pistols_first_starts_with_pistols() {
-        let ladder = drawn_ladder(GunOrder::PistolsFirst, false, &pool(), 12, 9);
-        assert!(ladder[0].contains("Pistols"));
+    fn game_lists_are_the_same_every_match() {
+        let game = GunOrder::Game(ui::GunGameGame::Mw2);
+        assert_eq!(built_ladder(game, false, &pool(), 18, None), built_ladder(game, false, &pool(), 18, None));
     }
 
     #[test]
     fn by_game_keeps_to_that_game_and_its_extras_only_when_asked() {
         let choices = pool();
         let game = GunOrder::Game(ui::GunGameGame::Bo1);
-        let plain = drawn_ladder(game, false, &choices, 60, 3);
+        let plain = built_ladder(game, false, &choices, 60, None);
         assert!(plain.iter().all(|k| k.starts_with("t5:")));
         let names: Vec<&Choice> = plain.iter().filter_map(|k| choices.iter().find(|c| &c.key == k)).collect();
         assert!(names.iter().all(|c| c.game == Some("BO1")));
-        let with = drawn_ladder(game, true, &choices, 60, 3);
+        let with = built_ladder(game, true, &choices, 60, None);
         assert!(with.len() > plain.len());
     }
 
     #[test]
     fn a_short_pool_gives_a_shorter_ladder() {
-        let ladder = drawn_ladder(GunOrder::Snipers, false, &pool(), 40, 1);
+        let ladder = built_ladder(GunOrder::Snipers, false, &pool(), 40, None);
         // Six MW2 and six BO1 snipers in the pool.
         assert_eq!(ladder.len(), 12);
+    }
+
+    #[test]
+    fn the_same_gun_from_two_games_comes_once_and_upgrades_never() {
+        let choices = vec![
+            gun("t4:ray_gun_zm", "Pistols", "WaW Zombies", 0),
+            gun("t5:ray_gun_zm", "Pistols", "BO1 Zombies", 1),
+            gun("t4:ray_gun_upgraded_zm", "Pistols", "WaW Zombies", 2),
+            gun("t5:knife_ballistic", "Pistols", "BO1", 3),
+            gun("t5:m1911", "Pistols", "BO1", 4),
+        ];
+        let mut choices = choices;
+        choices[1].name = choices[0].name.clone();
+        let ladder = built_ladder(GunOrder::Pistols, true, &choices, 10, None);
+        assert_eq!(ladder, ["t5:m1911", "t5:ray_gun_zm"]);
+    }
+
+    #[test]
+    fn spread_keeps_the_first_and_last() {
+        let all: Vec<usize> = (0..18).collect();
+        let five = spread(&all, 5);
+        assert_eq!(five.len(), 5);
+        assert_eq!((five[0], five[4]), (0, 17));
     }
 }

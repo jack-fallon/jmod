@@ -4921,6 +4921,8 @@ fn button(
 pub struct InGameMenuInfo {
     pub mode: String,
     pub sandbox: bool,
+    /// Gun Game: no class to choose.
+    pub gun_game: bool,
     /// A team mode: only these offer Change Team.
     pub team_mode: bool,
     pub description: Option<String>,

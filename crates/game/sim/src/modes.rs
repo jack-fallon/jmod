@@ -6,25 +6,26 @@ use crate::world::{ClientId, Tick};
 use crate::{ClientLifecycle, CustomMode, DamageSource};
 
 /// The built-in Gun Game ladder, in MW2 script names; missing entries are
-/// skipped. A host can set its own (`SimState::set_gun_game_ladder`).
+/// skipped. Pistols first, a launcher last. A host can set its own
+/// (`SimState::set_gun_game_ladder`).
 pub const GUN_GAME_LADDER: [&str; 18] = [
-    "ak47_mp",
-    "m4_mp",
-    "scar_mp",
-    "fal_mp",
-    "famas_mp",
-    "tavor_mp",
+    "usp_mp",
+    "deserteagle_mp",
+    "mp5k_mp",
     "ump45_mp",
     "p90_mp",
     "kriss_mp",
-    "mp5k_mp",
-    "rpd_mp",
     "spas12_mp",
     "aa12_mp",
+    "m4_mp",
+    "famas_mp",
+    "scar_mp",
+    "tavor_mp",
+    "fal_mp",
+    "ak47_mp",
+    "rpd_mp",
     "cheytac_mp",
     "barrett_mp",
-    "deserteagle_mp",
-    "usp_mp",
     "rpg_mp",
 ];
 
@@ -91,9 +92,12 @@ pub(crate) fn on_kill(
             if ladder.is_empty() {
                 return;
             }
+            // A stab sets the victim back a gun and does not move the
+            // stabber up.
             if matches!(source, DamageSource::Melee) {
                 let meta = world.client_meta_mut(victim);
                 meta.gun_game_tier = meta.gun_game_tier.saturating_sub(1);
+                return;
             }
             let meta = world.client_meta_mut(attacker);
             meta.gun_game_tier += 1;
@@ -117,6 +121,32 @@ pub(crate) fn on_kill(
             crate::step::give_weapon_now(world, tick, attacker, weapon);
         }
         _ => {}
+    }
+}
+
+/// Gun Game's perks for everyone: Marathon, Lightweight, Steady Aim.
+pub(crate) const GUN_GAME_PERKS: [u32; 3] = [
+    crate::match_state::CLASS_CATALOG_MARATHON,
+    crate::match_state::CLASS_CATALOG_LIGHTWEIGHT,
+    crate::match_state::CLASS_CATALOG_STEADY_AIM,
+];
+
+/// Each tick of Gun Game: everyone's radar stays on (as a UAV that never
+/// ends) and a gun that runs dry is filled again.
+pub(crate) fn advance(world: &mut FrameWorld, tick: Tick) {
+    if world.mode() != CustomMode::GunGame {
+        return;
+    }
+    let now = crate::level_time_ms(tick);
+    let sweep = gamemode_iw4::killstreaks::UAV_DURATION_MS as i32;
+    for id in world.client_ids_sorted() {
+        let meta = world.client_meta_mut(id);
+        if meta.radar_until_ms <= now + 1_000 {
+            meta.radar_until_ms = now + sweep;
+        }
+        if meta.lifecycle == ClientLifecycle::Alive {
+            crate::item::refill_if_empty(world, id);
+        }
     }
 }
 

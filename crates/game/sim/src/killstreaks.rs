@@ -45,6 +45,9 @@ pub(crate) fn remember_combat_weapon(world: &mut FrameWorld, id: ClientId) {
 }
 
 pub(crate) fn on_kill(world: &mut FrameWorld, victim: ClientId, attacker: ClientId) {
+    if world.mode() == crate::CustomMode::GunGame {
+        return;
+    }
     let victim_streak = world.client_meta(victim).map_or(0, |m| m.kill_streak);
     let victim_loadout = class_streaks(world, victim);
     let victim_hardline = world.client_meta(victim).is_some_and(|m| {

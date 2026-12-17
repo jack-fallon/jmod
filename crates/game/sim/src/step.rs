@@ -936,6 +936,7 @@ fn run_entity_types_system(ecs: &mut World) {
             phase_health_regen(&mut world, tick);
             crate::killstreaks::advance_pave_lows(&mut world, tick);
             crate::killstreaks::advance_uavs(&mut world, tick);
+            crate::modes::advance(&mut world, tick);
             crate::equipment::advance_placed(&mut world, tick);
             phase_finalstand_timer(&mut world, tick);
             emit_vehicle_fx_events(&mut world, tick);
@@ -1217,9 +1218,18 @@ fn apply_actions(world: &mut FrameWorld, tick: Tick, actions: &[(ClientId, Clien
     for (id, action) in actions {
         match *action {
             ClientAction::JoinMatch { request_id: _ } => {
+                let gun_game = world.mode() == crate::CustomMode::GunGame;
                 let meta = world.client_meta_mut(*id);
                 if meta.lifecycle == ClientLifecycle::Connecting {
                     meta.lifecycle = ClientLifecycle::ChoosingClass;
+                }
+                // Gun Game has no class to choose: the ladder hands out the
+                // gun and the mode the perks, so a joining player spawns.
+                if gun_game && meta.lifecycle == ClientLifecycle::ChoosingClass {
+                    meta.loadout.get_or_insert_with(crate::match_state::LoadoutSpec::default);
+                    meta.dead_since_tick = None;
+                    meta.lifecycle = ClientLifecycle::SpawnPending;
+                    let _ = world.ensure_player(*id);
                 }
                 assign_team(world, *id);
             }
@@ -2711,6 +2721,13 @@ fn resolve_pending_spawns(world: &mut FrameWorld, tick: Tick) {
             loadout.tactical = 0;
             loadout.equipment = 0;
         }
+        // Gun Game: everyone runs the same perks and no killstreaks,
+        // whatever class they last picked.
+        let gun_game = world.mode() == crate::CustomMode::GunGame;
+        if gun_game {
+            loadout.perks = crate::modes::GUN_GAME_PERKS;
+            loadout.streaks = [gamemode_iw4::killstreaks::NO_STREAK_TAG; 3];
+        }
         // A map's own starting guns, over the class's.
         let map_guns = world.map_spawn_weapons.clone();
         if mode_primary.is_none() {
@@ -2859,7 +2876,9 @@ fn resolve_pending_spawns(world: &mut FrameWorld, tick: Tick) {
 
         let max_health = world.player(id).map(|p| p.max_health).unwrap_or(0);
         let now_ms = crate::hudelem::hud_level_time_ms(tick);
-        let deathstreak = if using_copycat {
+        let deathstreak = if gun_game {
+            String::new()
+        } else if using_copycat {
             String::from(gamemode_iw4::COPYCAT_PERK)
         } else {
             world
