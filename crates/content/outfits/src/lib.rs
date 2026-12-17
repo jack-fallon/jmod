@@ -541,6 +541,12 @@ const OWNER_DROPS: &[(&str, &str)] = &[
     // Call of the Dead's ice-climber zombie: a giant beside a player (its
     // hitbox stays player-sized), seen on a bot in Xmas Nuketown 2026-12-14.
     ("t5", "c_zom_snow_camo_fb_zt"),
+    // Project Nova's young Steiner and frozen officer: their body materials
+    // (`mtl_c_ger_steiner_young_body`, `mtl_c_ger_officer_frozen_body`) load
+    // undefined and are hidden, leaving legs and boots with no torso or head.
+    // Seen on a bot on mp_firingrange 2026-12-16.
+    ("t5", "c_ger_steiner_fullahead_"),
+    ("t5", "c_ger_officer_frozen_body"),
 ];
 
 /// Single bodies the owner found broken, matched exactly so a sibling with
