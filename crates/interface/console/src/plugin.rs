@@ -84,6 +84,11 @@ pub struct ConsoleDispatch {
 
     pub wait_spawn: bool,
     pub wait_spawn_elapsed: f32,
+    /// Seconds `wait spawn` has waited with the world already up: the
+    /// player is held at class select, not by loading.
+    pub wait_spawn_world_secs: f32,
+    /// `wait spawn` already queued a default-class `spawn` for this wait.
+    pub wait_spawn_nudged: bool,
 
     pub wait_spawn_admit: bool,
 
@@ -139,6 +144,13 @@ pub struct WaitMovePose {
 // A first load on a 4-core Mac compiles every pipeline the map needs and can
 // take minutes.
 const WAIT_WORLD_TIMEOUT_SECS: f32 = 600.0;
+
+/// How long `wait spawn` lets class select sit, world loaded, before it
+/// picks the default class itself.
+const WAIT_SPAWN_CLASS_SECS: f32 = 8.0;
+
+/// How long, world loaded, before `wait spawn` gives up on getting in.
+const WAIT_SPAWN_GIVE_UP_SECS: f32 = 30.0;
 
 /// How long `move` holds the console for its teleport to show.
 const WAIT_MOVE_TIMEOUT_SECS: f32 = 5.0;
@@ -2665,6 +2677,8 @@ fn dispatch_console_command(
             .is_some_and(|s| matches!(**s, AppScreen::InGame))
         {
             dispatch.wait_spawn = false;
+            dispatch.wait_spawn_world_secs = 0.0;
+            dispatch.wait_spawn_nudged = false;
             diag::info!(
                 Console,
                 "wait spawn: InGame after {:.1}s",
@@ -2672,7 +2686,37 @@ fn dispatch_console_command(
             );
         } else {
             dispatch.wait_spawn_elapsed += time.delta_secs();
-            if dispatch.wait_spawn_elapsed >= WAIT_WORLD_TIMEOUT_SECS {
+            if scene.as_ref().is_some_and(|s| s.spawned) {
+                dispatch.wait_spawn_world_secs += time.delta_secs();
+            }
+            // The world is up but the player never got in: class select is
+            // waiting. Pick the default class once, then wait again; if that
+            // does not get the player in either, give up instead of hanging.
+            if dispatch.wait_spawn_world_secs >= WAIT_SPAWN_CLASS_SECS && !dispatch.wait_spawn_nudged {
+                dispatch.wait_spawn = false;
+                dispatch.wait_spawn_nudged = true;
+                diag::warn!(
+                    Console,
+                    "wait spawn: world up {:.0}s but not InGame — picking the default class",
+                    dispatch.wait_spawn_world_secs
+                );
+                for cmd in ConsoleCommand::parse_script("spawn; wait spawn").into_iter().rev() {
+                    queue.0.push_front(cmd);
+                }
+                return;
+            }
+            if dispatch.wait_spawn_world_secs >= WAIT_SPAWN_GIVE_UP_SECS {
+                dispatch.wait_spawn = false;
+                dispatch.wait_spawn_world_secs = 0.0;
+                dispatch.wait_spawn_nudged = false;
+                abort_script_on_wait_timeout(
+                    "wait spawn",
+                    "world up but never InGame, even after picking a class",
+                    &mut queue,
+                    &mut console,
+                    capacity,
+                );
+            } else if dispatch.wait_spawn_elapsed >= WAIT_WORLD_TIMEOUT_SECS {
                 dispatch.wait_spawn = false;
                 abort_script_on_wait_timeout(
                     "wait spawn",
@@ -2953,6 +2997,9 @@ fn dispatch_console_command(
                     } else {
                         dispatch.wait_spawn = true;
                         dispatch.wait_spawn_elapsed = 0.0;
+                        if !dispatch.wait_spawn_nudged {
+                            dispatch.wait_spawn_world_secs = 0.0;
+                        }
                         diag::info!(Console, "wait spawn: until AppScreen::InGame");
                     }
                 }

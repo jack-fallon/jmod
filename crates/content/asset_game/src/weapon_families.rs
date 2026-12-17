@@ -629,6 +629,9 @@ impl WeaponFamilies {
     fn synthesize_t5_extras(&mut self, content: &impl FamilyContent) {
         let mut names = content.names_in(AssetNamespace::T5);
         names.retain(|(_, name)| is_t5_extra_weapon(name));
+        // The zombies crossbow's exploding bolt (`explosive_bolt_zm`, named
+        // "Semtex"): the crossbow's projectile, no gun of its own.
+        names.retain(|(_, name)| !name.contains("explosive_bolt"));
         names.sort_by(|a, b| a.1.cmp(&b.1));
         // A zombies gun that is another loaded gun again (`ak74u_zm` is BO1's
         // AK-74u, `zombie_stg44` WaW's STG-44, `mp40_zm` the campaign MP40)
@@ -659,6 +662,11 @@ impl WeaponFamilies {
     fn synthesize_extras(&mut self, namespace: AssetNamespace, content: &impl FamilyContent) {
         let mut names = content.names_in(namespace);
         names.retain(|(_, name)| extra_weapon_group(namespace, name).is_some());
+        // One plain Ray Gun in the menus, BO1's: WaW's and BO2's are left
+        // out (WaW's Pack-a-Punched one stays; BO2's has none).
+        names.retain(|(_, name)| {
+            !(matches!(namespace, AssetNamespace::T4 | AssetNamespace::T6) && name == "ray_gun_zm")
+        });
         names.sort_by(|a, b| a.1.cmp(&b.1));
         if namespace == AssetNamespace::T6 {
             let taken: std::collections::HashSet<String> = self

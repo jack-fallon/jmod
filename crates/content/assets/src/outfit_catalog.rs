@@ -303,16 +303,22 @@ fn build(
     catalog
 }
 
-/// Which indexes the cached catalog was built from (MW2's, the others').
-type Cached = ((bool, bool), Arc<OutfitCatalog>);
+/// Which indexes the cached catalog was built from (MW2's, the others'), by
+/// address: a rebuilt index (an older one replaced in the background) is a
+/// new one, so the catalog follows it without a restart.
+type Cached = ((usize, usize), Arc<OutfitCatalog>);
 static CATALOG: Mutex<Option<Cached>> = Mutex::new(None);
 
 /// The catalog for this installation, rebuilt as each soldier index
-/// appears. Starts the indexes in the background when they are missing.
+/// appears or is rebuilt. Starts the indexes in the background when they
+/// are missing or out of date.
 pub fn catalog() -> Arc<OutfitCatalog> {
     let index = crate::sandbox::skins::index();
     let other = crate::sandbox::skins::other_index();
-    let have = (index.is_some(), other.is_some());
+    let addr = |index: &Option<Arc<crate::sandbox::skins::SkinIndex>>| {
+        index.as_ref().map_or(0, |index| Arc::as_ptr(index) as usize)
+    };
+    let have = (addr(&index), addr(&other));
     let mut slot = CATALOG.lock().unwrap_or_else(|poison| poison.into_inner());
     if let Some((built, catalog)) = slot.as_ref()
         && *built == have

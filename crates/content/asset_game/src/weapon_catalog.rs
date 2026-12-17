@@ -6965,6 +6965,9 @@ impl WeaponBuild {
             if let Some(d) = donor {
                 let src = rows[d].facts;
                 copy_combat_balance(&mut rows[i].facts, &src);
+                if rows[i].name.contains("upgraded") && src.weap_type == weapon_iw4::WEAPTYPE_BULLET {
+                    copy_hip_spread(&mut rows[i].facts, &src);
+                }
             }
             if let Some([near, far]) = own {
                 let f = &mut rows[i].facts;
@@ -7110,9 +7113,46 @@ impl WeaponBuild {
             f.clip_size = src.clip_size;
             f.max_ammo = src.max_ammo;
             f.start_ammo = src.start_ammo;
+            if f.weap_type == weapon_iw4::WEAPTYPE_BULLET && src.weap_type == f.weap_type {
+                copy_hip_spread(f, &src);
+            }
             pap += 1;
         }
         (balanced, pap)
+    }
+
+    /// Every Ray Gun kept in the menus (BO1's, BO1's and WaW's Pack-a-
+    /// Punched) hits like WaW's: its damage and its grenade-style blast.
+    /// BO1's bolt has no blast type of its own and only explodes on contact.
+    /// The Pack-a-Punched ones keep their faster bolts. Run after
+    /// `balance_sp_extras`. Returns how many were matched.
+    pub fn match_ray_guns_to_waw(&mut self) -> usize {
+        use crate::AssetNamespace as N;
+        let rows = &mut self.registry.rows;
+        let find = |rows: &[WeaponRow], ns: N, name: &str| {
+            rows.iter().position(|row| row.namespace == ns && normalize_weapon_name(&row.name) == name)
+        };
+        let Some(waw) = find(rows, N::T4, "ray_gun_zm") else {
+            return 0;
+        };
+        let src = rows[waw].facts;
+        let mut matched = 0;
+        for (ns, name) in [(N::T5, "ray_gun_zm"), (N::T5, "ray_gun_upgraded_zm"), (N::T4, "ray_gun_upgraded_zm")] {
+            let Some(i) = find(rows, ns, name) else {
+                continue;
+            };
+            let f = &mut rows[i].facts;
+            copy_combat_balance(f, &src);
+            f.projectile_explosion_type = src.projectile_explosion_type;
+            f.proj_impact_explode = src.proj_impact_explode;
+            f.timed_detonation = src.timed_detonation;
+            f.fuse_time_ms = src.fuse_time_ms;
+            f.stick_to_players = src.stick_to_players;
+            f.stickiness = src.stickiness;
+            f.projectile_activate_dist = src.projectile_activate_dist;
+            matched += 1;
+        }
+        matched
     }
 
     pub fn match_flashbangs_to_mw2(&mut self) -> usize {
@@ -7516,6 +7556,22 @@ impl WeaponBuild {
                 {
                     row.attachment_view_models.extend(view);
                     row.attachment_world_models.extend(world);
+                }
+                // A sniper whose scope is a default attachment (MW3's
+                // Dragunov) leaves its own overlay empty: without the scope's,
+                // aiming puts the camera inside the scope model.
+                if row.overlay_material.is_none()
+                    && let Some(scope) = iw5_default_scope(&row.iw5_attachment_slots, attachments)
+                    && let Some(overlay) = scope
+                        .overlay
+                        .as_deref()
+                        .filter(|name| !name.is_empty() && overlay_name_is_hud_iris(name))
+                {
+                    row.overlay_material = Some(overlay.to_owned());
+                    row.overlay_image = None;
+                    row.overlay_material_from_slot = true;
+                    row.facts.ads_overlay_width = scope.width;
+                    row.facts.ads_overlay_height = scope.height;
                 }
             }
         }
@@ -10253,6 +10309,18 @@ fn iw5_primary_ads(assets: &[&Iw5ScopeRow]) -> (Option<fastfile_iw5::AttachmentA
     (chosen, scale_product)
 }
 
+fn iw5_default_scope<'a>(
+    slots: &[Option<String>; fastfile_iw5::size::WEAPON_ATTACHMENT_SLOT_COUNT],
+    attachments: &'a HashMap<String, Iw5ScopeRow>,
+) -> Option<&'a Iw5ScopeRow> {
+    slots[..6]
+        .iter()
+        .filter_map(Option::as_deref)
+        .filter(|name| name.ends_with("scope") && !name.ends_with("vzscope"))
+        .filter_map(|name| attachments.get(name))
+        .find(|scope| scope.overlay.is_some())
+}
+
 fn iw5_default_scope_models(
     slots: &[Option<String>; fastfile_iw5::size::WEAPON_ATTACHMENT_SLOT_COUNT],
     attachments: &HashMap<String, Iw5ScopeRow>,
@@ -10669,6 +10737,25 @@ fn t4_pap_base(name: &str) -> Option<String> {
         "panzerschrek" => "bazooka".to_owned(),
         other => other.to_owned(),
     })
+}
+
+/// How wide a gun's hip-fire spread (and so its crosshair) opens: a
+/// Pack-a-Punched zombies gun's own is tighter than any multiplayer gun's.
+fn copy_hip_spread(dst: &mut WeaponBodyFacts, src: &WeaponBodyFacts) {
+    dst.hip_spread_stand_min = src.hip_spread_stand_min;
+    dst.hip_spread_ducked_min = src.hip_spread_ducked_min;
+    dst.hip_spread_prone_min = src.hip_spread_prone_min;
+    dst.hip_spread_stand_max = src.hip_spread_stand_max;
+    dst.hip_spread_ducked_max = src.hip_spread_ducked_max;
+    dst.hip_spread_prone_max = src.hip_spread_prone_max;
+    dst.hip_spread_decay_rate = src.hip_spread_decay_rate;
+    dst.hip_spread_fire_add = src.hip_spread_fire_add;
+    dst.hip_spread_turn_add = src.hip_spread_turn_add;
+    dst.hip_spread_move_add = src.hip_spread_move_add;
+    dst.hip_spread_ducked_decay = src.hip_spread_ducked_decay;
+    dst.hip_spread_prone_decay = src.hip_spread_prone_decay;
+    dst.i_reticle_side_size = src.i_reticle_side_size;
+    dst.i_reticle_min_ofs = src.i_reticle_min_ofs;
 }
 
 /// A weapon's damage numbers: what it does when it hits, not how it fires.

@@ -978,6 +978,12 @@ pub(super) fn walk_t6_weapon_bundle(
 
 const T6_RUNTIME_DECALS: [&str; 2] = ["mc/mtl_clan_tag", "mc/mtl_player_icon"];
 
+/// Surfaces a T6 model carries that the game shows only with an attachment
+/// it does not have here: BO2's zombies M14 keeps BO1's scope rail, whose
+/// alpha-tested texture has no technique set of its own and so draws as an
+/// opaque black slab across the iron sight.
+const T6_HIDDEN_SURFACES: [&str; 1] = ["mc/mtl_weapon_m14_scope_rail"];
+
 /// Binds a T6 walk's models to the IW4 pool: each T6 material becomes a
 /// stand-in material over the first material of its weapon's IW4 model, with
 /// the T6 colour, normal and specular maps (flat or neutral texels where it
@@ -1066,7 +1072,7 @@ pub(super) fn bind_t6_content(
                 let name = name.as_ref()?;
                 // The emblem and clan-tag decals take texels the game draws per
                 // player at runtime; there is nothing to show on them here.
-                if T6_RUNTIME_DECALS.contains(&name.as_str()) {
+                if T6_RUNTIME_DECALS.contains(&name.as_str()) || T6_HIDDEN_SURFACES.contains(&name.as_str()) {
                     return None;
                 }
                 let key = (name.clone(), model.view);

@@ -501,7 +501,9 @@ pub fn skip_reason(record: &Record) -> Option<&'static str> {
     if record.game == "t5" && has("char") {
         return Some("owner playtest: broken _char duplicate");
     }
-    if OWNER_DROPS.iter().any(|(game, prefix)| *game == record.game && model.starts_with(prefix)) {
+    if OWNER_DROPS.iter().any(|(game, prefix)| *game == record.game && model.starts_with(prefix))
+        || OWNER_DROPS_EXACT.iter().any(|(game, name)| *game == record.game && model == *name)
+    {
         return Some("owner playtest: broken in game");
     }
     None
@@ -539,6 +541,14 @@ const OWNER_DROPS: &[(&str, &str)] = &[
     // Call of the Dead's ice-climber zombie: a giant beside a player (its
     // hitbox stays player-sized), seen on a bot in Xmas Nuketown 2026-12-14.
     ("t5", "c_zom_snow_camo_fb_zt"),
+];
+
+/// Single bodies the owner found broken, matched exactly so a sibling with
+/// the same prefix stays.
+const OWNER_DROPS_EXACT: &[(&str, &str)] = &[
+    // COD4 Ambush's Zakhaev's son: draws as a floating head on a bot in
+    // Xmas Shipment 2026-12-17 (the `_coup` one is a different body).
+    ("iw3", "body_complete_sp_zakhaevs_son"),
 ];
 
 /// Sides the owner moved after playtesting.
