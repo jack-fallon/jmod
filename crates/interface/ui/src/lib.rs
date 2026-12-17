@@ -7,6 +7,7 @@ mod class_store;
 mod equip_txn;
 mod font_choice;
 mod gap_hud;
+mod gungame_setup;
 mod launch_report;
 mod layers;
 mod load_table;
@@ -32,6 +33,9 @@ mod stack;
 pub use class_icons::{
     ClassSelectIconCache, UiAssetRoot, cac_attachment_image, cac_material_iwd_stem,
     cac_weapon_image, pretty_weapon_name,
+};
+pub use gungame_setup::{
+    DEFAULT_GUN_COUNT, GUN_COUNT_STEPS, GunGameGame, GunGameSetup, GunOrder, MAX_GUNS,
 };
 pub use class_presets::{ClassPreset, PerkPreset, default_presets, preset_at, preset_index};
 pub use class_select::{

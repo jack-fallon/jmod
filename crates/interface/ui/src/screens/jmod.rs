@@ -318,11 +318,27 @@ pub(super) fn lobby_game_setup(setup: Option<&GameSetupDraft>, master_available:
             cycle("bot_teams"),
         ));
     }
-    if !sandbox {
-        rows.push(("score", format!("SCORE LIMIT: {score}"), cycle("score")));
-        if !mode.is_bomb_mode() {
-            rows.push(("time", format!("TIME LIMIT: {time}"), cycle("time")));
+    let gun_game = setup.is_some_and(|setup| setup.selected_mode.is_gun_game());
+    if let Some(guns) = setup.map(|setup| &setup.gun_game).filter(|_| gun_game) {
+        // Gun Game's ladder: how many guns, in what order, and a window to
+        // pick and reorder your own list.
+        rows.push(("gun_count", format!("GUNS: {}", guns.count_caption()), cycle("gun_count")));
+        rows.push(("gun_order", format!("GUN ORDER: {}", guns.order_caption()), cycle("gun_order")));
+        if guns.order.uses_extras() {
+            rows.push((
+                "gun_extras",
+                format!("CAMPAIGN & ZOMBIES GUNS: {}", if guns.extras { "ON" } else { "OFF" }),
+                cycle("gun_extras"),
+            ));
         }
+        rows.push(("gun_list", "PICK & ORDER GUNS...".to_owned(), cycle("gun_list")));
+    }
+    // Gun Game ends when someone finishes the ladder.
+    if !sandbox && !gun_game {
+        rows.push(("score", format!("SCORE LIMIT: {score}"), cycle("score")));
+    }
+    if !sandbox && !mode.is_bomb_mode() {
+        rows.push(("time", format!("TIME LIMIT: {time}"), cycle("time")));
     }
     if privacy == GamePrivacy::Public || master_available {
         rows.push((

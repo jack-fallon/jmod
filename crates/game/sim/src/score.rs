@@ -169,12 +169,17 @@ pub(crate) fn apply_death_score(
             .map(|m| (m.score, m.kills, m.deaths))
             .unwrap_or((0, 0, 0));
 
+        // Gun Game ends when someone finishes the ladder, however long the
+        // host made it, not at the free-for-all score limit.
+        let gun_game = world.mode() == crate::CustomMode::GunGame;
         let score_limit = world.bootstrap_ref().score_limit;
-        if score_limit > 0 && score >= score_limit && !crate::voxel::active() {
+        if score_limit > 0 && score >= score_limit && !crate::voxel::active() && !gun_game {
             world.set_pending_final_kill(Some((victim, attacker)));
         }
 
-        evaluate_player_score_limit_soon(world, score);
+        if !gun_game {
+            evaluate_player_score_limit_soon(world, score);
+        }
         world.push_event(
             tick,
             EventAudience::All,

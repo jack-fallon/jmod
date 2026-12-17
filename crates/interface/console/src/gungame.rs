@@ -1,27 +1,31 @@
-//! Gun Game's ladder, set by the player: an ordered list of weapon keys (the
-//! same keys the spawn menu gives, `iw4:ak47`, `t5:ak74u`, ...) kept in
-//! Settings/gungame.txt. The host resolves it against the match's weapons and
-//! hands the sim its ladder (`SimState::set_gun_game_ladder`); an empty list
-//! is the built-in MW2 ladder.
+//! Gun Game's ladder. Game Setup picks the order (Classic, Random, one
+//! game's guns, Pistols first, ..., or the player's own list) and how many
+//! guns it has (`ui::GunGameSetup`, saved under Settings/); the host builds
+//! the match's ladder from those when its weapons load and hands it to the
+//! sim (`SimState::set_gun_game_ladder`). Drawn orders roll again each match.
 //!
-//! Edited in the Gun Game Order window (`gungame edit`, the spawn menu's
-//! SANDBOX tab, Options) or on the console (`gungame add|remove|move|clear|
-//! preset|list`).
+//! The Gun Game window (`gungame edit`, Game Setup's PICK & ORDER GUNS, the
+//! spawn menu's SANDBOX tab) sets the same things and edits the own list;
+//! so does the console (`gungame order|count|extras|add|remove|move|clear|
+//! list|reroll`).
 
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
+use ui::{GunOrder, MAX_GUNS};
 
 use crate::{ConsoleCommand, ConsoleLine, ConsoleRegistry, ConsoleSettings, ConsoleState};
 
 #[derive(Resource)]
 pub(crate) struct GunGameOrder {
-    pub(crate) keys: Vec<String>,
+    /// Mirrors `GunGameSetup::editor_open`, for the cursor and input code.
     pub(crate) editor_open: bool,
-    revision: u64,
-    loaded: bool,
-    /// (revision, weapons generation) the ladder was last resolved for.
-    resolved_for: Option<(u64, u64)>,
+    /// (settings revision, weapons generation, reroll) the ladder was last
+    /// built for.
+    resolved_for: Option<(u64, u64, u64)>,
     resolved: Vec<u32>,
+    /// The match's ladder as weapon keys, for `gungame list` and the window.
+    ladder: Vec<String>,
+    reroll: u64,
     search: String,
     game: usize,
     status: String,
@@ -30,12 +34,11 @@ pub(crate) struct GunGameOrder {
 impl Default for GunGameOrder {
     fn default() -> Self {
         Self {
-            keys: Vec::new(),
             editor_open: false,
-            revision: 1,
-            loaded: false,
             resolved_for: None,
             resolved: Vec::new(),
+            ladder: Vec::new(),
+            reroll: 0,
             search: String::new(),
             game: 0,
             status: String::new(),
@@ -43,52 +46,9 @@ impl Default for GunGameOrder {
     }
 }
 
-const MAX_LADDER: usize = 60;
-
-fn order_path() -> std::path::PathBuf {
-    diag::home::settings().join("gungame.txt")
-}
-
-impl GunGameOrder {
-    fn ensure_loaded(&mut self) {
-        if self.loaded {
-            return;
-        }
-        self.loaded = true;
-        if let Ok(text) = std::fs::read_to_string(order_path()) {
-            self.keys = text
-                .lines()
-                .map(str::trim)
-                .filter(|l| !l.is_empty() && !l.starts_with('#'))
-                .map(str::to_owned)
-                .take(MAX_LADDER)
-                .collect();
-            self.revision += 1;
-        }
-    }
-
-    fn changed(&mut self) {
-        self.revision += 1;
-        let mut text = String::from(
-            "# jmod Gun Game ladder: one weapon per line, first to last.\n# Keys as the spawn menu gives them (iw4:ak47, t5:ak74u, t6:an94). Empty = built-in ladder.\n",
-        );
-        for key in &self.keys {
-            text.push_str(key);
-            text.push('\n');
-        }
-        let path = order_path();
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Err(e) = std::fs::write(&path, text) {
-            self.status = format!("could not save {}: {e}", path.display());
-        }
-    }
-}
-
 pub(crate) fn register(registry: &mut ConsoleRegistry) {
     registry.register(crate::CommandSpec::new("gungame").usage(
-        "gungame [edit|list|add <weapon>|remove <n>|move <from> <to>|clear|preset <classic|random|mw2|bo1|bo2|mw3|cod4|waw|pistols|snipers>] — Gun Game's ladder".to_owned(),
+        "gungame [edit|list|reroll|order <classic|random|mw2|cod4|waw|bo1|mw3|bo2|pistols_first|snipers|pistols|custom>|count <n>|extras <on|off>|add <weapon>|remove <n>|move <from> <to>|clear] — Gun Game's ladder".to_owned(),
     ));
 }
 
@@ -104,21 +64,20 @@ pub(crate) struct Choice {
 /// Every primary and secondary family with a gun model, named as the spawn
 /// menu names them.
 pub(crate) fn weapon_choices(
-    weapons: &assets::PreparedWeapons,
-    strings: Option<&assets::PreparedLocalizedStrings>,
+    weapons: &assets::WeaponRegistry,
+    strings: Option<&assets::LocalizeCatalog>,
 ) -> Vec<Choice> {
     let mut out: Vec<Choice> = weapons
-        .0
         .weapon_families()
         .offered()
         .filter(|family| matches!(family.slot, assets::FamilySlot::Primary | assets::FamilySlot::Secondary))
-        .filter(|family| family.base.is_some_and(|id| weapons.0.gun_xmodel_of(id).is_some()))
+        .filter(|family| family.base.is_some_and(|id| weapons.gun_xmodel_of(id).is_some()))
         .map(|family| {
             let short = family.key.short();
             let key = family.display_key.trim_start_matches('@');
             let label = assets::extra_weapon_caption(family.key.namespace, &family.key.base)
                 .map(str::to_owned)
-                .or_else(|| strings.and_then(|s| s.0.text(key)).map(str::to_owned))
+                .or_else(|| strings.and_then(|s| s.text(key)).map(str::to_owned))
                 .unwrap_or_else(|| short.split_once(':').map_or(short.as_str(), |(_, n)| n).to_ascii_uppercase());
             let game = crate::sandbox_menu::weapon_game(&short);
             Choice {
@@ -137,28 +96,69 @@ pub(crate) fn weapon_choices(
     out
 }
 
-/// A ladder built the way Gun Game usually runs: rifles first, then SMGs,
-/// machine guns, shotguns, snipers, pistols, and a launcher at the end.
-fn preset(name: &str, choices: &[Choice], seed: u64) -> Option<Vec<String>> {
-    if name == "classic" {
-        return Some(sim::GUN_GAME_LADDER.iter().map(|s| (*s).to_owned()).collect());
+/// Whether `choice` can be drawn for `order`: one game's guns (with its
+/// campaign and zombies guns when `extras`), or every game's.
+fn drawable(order: GunOrder, extras: bool, choice: &Choice) -> bool {
+    let Some(game) = choice.game else { return false };
+    // Campaign and zombies groups are named "<game> <kind>".
+    let extra = game.contains(' ');
+    match order {
+        GunOrder::Game(want) => {
+            game == want.group()
+                || (extras && game.strip_prefix(want.group()).is_some_and(|rest| rest.starts_with(' ')))
+        }
+        _ => extras || !extra,
     }
-    let game = match name {
-        "random" | "all" => None,
-        "mw2" => Some("MW2"),
-        "bo1" => Some("BO1"),
-        "bo2" => Some("BO2"),
-        "mw3" => Some("MW3"),
-        "cod4" => Some("COD4"),
-        "waw" => Some("WaW"),
-        "pistols" | "snipers" => None,
-        _ => return None,
+}
+
+/// A drawn ladder of `count` guns: each kind's share of the ladder in the
+/// order's shape (rifles first, ..., a launcher last), guns of a kind drawn
+/// at random. A kind with too few guns gives its places to the others.
+fn drawn_ladder(order: GunOrder, extras: bool, choices: &[Choice], count: usize, seed: u64) -> Vec<String> {
+    let (plan, launcher): (&[(&str, usize)], bool) = match order {
+        GunOrder::PistolsFirst => (
+            &[("Pistols", 3), ("Shotgun", 2), ("SMG", 4), ("Assault", 4), ("LMG", 2), ("Sniper", 2)],
+            true,
+        ),
+        GunOrder::Snipers => (&[("Sniper", 1)], false),
+        GunOrder::Pistols => (&[("Pistols", 1)], false),
+        _ => (
+            &[("Assault", 4), ("SMG", 4), ("LMG", 2), ("Shotgun", 2), ("Sniper", 2), ("Pistols", 2)],
+            true,
+        ),
     };
-    let plan: &[(&str, usize)] = match name {
-        "pistols" => &[("Pistols", 12)],
-        "snipers" => &[("Sniper", 12)],
-        _ => &[("Assault", 4), ("SMG", 4), ("LMG", 2), ("Shotgun", 2), ("Sniper", 2), ("Pistols", 2), ("Launchers", 1)],
+    let pool_of = |category: &str| -> Vec<&Choice> {
+        choices
+            .iter()
+            .filter(|c| c.category == category && drawable(order, extras, c))
+            .collect()
     };
+    let mut pools: Vec<Vec<&Choice>> = plan.iter().map(|(category, _)| pool_of(category)).collect();
+    let mut launchers = if launcher { pool_of("Launchers") } else { Vec::new() };
+    let with_launcher = launcher && count >= 4 && !launchers.is_empty();
+    let n = count - usize::from(with_launcher);
+    let weight: usize = plan.iter().map(|(_, w)| w).sum();
+    let mut quota: Vec<usize> = plan.iter().map(|(_, w)| n * w / weight).collect();
+    let mut left = n - quota.iter().sum::<usize>();
+    for (q, pool) in quota.iter_mut().zip(&pools) {
+        if *q > pool.len() {
+            left += *q - pool.len();
+            *q = pool.len();
+        }
+    }
+    while left > 0 {
+        let mut gave = false;
+        for (q, pool) in quota.iter_mut().zip(&pools) {
+            if left > 0 && *q < pool.len() {
+                *q += 1;
+                left -= 1;
+                gave = true;
+            }
+        }
+        if !gave {
+            break;
+        }
+    }
     let mut rng = seed | 1;
     let mut next = move || {
         rng ^= rng << 13;
@@ -167,20 +167,29 @@ fn preset(name: &str, choices: &[Choice], seed: u64) -> Option<Vec<String>> {
         rng
     };
     let mut out = Vec::new();
-    for (category, count) in plan {
-        let mut pool: Vec<&Choice> = choices
-            .iter()
-            .filter(|c| c.category == *category && game.is_none_or(|g| c.game == Some(g)))
-            .collect();
-        for _ in 0..*count {
-            if pool.is_empty() {
-                break;
-            }
+    for (pool, q) in pools.iter_mut().zip(quota) {
+        for _ in 0..q {
             let pick = (next() % pool.len() as u64) as usize;
             out.push(pool.swap_remove(pick).key.clone());
         }
     }
-    (!out.is_empty()).then_some(out)
+    if with_launcher {
+        let pick = (next() % launchers.len() as u64) as usize;
+        out.push(launchers.swap_remove(pick).key.clone());
+    }
+    out
+}
+
+/// The ladder Game Setup's choices give, as weapon keys.
+pub(crate) fn ladder_keys(setup: &ui::GunGameSetup, choices: &[Choice], seed: u64) -> Vec<String> {
+    let count = usize::from(setup.count).clamp(1, MAX_GUNS);
+    match setup.order {
+        GunOrder::Custom if !setup.keys.is_empty() => setup.keys.iter().take(count).cloned().collect(),
+        GunOrder::Classic | GunOrder::Custom => {
+            sim::GUN_GAME_LADDER.iter().take(count).map(|s| (*s).to_owned()).collect()
+        }
+        order => drawn_ladder(order, setup.extras, choices, count, seed),
+    }
 }
 
 fn seed() -> u64 {
@@ -192,82 +201,99 @@ fn seed() -> u64 {
 pub(crate) fn route_gungame_commands(
     mut events: MessageReader<ConsoleCommand>,
     mut order: ResMut<GunGameOrder>,
+    mut draft: ResMut<ui::GameSetupDraft>,
     weapons: Option<Res<assets::PreparedWeapons>>,
-    strings: Option<Res<assets::PreparedLocalizedStrings>>,
     mut console: ResMut<ConsoleState>,
     settings: Res<ConsoleSettings>,
     mut line: ResMut<ConsoleLine>,
 ) {
-    order.ensure_loaded();
     for cmd in events.read() {
         if cmd.name != "gungame" {
             continue;
         }
+        let setup = &mut draft.gun_game;
         let args: Vec<&str> = cmd.args.iter().map(String::as_str).collect();
         let msg = match args.as_slice() {
             [] | ["edit"] | ["open"] => {
-                order.editor_open = !order.editor_open || args.first() == Some(&"open");
-                format!("gun game order window {}", if order.editor_open { "open" } else { "closed" })
+                setup.editor_open = !setup.editor_open || args.first() == Some(&"open");
+                format!("gun game window {}", if setup.editor_open { "open" } else { "closed" })
             }
             ["close"] => {
-                order.editor_open = false;
-                "gun game order window closed".into()
+                setup.editor_open = false;
+                "gun game window closed".into()
             }
             ["list"] => {
-                if order.keys.is_empty() {
-                    format!("gun game: the built-in ladder ({})", sim::GUN_GAME_LADDER.join(", "))
-                } else {
-                    let list: Vec<String> = order.keys.iter().enumerate().map(|(i, k)| format!("{}. {k}", i + 1)).collect();
-                    format!("gun game: {}", list.join("  "))
+                let list: Vec<String> =
+                    order.ladder.iter().enumerate().map(|(i, k)| format!("{}. {k}", i + 1)).collect();
+                format!(
+                    "gun game: {} ({} guns asked): {}",
+                    setup.order.label(),
+                    setup.count,
+                    if list.is_empty() { "no match ladder yet".to_owned() } else { list.join("  ") }
+                )
+            }
+            ["reroll"] => {
+                order.reroll += 1;
+                "gun game: drawing the ladder again".into()
+            }
+            ["order" | "preset", name] => match GunOrder::from_token(name) {
+                Some(picked) => {
+                    setup.order = picked;
+                    setup.save_setup();
+                    format!("gun game: order {}", picked.label())
                 }
+                None => format!("gungame order: no order `{name}`"),
+            },
+            ["count", n] => match n.parse::<usize>() {
+                Ok(n) if (1..=MAX_GUNS).contains(&n) => {
+                    setup.count = n as u8;
+                    setup.save_setup();
+                    format!("gun game: {n} guns")
+                }
+                _ => format!("gungame count <1-{MAX_GUNS}>"),
+            },
+            ["extras", on] => {
+                setup.extras = matches!(*on, "on" | "1" | "true" | "yes");
+                setup.save_setup();
+                format!("gun game: campaign and zombies guns {}", if setup.extras { "on" } else { "off" })
             }
             ["add", key] => {
                 let known = weapons.as_deref().is_none_or(|w| crate::weapon_dispatch::resolve_give_id(&w.0, key, &[]).is_ok());
                 if !known {
                     format!("gungame add: unknown weapon `{key}`")
-                } else if order.keys.len() >= MAX_LADDER {
-                    format!("gungame add: the ladder holds {MAX_LADDER} guns")
+                } else if setup.keys.len() >= MAX_GUNS {
+                    format!("gungame add: the list holds {MAX_GUNS} guns")
                 } else {
-                    order.keys.push((*key).to_owned());
-                    order.changed();
-                    format!("gun game: {key} is gun {}", order.keys.len())
+                    setup.keys.push((*key).to_owned());
+                    setup.order = GunOrder::Custom;
+                    setup.save_list();
+                    setup.save_setup();
+                    format!("gun game: {key} is gun {} of your list", setup.keys.len())
                 }
             }
             ["remove", n] => match n.parse::<usize>() {
-                Ok(n) if (1..=order.keys.len()).contains(&n) => {
-                    let gone = order.keys.remove(n - 1);
-                    order.changed();
+                Ok(n) if (1..=setup.keys.len()).contains(&n) => {
+                    let gone = setup.keys.remove(n - 1);
+                    setup.save_list();
                     format!("gun game: removed {gone}")
                 }
                 _ => "gungame remove <position>".into(),
             },
             ["move", from, to] => match (from.parse::<usize>(), to.parse::<usize>()) {
-                (Ok(a), Ok(b)) if (1..=order.keys.len()).contains(&a) && (1..=order.keys.len()).contains(&b) => {
-                    let key = order.keys.remove(a - 1);
-                    order.keys.insert(b - 1, key);
-                    order.changed();
+                (Ok(a), Ok(b)) if (1..=setup.keys.len()).contains(&a) && (1..=setup.keys.len()).contains(&b) => {
+                    let key = setup.keys.remove(a - 1);
+                    setup.keys.insert(b - 1, key);
+                    setup.save_list();
                     format!("gun game: moved to {b}")
                 }
                 _ => "gungame move <from> <to>".into(),
             },
             ["clear"] => {
-                order.keys.clear();
-                order.changed();
-                "gun game: back to the built-in ladder".into()
+                setup.keys.clear();
+                setup.save_list();
+                "gun game: your list is empty".into()
             }
-            ["preset", name] => {
-                let choices = weapons.as_deref().map(|w| weapon_choices(w, strings.as_deref())).unwrap_or_default();
-                match preset(name, &choices, seed()) {
-                    Some(keys) => {
-                        order.keys = keys;
-                        order.changed();
-                        format!("gun game: {} guns from the {name} preset", order.keys.len())
-                    }
-                    None if choices.is_empty() && *name != "classic" => "gungame preset: weapons are not loaded yet".into(),
-                    None => format!("gungame preset: no preset `{name}`"),
-                }
-            }
-            _ => "usage: gungame [edit|list|add <weapon>|remove <n>|move <from> <to>|clear|preset <name>]".into(),
+            _ => "usage: gungame [edit|list|reroll|order <name>|count <n>|extras <on|off>|add <weapon>|remove <n>|move <from> <to>|clear]".into(),
         };
         diag::info!(Console, "{msg}");
         line.0 = msg.clone();
@@ -279,34 +305,54 @@ pub(crate) fn route_gungame_commands(
 /// prediction copy so the host's own spawns agree with it.
 pub(crate) fn apply_gun_game_ladder(
     mut order: ResMut<GunGameOrder>,
+    draft: Res<ui::GameSetupDraft>,
     weapons: Option<Res<assets::PreparedWeapons>>,
+    strings: Option<Res<assets::PreparedLocalizedStrings>>,
     authority: Option<ResMut<net::AuthorityWorld>>,
     prediction: Option<ResMut<net::ClientPredictionState>>,
     mut generation: Local<u64>,
 ) {
-    order.ensure_loaded();
+    let setup = &draft.gun_game;
+    if order.editor_open != setup.editor_open {
+        order.editor_open = setup.editor_open;
+    }
     let (Some(weapons), Some(mut authority)) = (weapons, authority) else {
         return;
     };
     if weapons.is_changed() {
         *generation += 1;
     }
-    let key = (order.revision, *generation);
+    let key = (setup.revision, *generation, order.reroll);
     if order.resolved_for != Some(key) {
+        let choices = weapon_choices(&weapons.0, strings.as_deref().map(|s| &s.0));
+        let keys = ladder_keys(setup, &choices, seed());
         let mut ids = Vec::new();
+        let mut kept = Vec::new();
         let mut missing = Vec::new();
-        for raw in &order.keys {
+        for raw in &keys {
             let base = assets::FamilyKey::parse(raw)
                 .and_then(|k| weapons.0.weapon_families().find(&k).and_then(|f| f.base));
             match base.map(Ok).unwrap_or_else(|| crate::weapon_dispatch::resolve_give_id(&weapons.0, raw, &[])) {
-                Ok(id) => ids.push(id),
+                Ok(id) => {
+                    ids.push(id);
+                    kept.push(raw.clone());
+                }
                 Err(_) => missing.push(raw.clone()),
             }
         }
         if !missing.is_empty() {
             diag::warn!(Console, "gun game: not in this match's weapons, skipped: {}", missing.join(", "));
         }
+        diag::info!(
+            Console,
+            "gun game: {} order, {} of {} guns: {}",
+            setup.order.label(),
+            kept.len(),
+            setup.count,
+            kept.join(", ")
+        );
         order.resolved = ids;
+        order.ladder = kept;
         order.resolved_for = Some(key);
     }
     if authority.0.gun_game_ladder() != order.resolved.as_slice() {
@@ -320,25 +366,41 @@ pub(crate) fn apply_gun_game_ladder(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn gungame_ui(
     mut contexts: EguiContexts,
     mut order: ResMut<GunGameOrder>,
+    mut draft: ResMut<ui::GameSetupDraft>,
     weapons: Option<Res<assets::PreparedWeapons>>,
     strings: Option<Res<assets::PreparedLocalizedStrings>>,
-    mut choices_cache: Local<Option<(usize, Vec<Choice>)>>,
+    catalog: Option<Res<ui::ClassLoadoutCatalog>>,
+    menu_strings: Option<Res<assets::LocalizeCatalog>>,
+    mut choices_cache: Local<Option<(usize, bool, Vec<Choice>)>>,
 ) -> Result {
-    if !order.editor_open {
+    if !draft.gun_game.editor_open {
         return Ok(());
     }
     let Ok(ctx) = contexts.ctx_mut() else { return Ok(()) };
     let ctx = ctx.clone();
-    let choices: &[Choice] = match weapons.as_deref() {
-        Some(w) => {
-            let stamp = w.0.len();
-            if choices_cache.as_ref().is_none_or(|(s, _)| *s != stamp) {
-                *choices_cache = Some((stamp, weapon_choices(w, strings.as_deref())));
+    // In a match, its weapons; in the menu, every installed game's (the
+    // Create-a-Class catalog's).
+    let in_match = weapons.is_some();
+    let registry = weapons
+        .as_deref()
+        .map(|w| w.0.clone())
+        .or_else(|| catalog.as_deref().and_then(|c| c.resolver.0.clone()));
+    let choices: &[Choice] = match registry {
+        Some(registry) => {
+            let stamp = registry.len();
+            if choices_cache.as_ref().is_none_or(|(s, m, _)| *s != stamp || *m != in_match) {
+                let names = if in_match {
+                    strings.as_deref().map(|s| &s.0)
+                } else {
+                    menu_strings.as_deref()
+                };
+                *choices_cache = Some((stamp, in_match, weapon_choices(&registry, names)));
             }
-            choices_cache.as_ref().map_or(&[], |(_, c)| c.as_slice())
+            choices_cache.as_ref().map_or(&[], |(_, _, c)| c.as_slice())
         }
         None => &[],
     };
@@ -348,83 +410,111 @@ pub(crate) fn gungame_ui(
             .find(|c| c.key == key)
             .map_or_else(|| key.to_owned(), |c| c.label.clone())
     };
+    // Edits go to a copy, so Game Setup only rebuilds when something changed.
+    let mut setup_changed = false;
+    let mut list_changed = false;
+    let mut list = std::mem::take(&mut draft.bypass_change_detection().gun_game.keys);
+    let old_len = list.len();
+    let (mut picked, mut count, mut extras) =
+        (draft.gun_game.order, usize::from(draft.gun_game.count), draft.gun_game.extras);
     let mut open = true;
-    let mut changed = false;
-    egui::Window::new("Gun Game Order")
+    egui::Window::new("Gun Game")
         .open(&mut open)
         .default_pos([60.0, 70.0])
-        .default_size([620.0, 460.0])
+        .default_size([640.0, 500.0])
         .show(&ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Guns in the ladder:");
+                if ui.add(egui::Slider::new(&mut count, 1..=MAX_GUNS)).changed() {
+                    setup_changed = true;
+                }
+            });
             ui.horizontal_wrapped(|ui| {
-                ui.label("Presets:");
-                for (label, name) in [
-                    ("Classic MW2", "classic"),
-                    ("Random (all games)", "random"),
-                    ("MW2", "mw2"),
-                    ("BO1", "bo1"),
-                    ("BO2", "bo2"),
-                    ("MW3", "mw3"),
-                    ("COD4", "cod4"),
-                    ("WaW", "waw"),
-                    ("Pistols", "pistols"),
-                    ("Snipers", "snipers"),
-                ] {
-                    if ui.small_button(label).clicked() {
-                        match preset(name, choices, seed()) {
-                            Some(keys) => {
-                                order.keys = keys;
-                                changed = true;
-                            }
-                            None => order.status = format!("no {label} guns loaded"),
-                        }
+                ui.label("Order:");
+                for candidate in GunOrder::ALL {
+                    if ui.selectable_label(picked == candidate, candidate.label()).clicked() && picked != candidate {
+                        picked = candidate;
+                        setup_changed = true;
                     }
                 }
             });
+            if picked.uses_extras()
+                && ui.checkbox(&mut extras, "Campaign & zombies guns too").changed()
+            {
+                setup_changed = true;
+            }
+            ui.weak(match picked {
+                GunOrder::Classic => "MW2's own ladder, first to last.",
+                GunOrder::Custom => "Your list below, first to last.",
+                _ => "Drawn fresh every match. Copy it into your list below to reorder it.",
+            });
+            ui.horizontal(|ui| {
+                if picked.is_drawn() && !choices.is_empty() && ui.button("Copy a draw into my list").clicked() {
+                    let preview = ui::GunGameSetup::blank(picked, count as u8, extras);
+                    list = ladder_keys(&preview, choices, seed());
+                    list_changed = true;
+                }
+                if picked == GunOrder::Classic && ui.button("Copy Classic into my list").clicked() {
+                    list = sim::GUN_GAME_LADDER
+                        .iter()
+                        .take(count)
+                        .map(|name| classic_key(name, choices))
+                        .collect();
+                    list_changed = true;
+                }
+            });
+            if in_match && !order.ladder.is_empty() {
+                ui.collapsing(format!("This match's ladder ({} guns)", order.ladder.len()), |ui| {
+                    for (i, key) in order.ladder.iter().enumerate() {
+                        ui.label(format!("{:>2}. {}", i + 1, label_of(key)));
+                    }
+                });
+            }
             ui.separator();
             ui.columns(2, |cols| {
                 let ui = &mut cols[0];
-                ui.strong(if order.keys.is_empty() {
-                    "Ladder: built-in (add guns to make your own)".to_owned()
+                ui.strong(if list.is_empty() {
+                    "My list: empty (add guns on the right)".to_owned()
                 } else {
-                    format!("Ladder: {} guns", order.keys.len())
+                    format!("My list: {} guns", list.len())
                 });
-                egui::ScrollArea::vertical().id_salt("gg_ladder").max_height(330.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt("gg_ladder").max_height(280.0).show(ui, |ui| {
                     let mut action: Option<(usize, i32)> = None;
-                    for (i, key) in order.keys.iter().enumerate() {
+                    for (i, key) in list.iter().enumerate() {
                         ui.horizontal(|ui| {
                             ui.label(format!("{:>2}.", i + 1));
-                            if ui.small_button("▲").clicked() {
+                            if ui.small_button("Up").clicked() {
                                 action = Some((i, -1));
                             }
-                            if ui.small_button("▼").clicked() {
+                            if ui.small_button("Down").clicked() {
                                 action = Some((i, 1));
                             }
-                            if ui.small_button("✕").clicked() {
+                            if ui.small_button("Remove").clicked() {
                                 action = Some((i, 0));
                             }
-                            ui.label(label_of(key));
+                            let text = label_of(key);
+                            if i >= count {
+                                ui.weak(format!("{text} (past the gun count)"));
+                            } else {
+                                ui.label(text);
+                            }
                         });
-                    }
-                    if order.keys.is_empty() {
-                        for name in sim::GUN_GAME_LADDER {
-                            ui.weak(name);
-                        }
                     }
                     if let Some((i, dir)) = action {
                         if dir == 0 {
-                            order.keys.remove(i);
+                            list.remove(i);
                         } else {
                             let j = i as i32 + dir;
-                            if (0..order.keys.len() as i32).contains(&j) {
-                                order.keys.swap(i, j as usize);
+                            if (0..list.len() as i32).contains(&j) {
+                                list.swap(i, j as usize);
                             }
                         }
-                        changed = true;
+                        list_changed = true;
                     }
                 });
-                if !order.keys.is_empty() && ui.button("Clear (built-in ladder)").clicked() {
-                    order.keys.clear();
-                    changed = true;
+                if !list.is_empty() && ui.button("Clear my list").clicked() {
+                    list.clear();
+                    list_changed = true;
                 }
                 let ui = &mut cols[1];
                 ui.strong("Add a gun");
@@ -441,9 +531,9 @@ pub(crate) fn gungame_ui(
                 });
                 let words: Vec<String> = order.search.to_lowercase().split_whitespace().map(str::to_owned).collect();
                 let game = (order.game > 0).then(|| crate::sandbox_menu::WEAPON_GAMES[order.game]);
-                egui::ScrollArea::vertical().id_salt("gg_pick").max_height(300.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt("gg_pick").max_height(260.0).show(ui, |ui| {
                     if choices.is_empty() {
-                        ui.weak("Weapons load with a match: open this in game to pick from every gun.");
+                        ui.weak("The weapons are still loading.");
                     }
                     for choice in choices
                         .iter()
@@ -454,9 +544,9 @@ pub(crate) fn gungame_ui(
                         })
                     {
                         ui.horizontal(|ui| {
-                            if ui.small_button("+").clicked() && order.keys.len() < MAX_LADDER {
-                                order.keys.push(choice.key.clone());
-                                changed = true;
+                            if ui.small_button("+").clicked() && list.len() < MAX_GUNS {
+                                list.push(choice.key.clone());
+                                list_changed = true;
                             }
                             ui.label(&choice.label);
                             ui.weak(choice.category);
@@ -465,17 +555,107 @@ pub(crate) fn gungame_ui(
                 });
             });
             ui.separator();
-            ui.weak("Saved as you go. The host's ladder is the one a match uses; a knife kill sends the victim down one gun.");
+            ui.weak("Saved as you go. Adding or reordering guns switches the order to My list. The host's settings are the ones a match uses; a knife kill sends the victim down one gun.");
             if !order.status.is_empty() {
                 ui.weak(order.status.clone());
             }
         });
-    if changed {
-        order.keys.truncate(MAX_LADDER);
-        order.changed();
+    // Esc closes the window (the menu behind it takes no input meanwhile).
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        open = false;
+    }
+    // Put the list back without a change unless one was made.
+    draft.bypass_change_detection().gun_game.keys = list;
+    if list_changed {
+        let len = draft.gun_game.keys.len();
+        draft.gun_game.save_list();
+        // Editing the list plays it; adding guns past the count raises it.
+        if len > 0 {
+            picked = GunOrder::Custom;
+        }
+        if len > old_len && len > count {
+            count = len;
+        }
+        setup_changed = true;
+    }
+    if setup_changed {
+        let guns = &mut draft.gun_game;
+        guns.order = picked;
+        guns.count = count.clamp(1, MAX_GUNS) as u8;
+        guns.extras = extras;
+        guns.save_setup();
+    }
+    if order.status != draft.gun_game.status {
+        order.status.clone_from(&draft.gun_game.status);
     }
     if !open {
-        order.editor_open = false;
+        draft.gun_game.editor_open = false;
     }
     Ok(())
+}
+
+/// A Classic ladder entry (`ak47_mp`) as the list's key for that gun
+/// (`iw4:ak47`) when the weapons have it.
+fn classic_key(name: &str, choices: &[Choice]) -> String {
+    let key = format!("iw4:{}", name.trim_end_matches("_mp"));
+    if choices.iter().any(|c| c.key == key) { key } else { name.to_owned() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gun(key: &str, category: &'static str, game: &'static str) -> Choice {
+        Choice { label: key.to_owned(), key: key.to_owned(), category, game: Some(game) }
+    }
+
+    fn pool() -> Vec<Choice> {
+        let mut out = Vec::new();
+        for (i, category) in ["Assault", "SMG", "LMG", "Shotgun", "Sniper", "Pistols", "Launchers"].iter().enumerate() {
+            for n in 0..6 {
+                out.push(gun(&format!("iw4:{category}{n}"), category, "MW2"));
+                out.push(gun(&format!("t5:{category}{n}"), category, if i % 2 == 0 { "BO1" } else { "BO1 Zombies" }));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn drawn_ladders_hold_the_count_with_a_launcher_last() {
+        let choices = pool();
+        for count in [5, 12, 18, 30] {
+            let ladder = drawn_ladder(GunOrder::Random, true, &choices, count, 42);
+            assert_eq!(ladder.len(), count);
+            assert!(ladder.last().unwrap().contains("Launchers"));
+            let mut seen = ladder.clone();
+            seen.sort();
+            seen.dedup();
+            assert_eq!(seen.len(), count, "no gun twice");
+        }
+    }
+
+    #[test]
+    fn pistols_first_starts_with_pistols() {
+        let ladder = drawn_ladder(GunOrder::PistolsFirst, false, &pool(), 12, 9);
+        assert!(ladder[0].contains("Pistols"));
+    }
+
+    #[test]
+    fn by_game_keeps_to_that_game_and_its_extras_only_when_asked() {
+        let choices = pool();
+        let game = GunOrder::Game(ui::GunGameGame::Bo1);
+        let plain = drawn_ladder(game, false, &choices, 60, 3);
+        assert!(plain.iter().all(|k| k.starts_with("t5:")));
+        let names: Vec<&Choice> = plain.iter().filter_map(|k| choices.iter().find(|c| &c.key == k)).collect();
+        assert!(names.iter().all(|c| c.game == Some("BO1")));
+        let with = drawn_ladder(game, true, &choices, 60, 3);
+        assert!(with.len() > plain.len());
+    }
+
+    #[test]
+    fn a_short_pool_gives_a_shorter_ladder() {
+        let ladder = drawn_ladder(GunOrder::Snipers, false, &pool(), 40, 1);
+        // Six MW2 and six BO1 snipers in the pool.
+        assert_eq!(ladder.len(), 12);
+    }
 }
