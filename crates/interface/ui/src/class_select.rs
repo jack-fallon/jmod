@@ -237,6 +237,7 @@ fn sync_class_select_overlay_to_screen(
     presented: Option<Res<net::PresentedSnapshot>>,
     mut overlay: ResMut<ClassSelectOverlayOpen>,
     mut last: Local<Option<AppScreen>>,
+    mode: Option<Res<sim::HostGameModeSelection>>,
 ) {
     let replay = role.is_some_and(|role| *role == RuntimeRole::Replay);
     // Sandbox spawns unarmed without asking (`select_sandbox_class`).
@@ -244,8 +245,10 @@ fn sync_class_select_overlay_to_screen(
         .as_ref()
         .and_then(|presented| presented.snapshot())
         .is_some_and(|snapshot| snapshot.meta.kind == gamemode_iw4::GameModeKind::Sandbox);
+    // Gun Game spawns straight in: the sim spawns a player who joins.
+    let gun_game = mode.is_some_and(|mode| mode.is_gun_game());
     let failed = signon.is_some_and(|signon| signon.phase.is_failed());
-    let next = !sandbox && overlay_open_after_screen(*last, *screen, replay, failed, overlay.0);
+    let next = !sandbox && !gun_game && overlay_open_after_screen(*last, *screen, replay, failed, overlay.0);
     if overlay.0 != next {
         overlay.0 = next;
     }

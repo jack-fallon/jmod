@@ -1587,7 +1587,7 @@ pub(super) fn ingame_options(info: Option<&InGameMenuInfo>) -> Screen {
     // Free-for-all has no other team to join.
     .filter(|(id, _, _)| match *id {
         "change_team" => info.is_none_or(|info| info.team_mode),
-        "choose_class" | "create_class" => info.is_none_or(|info| !info.sandbox),
+        "choose_class" | "create_class" => info.is_none_or(|info| !info.sandbox && !info.gun_game),
         "change_skin" => info.is_some_and(|info| info.sandbox),
         _ => true,
     })

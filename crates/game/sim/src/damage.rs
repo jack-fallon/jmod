@@ -1007,6 +1007,7 @@ fn kill_facts(
         throwing_knife: gamemode_iw4::cac_weapon_is_throwingknife(
             world.weapon_script_name(commit.weapon),
         ),
+        melee: matches!(commit.source, crate::DamageSource::Melee),
     }
 }
 

@@ -382,7 +382,7 @@ pub(crate) fn try_drop_scavenger_for_death(
     let Some(attacker) = attacker else {
         return;
     };
-    if attacker == victim {
+    if attacker == victim || world.mode() == crate::CustomMode::GunGame {
         return;
     }
     let Some(weapon) = world.weapon_index_by_script_name(SCAVENGER_BAG_SCRIPT) else {
@@ -395,6 +395,10 @@ pub(crate) fn try_drop_scavenger_for_death(
 }
 
 pub(crate) fn try_drop_weapon_for_death(world: &mut FrameWorld, tick: Tick, victim: ClientId) {
+    // Gun Game's guns come from the ladder only: nothing to pick up.
+    if world.mode() == crate::CustomMode::GunGame {
+        return;
+    }
     let Some(ps) = world.player(victim).copied() else {
         return;
     };
@@ -861,6 +865,7 @@ fn grab_knife(world: &mut FrameWorld, walker: ClientId, number: i32, tick: Tick)
 
 fn selected_item(world: &FrameWorld, walker: ClientId, ps: &PlayerState) -> Option<UseItem> {
     if !walker_can_touch(world, walker, ps)
+        || world.mode() == crate::CustomMode::GunGame
         || ps.pm_flags & (4 | 0x4000) != 0
         || (16..=20).contains(&ps.weaponstate_primary)
     {
@@ -1139,4 +1144,25 @@ pub(crate) fn place_map_weapon(world: &mut FrameWorld, weapon: u32, origin: [f32
         false,
         false,
     ))
+}
+
+/// Gun Game: a gun that runs dry is filled again, so nobody is stuck on a
+/// rung with nothing to shoot.
+pub(crate) fn refill_if_empty(world: &mut FrameWorld, id: ClientId) {
+    let Some(ps) = world.player(id).copied() else {
+        return;
+    };
+    if ps.weapon == 0 {
+        return;
+    }
+    let Some(facts) = world.combat_facts_for(ps.weapon) else {
+        return;
+    };
+    if facts.clip_size <= 0 {
+        return;
+    }
+    let (clip_r, clip_l, stock) = ammo_from_ps(world, &ps, ps.weapon);
+    if clip_r + clip_l + stock <= 0 {
+        refill_held_weapon(world, id);
+    }
 }
