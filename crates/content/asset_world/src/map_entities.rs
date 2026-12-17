@@ -1060,6 +1060,9 @@ fn numbered_pair(line: &str) -> Option<(EntityKey, &str)> {
         IW5_KEY_DESTRUCTIBLE_TYPE => EntityKey::DestructibleType,
         IW5_KEY_LT_ORIGIN => EntityKey::LtOrigin,
         "11996" => EntityKey::ScriptLabel,
+        // worldspawn `northyaw` (mp_park's is 90: without it its minimap drew
+        // a quarter turn off).
+        "1780" => EntityKey::NorthYaw,
         "1782" => EntityKey::Radius,
         "1783" => EntityKey::Height,
         "2009" => EntityKey::ScriptExploder,

@@ -7019,6 +7019,44 @@ impl WeaponBuild {
     /// WaW's Pack-a-Punched guns then copy their plain multiplayer version
     /// exactly, as BO1's do. Run after `balance_t5_extras` (WaW's Ray Gun
     /// takes BO1's). Returns (balanced, Pack-a-Punch matched).
+    /// The zombies wonder weapons (every Ray Gun, Winter's Howl, the
+    /// Wunderwaffe) and the zombies miniguns carry a 1-2 degree hip cone,
+    /// tighter than any multiplayer gun (the tightest pistol is 2-4, the
+    /// usual one 3-6): their crosshair sat almost closed. Such a campaign or
+    /// zombies gun takes MW2's cone for its class (pistol: USP, machine gun:
+    /// RPD, rifle: M4, SMG: MP5K). Returns how many were widened.
+    pub fn widen_tight_sp_spread(&mut self) -> usize {
+        use crate::AssetNamespace::Iw4;
+        const TIGHTEST_MP_STAND_MAX: f32 = 4.0;
+        let rows = &mut self.registry.rows;
+        let donor_name = |class: i32| match class {
+            0 => Some("m4"),
+            2 => Some("rpd"),
+            3 => Some("mp5k"),
+            5 => Some("usp"),
+            _ => None,
+        };
+        let find = |rows: &[WeaponRow], name: &str| {
+            rows.iter().position(|row| row.namespace == Iw4 && normalize_weapon_name(&row.name) == name)
+        };
+        let mut widened = 0;
+        for i in 1..rows.len() {
+            let name = normalize_weapon_name(&rows[i].name);
+            let extra = name.ends_with("_zm") || name.ends_with("_sp") || name.starts_with("zombie_");
+            let f = &rows[i].facts;
+            if !extra || f.offhand_class != 0 || f.hip_spread_stand_max >= TIGHTEST_MP_STAND_MAX {
+                continue;
+            }
+            let Some(donor) = donor_name(f.weap_class).and_then(|name| find(rows, name)) else {
+                continue;
+            };
+            let src = rows[donor].facts;
+            copy_hip_spread_block(&mut rows[i].facts, &src);
+            widened += 1;
+        }
+        widened
+    }
+
     pub fn balance_sp_extras(&mut self) -> (usize, usize) {
         use crate::AssetNamespace as N;
         let rows = &mut self.registry.rows;
@@ -10759,6 +10797,21 @@ fn copy_hip_spread(dst: &mut WeaponBodyFacts, src: &WeaponBodyFacts) {
 }
 
 /// A weapon's damage numbers: what it does when it hits, not how it fires.
+fn copy_hip_spread_block(dst: &mut WeaponBodyFacts, src: &WeaponBodyFacts) {
+    dst.hip_spread_stand_min = src.hip_spread_stand_min;
+    dst.hip_spread_ducked_min = src.hip_spread_ducked_min;
+    dst.hip_spread_prone_min = src.hip_spread_prone_min;
+    dst.hip_spread_stand_max = src.hip_spread_stand_max;
+    dst.hip_spread_ducked_max = src.hip_spread_ducked_max;
+    dst.hip_spread_prone_max = src.hip_spread_prone_max;
+    dst.hip_spread_decay_rate = src.hip_spread_decay_rate;
+    dst.hip_spread_fire_add = src.hip_spread_fire_add;
+    dst.hip_spread_turn_add = src.hip_spread_turn_add;
+    dst.hip_spread_move_add = src.hip_spread_move_add;
+    dst.hip_spread_ducked_decay = src.hip_spread_ducked_decay;
+    dst.hip_spread_prone_decay = src.hip_spread_prone_decay;
+}
+
 fn copy_combat_balance(dst: &mut WeaponBodyFacts, src: &WeaponBodyFacts) {
     let bullet = weapon_iw4::WEAPTYPE_BULLET;
     dst.damage = src.damage;

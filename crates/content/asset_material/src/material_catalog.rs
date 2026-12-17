@@ -1569,7 +1569,7 @@ impl MaterialCatalog {
     }
 
     /// The image every water map samples: one per catalog, shared by name.
-    fn water_image(&mut self) -> usize {
+    pub fn water_image(&mut self) -> usize {
         self.take_image_slot(AuthoredImage {
             namespace: self.capture_ns,
             name: AssetRef::decode("$jmod_water"),

@@ -762,6 +762,8 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     common_report.push(format!("COD4/WaW/MW2/MW3 campaign/zombies guns balanced: {balanced}, WaW Pack-a-Punch matched to base: {pap_matched}"));
     let rays = weapons.match_ray_guns_to_waw();
     common_report.push(format!("Ray Guns matched to WaW's: {rays}"));
+    let widened = weapons.widen_tight_sp_spread();
+    common_report.push(format!("campaign/zombies guns given a multiplayer hip cone: {widened}"));
     let t6_sound_names = t6_content
         .as_ref()
         .map_or_else(std::collections::BTreeSet::new, |content| {

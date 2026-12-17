@@ -632,6 +632,23 @@ mod test_alloc_guard {
     static GLOBAL: Capped = Capped;
 }
 
+/// Whether `game`'s UI files are installed (its `common_mp` zone), whether or
+/// not the Games tab switched its maps and weapons off. Looked up once per
+/// game and kept: bots' prestige badges ask for it at every match start.
+pub fn game_ui_installed(game: ZoneGame) -> bool {
+    static FOUND: std::sync::Mutex<Vec<(ZoneGame, bool)>> = std::sync::Mutex::new(Vec::new());
+    let mut found = FOUND.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(&(_, installed)) = found.iter().find(|(known, _)| *known == game) {
+        return installed;
+    }
+    let installed = asset_transport::games_root_from_env().is_ok_and(|root| {
+        asset_transport::find_installed_zone_file_version(&root, "common_mp", asset_transport::zone_version(game))
+            .is_ok()
+    });
+    found.push((game, installed));
+    installed
+}
+
 /// Games the launcher's Games tab switched off: an `JMOD_SKIP_GAMES` folder
 /// under the games root that holds that game's zones. Create-a-Class names
 /// them apart from games that are not installed at all.

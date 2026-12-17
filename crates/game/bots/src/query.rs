@@ -10,6 +10,33 @@ use crate::observation::{ModeObjective, WeaponClass, WeaponFacts};
 const CONTENTS_GLASS: u32 = 0x10;
 const MASK_SIGHT: u32 = MASK_SHOT & !CONTENTS_GLASS;
 
+/// CONTENTS_FOLIAGE: cornfields, hedges and bushes (mp_six_ss's fields are
+/// foliage volumes hundreds of units across). Bullets pass through foliage;
+/// sight does not, past a little of it.
+const CONTENTS_FOLIAGE: u32 = 0x2;
+
+/// How much foliage a bot sees through: someone at the edge of a field, or
+/// one an arm's length away inside it, is still seen.
+const FOLIAGE_SIGHT_DEPTH: f32 = 96.0;
+
+/// How far the ray `start`..`end` runs through foliage: from where it enters
+/// from the start's side to where it enters from the end's, so an end already
+/// inside a field counts from where it stands. `None` when it meets none.
+fn foliage_depth(world: &SimWorld, start: [f32; 3], end: [f32; 3]) -> Option<f32> {
+    let length = (0..3).map(|axis| (end[axis] - start[axis]).powi(2)).sum::<f32>().sqrt();
+    let forward = world.trace_static_world(start, end, [0.0; 3], [0.0; 3], CONTENTS_FOLIAGE);
+    let from_start = if forward.startsolid != 0 {
+        0.0
+    } else if forward.fraction < 1.0 {
+        forward.fraction
+    } else {
+        return None;
+    };
+    let back = world.trace_static_world(end, start, [0.0; 3], [0.0; 3], CONTENTS_FOLIAGE);
+    let from_end = if back.startsolid != 0 { 0.0 } else { back.fraction.min(1.0) };
+    Some((1.0 - from_start - from_end).max(0.0) * length)
+}
+
 /// A query that was refused quota and therefore never executed. It carries no
 /// collision meaning: a query that did run reports its real result even when it
 /// consumed the last token.
@@ -430,13 +457,26 @@ impl WorldQuery for SimWorld {
         end: [f32; 3],
         ignore: ClientId,
     ) -> QueryResult<SightSample> {
-        Ok(classify_shot(self.sensor_trace(BulletTraceQuery {
+        let sample = classify_shot(self.sensor_trace(BulletTraceQuery {
             start,
             end,
             mask: MASK_SIGHT,
             ignore: Some(ignore),
             ignore_hit: None,
-        })))
+        }));
+        let reach = match sample {
+            SightSample::Clear => 1.0,
+            SightSample::HitPlayer { fraction, .. } => fraction,
+            _ => return Ok(sample),
+        };
+        let seen_to = std::array::from_fn(|axis| start[axis] + (end[axis] - start[axis]) * reach);
+        match foliage_depth(self, start, seen_to) {
+            Some(depth) if depth > FOLIAGE_SIGHT_DEPTH => Ok(SightSample::Blocked {
+                fraction: reach,
+                obstacle: ObstacleKind::Other,
+            }),
+            _ => Ok(sample),
+        }
     }
 
     fn shot_ray(
