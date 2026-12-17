@@ -174,6 +174,8 @@ pub enum SettingKey {
     BotModelGame(u8),
     /// Index into `outfits::BOT_POOL_FACTIONS`.
     BotModelFaction,
+    BotModelKind,
+    BotModelPack,
     /// The colour of `frame::HUD_COLOR_SLOTS[n]`.
     HudColor(u8),
     /// The colour of `frame::KILLFEED_COLOR_SLOTS[n]`.
@@ -324,6 +326,8 @@ pub enum UiIntent {
     CacAppearancePage(i32),
     /// Start or stop the preview turning on its own.
     CacAppearanceSpin,
+    /// Keep the open side's outfit in Favourites, or let it go.
+    CacAppearanceFavourite,
 }
 
 #[derive(Clone, Debug, PartialEq)]

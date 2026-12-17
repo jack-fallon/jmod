@@ -314,6 +314,8 @@ fn serialize_settings(settings: &frame::GameSettings, binds: &KeyBinds) -> Strin
         ),
         format!("bot_model_games={}", settings.bot_model_games),
         format!("bot_model_faction={}", settings.bot_model_faction),
+        format!("bot_model_kind={}", settings.bot_model_kind),
+        format!("bot_model_pack={}", settings.bot_model_pack),
         "unbindall".to_owned(),
     ];
     lines.push("unbindall".to_owned());
@@ -606,6 +608,16 @@ fn parse_settings(source: &str, settings: &mut frame::GameSettings, binds: &mut 
             "bot_model_faction" => {
                 if let Ok(value) = value.parse::<u8>() {
                     settings.bot_model_faction = value.min(2);
+                }
+            }
+            "bot_model_kind" => {
+                if let Ok(value) = value.parse::<usize>() {
+                    settings.bot_model_kind = value.min(outfits::BOT_POOL_KINDS.len() - 1) as u8;
+                }
+            }
+            "bot_model_pack" => {
+                if let Ok(value) = value.parse::<usize>() {
+                    settings.bot_model_pack = value.min(outfits::BOT_PACKS.len()) as u8;
                 }
             }
             _ => warn!("ignored unknown setting `{key}`"),

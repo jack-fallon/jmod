@@ -225,6 +225,16 @@ fn sample_controller() -> Option<Sample> {
         }
         button!(buttonOptions, GAMEPAD_SELECT);
         button!(buttonMenu, GAMEPAD_START);
+        // DualSense / DualShock: a touchpad click is Back too (scoreboard),
+        // as Share is. Other profiles have no `touchpadButton`.
+        let touchpad_sel = objc2::sel!(touchpadButton);
+        let has_touchpad: bool = msg_send![profile, respondsToSelector: touchpad_sel];
+        if has_touchpad {
+            let input: *mut AnyObject = msg_send![profile, performSelector: touchpad_sel];
+            if input.as_ref().is_some_and(|input| pressed(input)) {
+                buttons |= GAMEPAD_SELECT;
+            }
+        }
 
         let dpad: *mut AnyObject = msg_send![profile, dpad];
         if let Some(dpad) = dpad.as_ref() {

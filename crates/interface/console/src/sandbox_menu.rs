@@ -83,6 +83,8 @@ pub(crate) struct SpawnMenu {
     category: usize,
     /// Index into `WEAPON_GAMES`: the game the WEAPONS tab shows guns from.
     game: usize,
+    /// Index into `SKIN_GAMES`: the game the SKINS outfit lists show.
+    skin_game: usize,
     status: String,
     built: Option<(Tab, usize, usize, usize, usize, usize, bool, String)>,
     /// The search: only tiles whose label holds every word of it show, in
@@ -183,6 +185,8 @@ struct Refs<'a> {
     sandbox_maps: &'a [String],
     skin_picker: bool,
     skate_available: bool,
+    /// Index into `SKIN_GAMES`.
+    skin_game: usize,
 }
 
 impl Sources<'_> {
@@ -219,6 +223,7 @@ impl Sources<'_> {
             sandbox_maps: &menu.sandbox_maps,
             skin_picker: menu.skin_picker,
             skate_available: self.skate_available(),
+            skin_game: menu.skin_game,
         }
     }
 
@@ -338,6 +343,8 @@ pub(crate) enum Click {
     CloseSkinPicker,
     Category(usize),
     Game(usize),
+    /// A SKINS game chip: the index into `SKIN_GAMES`.
+    SkinGame(usize),
     Tile(usize),
     /// A row of the weapon right-click menu: the slot it gives into.
     Give(u8),
@@ -789,6 +796,14 @@ pub(crate) fn pad_spawn_menu(
     if pressed & GAMEPAD_LEFT_THUMB != 0 && menu.tab == Tab::Weapons {
         let next = (menu.game + 1) % WEAPON_GAMES.len();
         activate(&mut menu, &Click::Game(next), &sources, &mut queue);
+        moved_list = true;
+    }
+    if pressed & GAMEPAD_LEFT_THUMB != 0
+        && menu.tab == Tab::Skins
+        && outfit_list(menu.category).is_some()
+    {
+        let next = (menu.skin_game + 1) % SKIN_GAMES.len();
+        activate(&mut menu, &Click::SkinGame(next), &sources, &mut queue);
         moved_list = true;
     }
     if !menu.skin_picker && pressed & GAMEPAD_NORTH != 0 {
@@ -1299,9 +1314,51 @@ fn map_group(map: &str) -> &'static str {
     }
 }
 
-/// Outfits first (the catalog Create a Class uses, one tile per family);
-/// the rest are Customize: any body and head, mixed freely.
-const SKIN_CATEGORIES: [&str; 5] = ["Outfits", "Custom: This Map", "Custom: MP", "Custom: Campaign", "Custom: Heads"];
+/// Outfits first (the catalog Create a Class uses, one tile per family),
+/// then the catalog's sections; the rest are Customize: any body and head,
+/// mixed freely. Favourites live in the Appearance menu.
+const SKIN_CATEGORIES: [&str; 9] = [
+    "Outfits",
+    "Soldiers",
+    "Characters",
+    "Zombies",
+    "Civilians",
+    "Custom: This Map",
+    "Custom: MP",
+    "Custom: Campaign",
+    "Custom: Heads",
+];
+
+/// Games the SKINS outfit lists can be narrowed to: (chip, record game).
+const SKIN_GAMES: [(&str, &str); 7] = [
+    ("All Games", ""),
+    ("COD4", "iw3"),
+    ("WaW", "t4"),
+    ("MW2", "iw4"),
+    ("BO1", "t5"),
+    ("MW3", "iw5"),
+    ("BO2", "t6"),
+];
+
+/// Which outfits a SKINS outfit category lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OutfitList {
+    All,
+    Section(outfits::Section),
+}
+
+/// The outfit list a SKINS category shows, or None for a Custom one.
+fn outfit_list(category: usize) -> Option<OutfitList> {
+    Some(match SKIN_CATEGORIES.get(category).copied()? {
+        "Outfits" => OutfitList::All,
+        "Soldiers" => OutfitList::Section(outfits::Section::Soldiers),
+        "Characters" => OutfitList::Section(outfits::Section::Characters),
+        "Zombies" => OutfitList::Section(outfits::Section::Zombies),
+        "Civilians" => OutfitList::Section(outfits::Section::Civilians),
+        _ => return None,
+    })
+}
+
 /// "Every Map" (borrow any indexed car, the map loading again) is built but
 /// not offered: every map has the default car instead.
 const VEHICLE_CATEGORIES: [&str; 1] = ["This Map"];
@@ -1359,9 +1416,14 @@ fn map_label(map: &str) -> String {
 /// keeping those whose label holds every word of `search`.
 fn tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>, search: &str) -> Vec<Tile> {
     let words: Vec<String> = search.split_whitespace().map(str::to_lowercase).collect();
-    // SKINS searches the outfit catalog (its names and aliases), not labels.
-    if tab == Tab::Skins && (category == 0 || !words.is_empty()) {
-        return outfit_tiles(refs, search);
+    // SKINS searches the outfit catalog (its names and aliases), not labels:
+    // inside the category's list, or every outfit from a Custom one.
+    if tab == Tab::Skins {
+        match (outfit_list(category), words.is_empty()) {
+            (Some(list), _) => return outfit_tiles(refs, search, list),
+            (None, false) => return outfit_tiles(refs, search, OutfitList::All),
+            (None, true) => {}
+        }
     }
     let category = if words.is_empty() { category } else { 0 };
     let mut list = all_tiles(tab, category, game, refs);
@@ -1377,9 +1439,17 @@ fn tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>, search: &str) 
 /// SKINS → Outfits: Team Default, then one tile per family (a family of one
 /// wears it at once; a larger one searches its variants), or with a search,
 /// every matching outfit. Sandbox offers every validated, non-excluded outfit.
-fn outfit_tiles(refs: &Refs<'_>, search: &str) -> Vec<Tile> {
+fn outfit_tiles(refs: &Refs<'_>, search: &str, list: OutfitList) -> Vec<Tile> {
     let here = refs.bodies.map(|b| b.wearable_bodies()).unwrap_or_default();
     let catalog = assets::outfit_catalog::catalog();
+    let game = SKIN_GAMES.get(refs.skin_game).map_or("", |(_, game)| *game);
+    let listed = |outfit: &&assets::outfit_catalog::Outfit| {
+        (game.is_empty() || outfit.game == game)
+            && match list {
+                OutfitList::All => true,
+                OutfitList::Section(section) => outfit.naming.section == section,
+            }
+    };
     let mut out = Vec::new();
     if !refs.skin_picker {
         out.push(line("Third Person (preview)", "thirdperson"));
@@ -1403,8 +1473,12 @@ fn outfit_tiles(refs: &Refs<'_>, search: &str) -> Vec<Tile> {
     };
     let query = search.trim();
     if !query.is_empty() {
-        let found: Vec<&assets::outfit_catalog::Outfit> =
-            catalog.outfits.iter().filter(|outfit| outfits::matches(&outfit.naming, query)).collect();
+        let found: Vec<&assets::outfit_catalog::Outfit> = catalog
+            .outfits
+            .iter()
+            .filter(listed)
+            .filter(|outfit| outfits::matches(&outfit.naming, query))
+            .collect();
         // Inside one family (its tile searches it) the tiles name variants only.
         let one_family = found.windows(2).all(|pair| pair[0].naming.family == pair[1].naming.family);
         out.extend(found.into_iter().map(|outfit| {
@@ -1414,12 +1488,15 @@ fn outfit_tiles(refs: &Refs<'_>, search: &str) -> Vec<Tile> {
         return out;
     }
     out.push(line("Team Default", "sandbox skin reset"));
-    let mut families: Vec<(&outfits::Section, &str, Vec<&assets::outfit_catalog::Outfit>)> = Vec::new();
-    for outfit in &catalog.outfits {
-        match families
-            .iter_mut()
-            .find(|(section, family, _)| **section == outfit.naming.section && *family == outfit.naming.family)
-        {
+    let mut families: Vec<(
+        &outfits::Section,
+        &str,
+        Vec<&assets::outfit_catalog::Outfit>,
+    )> = Vec::new();
+    for outfit in catalog.outfits.iter().filter(listed) {
+        match families.iter_mut().find(|(section, family, _)| {
+            **section == outfit.naming.section && *family == outfit.naming.family
+        }) {
             Some((_, _, members)) => members.push(outfit),
             None => families.push((&outfit.naming.section, &outfit.naming.family, vec![outfit])),
         }
@@ -1449,6 +1526,7 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
         sandbox_maps,
         skin_picker,
         skate_available,
+        skin_game: _,
     } = *refs;
     let wanted = categories(tab).get(category).copied().unwrap_or("All");
     // `None`: every game.
@@ -1591,7 +1669,21 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
             line("Bring NPCs Here", "sandbox npc here"),
             line("Freeze NPCs", "sandbox npc hold on"),
             line("Unfreeze NPCs", "sandbox npc hold off"),
-        ],
+            line("Outfits: Map's Soldiers", "sandbox bots default"),
+            line("Outfits: Random", "sandbox bots any"),
+            line("Outfits: Soldiers", "sandbox bots soldiers"),
+            line("Outfits: Characters", "sandbox bots characters"),
+            line("Outfits: Zombies", "sandbox bots zombies"),
+            line("Outfits: Civilians", "sandbox bots civilians"),
+        ]
+        .into_iter()
+        .chain(outfits::BOT_PACKS.iter().enumerate().map(|(index, pack)| {
+            line(
+                &format!("Pack: {}", pack.label),
+                &format!("sandbox bots pack {}", index + 1),
+            )
+        }))
+        .collect(),
         Tab::Entities => vec![Tile {
             label: "Care Package".to_owned(),
             item: Item::Op(SandboxOp::CarePackage),
@@ -1680,21 +1772,23 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
                     out.push(line(&label, &format!("sandbox skin {name}")));
                 }
             };
-            match category {
-                0 | 1 => {
-                    out.push(line("Team Default", "sandbox skin reset"));
-                    out.extend(here_bodies.iter().map(|name| {
-                        line(&skin_label(name), &format!("sandbox skin {name}"))
-                    }));
-                }
-                2 => other_maps(false, &mut out),
-                3 => other_maps(true, &mut out),
-                _ => {
+            match wanted {
+                "Custom: MP" => other_maps(false, &mut out),
+                "Custom: Campaign" => other_maps(true, &mut out),
+                "Custom: Heads" => {
                     out.push(line("Matching Head", "sandbox skin head auto"));
                     out.push(line("No Head", "sandbox skin head none"));
                     out.extend(here_heads.iter().map(|name| {
                         line(&skin_label(name), &format!("sandbox skin head {name}"))
                     }));
+                }
+                _ => {
+                    out.push(line("Team Default", "sandbox skin reset"));
+                    out.extend(
+                        here_bodies
+                            .iter()
+                            .map(|name| line(&skin_label(name), &format!("sandbox skin {name}"))),
+                    );
                 }
             }
             out
@@ -1789,6 +1883,13 @@ pub(crate) fn draw_spawn_menu(
             Click::Game(index) => {
                 color.0 = if *index == menu.game { TAB_ON } else { TAB_OFF };
             }
+            Click::SkinGame(index) => {
+                color.0 = if *index == menu.skin_game {
+                    TAB_ON
+                } else {
+                    TAB_OFF
+                };
+            }
             Click::Tile(_) | Click::Give(_) | Click::CloseSkinPicker => {}
         }
     }
@@ -1806,7 +1907,7 @@ pub(crate) fn draw_spawn_menu(
     let want = (
         menu.tab,
         menu.category,
-        menu.game,
+        menu.game + 1000 * menu.skin_game,
         prop_n,
         weapon_n,
         skins_n,
@@ -1815,7 +1916,21 @@ pub(crate) fn draw_spawn_menu(
     );
     if let Ok(mut text) = status.single_mut() {
         let hint = match menu.tab {
-            Tab::Skins if menu.skin_picker && matches!(menu.category, 0 | 2 | 3) => "(loads) reloads the map",
+            Tab::Skins if menu.pad_cursor.is_some() && outfit_list(menu.category).is_some() => {
+                "A wear  |  LT/RT group  |  L3 game  |  B close"
+            }
+            Tab::Skins if outfit_list(menu.category).is_some() => {
+                "(loads) reloads the map"
+            }
+            Tab::Skins
+                if menu.skin_picker
+                    && matches!(
+                        SKIN_CATEGORIES.get(menu.category),
+                        Some(&("Custom: MP" | "Custom: Campaign"))
+                    ) =>
+            {
+                "(loads) reloads the map"
+            }
             Tab::Skins if menu.skin_picker => "",
             _ if menu.pad_cursor.is_some() => {
                 "A spawn  |  X give as primary / secondary  |  Y undo  |  LB/RB tab  |  LT/RT group  |  L3 game  |  B close"
@@ -1916,6 +2031,41 @@ pub(crate) fn draw_spawn_menu(
                 .id();
             commands.entity(sidebar).add_child(child);
         }
+        // Under the SKINS outfit lists, the game the outfits come from.
+        if menu.tab == Tab::Skins && outfit_list(menu.category).is_some() {
+            let heading = commands
+                .spawn((
+                    Text::new("GAME"),
+                    text(13.0),
+                    TextColor(GOLD),
+                    Node {
+                        width: percent(100),
+                        margin: UiRect::top(px(10)),
+                        ..default()
+                    },
+                ))
+                .id();
+            commands.entity(sidebar).add_child(heading);
+            for (index, (name, _)) in SKIN_GAMES.iter().enumerate() {
+                let child = commands
+                    .spawn((
+                        Button,
+                        Click::SkinGame(index),
+                        Node {
+                            padding: UiRect::axes(px(8), px(5)),
+                            ..default()
+                        },
+                        BackgroundColor(if index == menu.skin_game {
+                            TAB_ON
+                        } else {
+                            TAB_OFF
+                        }),
+                    ))
+                    .with_child((Text::new(*name), text(15.0), TextColor::WHITE))
+                    .id();
+                commands.entity(sidebar).add_child(child);
+            }
+        }
         // Under the WEAPONS categories, the game the guns come from.
         if menu.tab == Tab::Weapons {
             let heading = commands
@@ -2014,6 +2164,7 @@ fn activate(menu: &mut SpawnMenu, click: &Click, sources: &Sources, queue: &mut 
             menu.search.clear();
         }
         Click::Game(index) => menu.game = *index,
+        Click::SkinGame(index) => menu.skin_game = *index,
         Click::Search => menu.typing = true,
         Click::Give(slot) => {
             let Some(choices) = menu.context.take() else {
@@ -2359,7 +2510,12 @@ pub(crate) fn route_sandbox_commands(
     sources: Sources,
     mut queue: ResMut<ConsoleQueue>,
     mut skin: ResMut<SkinChoice>,
-    (mut pad, time, mut portal): (ResMut<PadInjection>, Res<Time>, ResMut<frame::PortalMode>),
+    (mut pad, time, mut portal, mut settings): (
+        ResMut<PadInjection>,
+        Res<Time>,
+        ResMut<frame::PortalMode>,
+        Option<ResMut<frame::GameSettings>>,
+    ),
 ) {
     for cmd in events.read() {
         match cmd.name.as_str() {
@@ -2389,6 +2545,19 @@ pub(crate) fn route_sandbox_commands(
                             .or_else(|| wanted.parse().ok().filter(|&i| i < WEAPON_GAMES.len()))
                         {
                             menu.game = index;
+                        }
+                    }
+                    Some("skingame") => {
+                        let wanted = arg(1).unwrap_or("all");
+                        if let Some(index) = SKIN_GAMES
+                            .iter()
+                            .position(|(chip, game)| {
+                                chip.eq_ignore_ascii_case(wanted)
+                                    || game.eq_ignore_ascii_case(wanted)
+                            })
+                            .or_else(|| wanted.eq_ignore_ascii_case("all").then_some(0))
+                        {
+                            menu.skin_game = index;
                         }
                     }
                     Some("click") => {
@@ -2601,6 +2770,23 @@ pub(crate) fn route_sandbox_commands(
                     // (`skin.borrow_vehicle` and Every Map are kept, unused).
                     line.0 = format!("sandbox car: `{name}` is not on this map");
                     diag::info!(Console, "{}", line.0);
+                    continue;
+                }
+                if cmd.args.first().map(String::as_str) == Some("bots") {
+                    let Some(settings) = settings.as_deref_mut() else {
+                        line.0 = "sandbox bots: no settings".into();
+                        continue;
+                    };
+                    let (message, changed) = bots_command(&cmd.args[1..], settings);
+                    line.0 = message;
+                    diag::info!(Console, "{}", line.0);
+                    if menu.open {
+                        menu.status = line.0.trim_start_matches("sandbox bots: ").to_owned();
+                    }
+                    // Their outfits are borrowed at load.
+                    if changed && settings.bot_models {
+                        queue.push_line("sandbox reload");
+                    }
                     continue;
                 }
                 if cmd.args.first().map(String::as_str) == Some("skin") {
@@ -2909,6 +3095,104 @@ fn find_model(want: &str, here: Vec<&str>, elsewhere: &[(&str, &str)]) -> Result
     }
 }
 
+/// `sandbox bots default | any | soldiers | characters | zombies |
+/// civilians | pack <n|name|none>`: what the bots wear (Game Setup's bot
+/// models). The message, and whether anything changed.
+fn bots_command(args: &[String], settings: &mut frame::GameSettings) -> (String, bool) {
+    let before = (
+        settings.bot_models,
+        settings.bot_model_kind,
+        settings.bot_model_pack,
+    );
+    let want = args
+        .first()
+        .map(|arg| arg.to_ascii_lowercase())
+        .unwrap_or_default();
+    match want.as_str() {
+        "" | "list" => {
+            let packs: Vec<String> = outfits::BOT_PACKS
+                .iter()
+                .enumerate()
+                .map(|(index, pack)| format!("{}: {}", index + 1, pack.label))
+                .collect();
+            return (
+                format!(
+                    "sandbox bots: {} — types: {} — packs: {}",
+                    bots_label(settings),
+                    outfits::BOT_POOL_KINDS.join(", ").to_ascii_lowercase(),
+                    packs.join(", ")
+                ),
+                false,
+            );
+        }
+        "default" | "map" => settings.bot_models = false,
+        "pack" => {
+            let name = args[1..].join(" ").to_ascii_lowercase();
+            let pack = if name.is_empty() || name == "none" {
+                0
+            } else if let Ok(number) = name.parse::<usize>() {
+                number.min(outfits::BOT_PACKS.len())
+            } else {
+                match outfits::BOT_PACKS
+                    .iter()
+                    .position(|pack| pack.label.to_ascii_lowercase().contains(&name))
+                {
+                    Some(index) => index + 1,
+                    None => return (format!("sandbox bots: no pack like `{name}`"), false),
+                }
+            };
+            settings.bot_models = true;
+            settings.bot_model_pack = pack as u8;
+        }
+        kind => match outfits::BOT_POOL_KINDS
+            .iter()
+            .position(|label| label.eq_ignore_ascii_case(kind))
+        {
+            Some(index) => {
+                settings.bot_models = true;
+                settings.bot_model_kind = index as u8;
+                settings.bot_model_pack = 0;
+            }
+            None => {
+                return (
+                    format!(
+                        "sandbox bots: `{kind}`? default, any, soldiers, characters, zombies, civilians or pack <n>"
+                    ),
+                    false,
+                );
+            }
+        },
+    }
+    let changed = before
+        != (
+            settings.bot_models,
+            settings.bot_model_kind,
+            settings.bot_model_pack,
+        );
+    (format!("sandbox bots: {}", bots_label(settings)), changed)
+}
+
+/// What the bots wear, in words.
+fn bots_label(settings: &frame::GameSettings) -> String {
+    if !settings.bot_models {
+        return "the map's soldiers".into();
+    }
+    let pack = usize::from(settings.bot_model_pack)
+        .checked_sub(1)
+        .and_then(|index| outfits::BOT_PACKS.get(index));
+    match pack {
+        Some(pack) => format!("team pack {}", pack.label),
+        None => format!(
+            "random {} outfits",
+            outfits::BOT_POOL_KINDS
+                .get(usize::from(settings.bot_model_kind))
+                .copied()
+                .unwrap_or("Any")
+                .to_ascii_lowercase()
+        ),
+    }
+}
+
 /// `sandbox skin <body> | head <name|auto|none> | reset | list | index`.
 /// The message, and whether the map must load again for a borrowed model.
 fn skin_command(
@@ -3017,6 +3301,7 @@ fn skin_command(
             let name = name.to_owned();
             let here = bodies.map(|bodies| bodies.wearable_bodies()).unwrap_or_default();
             if here.contains(&name.as_str()) {
+                reload |= assets::sandbox::skins::body_changes_arms(Some(want));
                 let message = format!("sandbox skin: wearing {name}");
                 skin.body = Some(name);
                 skin.head = None;
@@ -3026,6 +3311,7 @@ fn skin_command(
                     return (format!("sandbox skin: `{want}` is in no indexed zone"), false);
                 };
                 reload |= skin.borrow(want);
+                reload |= assets::sandbox::skins::body_changes_arms(Some(want));
                 let message = if reload {
                     format!("sandbox skin: wearing {name} from {} — the map loads again to bring it", source.zone)
                 } else {
@@ -3086,8 +3372,27 @@ pub(crate) fn publish_wardrobe(
     } else {
         Vec::new()
     };
-    let worn = if sandbox { skin.body.clone() } else { None };
-    let both = [wanted.clone(), vec![String::new()], garage.clone(), vec![String::new()], worn.clone().into_iter().collect()].concat();
+    // Another game's body is named with its game (`t4:body`), as the
+    // wardrobe borrows it, so the load fetches its sleeves too.
+    let worn = if sandbox {
+        skin.body.clone().map(|body| {
+            skin.wardrobe
+                .iter()
+                .find(|kept| kept.split_once(':').is_some_and(|(_, name)| name == body))
+                .cloned()
+                .unwrap_or(body)
+        })
+    } else {
+        None
+    };
+    let both = [
+        wanted.clone(),
+        vec![String::new()],
+        garage.clone(),
+        vec![String::new()],
+        worn.clone().into_iter().collect(),
+    ]
+    .concat();
     if published.as_ref() != Some(&both) {
         assets::sandbox::skins::set_wardrobe(wanted);
         assets::sandbox::skins::set_garage(garage);

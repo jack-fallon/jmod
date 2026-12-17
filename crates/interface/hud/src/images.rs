@@ -412,6 +412,8 @@ impl HudImages {
             ),
             (DAMAGE_FEEDBACK_SHADER, HudSampling::Color, None),
             (COMPASS_ENEMY_FIRING_PING_IMAGE, HudSampling::Color, None),
+            (crate::grenade_indicator::GRENADE_ICON, HudSampling::Color, None),
+            (crate::grenade_indicator::GRENADE_POINTER, HudSampling::Color, None),
         ] {
             let _ = self.get_sampled_with_sampler(
                 HUD_CHROME_NAMESPACE,

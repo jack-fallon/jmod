@@ -114,7 +114,7 @@ impl Plugin for HudPlugin {
                             update_blood_overlay,
                             hud_stage_close::<2>,
                             update_flash_whiteout,
-                            update_hitmarker,
+                            (update_hitmarker, crate::grenade_indicator::update_grenade_indicator),
                             hud_stage_close::<3>,
                             update_compass,
                             hud_stage_close::<4>,
@@ -332,6 +332,7 @@ fn ensure_hud_root(
             crate::ride_overlay::spawn_ride_overlay(root);
             spawn_iris(root);
             spawn_hitmarker(root);
+            crate::grenade_indicator::spawn_grenade_indicator(root);
             spawn_compass(root);
             spawn_scorebar(root);
             spawn_weaponbar(root);

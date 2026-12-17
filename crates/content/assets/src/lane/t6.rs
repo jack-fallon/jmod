@@ -1376,8 +1376,18 @@ fn capture_bodies(
         .flatten()
         .map(|kit| kit.body.clone())
         .collect();
-    let mut bodies =
-        capture_named_bodies(path, factions, shared, ipaks, &names, true, materials, report)?;
+    let mut bodies = capture_named_bodies(
+        path,
+        factions,
+        shared,
+        ipaks,
+        &names,
+        &[],
+        true,
+        materials,
+        report,
+    )?
+    .0;
     bodies.set_kits(kits);
     materials.resolve_technique_set_edges();
     Ok(bodies)
@@ -1388,17 +1398,20 @@ fn capture_bodies(
 /// fails on the first model that cannot be captured; otherwise it is left
 /// out and reported.
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
 fn capture_named_bodies(
     path: &Path,
     factions: &[fastfile_t6::ZoneLoad],
     shared: &[fastfile_t6::ZoneLoad],
     ipaks: &[asset_transport::IPak],
     names: &[String],
+    arm_names: &[String],
     strict: bool,
     materials: &mut asset_material::MaterialCatalog,
     report: &mut Vec<String>,
-) -> Result<asset_model::BodyMeshBuild, String> {
+) -> Result<(asset_model::BodyMeshBuild, asset_model::FpvMeshBuild), String> {
     let mut bodies = asset_model::BodyMeshBuild::default();
+    let mut arms = asset_model::FpvMeshBuild::default();
     let zones: Vec<_> = factions.iter().chain(shared).collect();
     let mut decoded = DecodedTextures::new();
     let mut techsets = BTreeMap::new();
@@ -1426,7 +1439,27 @@ fn capture_named_bodies(
             Err(error) => report.push(error),
         }
     }
-    Ok(bodies)
+    // First-person sleeves, captured as a body is (they skin the same way).
+    for name in arm_names {
+        let captured = capture_one_body(
+            path,
+            factions,
+            &zones,
+            ipaks,
+            name,
+            false,
+            &mut decoded,
+            &mut techsets,
+            &mut bound,
+            materials,
+            report,
+        );
+        match captured {
+            Ok(skel) => arms.insert_in(asset_core::AssetNamespace::T6, skel, Some(materials)),
+            Err(error) => report.push(error),
+        }
+    }
+    Ok((bodies, arms))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1563,6 +1596,7 @@ pub(crate) fn walk_soldier_donor_t6(
     path: &Path,
     seed: asset_material::MaterialCatalog,
     keep: &dyn Fn(&str) -> bool,
+    arms_for: &[String],
 ) -> Result<super::iw4::SoldierDonor, String> {
     let started = std::time::Instant::now();
     let image = asset_transport::open_t6_zone(path).map_err(|error| format!("open: {error:?}"))?;
@@ -1576,6 +1610,7 @@ pub(crate) fn walk_soldier_donor_t6(
     }];
     // Every soldier model, without materials: enough to tell which can be worn.
     let mut found = asset_model::BodyMeshBuild::default();
+    let mut zone_arms: Vec<String> = Vec::new();
     for asset in &load.assets {
         let Some(model) = asset_model::T6Model::new(&load, asset) else {
             continue;
@@ -1583,7 +1618,15 @@ pub(crate) fn walk_soldier_donor_t6(
         let Some(name) = model.name() else {
             continue;
         };
-        if name.starts_with(',') || asset_model::model_kind(name) != Some(asset_model::ModelKind::Soldier) {
+        if !name.starts_with(',')
+            && asset_model::is_arms_model(name)
+            && !zone_arms.iter().any(|n| n == name)
+        {
+            zone_arms.push(name.to_owned());
+        }
+        if name.starts_with(',')
+            || asset_model::model_kind(name) != Some(asset_model::ModelKind::Soldier)
+        {
             continue;
         }
         if let Some(skel) = asset_model::capture_model_skel_t6(model, |_| None) {
@@ -1598,8 +1641,15 @@ pub(crate) fn walk_soldier_donor_t6(
         .collect();
     drop(found);
     let wanted: Vec<String> = names.iter().filter(|name| keep(name)).cloned().collect();
+    let arm_refs: Vec<&str> = zone_arms.iter().map(String::as_str).collect();
+    let mut wanted_arms: Vec<String> = arms_for
+        .iter()
+        .filter_map(|body| asset_model::arms_for_body(body, &arm_refs))
+        .collect();
+    wanted_arms.dedup();
     let mut materials = seed;
     let mut bodies = Vec::new();
+    let mut arms = asset_model::FpvMeshBuild::default();
     if !wanted.is_empty() {
         // Materials a zone names by stub are defined in the shared zones.
         let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
@@ -1631,27 +1681,41 @@ pub(crate) fn walk_soldier_donor_t6(
             .collect();
         let ipaks = open_ipaks(path, &mut report);
         let factions = vec![load];
-        let mut build = capture_named_bodies(
+        let (mut build, captured_arms) = capture_named_bodies(
             path,
             &factions,
             &shared,
             &ipaks,
             &wanted,
+            &wanted_arms,
             false,
             &mut materials,
             &mut report,
         )?;
+        arms = captured_arms;
         materials.resolve_technique_set_edges();
         bodies = build.take_where(|_| true);
-        let keep_materials: std::collections::HashSet<String> = bodies
+        let mut keep_materials: std::collections::HashSet<String> = bodies
             .iter()
             .flat_map(|(_, entry)| entry.material_keys.iter().flatten())
             .map(|key| key.name.as_str().to_owned())
             .collect();
+        for index in 0..arms.len() {
+            if let Some(entry) = arms.get_at(index) {
+                keep_materials.extend(
+                    entry
+                        .material_keys
+                        .iter()
+                        .flatten()
+                        .map(|key| key.name.as_str().to_owned()),
+                );
+            }
+        }
         materials.retain_materials(|material| keep_materials.contains(material.name.as_str()));
         report.push(format!(
-            "{} bodies, {} materials; total {:.0}ms",
+            "{} bodies, {} sleeves, {} materials; total {:.0}ms",
             bodies.len(),
+            arms.len(),
             materials.materials.len(),
             started.elapsed().as_secs_f32() * 1000.0
         ));
@@ -1663,7 +1727,8 @@ pub(crate) fn walk_soldier_donor_t6(
         vehicles: Vec::new(),
         props: Vec::new(),
         models: Vec::new(),
-        arms: asset_model::FpvMeshBuild::default(),
+        arms,
+        arm_names: zone_arms,
         report,
     })
 }

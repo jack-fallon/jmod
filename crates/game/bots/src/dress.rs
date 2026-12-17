@@ -16,6 +16,8 @@ pub(crate) struct Dressed {
     worn: HashMap<ClientId, (i32, bool, u32)>,
     rng: u64,
     last_check: f32,
+    /// The pool the bots were dressed from: a new one dresses them again.
+    pool: u32,
 }
 
 impl Dressed {
@@ -52,6 +54,11 @@ pub(crate) fn dress_bots(
         return;
     }
     dressed.last_check = now;
+    let pool = outfits::bot_pool();
+    if dressed.pool != pool {
+        dressed.pool = pool;
+        dressed.worn.clear();
+    }
     let Some(world) = world else {
         return;
     };
@@ -91,7 +98,7 @@ pub(crate) fn dress_bots(
             .iter()
             .map(|outfit| outfit.id)
             .filter(|id| outfits::bot_permits(*id, team_mode, axis))
-            .filter(|id| outfits::bot_pool_permits(*id))
+            .filter(|id| outfits::bot_pool_permits_side(*id, team_mode, axis))
             .filter(|id| {
                 outfits::record_by_id(*id)
                     .is_some_and(|record| bodies.0.chosen_kit(axis, record.model, None).is_some())

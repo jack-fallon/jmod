@@ -102,6 +102,9 @@ struct Iw3Walk {
     /// Set by a soldier donor walk: the soldier models (bodies, heads)
     /// captured, every other model skipped.
     soldiers: Option<Vec<asset_model::ModelSkel>>,
+    /// A soldier donor walk's first-person sleeves (`viewhands_*`,
+    /// `viewmodel_*_arms`), for the worn body's guns.
+    soldier_arms: Vec<asset_model::ModelSkel>,
 }
 
 /// What a walk of COD4's common_mp keeps for the Sandbox weapon menu.
@@ -749,6 +752,17 @@ impl AssetLinkSink for Iw3Walk {
             self.pending_mesh = None;
             self.pending_collision = None;
             let name = name_at(s, header).unwrap_or("");
+            if asset_model::is_arms_model(name)
+                && let Some(skel) = asset_model::capture_fpv_skel_iw3(
+                    s,
+                    &self.strings,
+                    header,
+                    Some(&self.materials),
+                )
+            {
+                self.soldier_arms.push(skel);
+                return Ok(());
+            }
             if !name.starts_with(',')
                 && asset_model::model_kind(name) == Some(asset_model::ModelKind::Soldier)
                 && let Some(skel) =
@@ -994,6 +1008,7 @@ pub(crate) fn walk_soldier_donor_iw3(
     path: &Path,
     seed: crate::MaterialCatalog,
     keep: &dyn Fn(&str) -> bool,
+    arms_for: &[String],
 ) -> Result<super::iw4::SoldierDonor, String> {
     let started = std::time::Instant::now();
     let image = asset_transport::open_zone(path).map_err(|error| format!("open: {error:?}"))?;
@@ -1016,6 +1031,14 @@ pub(crate) fn walk_soldier_donor_iw3(
     }];
     let walk_ms = started.elapsed().as_secs_f32() * 1000.0;
     let skels = walk.soldiers.take().unwrap_or_default();
+    let arm_skels = std::mem::take(&mut walk.soldier_arms);
+    // The donor walk reads WaW zones without the weapon bundle's WaW flag;
+    // the sleeves still belong to WaW.
+    let arms_ns = if crate::zone_game_for_path(path) == Some(ZoneGame::T4) {
+        crate::AssetNamespace::T4
+    } else {
+        walk.content_ns()
+    };
     let captured = std::mem::take(&mut walk.captured_materials);
     let mut materials = std::mem::take(&mut walk.materials);
     drop(walk);
@@ -1032,6 +1055,10 @@ pub(crate) fn walk_soldier_donor_iw3(
     for skel in skels {
         build.insert_captured(skel, Some(&materials));
     }
+    let mut zone_arms = crate::FpvMeshBuild::default();
+    for skel in arm_skels {
+        zone_arms.insert_in(arms_ns, skel, Some(&materials));
+    }
     let names: Vec<String> = build
         .wearable_bodies()
         .into_iter()
@@ -1039,13 +1066,40 @@ pub(crate) fn walk_soldier_donor_iw3(
         .map(str::to_owned)
         .collect();
     let bodies = build.take_where(keep);
-    let wanted: std::collections::HashSet<String> = bodies
+    // The worn body's sleeves, by the same naming rule the map's use.
+    // World at War's sleeves hold MW2's guns, as do COD4's multiplayer ones
+    // (`viewhands_sas_woodland`); its campaign's (`viewhands_player_*`)
+    // come apart under MW2's animations, so they are left out.
+    let arm_names: Vec<String> = zone_arms
+        .names_in(arms_ns)
+        .filter(|name| arms_ns == crate::AssetNamespace::T4 || !asset_model::cod4_sleeves_break(name))
+        .map(str::to_owned)
+        .collect();
+    let arm_refs: Vec<&str> = arm_names.iter().map(String::as_str).collect();
+    let wanted_arms: Vec<String> = arms_for
+        .iter()
+        .filter_map(|body| asset_model::arms_for_body(body, &arm_refs))
+        .collect();
+    let arms = zone_arms.take_where(&|name| wanted_arms.iter().any(|arm| arm == name));
+    let mut wanted: std::collections::HashSet<String> = bodies
         .iter()
         .flat_map(|(_, entry)| entry.material_keys.iter().flatten())
         .map(|key| key.name.as_str().to_owned())
         .collect();
+    for index in 0..arms.len() {
+        if let Some(entry) = arms.get_at(index) {
+            wanted.extend(
+                entry
+                    .material_keys
+                    .iter()
+                    .flatten()
+                    .map(|key| key.name.as_str().to_owned()),
+            );
+        }
+    }
     materials.retain_materials(|material| wanted.contains(material.name.as_str()));
-    if !bodies.is_empty() {
+    // A zone may lend sleeves alone (for a body from another level).
+    if !bodies.is_empty() || arms.len() > 0 {
         let progress = LoadProgress::default();
         let stage = progress.begin_scoped(StageId::Images, "skin donor", None);
         match crate::decode_material_color_maps(
@@ -1055,8 +1109,9 @@ pub(crate) fn walk_soldier_donor_iw3(
             crate::session_load::load_pool(),
         ) {
             Ok(stats) => report.push(format!(
-                "{} bodies, {} materials, images {}/{} decoded ({} missing); walk {walk_ms:.0}ms, total {:.0}ms",
+                "{} bodies, {} sleeves, {} materials, images {}/{} decoded ({} missing); walk {walk_ms:.0}ms, total {:.0}ms",
                 bodies.len(),
+                arms.len(),
                 materials.materials.len(),
                 stats.decoded,
                 stats.requested,
@@ -1074,7 +1129,8 @@ pub(crate) fn walk_soldier_donor_iw3(
         vehicles: Vec::new(),
         props: Vec::new(),
         models: Vec::new(),
-        arms: asset_model::FpvMeshBuild::default(),
+        arms,
+        arm_names,
         report,
     })
 }

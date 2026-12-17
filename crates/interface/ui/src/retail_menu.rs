@@ -724,6 +724,7 @@ fn run_screen_cmds(
                         | UiIntent::CacAppearanceBack
                         | UiIntent::CacAppearancePage(_)
                         | UiIntent::CacAppearanceSpin
+                        | UiIntent::CacAppearanceFavourite
                 ) =>
             {
                 if let Some((scratch, loadout)) = cac.as_mut() {
@@ -857,6 +858,7 @@ pub(crate) fn handle_retail_clicks(
                 | UiIntent::CacAppearanceBack
                 | UiIntent::CacAppearancePage(_)
                 | UiIntent::CacAppearanceSpin
+                | UiIntent::CacAppearanceFavourite
                 | UiIntent::Player(_)
                 | UiIntent::Disconnect
                 | UiIntent::ChangeTeam

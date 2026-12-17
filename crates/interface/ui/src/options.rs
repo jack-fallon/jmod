@@ -934,6 +934,14 @@ pub(crate) fn apply_option_intents(
                             value.rem_euclid(count) as u8,
                         )
                     }
+                    (SettingKey::BotModelKind, SettingValue::Float(value)) => {
+                        let count = outfits::BOT_POOL_KINDS.len() as f32;
+                        replace(&mut settings.bot_model_kind, value.rem_euclid(count) as u8)
+                    }
+                    (SettingKey::BotModelPack, SettingValue::Float(value)) => {
+                        let count = (outfits::BOT_PACKS.len() + 1) as f32;
+                        replace(&mut settings.bot_model_pack, value.rem_euclid(count) as u8)
+                    }
                     (SettingKey::MenuTheme, SettingValue::Float(value)) => {
                         let count = frame::MENU_THEMES.len() as f32;
                         replace(&mut settings.menu_theme, value.rem_euclid(count) as u8)

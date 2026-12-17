@@ -793,11 +793,49 @@ and Buried's cast in the `so_z*` mode zones, which borrow their map zone's mater
 player models in its multiplayer zones; its outfits come from the campaign and
 Zombies zones. A body is borrowed from the smallest zone that also has a head for it.
 
+The SKINS groups after Outfits are the catalog's sections: Soldiers, Characters, Zombies,
+Civilians. Every outfit list has a GAME filter (L3 on a pad; `spawnmenu skingame bo2`).
+Favourites live in the Appearance menu, not Sandbox: its FAVOURITE button toggles the worn outfit
+and TYPE: FAVOURITES lists them (`outfit_catalog::{favourites, toggle_favourite}`, kept in
+`Settings/Sandbox/favourites.txt`).
+
+Another game's worn body is published as `game:body`, and the donor walk brings its first-person
+sleeves in that game's namespace (`resolve_fpv_hands_worn`'s `worn_ns`): MW3 `viewhands_*`, BO1
+and WaW `viewmodel_*_arms`, BO2 `c_*_viewhands` and COD4's multiplayer `viewhands_*` hold MW2's
+guns. COD4's campaign `viewhands_player_*` come apart under MW2's animations and are never used
+for a worn body (`asset_model::cod4_sleeves_break`). The other-games index (version 4) lists each
+zone's sleeves (`IndexedZone::arms`) and walks WaW's `localized_mp_*` zones, where its
+multiplayer teams and their sleeves live (`common_mp` only holds the scripts naming them), and
+BO1's `common_zombie`. When the body's own zone has no pair as close as another zone of its game,
+`skins::sleeve_source` borrows the sleeves alone from the smallest zone with the closest pair
+(`asset_model::arms_for_body_scored`; a variant letter like `_a` counts as no shared word).
+Bodies their game made no sleeves for (civilians, campaign one-offs, BO1's Germans) wear a
+stand-in pair of the same game (`STAND_IN_ARMS`): every indexed body now has sleeves.
+Sleeves come at load, so wearing another game's body loads the map unless the last load already
+brought that body's sleeves, or found it has none (`skins::body_changes_arms`).
+
+Scripted effect animations (`fxanim_*`) carry no bullet or grenade collision
+(`bullet_collision::is_effect_animation`): Nuketown's dust devils had bone boxes 2000 units
+across that ate every shot and grenade in three backyards.
+
+The HUD's nearby-grenade indicator (`hud::grenade_indicator`) marks live frag, semtex, sticky,
+Molotov and stick grenades within 256 units, by weapon name, since semtex shares an offhand
+class with C4 and claymores. Cmd+Q exits through `ExitOnTeardown` (`bootstrap::launch`) when
+winit tears the app down without an `AppExit`, instead of joining every worker on the way out.
+
+Bots (Game Setup's bot options, or NPCS → Outfits / Pack tiles, `sandbox bots
+default|any|soldiers|characters|zombies|civilians|pack <n|name>`) draw from
+`outfits::bot_pool`: games, faction, a type (`BOT_POOL_KINDS`), or a team pack
+(`BOT_PACKS`: COD4 Marines vs OpFor … BO2 ISA vs PLA, Zombies Survivors vs Undead). In a team
+match each team wears its side of the pack; in free-for-all the bots wear either. A pack replaces
+the other filters. Changing the pool dresses the bots again and, in Sandbox, loads the map to borrow
+the new outfits.
+
 Campaign skeletons lack multiplayer's `pelvis`, `torso_stabilizer`, `back_low` and `back_mid`;
 played with multiplayer animations their torso folded backwards. `DObj` now evaluates those
 tracks as virtual bones and composes them into `j_mainroot`, `j_spinelower`, `j_spineupper`
 and `j_spine4` (`xmodel_runtime::dobj::SpineFold`), with multiplayer's bind poses derived from
-the shared bones. First-person arms and hit boxes stay the team's. `JMOD_SKIN_DEBUG=1` logs each
+the shared bones. Hit boxes stay the team's. `JMOD_SKIN_DEBUG=1` logs each
 posed body and head.
 
 ## Third-person free look

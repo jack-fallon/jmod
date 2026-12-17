@@ -42,6 +42,9 @@ pub struct IndexedZone {
     /// Every model that can be a Sandbox prop (the editor's library).
     #[serde(default)]
     pub props: Vec<String>,
+    /// First-person sleeves a worn body can borrow from here.
+    #[serde(default)]
+    pub arms: Vec<String>,
 }
 
 impl SkinIndex {
@@ -296,7 +299,11 @@ fn walk_index(
                     match walked {
                         Ok(donor) => {
                             diag::info!(World, "{what}: {zone}: {} soldier models", donor.names.len());
-                            if !donor.names.is_empty() || !donor.vehicles.is_empty() || !donor.props.is_empty() {
+                            if !donor.names.is_empty()
+                                || !donor.vehicles.is_empty()
+                                || !donor.props.is_empty()
+                                || !donor.arm_names.is_empty()
+                            {
                                 found.lock().unwrap_or_else(|p| p.into_inner()).push(IndexedZone {
                                     zone,
                                     bytes,
@@ -304,6 +311,7 @@ fn walk_index(
                                     names: donor.names,
                                     vehicles: donor.vehicles,
                                     props: donor.props,
+                                    arms: donor.arm_names,
                                 });
                             }
                         }
@@ -347,7 +355,10 @@ fn save_index(index: &SkinIndex, path: &Path, what: &str) {
 // Ops II): a second index beside MW2's (whose file and version stay as they
 // are), keyed `iw5:<stem>`, `t5:<stem>`, `iw3:<stem>`, `t4:<stem>`,
 // `t6:<stem>`, for the outfits those games add to Create a Class.
-const OTHER_INDEX_VERSION: u32 = 2;
+/// 3: zones list their first-person sleeves (`arms`).
+/// 4: WaW's `localized_mp_*` (its multiplayer teams) and Black Ops'
+/// `common_zombie`; COD4's multiplayer sleeves.
+const OTHER_INDEX_VERSION: u32 = 4;
 static OTHER_INDEX: RwLock<Option<Arc<SkinIndex>>> = RwLock::new(None);
 static OTHER_BUILDING: Mutex<Option<(usize, usize)>> = Mutex::new(None);
 
@@ -362,7 +373,9 @@ pub fn other_index() -> Option<Arc<SkinIndex>> {
     }
     let text = std::fs::read_to_string(other_index_path()).ok()?;
     let index: SkinIndex = serde_json::from_str(&text).ok()?;
-    if index.version != OTHER_INDEX_VERSION {
+    // An older index is served until its rebuild is done, so the outfits
+    // stay offered meanwhile.
+    if !(2..=OTHER_INDEX_VERSION).contains(&index.version) {
         return None;
     }
     let index = Arc::new(index);
@@ -409,7 +422,10 @@ impl IndexedZone {
 /// Every other game's zone that can hold characters: multiplayer maps,
 /// campaign levels, Spec Ops and Zombies, each stem once per game. Black Ops
 /// II keeps its multiplayer soldiers in faction zones (`faction_seals_mp`),
-/// so its maps are left out; its Zombies maps carry their own cast.
+/// so its maps are left out; its Zombies maps carry their own cast. WaW
+/// keeps each multiplayer map's two teams, bodies and sleeves, in its
+/// `localized_mp_*` zone, and Black Ops its POW sleeves in `common_zombie`;
+/// those are walked too.
 fn other_indexed_zones(root: &crate::GamesRoot) -> Vec<(String, PathBuf, bool)> {
     const NOT_MAPS: &[&str] = &[
         "localized_", "code_", "common", "patch", "ui", "frontend", "en_", "dlc", "terminal",
@@ -434,7 +450,8 @@ fn other_indexed_zones(root: &crate::GamesRoot) -> Vec<(String, PathBuf, bool)> 
             let Some(stem) = path.file_stem().and_then(|s| s.to_str()).map(str::to_ascii_lowercase) else {
                 continue;
             };
-            if stem.ends_with("_load") || NOT_MAPS.iter().any(|p| stem.starts_with(p)) {
+            let shared_cast = stem == "common_zombie" || stem.starts_with("localized_mp_");
+            if stem.ends_with("_load") || (!shared_cast && NOT_MAPS.iter().any(|p| stem.starts_with(p))) {
                 continue;
             }
             let game = match crate::zone_game_for_path(&path) {
@@ -445,6 +462,9 @@ fn other_indexed_zones(root: &crate::GamesRoot) -> Vec<(String, PathBuf, bool)> 
                 Some(crate::ZoneGame::T6) if t6_soldier_zone(&stem) => "t6",
                 _ => continue,
             };
+            if shared_cast && !matches!((game, stem.as_str()), ("t5", "common_zombie") | ("t4", _)) {
+                continue;
+            }
             let key = format!("{game}:{stem}");
             if !out.iter().any(|(k, _, _)| *k == key) {
                 let campaign = !stem.starts_with("mp_") && !stem.starts_with("faction_");
@@ -470,7 +490,7 @@ fn t6_soldier_zone(stem: &str) -> bool {
 /// Builds the other games' index on background threads unless it
 /// exists or is being built.
 pub fn build_other_index_in_background() {
-    if other_index().is_some() {
+    if other_index().is_some_and(|index| index.version == OTHER_INDEX_VERSION) {
         return;
     }
     {
@@ -526,6 +546,45 @@ pub fn worn() -> Option<String> {
     Some(worn.split_once(':').map_or(worn.clone(), |(_, body)| body.to_owned()))
 }
 
+/// The game the worn body comes from, when it is another game's
+/// (`t4:char_usa_marine_body1`); None for MW2's or the team's.
+pub fn worn_namespace() -> Option<crate::AssetNamespace> {
+    let worn = WORN
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .clone()?;
+    worn.split_once(':')
+        .and_then(|(game, _)| crate::AssetNamespace::parse(game))
+}
+
+/// Another game's bodies (`game:body`) the last loads found no sleeves for,
+/// so wearing one again needs no load for them.
+static NO_SLEEVES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// The worn body (as `set_worn` named it) the last load was made for.
+static LOADED_WORN: Mutex<Option<String>> = Mutex::new(None);
+
+/// What the last load made of the worn body: whether it got its own sleeves.
+pub fn set_loaded_worn(got_sleeves: bool) {
+    let worn = WORN
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .clone();
+    if let Some(body) = worn
+        .as_ref()
+        .filter(|body| body.contains(':') && !got_sleeves)
+    {
+        let mut none = NO_SLEEVES
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        if !none.contains(body) {
+            none.push(body.clone());
+        }
+    }
+    *LOADED_WORN
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner()) = worn.filter(|_| got_sleeves);
+}
+
 /// What the last load had: the sleeves it could hold guns in, and the ones
 /// the worn body got (None: the team's).
 pub fn set_loaded_arms(arms: Vec<String>, worn_arms: Option<String>) {
@@ -535,7 +594,30 @@ pub fn set_loaded_arms(arms: Vec<String>, worn_arms: Option<String>) {
 /// Whether wearing `body` needs a load for its sleeves: they differ from the
 /// ones the loaded map holds guns in now.
 pub fn body_changes_arms(body: Option<&str>) -> bool {
-    let (arms, current) = LOADED_ARMS.lock().unwrap_or_else(|poison| poison.into_inner()).clone();
+    let loaded_worn = LOADED_WORN
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .clone();
+    // Another game's body brings its sleeves only when worn at load.
+    if let Some(foreign) = body.filter(|body| body.contains(':')) {
+        if loaded_worn.as_deref() == Some(foreign) {
+            return false;
+        }
+        let none = NO_SLEEVES
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .iter()
+            .any(|b| b == foreign);
+        return !none || loaded_worn.is_some();
+    }
+    if loaded_worn.is_some() {
+        // Off another game's sleeves: back to this map's.
+        return true;
+    }
+    let (arms, current) = LOADED_ARMS
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .clone();
     let names: Vec<&str> = arms.iter().map(String::as_str).collect();
     let body = body.map(|body| body.split_once(':').map_or(body, |(_, b)| b));
     let wanted = body.and_then(|body| asset_model::arms_for_body(body, &names));
@@ -563,6 +645,33 @@ pub fn garage() -> Vec<String> {
 }
 
 type DonorResult = (String, Result<crate::lane::iw4::SoldierDonor, String>);
+
+/// The zone the worn body (another game's) borrows its first-person
+/// sleeves from, when its own zone has none for it: the smallest of its
+/// game's zones that does. None when its own zone has a pair, it has none
+/// anywhere, or the map being loaded is that zone.
+fn sleeve_source(here_key: &str) -> Option<String> {
+    let body = worn()?;
+    let game = worn_namespace()?.as_str();
+    let other = other_index()?;
+    let own = source_in(game, &body)?;
+    let fit = |zone: &IndexedZone| {
+        let arms: Vec<&str> = zone.arms.iter().map(String::as_str).collect();
+        asset_model::arms_for_body_scored(&body, &arms).map(|(_, score)| score)
+    };
+    let prefix = format!("{game}:");
+    // The closest pair across the game, from the smallest zone with it.
+    let best = other
+        .zones
+        .iter()
+        .filter(|zone| zone.zone.starts_with(&prefix))
+        .filter_map(|zone| fit(zone).map(|score| (score, zone)))
+        .max_by_key(|(score, zone)| (*score, std::cmp::Reverse(zone.bytes)))?;
+    if fit(&own).is_some_and(|score| score >= best.0) {
+        return None;
+    }
+    Some(best.1.zone.clone()).filter(|zone| zone != here_key)
+}
 
 /// Donor walks running beside a map walk ([`start_donors`]), one zone after
 /// another on one thread: each walk holds a whole zone and everything its
@@ -671,6 +780,14 @@ pub(crate) fn start_donors(
         }
         lend_from(&source.zone, lend);
     }
+    // The worn body's sleeves come from its own zone when that has a pair
+    // for it, else from the smallest zone of its game that does (a campaign
+    // body from a level without first-person arms).
+    let sleeve_zone = sleeve_source(&here_key);
+    if let Some(zone) = &sleeve_zone {
+        report.push(format!("skin donors: sleeves for the worn body from {zone}"));
+        lend_from(zone, Vec::new());
+    }
     if no_soldiers {
         // Known without the index, which may not be built yet.
         lend_from(
@@ -743,8 +860,13 @@ pub(crate) fn start_donors(
             walks
                 .into_iter()
                 .map(|(zone, path, names)| {
-                    let arms_for: Vec<String> =
-                        worn.iter().filter(|body| names.contains(body)).cloned().collect();
+                    let arms_for: Vec<String> = worn
+                        .iter()
+                        .filter(|body| {
+                            names.contains(body) || sleeve_zone.as_deref() == Some(zone.as_str())
+                        })
+                        .cloned()
+                        .collect();
                     let walked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         crate::lane::iw4::walk_soldier_donor_with_arms(
                             &path,

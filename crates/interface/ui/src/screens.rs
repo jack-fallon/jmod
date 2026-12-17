@@ -5223,6 +5223,8 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
     let side_index = edit.side.unwrap_or(0).min(2);
     let current = scratch.look[side_index].as_str();
     let catalog = assets::outfit_catalog::catalog();
+    let favourites = assets::outfit_catalog::favourites();
+    let favourite_note = |key: &str| if favourites.iter().any(|kept| kept == key) { " · FAVOURITE" } else { "" };
 
     let mut widgets = retail_lobby_background("appearance");
     widgets.push(retail_title(
@@ -5391,10 +5393,11 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
                 &format!("{id}/note"),
                 index,
                 &format!(
-                    "{} {} · {}{worn}",
+                    "{} {} · {}{worn}{}",
                     outfits::game_title(outfit.game),
                     outfit.origin().to_ascii_uppercase(),
-                    outfit.faction.label().to_ascii_uppercase()
+                    outfit.faction.label().to_ascii_uppercase(),
+                    favourite_note(&outfit.key)
                 ),
             ));
         }
@@ -5453,11 +5456,17 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
             } else {
                 ""
             };
+            let favourite = family
+                .outfits
+                .iter()
+                .map(|outfit| favourite_note(&outfit.key))
+                .find(|note| !note.is_empty())
+                .unwrap_or("");
             widgets.push(note(
                 &format!("{id}/note"),
                 index,
                 &format!(
-                    "{} · {count} · {}{worn}",
+                    "{} · {count} · {}{worn}{favourite}",
                     family.section.label().to_ascii_uppercase(),
                     games.join("/")
                 ),
@@ -5469,6 +5478,8 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
                     Some((done, all)) => format!("INDEXING SOLDIERS {done}/{all}"),
                     None => "NO OUTFITS INSTALLED".to_owned(),
                 }
+            } else if edit.kind == KINDS.len() - 1 && edit.query.is_empty() {
+                "NO FAVOURITES YET: WEAR ONE, THEN FAVOURITE".to_owned()
             } else {
                 "NO OUTFITS MATCH".to_owned()
             };
@@ -5533,7 +5544,7 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
     let mut hint = label(
         "appearance/preview_hint",
         430.0,
-        421.0,
+        60.0,
         200.0,
         16.0,
         0.22,
@@ -5541,6 +5552,22 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
     );
     hint.style.fore_color = [1.0, 1.0, 1.0, 0.55];
     widgets.push(hint);
+    let mut favourite = look_control(
+        "appearance/favourite",
+        430.0,
+        418.0,
+        180.0,
+        if current.is_empty() {
+            "FAVOURITE: -"
+        } else if favourites.iter().any(|kept| kept == current) {
+            "FAVOURITE: YES"
+        } else {
+            "FAVOURITE: NO"
+        },
+        UiIntent::CacAppearanceFavourite,
+    );
+    favourite.help = Some("Keep the outfit worn here in TYPE: FAVOURITES, or let it go.".into());
+    widgets.push(favourite);
     widgets.push(look_control(
         "appearance/spin",
         640.0,

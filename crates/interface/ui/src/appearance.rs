@@ -41,8 +41,9 @@ fn side_index(side: Side) -> usize {
     Side::ALL.iter().position(|s| *s == side).unwrap_or(2)
 }
 
-/// What the TYPE filter steps through.
-pub const KINDS: [&str; 6] = ["ALL", "MP", "CAMPAIGN", "CHARACTERS", "CIVILIANS", "ZOMBIES"];
+/// What the TYPE filter steps through; the last is the player's favourites.
+pub const KINDS: [&str; 7] = ["ALL", "MP", "CAMPAIGN", "CHARACTERS", "CIVILIANS", "ZOMBIES", "FAVOURITES"];
+const FAVOURITES_KIND: usize = KINDS.len() - 1;
 
 /// Whether an outfit is of [`KINDS`]`[kind]`.
 pub fn kind_matches(kind: usize, outfit: &assets::outfit_catalog::Outfit) -> bool {
@@ -78,12 +79,23 @@ pub fn visible<'a>(
         return Vec::new();
     };
     let game = game_filter(edit);
+    let favourites = if edit.kind == FAVOURITES_KIND {
+        assets::outfit_catalog::favourites()
+    } else {
+        Vec::new()
+    };
     catalog
         .outfits
         .iter()
         .filter(|outfit| side.permits(outfit.faction))
         .filter(|outfit| game.is_none_or(|game| outfit.game == game))
-        .filter(|outfit| kind_matches(edit.kind, outfit))
+        .filter(|outfit| {
+            if edit.kind == FAVOURITES_KIND {
+                favourites.contains(&outfit.key)
+            } else {
+                kind_matches(edit.kind, outfit)
+            }
+        })
         .filter(|outfit| outfits::matches(&outfit.naming, &edit.query))
         .collect()
 }
@@ -156,6 +168,7 @@ pub(crate) fn is_intent(intent: &crate::UiIntent) -> bool {
             | UiIntent::CacAppearanceBack
             | UiIntent::CacAppearancePage(_)
             | UiIntent::CacAppearanceSpin
+            | UiIntent::CacAppearanceFavourite
     )
 }
 
@@ -235,6 +248,21 @@ pub(crate) fn apply_intent(scratch: &mut ClassSetupScratch, intent: &crate::UiIn
         }
         UiIntent::CacAppearanceBack => return back(scratch),
         UiIntent::CacAppearanceSpin => scratch.look_still = !scratch.look_still,
+        UiIntent::CacAppearanceFavourite => {
+            let side = edit_mut(scratch).side.unwrap_or(0).min(2);
+            let key = scratch.look[side].clone();
+            if key.is_empty() {
+                return false;
+            }
+            assets::outfit_catalog::toggle_favourite(&key);
+            // A favourite let go leaves the Favourites list: back to its first page.
+            let catalog = assets::outfit_catalog::catalog();
+            let edit = edit_mut(scratch);
+            if edit.kind == FAVOURITES_KIND {
+                edit.family = None;
+                edit.page = edit.page.min(page_count(edit, &catalog) - 1);
+            }
+        }
         UiIntent::CacAppearancePage(delta) => {
             let catalog = assets::outfit_catalog::catalog();
             let edit = edit_mut(scratch);
@@ -426,7 +454,7 @@ pub(crate) fn publish_appearance_wardrobe(
     local: Res<LocalPresentClient>,
     mut seen: Local<Vec<u32>>,
     mut published: Local<Option<Vec<String>>>,
-    mut bot_picks: Local<Option<(u16, Vec<u32>)>>,
+    mut bot_picks: Local<Option<(u32, Vec<u32>)>>,
 ) {
     if let Some(snap) = presented.snapshot() {
         for (holder, outfit) in &snap.meta.appearances {
@@ -519,10 +547,10 @@ fn pick_bot_outfits(catalog: &assets::outfit_catalog::OutfitCatalog, store: &Ses
         .collect();
     // One for each side of a team match first, then any.
     let sides = [false, true].map(|axis| {
-        order
-            .iter()
-            .copied()
-            .find(|outfit| outfits::bot_permits(outfit.id, true, axis))
+        order.iter().copied().find(|outfit| {
+            outfits::bot_permits(outfit.id, true, axis)
+                && outfits::bot_pool_permits_side(outfit.id, true, axis)
+        })
     });
     let mut zones: Vec<&str> = Vec::new();
     let mut picks: Vec<u32> = Vec::new();

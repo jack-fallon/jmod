@@ -634,6 +634,10 @@ pub struct GameSettings {
     pub bot_model_games: u8,
     /// Index into `outfits::BOT_POOL_FACTIONS` (0 is any faction).
     pub bot_model_faction: u8,
+    /// Index into `outfits::BOT_POOL_KINDS` (0 is any type).
+    pub bot_model_kind: u8,
+    /// A bot team pack: 0 none, else one past its `outfits::BOT_PACKS` index.
+    pub bot_model_pack: u8,
 
     pub revision: u64,
 }
@@ -703,6 +707,8 @@ impl Default for GameSettings {
             bot_models: false,
             bot_model_games: 0x3f,
             bot_model_faction: 0,
+            bot_model_kind: 0,
+            bot_model_pack: 0,
             revision: 0,
         }
     }

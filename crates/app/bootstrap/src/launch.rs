@@ -294,6 +294,8 @@ fn run_menu(games: assets::GamesRoot, artifacts: PathBuf) {
         artifacts,
     };
     let mut app = App::new();
+    // Inserted first, so it is the first resource dropped.
+    app.insert_resource(ExitOnTeardown);
     let namespace_trees = NamespaceTrees::discover(&games);
     // Future Warfare plays local matches only: no server browser.
     let have = content_flags(&namespace_trees);
@@ -534,6 +536,11 @@ fn run_map(
         .or_else(|| AcceptanceRun::from_env(zone.clone()));
     let present_mode = launch_present_mode(acceptance_run.is_some());
     let mut app = App::new();
+    // Inserted first, so it is the first resource dropped. A bench run
+    // reports after `run` returns, so it tears down as before.
+    if !bench::enabled() {
+        app.insert_resource(ExitOnTeardown);
+    }
     if acceptance_run.is_some() || std::env::var_os("JMOD_PRESENT_MODE").is_some() {
         app.insert_resource(ui::PresentModeOverride(present_mode));
     }
@@ -667,6 +674,27 @@ fn start_perf(zone: Option<String>, role: &str) {
         focus: std::env::var("JMOD_PERF_FOCUS").ok(),
     }) {
         diag::error!(Launch, "perf: start failed: {error}");
+    }
+}
+
+/// Ends the process as soon as the app starts tearing itself down.
+/// Cmd+Q (macOS Quit) ends winit's event loop without an `AppExit`, so
+/// `exit_process` never runs and the app is dropped piece by piece instead,
+/// joining its worker threads one at a time; after a played session that
+/// teardown could stall and leave the window frozen. The main world drops
+/// its resources in the order they were inserted, so this one goes first
+/// and exits as a quit from the menu does.
+#[derive(Resource)]
+struct ExitOnTeardown;
+
+impl Drop for ExitOnTeardown {
+    fn drop(&mut self) {
+        net::transport::lan::stop_relay();
+        diag::lifecycle_boundary("process_exit", " code=0 via=teardown");
+        let _ = flush_perf();
+        diag::flush();
+        let _ = std::io::Write::flush(&mut std::io::stdout());
+        std::process::exit(0);
     }
 }
 

@@ -746,12 +746,16 @@ fn pcm_for_map_alias(
 /// The map's ambient bed follows the editor's ambience level.
 pub(crate) fn editor_ambience(
     editor: Option<Res<frame::EditorMode>>,
+    settings: Res<frame::GameSettings>,
     mut beds: Query<&mut AudioSink, With<MapAmbient>>,
 ) {
     let Some(editor) = editor else { return };
     let level = if editor.active { editor.ambience } else { 1.0 };
+    // The master volume too (silence in a muted test window), which the
+    // sink's own volume replaces.
+    let master = frame::effective_master_volume(&settings);
     for mut sink in &mut beds {
-        let want = 0.55 * level;
+        let want = 0.55 * level * master;
         if (sink.volume().to_linear() - want).abs() > 1e-3 {
             sink.set_volume(Volume::Linear(want));
         }

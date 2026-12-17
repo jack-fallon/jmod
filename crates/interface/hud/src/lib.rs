@@ -13,6 +13,7 @@ mod font_swap;
 mod fps_counter;
 mod gaps;
 mod gpu_list;
+mod grenade_indicator;
 mod hitmarker;
 mod hud_colors;
 mod hudelem;

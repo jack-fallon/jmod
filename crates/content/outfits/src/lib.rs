@@ -234,30 +234,228 @@ pub const BOT_POOL_GAMES: [(&str, &str); 6] = [
 ];
 /// The pool's faction filters: any, or only outfits reviewed for one side.
 pub const BOT_POOL_FACTIONS: [&str; 3] = ["Any", "Allies", "Axis"];
+/// The pool's type filters: any outfit, or one section of the picker.
+pub const BOT_POOL_KINDS: [&str; 5] = ["Any", "Soldiers", "Characters", "Zombies", "Civilians"];
 
-static BOT_POOL: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0x3f);
+/// One side of a [`BotPack`]: outfits of `game` whose model starts with one
+/// of `prefixes`, or with `zombies`, the Zombies section's outfits reviewed
+/// for that side.
+#[derive(Clone, Copy, Debug)]
+pub struct PackSide {
+    pub game: &'static str,
+    pub prefixes: &'static [&'static str],
+    pub zombies: bool,
+}
 
-/// Sets the bot model pool: a `BOT_POOL_GAMES` bit mask and a
-/// `BOT_POOL_FACTIONS` index. An empty mask counts as every game.
-pub fn set_bot_pool(games: u8, faction: u8) {
-    let value = u16::from(games) | (u16::from(faction) << 8);
+/// A matched pair of factions for the bots: in a team match each team wears
+/// its side, in free-for-all the bots wear either.
+#[derive(Clone, Copy, Debug)]
+pub struct BotPack {
+    pub label: &'static str,
+    pub allies: PackSide,
+    pub axis: PackSide,
+}
+
+const fn side(game: &'static str, prefixes: &'static [&'static str]) -> PackSide {
+    PackSide {
+        game,
+        prefixes,
+        zombies: false,
+    }
+}
+
+const fn pack(label: &'static str, allies: PackSide, axis: PackSide) -> BotPack {
+    BotPack {
+        label,
+        allies,
+        axis,
+    }
+}
+
+const ZOMBIES: PackSide = PackSide {
+    game: "",
+    prefixes: &[],
+    zombies: true,
+};
+
+/// Game Setup's bot team packs; the pool's pack index is one past these (0
+/// is none: the games, faction and type filters apply).
+pub const BOT_PACKS: &[BotPack] = &[
+    pack(
+        "COD4: Marines vs OpFor",
+        side("iw3", &["body_mp_usmc_"]),
+        side("iw3", &["body_mp_arab_regular_"]),
+    ),
+    pack(
+        "COD4: SAS vs Spetsnaz",
+        side("iw3", &["body_mp_sas_"]),
+        side("iw3", &["body_mp_opforce_"]),
+    ),
+    pack(
+        "WaW: Marines vs Imperial Army",
+        side("t4", &["char_usa_marine", "char_usa_raider"]),
+        side("t4", &["char_jap_impinf"]),
+    ),
+    pack(
+        "WaW: Red Army vs Wehrmacht",
+        side("t4", &["char_rus_guard"]),
+        side("t4", &["char_ger_"]),
+    ),
+    pack(
+        "MW2: Rangers vs Spetsnaz",
+        side("iw4", &["mp_body_us_army"]),
+        side("iw4", &["mp_body_russian_military"]),
+    ),
+    pack(
+        "MW2: Task Force 141 vs Airborne",
+        side(
+            "iw4",
+            &["mp_body_tf141", "mp_body_forest_tf141", "mp_body_desert_tf141"],
+        ),
+        side("iw4", &["mp_body_airborne"]),
+    ),
+    pack(
+        "MW2: SEALs vs OpFor",
+        side("iw4", &["mp_body_seal_udt"]),
+        side("iw4", &["mp_body_opforce_arab"]),
+    ),
+    pack(
+        "BO1: SOG vs NVA",
+        side("t5", &["c_usa_sog_mp"]),
+        side("t5", &["c_vtn_nva_mp"]),
+    ),
+    pack(
+        "BO1: CIA vs Spetsnaz",
+        side("t5", &["c_usa_cia_mp", "c_usa_ciawin_mp"]),
+        side("t5", &["c_rus_spet_mp", "c_rus_spetwin_mp"]),
+    ),
+    pack(
+        "BO1: Rebels vs Tropas",
+        side("t5", &["c_cub_rebels_mp"]),
+        side("t5", &["c_cub_tropas_mp"]),
+    ),
+    pack(
+        "MW3: Delta vs Inner Circle",
+        side("iw5", &["mp_body_delta_elite"]),
+        side("iw5", &["mp_body_henchmen"]),
+    ),
+    pack(
+        "MW3: SAS vs Spetsnaz",
+        side("iw5", &["mp_body_sas_urban"]),
+        side("iw5", &["mp_body_russian_military"]),
+    ),
+    pack(
+        "MW3: PMC vs Africa",
+        side("iw5", &["mp_body_pmc_africa"]),
+        side("iw5", &["mp_body_africa_militia"]),
+    ),
+    pack(
+        "BO2: SEALs vs Mercs",
+        side("t6", &["c_usa_mp_seal6"]),
+        side("t6", &["c_mul_mp_pmc"]),
+    ),
+    pack(
+        "BO2: FBI vs Cordis Die",
+        side("t6", &["c_usa_mp_fbi"]),
+        side("t6", &["c_mul_mp_cordis"]),
+    ),
+    pack(
+        "BO2: ISA vs PLA",
+        side("t6", &["c_usa_mp_isa"]),
+        side("t6", &["c_chn_mp_pla"]),
+    ),
+    pack("Zombies: Survivors vs Undead", ZOMBIES, ZOMBIES),
+];
+
+impl PackSide {
+    /// Whether `record` dresses this side (`axis` picks the zombies' side).
+    fn holds(&self, record: &Record, axis: bool) -> bool {
+        let zombie = naming(record).section == Section::Zombies;
+        if self.zombies {
+            let faction_ok = if axis {
+                matches!(record.faction, Faction::Axis | Faction::Both)
+            } else {
+                matches!(record.faction, Faction::Allies | Faction::Both)
+            };
+            return zombie && faction_ok;
+        }
+        !zombie
+            && record.game == self.game
+            && self
+                .prefixes
+                .iter()
+                .any(|prefix| record.model.starts_with(prefix))
+    }
+}
+
+impl BotPack {
+    /// Whether `record` is in the pack: for one side, or (None) either.
+    pub fn holds(&self, record: &Record, axis: Option<bool>) -> bool {
+        match axis {
+            Some(true) => self.axis.holds(record, true),
+            Some(false) => self.allies.holds(record, false),
+            None => self.allies.holds(record, false) || self.axis.holds(record, true),
+        }
+    }
+}
+
+/// Game Setup's bot model pool, packed: games (bits 0-7), faction (8-15),
+/// type (16-23) and pack (24-31).
+static BOT_POOL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f);
+
+/// Sets the bot model pool: a `BOT_POOL_GAMES` bit mask, a
+/// `BOT_POOL_FACTIONS` index, a `BOT_POOL_KINDS` index and a pack (0: none,
+/// else one past its `BOT_PACKS` index). An empty mask counts as every game.
+pub fn set_bot_pool(games: u8, faction: u8, kind: u8, pack: u8) {
+    let value = u32::from(games)
+        | (u32::from(faction) << 8)
+        | (u32::from(kind) << 16)
+        | (u32::from(pack) << 24);
     BOT_POOL.store(value, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// The pool as `set_bot_pool` stored it (games in the low byte, faction in
-/// the high), so a change can be noticed.
-pub fn bot_pool() -> u16 {
+/// The pool as `set_bot_pool` stored it, so a change can be noticed.
+pub fn bot_pool() -> u32 {
     BOT_POOL.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// The pool's team pack, if one is picked.
+pub fn bot_pack() -> Option<&'static BotPack> {
+    let pack = (bot_pool() >> 24) as usize;
+    pack.checked_sub(1).and_then(|index| BOT_PACKS.get(index))
+}
+
+/// [`bot_pool_permits`] for a bot on one side: a pack's team match dresses
+/// each team in its own side of the pack.
+pub fn bot_pool_permits_side(id: u32, team_mode: bool, axis: bool) -> bool {
+    match bot_pack() {
+        Some(pack) => {
+            record_by_id(id).is_some_and(|record| pack.holds(record, team_mode.then_some(axis)))
+        }
+        None => bot_pool_permits(id),
+    }
+}
+
 /// True when an outfit is in Game Setup's bot model pool. Applied on top of
-/// `bot_permits`, which still decides team sides and exclusions.
+/// `bot_permits`, which still decides team sides and exclusions. A pack
+/// replaces the other filters.
 pub fn bot_pool_permits(id: u32) -> bool {
     let value = BOT_POOL.load(std::sync::atomic::Ordering::Relaxed);
     let games = (value & 0xff) as u8;
-    let faction = (value >> 8) as u8;
+    let faction = ((value >> 8) & 0xff) as u8;
+    let kind = ((value >> 16) & 0xff) as u8;
     let Some(record) = record_by_id(id) else {
         return false;
+    };
+    if let Some(pack) = bot_pack() {
+        return pack.holds(record, None);
+    }
+    let kind_ok = match kind {
+        1 => naming(record).section == Section::Soldiers,
+        2 => naming(record).section == Section::Characters,
+        3 => naming(record).section == Section::Zombies,
+        4 => naming(record).section == Section::Civilians,
+        _ => true,
     };
     let game_ok = games & 0x3f == 0
         || BOT_POOL_GAMES
@@ -269,7 +467,7 @@ pub fn bot_pool_permits(id: u32) -> bool {
         2 => matches!(record.faction, Faction::Axis | Faction::Both),
         _ => true,
     };
-    game_ok && faction_ok
+    game_ok && faction_ok && kind_ok
 }
 
 /// [`host_permits`] for a bot: also keeps bots out of [`NOT_FOR_BOTS`].
@@ -650,4 +848,23 @@ pub fn naming(record: &Record) -> Naming {
 pub fn matches(naming: &Naming, query: &str) -> bool {
     let query = query.to_ascii_lowercase();
     query.split_whitespace().all(|word| naming.search.contains(word))
+}
+
+#[cfg(test)]
+mod bot_pack_tests {
+    use super::{BOT_PACKS, Kind, records, skip_reason};
+
+    #[test]
+    fn every_pack_dresses_both_sides() {
+        for pack in BOT_PACKS {
+            for axis in [false, true] {
+                let count = records()
+                    .iter()
+                    .filter(|record| record.kind == Kind::Body && skip_reason(record).is_none())
+                    .filter(|record| pack.holds(record, Some(axis)))
+                    .count();
+                assert!(count > 0, "{}: no {} outfits", pack.label, if axis { "axis" } else { "allies" });
+            }
+        }
+    }
 }

@@ -176,7 +176,12 @@ fn sync_bot_models_setting(
     if sim::rules::bot_custom_models() != settings.bot_models {
         sim::rules::set_bot_custom_models(settings.bot_models);
     }
-    outfits::set_bot_pool(settings.bot_model_games, settings.bot_model_faction);
+    outfits::set_bot_pool(
+        settings.bot_model_games,
+        settings.bot_model_faction,
+        settings.bot_model_kind,
+        settings.bot_model_pack,
+    );
 }
 
 #[derive(Resource, Default)]

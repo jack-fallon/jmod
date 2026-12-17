@@ -1443,6 +1443,9 @@ pub(crate) struct SoldierDonor {
     pub models: Vec<(String, asset_world::MapXModelSceneAsset)>,
     /// First-person sleeves for the kept bodies `arms_for` names.
     pub arms: asset_model::FpvMeshBuild,
+    /// Every first-person sleeve model the zone has that a worn body may use
+    /// (COD4's are left out: they come apart under MW2's animations).
+    pub arm_names: Vec<String>,
     pub report: Vec<String>,
 }
 
@@ -1469,9 +1472,9 @@ pub(crate) fn walk_soldier_donor_with_arms(
 ) -> Result<SoldierDonor, String> {
     match crate::zone_game_for_path(path) {
         Some(ZoneGame::Iw3 | ZoneGame::T4) => {
-            return super::iw3::walk_soldier_donor_iw3(path, seed, keep);
+            return super::iw3::walk_soldier_donor_iw3(path, seed, keep, arms_for);
         }
-        Some(ZoneGame::T6) => return super::t6::walk_soldier_donor_t6(path, seed, keep),
+        Some(ZoneGame::T6) => return super::t6::walk_soldier_donor_t6(path, seed, keep, arms_for),
         _ => {}
     }
     let started = std::time::Instant::now();
@@ -1651,6 +1654,7 @@ pub(crate) fn walk_soldier_donor_with_arms(
         props,
         models,
         arms,
+        arm_names: zone_arms,
         report,
     })
 }

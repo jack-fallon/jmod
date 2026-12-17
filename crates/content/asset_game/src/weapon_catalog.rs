@@ -7862,16 +7862,19 @@ impl WeaponBuild {
         fpv: &crate::FpvMeshCatalog,
         bodies: &asset_model::BodyMeshCatalog,
     ) {
-        self.resolve_fpv_hands_worn(fpv, bodies, None);
+        self.resolve_fpv_hands_worn(fpv, bodies, None, None);
     }
 
     /// [`Self::resolve_fpv_hands`], with the arms of `worn` (the body this
     /// player wears in Sandbox) on both sides when the map has sleeves for it.
+    /// `worn_ns` is the game the worn body comes from: a body borrowed from
+    /// another game brings its sleeves in that game's namespace.
     pub fn resolve_fpv_hands_worn(
         &mut self,
         fpv: &crate::FpvMeshCatalog,
         bodies: &asset_model::BodyMeshCatalog,
         worn: Option<&str>,
+        worn_ns: Option<crate::AssetNamespace>,
     ) {
         let usable = |ns: crate::AssetNamespace, name: &str| {
             fpv.index_by_name(ns, name)
@@ -7881,6 +7884,7 @@ impl WeaponBuild {
                         && entry.skel.bone_names.iter().any(|bone| bone == "tag_weapon")
                 })
         };
+        let worn_body = worn;
         let worn_kit = |map_ns: crate::AssetNamespace| -> Option<asset_model::SoldierKit> {
             let body = worn?;
             let arms: Vec<&str> =
@@ -7924,6 +7928,34 @@ impl WeaponBuild {
                 continue;
             }
             let worn = worn_kit(map_ns);
+            // Another game's body: its own sleeves, from its own namespace.
+            let foreign = (|| {
+                let ns = worn_ns.filter(|ns| *ns != map_ns)?;
+                let body = worn_body?;
+                let arms: Vec<&str> = fpv
+                    .names_in(ns)
+                    .filter(|name| asset_model::is_arms_model(name))
+                    .filter(|name| {
+                        ns != crate::AssetNamespace::Iw3 || !asset_model::cod4_sleeves_break(name)
+                    })
+                    .collect();
+                let name =
+                    asset_model::arms_for_body(body, &arms).filter(|name| usable(ns, name))?;
+                let index = fpv.index_by_name(ns, &name)?;
+                Some((
+                    asset_model::FpvHands::FromKit {
+                        namespace: ns,
+                        name,
+                    },
+                    crate::FpvMeshIndex::from_order(index),
+                ))
+            })();
+            if row.secondary_gun_xmodel.is_none()
+                && let Some(foreign) = foreign
+            {
+                row.fpv_hands = [Some(foreign.clone()), Some(foreign)];
+                continue;
+            }
             row.fpv_hands = std::array::from_fn(|side| {
                 let kit = worn.as_ref().or_else(|| bodies.kits().kit(side == 1));
                 let resolve = |kit| {

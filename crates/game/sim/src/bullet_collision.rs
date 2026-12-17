@@ -32,6 +32,17 @@ pub fn dobj_contents_match_mask(contents: Option<u32>, mask: u32) -> bool {
     }
 }
 
+/// Scripted effect animations (`fxanim_*`: BO1's dust devils, flags,
+/// swaying trees) are scenery: they block neither bullets nor grenades.
+/// mp_nuked's dust devils carry bone boxes 2000 units across, which ate
+/// every shot and grenade in three of its backyards.
+fn is_effect_animation(model: &str) -> bool {
+    model
+        .rsplit(['/', ':'])
+        .next()
+        .is_some_and(|name| name.starts_with("fxanim_"))
+}
+
 pub const PLAYER_MINS: [f32; 3] = [-15.0, -15.0, 0.0];
 pub const PLAYER_MAXS: [f32; 3] = [15.0, 15.0, 70.0];
 
@@ -549,7 +560,9 @@ impl AuthorityDObjState {
             ));
             return;
         };
-        if !dobj_contents_match_mask(capability.contents, MASK_BULLET_WORLD) {
+        if !dobj_contents_match_mask(capability.contents, MASK_BULLET_WORLD)
+            || is_effect_animation(&self.current_model)
+        {
             self.current_collision = None;
             self.materialized_model_revision = Some(self.model_revision);
             self.materialized_pose_revision = Some(self.pose_revision);

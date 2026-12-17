@@ -322,9 +322,8 @@ pub fn catalog() -> Arc<OutfitCatalog> {
     if index.is_none() {
         crate::sandbox::skins::build_index_in_background();
     }
-    if other.is_none() {
-        crate::sandbox::skins::build_other_index_in_background();
-    }
+    // Also when an older index is served while it is out of date.
+    crate::sandbox::skins::build_other_index_in_background();
     let catalog = Arc::new(build(index.as_deref(), other.as_deref()));
     *slot = Some((have, Arc::clone(&catalog)));
     catalog
@@ -362,4 +361,51 @@ pub fn set_appearance_wardrobe(names: Vec<String>) {
 
 pub fn appearance_wardrobe() -> Vec<String> {
     APPEARANCE_WARDROBE.lock().unwrap_or_else(|poison| poison.into_inner()).clone()
+}
+
+/// Favourite outfits by catalog key (`t6:c_zom_tomb_dempsey_fb`), newest
+/// first; the Appearance menu marks and filters them. Kept in
+/// `Settings/Sandbox/favourites.txt`.
+static FAVOURITES: Mutex<Option<Vec<String>>> = Mutex::new(None);
+
+fn favourites_path() -> std::path::PathBuf {
+    diag::home::sandbox_settings().join("favourites.txt")
+}
+
+/// The favourite keys, newest first.
+pub fn favourites() -> Vec<String> {
+    let mut held = FAVOURITES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    held.get_or_insert_with(|| {
+        std::fs::read_to_string(favourites_path())
+            .unwrap_or_default()
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect()
+    })
+    .clone()
+}
+
+pub fn is_favourite(key: &str) -> bool {
+    !key.is_empty() && favourites().iter().any(|kept| kept == key)
+}
+
+/// Adds or removes a favourite and saves the list; true when it is one now.
+pub fn toggle_favourite(key: &str) -> bool {
+    let mut list = favourites();
+    let now = if list.iter().any(|kept| kept == key) {
+        list.retain(|kept| kept != key);
+        false
+    } else {
+        list.insert(0, key.to_owned());
+        true
+    };
+    let path = favourites_path();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Err(error) = std::fs::write(&path, list.join("\n") + "\n") {
+        diag::warn!(World, "outfits: favourites not saved to {} — {error}", path.display());
+    }
+    *FAVOURITES.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(list);
+    now
 }

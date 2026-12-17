@@ -314,7 +314,8 @@ pub(super) async fn walk_prepared_match(
     fpv_meshes.set_map_namespace(map_namespace);
     weapons.resolve_fpv_mesh_edges(&fpv_meshes);
     let worn = crate::sandbox::skins::worn();
-    weapons.resolve_fpv_hands_worn(&fpv_meshes, &bodies, worn.as_deref());
+    let worn_ns = crate::sandbox::skins::worn_namespace();
+    weapons.resolve_fpv_hands_worn(&fpv_meshes, &bodies, worn.as_deref(), worn_ns);
     {
         let arms: Vec<String> = fpv_meshes
             .names_in(map_namespace.unwrap_or(crate::AssetNamespace::Iw4))
@@ -322,10 +323,31 @@ pub(super) async fn walk_prepared_match(
             .map(str::to_owned)
             .collect();
         let names: Vec<&str> = arms.iter().map(String::as_str).collect();
-        let worn_arms = worn.as_deref().and_then(|body| asset_model::arms_for_body(body, &names));
+        let worn_arms = worn
+            .as_deref()
+            .and_then(|body| asset_model::arms_for_body(body, &names));
+        // Another game's body: its sleeves came with it, in its namespace.
+        let foreign_arms = worn_ns
+            .filter(|ns| Some(*ns) != map_namespace)
+            .and_then(|ns| {
+                let theirs: Vec<&str> = fpv_meshes
+                    .names_in(ns)
+                    .filter(|name| asset_model::is_arms_model(name))
+                    .filter(|name| {
+                        ns != crate::AssetNamespace::Iw3 || !asset_model::cod4_sleeves_break(name)
+                    })
+                    .collect();
+                worn.as_deref()
+                    .and_then(|body| asset_model::arms_for_body(body, &theirs))
+            });
         if let Some(body) = &worn {
-            report.push(format!("sandbox skin {body}: sleeves {}", worn_arms.as_deref().unwrap_or("(team's)")));
+            let shown = foreign_arms
+                .as_deref()
+                .or(worn_arms.as_deref())
+                .unwrap_or("(team's)");
+            report.push(format!("sandbox skin {body}: sleeves {shown}"));
         }
+        crate::sandbox::skins::set_loaded_worn(foreign_arms.is_some());
         crate::sandbox::skins::set_loaded_arms(arms.clone(), worn_arms);
         let side = |axis: bool| {
             (1..weapons.len() as u32)

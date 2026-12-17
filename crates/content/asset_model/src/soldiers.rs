@@ -126,7 +126,10 @@ fn is_head_model(name: &str) -> bool {
 /// First-person arms: NX1's `viewmodel_*_arms` and the faction sleeves of
 /// MW2, MW3 and Black Ops (`viewhands_tf141`, `viewhands_militia`).
 pub fn is_arms_model(name: &str) -> bool {
-    (name.starts_with("viewmodel_") && name.ends_with("_arms")) || name.starts_with("viewhands_")
+    (name.starts_with("viewmodel_") && name.ends_with("_arms"))
+        || name.starts_with("viewhands_")
+        // Black Ops II: `c_usa_mp_seal6_longsleeve_viewhands`.
+        || (name.starts_with("c_") && name.ends_with("_viewhands"))
 }
 
 pub fn is_body_model(name: &str) -> bool {
@@ -290,6 +293,8 @@ fn arms_overlap(name: &str, body: &str, body_tokens: &[&str], body_class: &[&str
     let name = &name.replace("op_force", "opforce");
     let family = distinctive_tokens(name)
         .filter(|token| *token != "viewmodel" && *token != "arms")
+        // A variant letter (`_a`, `_b`) names no faction.
+        .filter(|token| token.len() > 1)
         .filter(|token| body_tokens.contains(token))
         .count() as i32;
     let class = class_tokens(name)
@@ -409,8 +414,75 @@ pub fn body_has_own_head(name: &str) -> bool {
         || (name.starts_with("char_") && name.contains("fullbody"))
 }
 
+/// COD4's campaign sleeves (`viewhands_player_usmc`) come apart under
+/// MW2's animations; a worn COD4 body takes its multiplayer pair instead.
+pub fn cod4_sleeves_break(name: &str) -> bool {
+    name.starts_with("viewhands_player_")
+}
+
 pub fn arms_for_body(body: &str, arms: &[&str]) -> Option<String> {
-    choose_arms(body, arms, classify(body))
+    choose_arms(body, arms, classify(body)).or_else(|| stand_in_arms(body, arms))
+}
+
+/// Sleeves for bodies their game never made a pair for (civilians, the
+/// campaign's one-offs, Black Ops' Germans): the closest-looking pair of
+/// the same game, by the words in the body's name. Only consulted when no
+/// pair shares a word with the body. The pairs are other games' than MW2's
+/// but `viewhands_op_force`, which a Russian MW2 campaign body may now wear.
+const STAND_IN_ARMS: &[(&[&str], &[&str])] = &[
+    // MW3
+    (&["suit", "secret_service", "fso"], &["viewhands_fso"]),
+    (&["gign", "soap", "tf141", "sas"], &["viewhands_sas"]),
+    (
+        &["rangers", "airborne", "tank_crew", "tank_pilot", "cobra_pilot", "doctor"],
+        &["viewhands_delta"],
+    ),
+    (
+        &["russian", "spetsnaz", "kamarov", "volk", "zakhaev", "makarov", "boris", "vlad", "demetry"],
+        &["viewhands_russian_a"],
+    ),
+    (&["warlord", "africa", "slum"], &["viewhands_african_militia"]),
+    (
+        &["civ", "london", "prague", "dubai", "india", "city", "urban", "male", "female"],
+        &["viewhands_yuri_europe"],
+    ),
+    // Black Ops
+    (&["takeo", "jap", "viet", "nva"], &["viewmodel_vtn_nva_standard_arms"]),
+    (
+        &["ger_", "richtofen", "steiner", "zombeng"],
+        &["viewmodel_rus_spetwin_standard_arms"],
+    ),
+    (&["brt_"], &["viewmodel_usa_sog_standard_arms"]),
+    (&["moss"], &["viewmodel_usa_cuban_casual_arms"]),
+    // COD4
+    (&["arab", "asad"], &["viewhands_desert_opfor"]),
+    (
+        &["russian", "loyalist", "spetsnaz", "zakhaev", "boris", "yuri"],
+        &["viewhands_op_force"],
+    ),
+    (&["civ", "male", "female", "farmer", "villager", "vip"], &["viewhands_black_kit"]),
+];
+
+fn stand_in_arms(body: &str, arms: &[&str]) -> Option<String> {
+    STAND_IN_ARMS
+        .iter()
+        .filter(|(words, _)| words.iter().any(|word| body.contains(word)))
+        .flat_map(|(_, pairs)| pairs.iter())
+        .find(|pair| arms.contains(pair))
+        .map(|pair| (*pair).to_owned())
+}
+
+/// [`arms_for_body`] with how well the pick fits (higher is closer), to
+/// choose between zones that each have a pair.
+pub fn arms_for_body_scored(body: &str, arms: &[&str]) -> Option<(String, i32)> {
+    if let Some(pick) = choose_arms(body, arms, classify(body)) {
+        let body_tokens: Vec<&str> = distinctive_tokens(body).collect();
+        let body_class: Vec<&str> = class_tokens(body).collect();
+        let score = arms_overlap(&pick, body, &body_tokens, &body_class);
+        return Some((pick, score));
+    }
+    // A stand-in ranks below any pair sharing a word with the body.
+    stand_in_arms(body, arms).map(|pick| (pick, 0))
 }
 
 #[cfg(test)]

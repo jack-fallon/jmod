@@ -184,6 +184,8 @@ pub const CODE_LEFTOVER_T5_CUSTOMWIND_SPRING: u16 =
 pub const T5_HDRCONTROL_EXPOSURE_DIVISOR: f32 = 8.0;
 
 pub const T5_HDRCONTROL_HOST_EXPOSURE: f32 = 1.0;
+/// How much BO2 shaders dim a BO1 map's HDR lights (see `produce_t6_frame_consts`).
+const T6_ON_T5_LIGHT_SCALE: f32 = 3.0;
 
 pub const T5_LIGHT_ATTENUATION_EPSILON: f32 = 0.000015287891;
 
@@ -675,13 +677,25 @@ pub fn produce_leftover_t5_hdrcontrol(sources: &mut RuntimeCodeSources, exposure
 fn produce_t6_frame_consts(
     sources: &mut RuntimeCodeSources,
     exposure_stops: Option<f32>,
+    t5_exposure: Option<f32>,
     grid_sh: Option<[[f32; 4]; 3]>,
     fog: Option<&assets::ExpFog>,
 ) {
-    let scale = exposure_stops
-        .filter(|stops| stops.is_finite())
-        .unwrap_or(0.0)
-        .exp2();
+    // A BO1 map's lights are HDR (mp_nuked's sun is about 14): read as is,
+    // BO2 guns and sleeves blew out into white chrome or went black. The
+    // shaders divide the lights by this scale; 3 was picked by eye on
+    // mp_nuked, indoors and in the sun.
+    let t5_scale = (exposure_stops.is_none())
+        .then_some(t5_exposure)
+        .flatten()
+        .map(|exposure| T6_ON_T5_LIGHT_SCALE / exposure)
+        .filter(|scale| scale.is_finite() && *scale > 0.0);
+    let scale = t5_scale.unwrap_or_else(|| {
+        exposure_stops
+            .filter(|stops| stops.is_finite())
+            .unwrap_or(0.0)
+            .exp2()
+    });
     sources.set_constant_rows(
         assets::CODE_T6_HDR_CONTROL_0,
         &[float4_bits([scale.recip(), 0.0, scale, scale])],
@@ -1097,6 +1111,7 @@ pub(crate) fn update_command_context_code_sources(
     produce_t6_frame_consts(
         &mut mat_frame.code_sources,
         scene.as_ref().and_then(|s| s.t6_exposure),
+        t5_exposure.as_deref().map(|e| e.exposure),
         scene.as_ref().and_then(|s| s.t6_grid_sh),
         sampled_fog.as_ref(),
     );

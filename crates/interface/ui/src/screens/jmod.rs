@@ -519,9 +519,36 @@ pub(super) fn bot_model_pool(setup: Option<&GameSetupDraft>, settings: Option<&f
             value: crate::SettingValue::Float((faction + 1) as f32),
         }),
     ));
-    // COD4, WaW and BO2 bodies can't be worn yet (no capture lane: see
-    // `outfit_catalog::lane_gap`), so say so rather than let a pool of them
-    // quietly fall back to the map's soldiers.
+    let kind = usize::from(settings.bot_model_kind).min(outfits::BOT_POOL_KINDS.len() - 1);
+    rows.push((
+        "kind".into(),
+        format!(
+            "TYPE: {}",
+            outfits::BOT_POOL_KINDS[kind].to_ascii_uppercase()
+        ),
+        click(UiIntent::SetSetting {
+            key: crate::SettingKey::BotModelKind,
+            value: crate::SettingValue::Float((kind + 1) as f32),
+        }),
+    ));
+    let pack = usize::from(settings.bot_model_pack).min(outfits::BOT_PACKS.len());
+    rows.push((
+        "pack".into(),
+        format!(
+            "TEAM PACK: {}",
+            pack.checked_sub(1)
+                .and_then(|index| outfits::BOT_PACKS.get(index))
+                .map_or("NONE", |pack| pack.label)
+                .to_ascii_uppercase()
+        ),
+        click(UiIntent::SetSetting {
+            key: crate::SettingKey::BotModelPack,
+            value: crate::SettingValue::Float((pack + 1) as f32),
+        }),
+    ));
+    // A game with no outfits in the catalog (its index not built yet, or no
+    // game files) says so, rather than let a pool of it quietly fall back
+    // to the map's soldiers.
     let catalog = assets::outfit_catalog::catalog();
     let wearable = |game: &str| catalog.outfits.iter().any(|outfit| outfit.game == game);
     let mut pool_wearable = false;
@@ -566,10 +593,12 @@ pub(super) fn bot_model_pool(setup: Option<&GameSetupDraft>, settings: Option<&f
         260.0,
         30.0,
         0.2,
-        if custom && !pool_wearable {
+        if custom && pack == 0 && !pool_wearable {
             "No game picked here has wearable outfits yet, so bots wear the map's soldiers."
+        } else if custom && pack > 0 {
+            "Custom bots wear the team pack: each team its side, or either in free-for-all. The pack replaces the faction, type and game filters."
         } else if custom {
-            "Custom bots wear outfits from these games and faction that the map loads. UNAVAILABLE: no wearable outfits from that game so far."
+            "Custom bots wear outfits from these games, faction and type that the map loads. UNAVAILABLE: no wearable outfits from that game so far."
         } else {
             "Default bots wear the map's soldiers. Pick Custom to use this pool."
         },
