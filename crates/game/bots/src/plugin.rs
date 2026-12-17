@@ -231,10 +231,23 @@ fn bot_player_card(seed: u64, client: u32, name: &str) -> (i32, i32, u32, u32) {
     let name_hash = name.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
     let base = mix(seed ^ name_hash ^ (u64::from(client) << 32));
     let rank = (mix(base ^ 1) % 70) as i32;
-    // Most bots never prestiged; the rest spread over 1..=10.
-    let prestige = match mix(base ^ 2) % 20 {
-        roll @ 0..=9 => roll as i32 + 1,
-        _ => 0,
+    // Half the bots never prestiged; the rest wear a badge from any installed
+    // game's prestige set (`frame::profile::PRESTIGE_STYLES`), as a player can.
+    let styles: Vec<usize> = frame::profile::PRESTIGE_STYLES
+        .iter()
+        .enumerate()
+        .filter(|(style, entry)| {
+            *style == 0
+                || assets::ZoneGame::from_prefix(entry.namespace).is_some_and(assets::game_ui_installed)
+        })
+        .map(|(style, _)| style)
+        .collect();
+    let prestige = if mix(base ^ 2) % 2 == 0 {
+        let style = styles[(mix(base ^ 5) % styles.len() as u64) as usize];
+        let levels = frame::profile::PRESTIGE_STYLES[style].levels as u64;
+        style as i32 * 100 + 1 + (mix(base ^ 6) % levels) as i32
+    } else {
+        0
     };
     let title = (mix(base ^ 3) % MW2_CARD_TITLES) as u32;
     // Row 0 is the blank default emblem.
@@ -308,9 +321,10 @@ fn boot_bots(
         bot.class_requested = true;
         diag::info!(
             Sim,
-            "bots: JoinMatch+SelectClass client={} name={name} class={} request_id={class_request}",
+            "bots: JoinMatch+SelectClass client={} name={name} class={} prestige={} request_id={class_request}",
             bot.id.0,
             class_id.0,
+            card.1,
         );
     }
 }

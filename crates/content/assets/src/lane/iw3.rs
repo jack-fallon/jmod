@@ -349,6 +349,9 @@ fn waw_techset_fallbacks(name: &str) -> Vec<String> {
     match base.as_str() {
 
         "mc_sky_noncubemap" => push("wc_sky".into()),
+        // WaW's scrolling-normal water (mp_makin_day's lagoon) is MW2's
+        // world water shader; unrouted it drew as flat blue.
+        "wc_water_dynamic" => push("wc_water".into()),
         // Unlit world strips with see-through texels (Christmas Crash's
         // light strings): MW2's unlit world shader that blends by alpha.
         "wc_unlit_nofog" | "wc_unlit_alphatest" | "wc_unlit" => {
@@ -1256,6 +1259,54 @@ fn waw_plain_wind_shaders(materials: &mut crate::MaterialCatalog) -> usize {
     moved
 }
 
+/// MW2's world water shader (`wc_water`) samples a wave map, `waterMap`,
+/// which COD4's water carries and WaW's (`wc_water_dynamic`: mp_makin_day's
+/// lagoon) does not: it has a scrolling normal map instead. The catalog's
+/// still ripple stands in, as it does for every water map.
+fn give_waw_water_a_wave_map(materials: &mut crate::MaterialCatalog) {
+    const WATER_MAP_HASH: u32 = 0xd617_0bc9;
+    let needs: Vec<usize> = materials
+        .materials
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.technique_set.as_str() == "wc_water")
+        .filter(|(_, m)| !m.textures.iter().any(|t| t.semantic == crate::TS_WATER_MAP))
+        .map(|(i, _)| i)
+        .collect();
+    if needs.is_empty() {
+        return;
+    }
+    let image = materials.water_image();
+    for i in needs {
+        let material = &mut materials.materials[i];
+        // Dynamic water keeps `waterColor` at pure red, a parameter of its own
+        // shader rather than a colour; its surface colour is another constant.
+        // MW2's shader reads `waterColor`, so the lagoon drew red.
+        const WATER_COLOR_HASH: u32 = 0xb82a_51e8;
+        const DYNAMIC_SURFACE_COLOR_HASH: u32 = 0x7a6e_eae9;
+        let surface = material
+            .constants
+            .iter()
+            .find(|c| c.name_hash == DYNAMIC_SURFACE_COLOR_HASH)
+            .map(|c| c.literal);
+        if let (Some(surface), Some(water)) =
+            (surface, material.constants.iter_mut().find(|c| c.name_hash == WATER_COLOR_HASH))
+            && water.literal[..3] == [1.0, 0.0, 0.0]
+        {
+            water.literal = [surface[0], surface[1], surface[2], water.literal[3]];
+        }
+        let sampler_state = material.textures.first().map_or(0, |t| t.sampler_state);
+        material.textures.push(asset_material::MaterialTextureBinding {
+            name_hash: WATER_MAP_HASH,
+            name_start: b'w',
+            name_end: b'p',
+            sampler_state,
+            semantic: crate::TS_WATER_MAP,
+            image: Some(image),
+        });
+    }
+}
+
 /// Bakes a WaW sky dome into the map's BSP sky cubemap(s): MW2 draws only
 /// cubemap skies, and the dome's flat texture has no MW2 shader.
 fn bake_waw_sky(
@@ -1307,9 +1358,15 @@ fn bake_waw_sky(
             })
         })
         .collect();
+    // The bake goes into a row of its own, named after the cube it replaces,
+    // and the sky materials point at it. Writing into the cube's own row is
+    // lost when that row belongs to a common zone: mp_makin_day's `makin1_ft`
+    // is WaW common_mp's night placeholder, and the common row comes back
+    // over the bake, so the map drew a night sky with no clouds.
+    let mut baked_rows: Vec<(usize, usize)> = Vec::new();
     for &target in &targets {
-        let image = &mut materials.images[target];
-        let Some(old) = image.decoded.as_ref() else { continue };
+        let mut row = materials.images[target].clone();
+        let Some(old) = row.decoded.as_ref() else { continue };
         let mut baked = (**old).clone();
         baked.texture_descriptor.size = bevy::render::render_resource::Extent3d {
             width: SIZE as u32,
@@ -1319,9 +1376,25 @@ fn bake_waw_sky(
         baked.texture_descriptor.mip_level_count = 1;
         baked.texture_descriptor.format = bevy::render::render_resource::TextureFormat::Rgba8Unorm;
         baked.data = Some(pixels.clone());
-        image.decoded = Some(std::sync::Arc::new(baked));
-        image.decoded_variant = None;
-        image.decoded_by = None;
+        row.name = asset_material::AssetRef::decode(&format!("{}_jmod_sky", row.name.as_str()));
+        row.width = SIZE as u16;
+        row.height = SIZE as u16;
+        row.level_count = 1;
+        row.payload = std::sync::Arc::new(Vec::new());
+        row.decoded = Some(std::sync::Arc::new(baked));
+        row.common_owned = false;
+        row.decoded_variant = None;
+        row.decoded_by = None;
+        row.pending_decode = None;
+        baked_rows.push((target, materials.images.len()));
+        materials.images.push(row);
+    }
+    for material in materials.materials.iter_mut().filter(|m| m.technique_set.as_str() == "wc_sky") {
+        for texture in material.textures.iter_mut().filter(|t| t.semantic == COLOR_MAP) {
+            if let Some((_, baked)) = baked_rows.iter().find(|(target, _)| texture.image == Some(*target)) {
+                texture.image = Some(*baked);
+            }
+        }
     }
     format!("baked {} layers into {} sky cubemap(s)", layers.len(), targets.len())
 }
@@ -1748,6 +1821,7 @@ impl ZoneLane for Iw3Lane {
                         .map(Vec::len)
                         .sum::<usize>()
                 ));
+                give_waw_water_a_wave_map(&mut materials);
                 // WaW's sky is a dome model around the camera, named by the
                 // worldspawn; its BSP sky is a placeholder cubemap. The dome
                 // bakes into that cubemap.
