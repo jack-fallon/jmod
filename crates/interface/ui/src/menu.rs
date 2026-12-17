@@ -76,6 +76,8 @@ pub struct GameSetupDraft {
     pub time_step: u8,
     /// Game Setup: bots wear random custom player models.
     pub bot_models: bool,
+    /// Game Setup's Gun Game choices (saved as they change).
+    pub gun_game: crate::GunGameSetup,
 }
 
 /// Score limit choices, as a share of the mode's own (0: unlimited); the
@@ -122,6 +124,7 @@ impl Default for GameSetupDraft {
             score_step: 0,
             time_step: 0,
             bot_models: false,
+            gun_game: crate::GunGameSetup::default(),
         }
     }
 }
@@ -232,10 +235,10 @@ impl Plugin for MenuPlugin {
                         bump_shell_revision,
                         rebuild_menu_ui,
                         crate::render::animate_retail_widgets,
-                        crate::nav::sync_pointer_input,
-                        sync_hover_and_nav,
-                        drive_options_navigation,
-                        drive_control_axes,
+                        crate::nav::sync_pointer_input.run_if(gun_game_window_closed),
+                        sync_hover_and_nav.run_if(gun_game_window_closed),
+                        drive_options_navigation.run_if(gun_game_window_closed),
+                        drive_control_axes.run_if(gun_game_window_closed),
                         sync_game_map_preview_from_focus,
                     )
                         .chain(),
@@ -244,8 +247,8 @@ impl Plugin for MenuPlugin {
                         paint_selection_bars,
                         paint_focus_help,
                         play_focus_sound,
-                        handle_menu_back,
-                        handle_retail_clicks,
+                        handle_menu_back.run_if(gun_game_window_closed),
+                        handle_retail_clicks.run_if(gun_game_window_closed),
                         drive_ingame_class,
                         crate::options::edit_player_name,
                         crate::class_setup::edit_class_name,
@@ -537,6 +540,12 @@ fn window_layout_key(windows: &Query<&Window, With<PrimaryWindow>>) -> Option<(u
             window.resolution.scale_factor().to_bits(),
         )
     })
+}
+
+/// The Gun Game window (egui) is drawn over the menu and does not stop the
+/// menu's pointer: while it is open the menu takes no input.
+fn gun_game_window_closed(setup: Res<GameSetupDraft>) -> bool {
+    !setup.gun_game.editor_open
 }
 
 fn bump_shell_revision(

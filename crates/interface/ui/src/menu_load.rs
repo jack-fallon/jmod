@@ -500,12 +500,23 @@ fn scripted_menu_start(
     let Some(zone) = queue.pop_front() else {
         return;
     };
-    setup.selected_mode = sim::HostGameModeSelection::ALL[0];
+    // `JMOD_MENU_START_MODE=gun` starts it in another mode (Gun Game, with
+    // Game Setup's saved ladder).
+    setup.selected_mode = std::env::var("JMOD_MENU_START_MODE")
+        .ok()
+        .as_deref()
+        .and_then(sim::HostGameModeSelection::from_token)
+        .unwrap_or(sim::HostGameModeSelection::ALL[0]);
     setup.bot_count = std::env::var("JMOD_MENU_START_BOTS")
         .ok()
         .and_then(|n| n.trim().parse().ok())
         .unwrap_or(9);
-    diag::info!(Ui, "menu-start: Start Game `{zone}` (FFA, {} bots)", setup.bot_count);
+    diag::info!(
+        Ui,
+        "menu-start: Start Game `{zone}` ({}, {} bots)",
+        setup.selected_mode.display_name(),
+        setup.bot_count
+    );
     pending.0 = Some(zone);
 }
 

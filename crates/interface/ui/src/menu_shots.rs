@@ -124,7 +124,50 @@ pub(crate) fn run_menu_shots(
         return;
     }
 
+    // `JMOD_MENU_SHOT_TOUR=gungame`: only Game Setup's Gun Game pages.
+    if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "gungame") {
+        machine.step = 300;
+    }
     match machine.step {
+        300 => {
+            setup.selected_mode = sim::HostGameModeSelection::from_token("gun").unwrap_or(setup.selected_mode);
+            setup.selected_map = Some("iw4:mp_rust".into());
+            stack.names = vec!["main".into(), "game_lobby".into(), "lobby_game_setup".into()];
+            focus.widget = Some("lobby_game_setup/gun_order".into());
+            machine.wait = MENU_SHOT_SETTLE;
+            machine.step = 301;
+        }
+        301 => {
+            capture_menu(&mut commands, dir, "40-gungame-setup");
+            machine.wait = MENU_SHOT_WRITE;
+            machine.capture_pending = true;
+        }
+        302 => {
+            stack.names = vec!["main".into(), "game_lobby".into(), "game_mode_select".into()];
+            focus.widget = Some("game_mode_select/gun".into());
+            machine.wait = MENU_SHOT_SETTLE;
+            machine.step = 303;
+        }
+        303 => {
+            capture_menu(&mut commands, dir, "41-gungame-mode-list");
+            machine.wait = MENU_SHOT_WRITE;
+            machine.capture_pending = true;
+        }
+        304 => {
+            stack.names = vec!["main".into(), "game_lobby".into(), "lobby_game_setup".into()];
+            setup.gun_game.editor_open = true;
+            machine.wait = MENU_SHOT_SETTLE * 2;
+            machine.step = 305;
+        }
+        305 => {
+            capture_menu(&mut commands, dir, "42-gungame-window");
+            machine.wait = MENU_SHOT_WRITE;
+            machine.capture_pending = true;
+        }
+        306 => {
+            setup.gun_game.editor_open = false;
+            machine.step = 48;
+        }
         0 => {
             // `JMOD_MENU_SHOT_PRIMARY` shows another gun's class rows and
             // attachments, such as `nx1:weapon/scar_mp`.

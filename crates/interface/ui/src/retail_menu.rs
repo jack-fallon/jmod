@@ -1086,6 +1086,10 @@ fn cycle_game_setup(setup: &mut crate::menu::GameSetupDraft, option: &str, forwa
         "bot_models" => setup.bot_models = !setup.bot_models,
         "score" => setup.score_step = next(setup.score_step, crate::menu::SCORE_STEPS.len()),
         "time" => setup.time_step = next(setup.time_step, crate::menu::TIME_STEPS.len()),
+        "gun_count" => setup.gun_game.step_count(forward),
+        "gun_order" => setup.gun_game.step_order(forward),
+        "gun_extras" => setup.gun_game.toggle_extras(),
+        "gun_list" => setup.gun_game.editor_open = true,
         _ => diag::warn!(Ui, "menu: unknown game setup option `{option}`"),
     }
 }

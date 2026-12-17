@@ -122,8 +122,11 @@ pub struct HostGameModeSelection {
 }
 
 impl HostGameModeSelection {
-    pub const ALL: [Self; 8] = [
+    /// The modes Game Setup offers, Gun Game (a free-for-all with its own
+    /// rules) right after Free-for-all.
+    pub const ALL: [Self; 9] = [
         Self::retail(GameModeKind::FreeForAll),
+        Self { kind: GameModeKind::FreeForAll, gun_game: true },
         Self::retail(GameModeKind::TeamDeathmatch),
         Self::retail(GameModeKind::Domination),
         Self::retail(GameModeKind::Demolition),
@@ -160,7 +163,7 @@ impl HostGameModeSelection {
     }
 
     pub fn display_name(self) -> &'static str {
-        if self.gun_game { "Gun Game" } else { self.kind.display_name() }
+        if self.gun_game { "GUN GAME" } else { self.kind.display_name() }
     }
 }
 
