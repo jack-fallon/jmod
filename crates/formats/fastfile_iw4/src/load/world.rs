@@ -172,13 +172,20 @@ pub(super) fn load_fxworld(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink
     s.pop()
 }
 
+/// CoD Online's GameWorldMp (x86): 76 bytes between the name and the glass
+/// pointer (path-data-shaped, with pointers the zone does not stream), so
+/// the glass pointer is at 80 and the header is 84 bytes.
+const CODOL_GAME_WORLD_MP: usize = 84;
+const CODOL_GAME_WORLD_MP_GLASS: usize = 80;
+
 pub(super) fn load_gameworld_mp(s: &mut ZoneStream<'_>) -> Result<()> {
-    let p = s.alloc_load(4, s.layout(sz::GAME_WORLD_MP, 16))?;
+    let p = s.alloc_load(4, s.layout3(sz::GAME_WORLD_MP, 16, CODOL_GAME_WORLD_MP))?;
     s.push(XFILE_BLOCK_VIRTUAL)?;
     follow_name(s, p, 0)?;
 
+    let glass_field = s.layout3(4, 8, CODOL_GAME_WORLD_MP_GLASS);
     let mut geometry = GGlassDataGeometry::default();
-    if s.begin_body(p.at(s.layout(4, 8)))? {
+    if s.begin_body(p.at(glass_field))? {
         let glass = s.alloc_load(4, s.layout(sz::G_GLASS_DATA, 144))?;
         let piece_count = s.u32_at(glass, s.layout(4, 8))? as usize;
         let name_count = s.u32_at(glass, s.layout(12, 16))? as usize;
@@ -205,7 +212,7 @@ pub(super) fn load_gameworld_mp(s: &mut ZoneStream<'_>) -> Result<()> {
             pieces,
             names,
         };
-    } else if let ZonePtr::Offset(q) = s.ptr_at(p, s.layout(4, 8))? {
+    } else if let ZonePtr::Offset(q) = s.ptr_at(p, glass_field)? {
         let glass = s.resolve_alias(q);
         geometry = GGlassDataGeometry {
             data: Some(glass),

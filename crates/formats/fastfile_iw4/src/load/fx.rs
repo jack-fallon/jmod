@@ -4,6 +4,10 @@ use super::{AssetLinkSink, asset_ptr_at, follow_name};
 use crate::asset_type::AssetType;
 use crate::zone::{FxEffectDefGeometry, Ptr, Result, XFILE_BLOCK_VIRTUAL, ZonePtr, ZoneStream};
 
+/// CoD Online's FxElemDef (x86) has 8 more bytes at the end; the fields
+/// read here stay where they are.
+const CODOL_FX_ELEM_DEF: usize = sz::FX_ELEM_DEF + 8;
+
 pub(super) fn load_fx(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -> Result<()> {
     let p = s.alloc_load(4, s.layout(sz::FX_EFFECT_DEF, 40))?;
 
@@ -17,10 +21,17 @@ pub(super) fn load_fx(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -> 
 
     let mut elem_defs = None;
     if s.begin_body(p.at(s.layout(28, 32)))? {
-        let arr = s.alloc_load(4, s.layout(sz::FX_ELEM_DEF, 288) * count)?;
+        let arr = s.alloc_load(
+            4,
+            s.layout3(sz::FX_ELEM_DEF, 288, CODOL_FX_ELEM_DEF) * count,
+        )?;
         elem_defs = Some(arr);
         for i in 0..count {
-            load_fx_elem_def(s, links, arr.at(i * s.layout(sz::FX_ELEM_DEF, 288)))?;
+            load_fx_elem_def(
+                s,
+                links,
+                arr.at(i * s.layout3(sz::FX_ELEM_DEF, 288, CODOL_FX_ELEM_DEF)),
+            )?;
         }
     }
 
@@ -44,8 +55,22 @@ pub(super) fn load_fx(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -> 
     s.pop()
 }
 
+/// CoD Online has two more element types after tail (2), at 3 and 4, so
+/// every type from trail on (MW2's 3, its 5) is two higher than MW2's. Its
+/// 3 and 4 are read as sprites (material visuals), which is unchecked.
+fn mw2_elem_type(s: &ZoneStream<'_>, raw: u8) -> u8 {
+    if !s.is_codol() {
+        return raw;
+    }
+    match raw {
+        3 | 4 => 0,
+        t if t >= 5 => t - 2,
+        t => t,
+    }
+}
+
 fn load_fx_elem_def(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink, p: Ptr) -> Result<()> {
-    let elem_type = s.u8_at(p, 176)?;
+    let elem_type = mw2_elem_type(s, s.u8_at(p, 176)?);
     let visual_count = s.u8_at(p, 177)? as usize;
 
     let vel_count = s.u8_at(p, 178)? as usize + 1;

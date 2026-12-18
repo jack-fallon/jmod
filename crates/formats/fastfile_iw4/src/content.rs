@@ -52,6 +52,10 @@ pub trait AssetSink {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct AssetTable {
     pointer_bytes: usize,
+    /// Bytes per entry: two pointers (type, asset), or 16 in CoD Online
+    /// (type, offset, asset, size).
+    entry_len: usize,
+    slot_offset: usize,
     pub strings: ScriptStrings,
     array: Option<Ptr>,
     count: usize,
@@ -75,13 +79,13 @@ impl AssetTable {
                 size: self.count,
             });
         }
-        let raw = s.u32_at(arr, i * 2 * self.pointer_bytes)?;
+        let raw = s.u32_at(arr, i * self.entry_len)?;
         AssetType::from_u32(raw).ok_or(ZoneError::UnknownAssetType(raw))
     }
 
     pub fn slot(&self, i: usize) -> Option<Ptr> {
         let arr = self.array?;
-        (i < self.count).then(|| arr.at(i * 2 * self.pointer_bytes + self.pointer_bytes))
+        (i < self.count).then(|| arr.at(i * self.entry_len + self.slot_offset))
     }
 }
 
@@ -107,14 +111,21 @@ pub fn open_asset_table(s: &mut ZoneStream<'_>) -> Result<AssetTable> {
 
     let strings = load_script_strings(s, strings_ptr, string_count)?;
 
+    let (entry_len, slot_offset) = if s.is_codol() {
+        (16, 8)
+    } else {
+        (2 * width, width)
+    };
     let array = if assets_ptr.is_null() {
         None
     } else {
-        Some(s.alloc_load(4, 2 * width * asset_count)?)
+        Some(s.alloc_load(4, entry_len * asset_count)?)
     };
 
     Ok(AssetTable {
         pointer_bytes: width,
+        entry_len,
+        slot_offset,
         strings,
         array,
         count: if array.is_some() { asset_count } else { 0 },

@@ -6,6 +6,10 @@ use crate::zone::{Ptr, Result, XFILE_BLOCK_TEMP, XFILE_BLOCK_VIRTUAL, ZonePtr, Z
 
 const SAT_LOADED: u8 = 1;
 
+/// CoD Online's snd_alias_t (x86) has 8 more bytes before the falloff
+/// curve, which moves to 88 and the speaker map to 104.
+const CODOL_SND_ALIAS: usize = sz::SND_ALIAS + 8;
+
 pub(super) fn load_sound(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -> Result<()> {
     let p = s.alloc_load(4, s.layout(sz::SND_ALIAS_LIST, 24))?;
     let count = s.i32_at(p, s.layout(8, 16))?.max(0) as usize;
@@ -19,10 +23,14 @@ pub(super) fn load_sound(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) 
     s.record_sound_list_name(name);
 
     let head = if s.begin_body(p.at(s.layout(4, 8)))? {
-        let arr = s.alloc_load(4, s.layout(sz::SND_ALIAS, 136) * count)?;
+        let arr = s.alloc_load(4, s.layout3(sz::SND_ALIAS, 136, CODOL_SND_ALIAS) * count)?;
         s.fixup_slot(p.at(s.layout(4, 8)), arr)?;
         for i in 0..count {
-            load_snd_alias(s, links, arr.at(i * s.layout(sz::SND_ALIAS, 136)))?;
+            load_snd_alias(
+                s,
+                links,
+                arr.at(i * s.layout3(sz::SND_ALIAS, 136, CODOL_SND_ALIAS)),
+            )?;
         }
         Some(arr)
     } else {
@@ -48,11 +56,16 @@ fn load_snd_alias(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink, p: Ptr)
         s.fixup_slot(p.at(s.layout(20, 40)), file)?;
     }
 
-    asset_ptr_at_linked(s, links, AssetType::SoundCurve, p.at(s.layout(80, 104)))?;
+    asset_ptr_at_linked(
+        s,
+        links,
+        AssetType::SoundCurve,
+        p.at(s.layout3(80, 104, 88)),
+    )?;
 
-    if s.begin_body(p.at(s.layout(96, 128)))? {
+    if s.begin_body(p.at(s.layout3(96, 128, 104)))? {
         let sm = s.alloc_load(4, s.layout(sz::SPEAKER_MAP, 80))?;
-        s.fixup_slot(p.at(s.layout(96, 128)), sm)?;
+        s.fixup_slot(p.at(s.layout3(96, 128, 104)), sm)?;
         s.follow_string(sm, s.layout(4, 8))?;
         if s.wire_format() == crate::Iw4WireFormat::X64 {
             for i in 0..4 {
@@ -89,18 +102,22 @@ fn cstr_at<'a>(s: &'a ZoneStream<'_>, parent: Ptr, field: usize) -> Option<&'a s
     }
 }
 
+/// CoD Online's LoadedSound (x86) has one more word after `channels`, so
+/// the sample data pointer is at 44 and the header is 48 bytes.
+const CODOL_LOADED_SOUND: usize = sz::LOADED_SOUND + 4;
+
 pub(super) fn load_loaded_sound(
     s: &mut ZoneStream<'_>,
     links: &mut dyn AssetLinkSink,
 ) -> Result<()> {
-    let p = s.alloc_load(4, s.layout(sz::LOADED_SOUND, 64))?;
+    let p = s.alloc_load(4, s.layout3(sz::LOADED_SOUND, 64, CODOL_LOADED_SOUND))?;
     let data_len = s.u32_at(p, s.layout(12, 32))? as usize;
 
     s.push(XFILE_BLOCK_VIRTUAL)?;
     follow_name(s, p, 0)?;
 
     s.push(XFILE_BLOCK_TEMP)?;
-    let pcm_ptr = s.plain_array(p, s.layout(40, 56), 1, 1, data_len)?;
+    let pcm_ptr = s.plain_array(p, s.layout3(40, 56, 44), 1, 1, data_len)?;
     links.capture_loaded_sound(s, p, pcm_ptr.unwrap_or(p), pcm_ptr.map_or(0, |_| data_len))?;
     s.pop()?;
 

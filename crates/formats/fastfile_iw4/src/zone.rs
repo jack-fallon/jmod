@@ -1374,6 +1374,12 @@ pub const EXPR_STMT_CACHE_BLOB: usize = 1024;
 
 pub struct ZoneStream<'a> {
     format: Iw4WireFormat,
+    /// CoD Online 1.1.1.13 zone: x86 MW2 wire format with its own changes
+    /// to some layouts (see `layout3`) and 16-byte asset table entries.
+    codol: bool,
+    /// Debug hook: called with (block, stream cursor, size) before each
+    /// `alloc_load`. Off unless a tool sets it.
+    alloc_trace: Option<fn(usize, usize, usize)>,
     data: &'a [u8],
     cursor: usize,
     blocks: [&'a mut [u8]; MAX_XFILE_COUNT],
@@ -1471,6 +1477,8 @@ impl<'a> ZoneStream<'a> {
         insert_map.fill(0);
         Ok(ZoneStream {
             format,
+            codol: false,
+            alloc_trace: None,
             data: image,
             cursor: XFILE_HEADER_LEN,
             blocks,
@@ -1523,6 +1531,31 @@ impl<'a> ZoneStream<'a> {
 
     pub fn wire_format(&self) -> Iw4WireFormat {
         self.format
+    }
+
+    /// Reads the zone as CoD Online's (x86 only).
+    pub fn set_codol(&mut self, on: bool) {
+        self.codol = on && self.format == Iw4WireFormat::X86;
+    }
+
+    /// Sets a hook called before every `alloc_load` (block, cursor, size),
+    /// for tools that need to see where a layout goes wrong.
+    pub fn set_alloc_trace(&mut self, trace: Option<fn(usize, usize, usize)>) {
+        self.alloc_trace = trace;
+    }
+
+    pub fn is_codol(&self) -> bool {
+        self.codol
+    }
+
+    /// `layout` with a third value for CoD Online zones, for the fields whose
+    /// offset or size CoD Online changed.
+    pub fn layout3(&self, x86: usize, x64: usize, codol: usize) -> usize {
+        if self.codol {
+            codol
+        } else {
+            self.layout(x86, x64)
+        }
     }
 
     pub fn pointer_bytes(&self) -> usize {
@@ -1706,6 +1739,9 @@ impl<'a> ZoneStream<'a> {
 
     pub fn alloc_load(&mut self, align: usize, size: usize) -> Result<Ptr> {
         let b = self.top()?;
+        if let Some(trace) = self.alloc_trace {
+            trace(b, self.cursor, size);
+        }
         let pos = align_up(self.offsets[b], align);
         let end = pos + size;
         if end > self.blocks[b].len() {

@@ -324,8 +324,12 @@ pub(super) fn load_shader(s: &mut ZoneStream<'_>) -> Result<()> {
     s.pop()
 }
 
+/// CoD Online's GfxImage (x86) has 4 more bytes after the dimensions; its
+/// name pointer is at 32.
+const CODOL_GFX_IMAGE: usize = sz::GFX_IMAGE + 4;
+
 pub(super) fn load_image(s: &mut ZoneStream<'_>) -> Result<()> {
-    let p = s.alloc_load(4, s.layout(sz::GFX_IMAGE, 40))?;
+    let p = s.alloc_load(4, s.layout3(sz::GFX_IMAGE, 40, CODOL_GFX_IMAGE))?;
 
     let map_type = s.u8_at(p, s.layout(4, 8))?;
     let semantic = s.u8_at(p, s.layout(5, 9))?;
@@ -336,8 +340,8 @@ pub(super) fn load_image(s: &mut ZoneStream<'_>) -> Result<()> {
     let depth = s.u16_at(p, s.layout(24, 28))?;
 
     s.push(XFILE_BLOCK_VIRTUAL)?;
-    follow_name(s, p, s.layout(28, 32))?;
-    let name = match s.ptr_at(p, s.layout(28, 32))? {
+    follow_name(s, p, s.layout3(28, 32, 32))?;
+    let name = match s.ptr_at(p, s.layout3(28, 32, 32))? {
         ZonePtr::Offset(name) => Some(s.resolve_alias(name)),
         _ => None,
     };
@@ -352,7 +356,13 @@ pub(super) fn load_image(s: &mut ZoneStream<'_>) -> Result<()> {
         format = s.u32_at(d, 8)?;
         source_len = s.u32_at(d, 12)? as usize;
         source_offset = s.cursor();
-        s.alloc_load(1, source_len)?;
+        if s.is_codol() {
+            // CoD Online's lightmaps (up to 2 MB) do not fit its temp block:
+            // the pixels are read straight from the stream.
+            s.read_raw(source_len)?;
+        } else {
+            s.alloc_load(1, source_len)?;
+        }
     }
     s.pop()?;
 

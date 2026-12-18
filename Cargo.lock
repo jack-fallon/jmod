@@ -3308,6 +3308,7 @@ name = "fastfile_codol"
 version = "0.1.0"
 dependencies = [
  "aes",
+ "fastfile_iw4",
  "flate2",
  "num-bigint",
  "sha2",

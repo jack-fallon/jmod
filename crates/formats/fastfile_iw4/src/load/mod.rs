@@ -606,11 +606,13 @@ fn load_impact_fx(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -> Resu
     s.push(XFILE_BLOCK_VIRTUAL)?;
     follow_name(s, p, 0)?;
 
+    // CoD Online's table has a 16th row (one more impact type).
+    let rows = if s.is_codol() { 16 } else { 15 };
     let mut entries_array = None;
     if s.begin_body(p.at(s.layout(4, 8)))? {
-        let arr = s.alloc_load(4, s.layout(sz::FX_IMPACT_ENTRY, 280) * 15)?;
+        let arr = s.alloc_load(4, s.layout(sz::FX_IMPACT_ENTRY, 280) * rows)?;
         entries_array = Some(arr);
-        for i in 0..15 {
+        for i in 0..rows {
             let e = arr.at(i * s.layout(sz::FX_IMPACT_ENTRY, 280));
             for j in 0..sz::SURF_TYPE_NUM {
                 asset_ptr_at_linked(s, links, AssetType::Fx, e.at(j * s.pointer_bytes()))?;
@@ -637,7 +639,7 @@ fn load_impact_fx(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -> Resu
                 header: p,
                 name,
                 entries,
-                row_count: 15,
+                row_count: rows,
             },
         )?;
     }
@@ -824,8 +826,11 @@ fn load_vertex_decl(s: &mut ZoneStream<'_>) -> Result<()> {
     s.pop()
 }
 
+/// CoD Online's PhysPreset (x86) has 24 more bytes at the end.
+const CODOL_PHYS_PRESET: usize = sz::PHYS_PRESET + 24;
+
 fn load_phys_preset(s: &mut ZoneStream<'_>) -> Result<()> {
-    let p = s.alloc_load(4, s.layout(sz::PHYS_PRESET, 56))?;
+    let p = s.alloc_load(4, s.layout3(sz::PHYS_PRESET, 56, CODOL_PHYS_PRESET))?;
     s.push(XFILE_BLOCK_VIRTUAL)?;
     let name = s.follow_string(p, 0)?;
 

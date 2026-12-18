@@ -7,7 +7,10 @@ nothing from it is shipped, the keys included.
 
 ## Status (2026-12-18)
 
-Done: `crates/formats/fastfile_codol` reads every file container of the game.
+Done: `crates/formats/fastfile_codol` reads every file container of the game,
+and jmod's MW2 loader (`fastfile_iw4`) streams CoD Online zones in its
+CoD Online mode (below): **mp_rust and mp_crash_tropical load completely, and
+146 of 195 zones (44 of 58 multiplayer maps) do**.
 
 - **Zones** (`.ff`): both kinds decrypt and inflate. On the test install, all 195
   zones in `client_shipRetail/{patch,chinese}` decoded (stock signed ones with
@@ -29,7 +32,51 @@ Tools (examples, not part of the game):
 cargo run --release -p fastfile_codol --example codol_zone -- <game> <zone.ff>... [--out <dir>]
 cargo run --release -p fastfile_codol --example codol_assets -- <dir>/<zone>.zone [--peek rawfile]
 cargo run --release -p fastfile_codol --example codol_iwd -- <game> <pack.iwd>... [--check] [--out <dir>]
+cargo run --release -p fastfile_codol --example codol_iw4_probe -- --game <game> <zone.ff>
+cargo run --release -p asset_transport --example iw4_zone_check -- <mw2 zone.ff>...   # MW2 regression check
 ```
+
+`codol_iw4_probe` streams a zone through the MW2 loader one asset at a time and
+checks against CoD Online's directory that each asset ends exactly where the
+next starts; on the first mismatch it prints the last allocations.
+
+## The MW2 loader's CoD Online mode
+
+`ZoneStream::set_codol(true)` (x86 only). Everything else is MW2's x86 layout.
+`ZoneStream::layout3(x86, x64, codol)` gives the differing offsets; nothing
+changes when the mode is off (checked: MW2 mp_rust, mp_terminal, common_mp and
+patch_mp still stream to the end).
+
+| What | MW2 (x86) | CoD Online |
+|---|---|---|
+| Asset table entry | 8 bytes (type, ptr) | 16 (type, offset, ptr, size); ptr at +8 |
+| XModel | 304 | 360: `noScalePartBits` 8 words (+8); LOD info 56 (+12 each); fields after the LODs +56 |
+| XModel LOD | 44 | 56: one more pointer at +12, a string streamed after the LOD's surfaces |
+| XModelSurfs | 36 | 48 |
+| XSurface | 64 | 84: a u16 at +2, counts at +4/+6, 32-bit base indices, tri indices +16, vert info +20, verts0 +32, vert list count +40, vert list +44 |
+| GfxImage | 32, name at 28 | 36, name at 32 |
+| Image pixels | allocated in the temp block | read straight from the stream (lightmaps reach 2 MB, the temp block is 400 KB) |
+| PhysPreset | 44 | 68 (same pointers) |
+| GameWorldMp | 8 (name, glass) | 84: 76 bytes of unstreamed path-data-shaped fields, glass pointer at 80 |
+| FxImpactTable | 15 rows | 16 rows |
+| snd_alias_t | 100; curve 80, speaker map 96 | 108; curve 88, speaker map 104 |
+| LoadedSound | 44; data at 40 | 48; data at 44 |
+| FxElemDef | 252 | 260 (8 more at the end) |
+| FX element types | trail 3 … runner 12 | two new types at 3 and 4; trail is 5, every type from trail on is MW2's + 2 |
+
+Same as MW2: rawfile, stringtable, material, techset (with shaders and vertex
+decls), com_map, fx_map, lightdef, gfx_map (the whole world: 41 MB on
+mp_rust), col_map_mp, xanim, sound curves, PhysCollmap.
+
+Open (where the 49 other zones stop): **weapon** (26 zones, including 9 MP
+maps and every zombies map), **menufile/menu** (8), standalone
+**xmodelsurfs** (6), more **fx** element cases (6: mp_firingrange, mp_nuked,
+mp_radiation, mp_shipment_long, mp_village, zm_theater_sh), **vehicle** (3:
+mp_cargoship_sh, mp_killhouse_sh, coop_prolog). New element types 3 and 4
+are read as sprites, which is unchecked. Fields jmod's *consumers* read
+from loaded headers (sound rates, image sizes, fx element fields, xmodel
+bits) still use MW2 offsets: rendering CoD Online assets needs those
+checkers too.
 
 ## What the formats are
 
@@ -47,7 +94,8 @@ cargo run --release -p fastfile_codol --example codol_iwd -- <game> <pack.iwd>..
   MW3 and zombies maps, but the zones are IW4-shaped.
 - **Checked against MW2 layouts so far:** rawfile (name, compressed length,
   length, buffer; zlib body) and stringtable (name, columns, rows, values).
-- **Pointers in bodies:** -1 = inline data follows, -2 = asset reference,
+- **Pointers in bodies:** -1 = inline data follows, -2 = follows and is
+  remembered for later references (MW2's "insert"),
   `(block << 28 | offset) + 1` = back reference into a block.
 - **Images** are not in the zones: `.iwi` files in `iw_image_*`/`iw_sound_*`
   packs. IWi **version 9**, same header layout as MW2's v8 (flags, format,
@@ -61,11 +109,8 @@ cargo run --release -p fastfile_codol --example codol_iwd -- <game> <pack.iwd>..
 
 ## Next steps
 
-1. **Map zone through the IW4 loader:** feed a CoD Online zone image to
-   `fastfile_iw4`'s stream loader (same header and blocks; asset table
-   rebuilt from the 16-byte directory) and find where each asset type's layout
-   differs. Order: rawfile/stringtable (done by hand) → material/techset →
-   gfx_map, col_map_mp, com_map, game_map_mp → xmodel → weapon.
+1. **Finish the loader mode:** weapon, menus, standalone xmodelsurfs, the
+   remaining fx and vehicle cases (see the list above).
 2. **IWi v9:** accept version 9 in `asset_iw4::iwi` (check flags and format
    values on more images).
 3. **Loose models:** work out the `iw_model_*` file format.
