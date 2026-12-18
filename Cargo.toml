@@ -199,6 +199,16 @@ excessive_precision = "allow"
 approx_constant = "allow"
 assertions_on_constants = "deny"
 
+# Disk: full DWARF for ~600 dependency crates made target/debug ~80 GB.
+# Workspace crates keep file:line in panic backtraces; dependencies keep
+# symbol names only. Use `debug = true` here locally if you need lldb
+# variable inspection. Live recipes use [profile.play], not this.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 # Measured and kept: wall p50 -5.7%, binary 183 MB -> 114 MB. Do not drop these
 # two lines without a new two-map A/B on the same protocol.
 #
