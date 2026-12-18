@@ -3304,6 +3304,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fastfile_codol"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "flate2",
+ "num-bigint",
+ "sha2",
+]
+
+[[package]]
 name = "fastfile_iw3"
 version = "0.1.0"
 

@@ -36,6 +36,7 @@ members = [
     "crates/game/entity_iw4",
     "crates/formats/fastfile_iw4",
     "crates/formats/fastfile_nx1",
+    "crates/formats/fastfile_codol",
     "crates/formats/fastfile_t5",
     "crates/formats/fastfile_iw3",
     "crates/formats/fastfile_iw5",
