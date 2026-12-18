@@ -332,10 +332,16 @@ fn push_xmodel(
     packed.xmodel_draw_indices.push(draw_index);
 }
 
+/// The key the sorted colour list merges the world, static model and xmodel
+/// lists by. Its fields keep the draw-surf key's priority, primary sort first:
+/// without it every world surface drew before every static model, so blended
+/// world surfaces (the mp_crosswalk_ss bridge cables) were painted over by
+/// opaque models behind them.
 fn backend_setup_key(key: u64, material_rank: u32) -> u32 {
     let draw = GfxDrawSurf { packed: key };
 
-    (material_rank & 0x7fff)
-        | (u32::from(draw.scene_light_index()) << 16)
-        | (u32::from(draw.surf_type()) << 24)
+    (material_rank & 0x3fff)
+        | (u32::from(draw.scene_light_index()) << 14)
+        | (u32::from(draw.surf_type()) << 22)
+        | (u32::from(draw.primary_sort_key()) << 26)
 }
