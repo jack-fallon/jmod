@@ -124,7 +124,8 @@ pub fn xmodel(s: &ZoneStream<'_>, strings: &ScriptStrings) {
         );
     }
     let Some(surfaces) = g.lod_xsurfaces[0] else {
-        println!("  lod0 surfaces not in the zone");
+        let file = g.lod_surface_names[0].and_then(|p| s.cstr(p).ok());
+        println!("  lod0 surfaces not in the zone (file {file:?})");
         return;
     };
     let layout = s.xsurface_layout();

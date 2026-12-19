@@ -36,14 +36,23 @@ fn is_t5_hand_viewmodel(name: &str) -> bool {
     })
 }
 
+/// CoD Online builds its newer guns from parts (a `wea_` gun, then stocks,
+/// grips, rails, magazines, sights...); each part's first-person model ends
+/// `_vmgun` (`wea_usp_usp_blk_vmgun`, `mag_default_rpgncm_blk_vmgun`).
+fn is_codol_view_part(name: &str) -> bool {
+    name.ends_with("_vmgun")
+}
+
 pub fn model_kind(name: &str) -> Option<ModelKind> {
     if name.starts_with("viewmodel_")
         || name.starts_with("viewhands_")
         || name.contains("_viewmodel")
         || is_t5_hand_viewmodel(name)
+        || is_codol_view_part(name)
     {
         Some(ModelKind::Fpv)
-    } else if name.starts_with("weapon_") || is_t5_world_weapon(name) {
+    } else if name.starts_with("weapon_") || name.starts_with("wea_") || is_t5_world_weapon(name)
+    {
         Some(ModelKind::WorldWeapon)
     } else if name.starts_with("mp_body_")
         || name.starts_with("head_")
@@ -75,6 +84,9 @@ mod tests {
             assert_eq!(model_kind(name), Some(ModelKind::WorldWeapon), "{name}");
         }
         assert_eq!(model_kind("t5_weapon_g11_viewmodel"), Some(ModelKind::Fpv));
+        assert_eq!(model_kind("wea_usp_usp_blk_vmgun"), Some(ModelKind::Fpv));
+        assert_eq!(model_kind("mag_default_rpgncm_blk_vmgun"), Some(ModelKind::Fpv));
+        assert_eq!(model_kind("wea_usp_usp_blk"), Some(ModelKind::WorldWeapon));
         assert_eq!(model_kind("t5_weapon_coltpython_rh"), Some(ModelKind::Fpv));
         assert_eq!(model_kind("t5_weapon_coltpython_lh"), Some(ModelKind::Fpv));
         assert_eq!(model_kind("t5_weapon_law_stow"), None);

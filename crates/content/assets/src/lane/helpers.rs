@@ -24,8 +24,98 @@ pub(crate) struct MapXModelCatalog {
     aliases: HashMap<Ptr, Ptr>,
     failed: usize,
     scene_assets: MapXModelSceneCatalog,
+    /// CoD Online's model packs, which hold most of its props' surfaces.
+    pub codol_models: Option<std::sync::Arc<asset_transport::CodolModelFiles>>,
+    /// Props whose surfaces were read from those packs.
+    pub codol_streamed: usize,
+    /// CoD Online's `common_mp` models, for the props a map names by
+    /// reference (`,com_bottle1`) without holding them.
+    pub codol_donor: Option<std::sync::Arc<CodolDonorModels>>,
+    /// Props taken from those donors.
+    pub codol_donated: usize,
+    /// Models whose mesh could not be built (for the report).
+    pub failed_names: Vec<String>,
+    /// Leaves out guns and their parts (a donor walk of CoD Online's
+    /// common zones only wants the props maps place).
+    pub skip_gun_parts: bool,
 
     t5_destructibles: HashMap<String, Result<T5DestructibleInitial, &'static str>>,
+}
+
+/// A CoD Online gun, view model or gun part (`wea_usp_usp_blk_vmgun`,
+/// `sto_…`, `mag_…`). World props such as `weapon_m67_grenade` are kept:
+/// maps place them.
+fn is_codol_gun_part(name: &str) -> bool {
+    const PARTS: [&str; 22] = [
+        "wea", "sto", "gri", "rai", "mag", "iro", "for", "muz", "fja", "bar", "sco", "the", "hbs",
+        "han", "bip", "eot", "red", "sra", "aco", "gre", "las", "sho",
+    ];
+    let name = name.trim_start_matches(',');
+    name.ends_with("_vmgun")
+        || name.starts_with("viewmodel_")
+        || name.starts_with("viewhands_")
+        || name
+            .split_once('_')
+            .is_some_and(|(head, _)| PARTS.contains(&head))
+}
+
+/// Models walked from CoD Online's `common_mp`, by name, with their
+/// surfaces' materials by key so a map's catalog can bind them.
+#[derive(Default)]
+pub(crate) struct CodolDonorModels {
+    pub materials: MaterialCatalog,
+    meshes: HashMap<String, (ModelMesh, [Vec<Option<crate::MaterialKey>>; 4])>,
+}
+
+impl CodolDonorModels {
+    pub(crate) fn new(materials: MaterialCatalog, catalog: MapXModelCatalog) -> Self {
+        let mut meshes = HashMap::new();
+        for mesh in catalog.meshes {
+            let keys: [Vec<Option<crate::MaterialKey>>; 4] = std::array::from_fn(|lod| {
+                mesh.lod_surfaces[lod]
+                    .iter()
+                    .map(|surface| {
+                        let row = materials.materials.get(surface.material?)?;
+                        Some(crate::MaterialKey {
+                            namespace: row.namespace,
+                            name: row.name.as_str().to_owned(),
+                        })
+                    })
+                    .collect()
+            });
+            let name = mesh.name.trim_start_matches(',').to_owned();
+            meshes.entry(name).or_insert((mesh, keys));
+        }
+        // Only the materials these props use join a map's catalog.
+        let mut wanted = std::collections::HashSet::new();
+        for (_, keys) in meshes.values() {
+            for key in keys.iter().flat_map(|lod| lod.iter().flatten()) {
+                wanted.insert(key.name.clone());
+            }
+        }
+        let mut materials = materials;
+        materials.retain_materials(|material| wanted.contains(material.name.as_str()));
+        Self { materials, meshes }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.meshes.len()
+    }
+
+    /// The model called `name`, its surfaces bound to `materials`' rows.
+    fn mesh_for(&self, name: &str, materials: &MaterialCatalog) -> Option<ModelMesh> {
+        let (mesh, keys) = self.meshes.get(name)?;
+        let mut mesh = mesh.clone();
+        for (lod, surfaces) in mesh.lod_surfaces.iter_mut().enumerate() {
+            for (surface, key) in surfaces.iter_mut().zip(&keys[lod]) {
+                surface.material = key
+                    .as_ref()
+                    .and_then(|key| materials.material_index_by_key(key))
+                    .map(|index| index.order());
+            }
+        }
+        Some(mesh)
+    }
 }
 
 struct T5DestructibleInitial {
@@ -78,7 +168,40 @@ impl MapXModelCatalog {
             self.failed += 1;
             return;
         };
+        if self.skip_gun_parts && is_codol_gun_part(name) {
+            return;
+        }
         let scene_key = MapXModelAssetKey(name.to_owned());
+        let files = self.codol_models.clone().filter(|_| stream.is_codol());
+        let read = |surfaces: &str| -> Option<Vec<u8>> {
+            match files.as_ref()?.read(surfaces)? {
+                Ok(bytes) => Some(bytes),
+                Err(error) => {
+                    diag::warn!(World, "CoD Online surfaces models/{surfaces}: {error}");
+                    None
+                }
+            }
+        };
+        if files.is_some() {
+            // The scene skeleton reads the same surfaces through the shared set.
+            for lod in 0..4 {
+                if geometry.lod_xsurfaces[lod].is_some() || geometry.lod_numsurfs[lod] == 0 {
+                    continue;
+                }
+                let Some(surfaces) = geometry.lod_surface_names[lod]
+                    .and_then(|p| stream.cstr(p).ok())
+                    .map(|name| name.trim_start_matches(','))
+                else {
+                    continue;
+                };
+                if !self.shared_surfaces.contains(surfaces)
+                    && let Some(bytes) = read(surfaces)
+                    && self.shared_surfaces.insert_codol_file(surfaces, &bytes)
+                {
+                    self.codol_streamed += 1;
+                }
+            }
+        }
         let scene_asset = asset_model::capture_xmodel_skel_with_shared(
             stream,
             strings,
@@ -91,8 +214,25 @@ impl MapXModelCatalog {
             reason: "IW4 XModel scene skeleton capture failed",
         });
         self.scene_assets.insert(scene_key, scene_asset);
-        let Ok(mesh) = build_xmodel_mesh(stream, geometry, Some(materials)) else {
+        let mesh = if files.is_some() {
+            asset_world::build_xmodel_mesh_with_files(
+                stream,
+                geometry,
+                Some(materials),
+                Some(&read),
+            )
+        } else {
+            build_xmodel_mesh(stream, geometry, Some(materials))
+        };
+        let mesh = mesh.ok().or_else(|| {
+            let donor = self.codol_donor.as_ref()?;
+            let mesh = donor.mesh_for(name.trim_start_matches(','), materials)?;
+            self.codol_donated += 1;
+            Some(mesh)
+        });
+        let Some(mesh) = mesh else {
             self.failed += 1;
+            self.failed_names.push(name.to_owned());
             return;
         };
         let index = self.meshes.len();
@@ -358,6 +498,10 @@ impl MapXModelCatalog {
             current = *self.aliases.get(&current)?;
         }
         None
+    }
+
+    pub(crate) fn captured_meshes(&self) -> &[ModelMesh] {
+        &self.meshes
     }
 
     pub(crate) fn name_at_slot(&self, slot: Ptr) -> Option<&str> {

@@ -216,6 +216,9 @@ pub fn sp_extra_weapons_enabled() -> bool {
     !std::env::var("JMOD_SP_WEAPONS").is_ok_and(|v| v == "0")
 }
 
+/// CoD Online's zones that hold its guns' sounds.
+const CODOL_GUN_SOUND_ZONES: [&str; 2] = ["common_mp", "common_gametype_mp"];
+
 fn sound_sources(games: &GamesRoot, map: &Path) -> (Vec<SoundSource>, Vec<SoundSource>) {
     let runtime = |name: &'static str, merge, absent| SoundSource {
         namespace: AssetNamespace::Iw4,
@@ -321,6 +324,17 @@ fn sound_sources(games: &GamesRoot, map: &Path) -> (Vec<SoundSource>, Vec<SoundS
                 AssetNamespace::T6,
                 zone,
                 fastfile_t6::ZONE_VERSION_PC,
+            ));
+        }
+    }
+    // A CoD Online map's guns keep their own namespace, and their sounds are
+    // in CoD Online's common zones (MW2's same-named ones are the fallback).
+    if crate::zone_game_for_path(map) == Some(ZoneGame::Codol) {
+        for zone in CODOL_GUN_SOUND_ZONES {
+            after_map.push(donor(
+                AssetNamespace::Codol,
+                zone,
+                crate::zone_version(ZoneGame::Codol),
             ));
         }
     }

@@ -180,6 +180,13 @@ streamed file falls back to when MW2's packs lack it. mp_rust: 24 map
 aliases, 31 loaded sounds, all bind (`asset_audio` examples `zone_sounds`
 and `codol_bank` check a zone offline).
 
+Guns keep the `codol` namespace, so their sounds are looked up there. For a
+CoD Online map the bank also reads CoD Online's `common_mp` (2044 aliases,
+837 loaded) and `common_gametype_mp` (1146, 682) under `codol`
+(`CODOL_GUN_SOUND_ZONES`), and a gun whose alias CoD Online lacks plays
+MW2's same-named one (`sound_alias_in_bank`). Before this (2026-12-19)
+every CoD Online gun was silent.
+
 ## What the formats are
 
 - **Envelope:** MW3-style preamble (`IWffu100`/`IWff0100`, version `0x14E`), then
@@ -221,10 +228,30 @@ and `codol_bank` check a zone offline).
 - **Maps:** the menu lists 47 multiplayer maps. mp_rust and
   mp_crash_tropical load through the app with collision, every surface's
   material, textures from the encrypted packs (IWi v9 is read as v8) and
-  props: mp_rust 3513/3513 static models, mp_crash_tropical 6820/6851 (the
-  rest are models kept in common_mp, which stops early). The props are in
-  the map zone; readers take CoD Online's surface offsets from
+  props: mp_rust 3513/3513 static models. The props are in the map zone;
+  readers take CoD Online's surface offsets from
   `ZoneStream::xsurface_layout()`.
+- **Props that live outside the map zone (2026-12-19):** a prop that did not
+  draw kept its collision, so players hit invisible walls. Two kinds:
+  - Many props' surfaces are not in the zone at all but in
+    `main/iw_model_*.iwd` as `models/<lod surface name>`
+    (`asset_transport::CodolModelFiles`). `MapXModelCatalog` reads them
+    there (`build_xmodel_mesh_with_files`).
+  - Props the map names by reference (`,com_bottle1`, `,me_electricbox1`,
+    `,fx_glass_piece01`, clips and grenades) are defined in CoD Online's
+    common zones: most in `common_mp`, the shell casings in
+    `code_post_gfx_mp`, `fx_metal_piece02` in `common_gametype_mp`.
+    `lane/iw4.rs` `codol_common_donor` walks those three once per install
+    (about 2.6 s), skipping guns and gun parts, keeps the 507 prop meshes
+    (`CodolDonorModels`) and adds only their materials to the map's
+    catalog, so the props bind by material name.
+  mp_abandon_sh_mk went from 87 unresolved models to 0, mp_killhouse_sh
+  from 590 (its range's shell casings) to 0. The headless check
+  (`codol_match`) finds no unresolved static models on the 58 MP maps
+  except one on mp_nuked, which places `,viewmodel_base_viewhands` (view
+  hands, left out of the donor). A map report line `map models without a
+  mesh` names what still fails. In game (sandbox) the 43 maps from
+  mp_abandon_sh to mp_radiation_sh were checked and all load.
   Every MP map is listed; `codol::UNREADABLE_MP_MAPS` (empty, kept in step
   with the launcher) can hide one that stops early.
 - **Check a map headless:** `cargo run --release -p assets --example codol_match -- <install> <map>`
@@ -234,10 +261,15 @@ and `codol_bank` check a zone offline).
 ## Next steps
 
 2. **xmodelsurfs and structureddatadef** in the zones that still stop early.
-3. **Guns:** CoD Online's weapons load, equip and draw. Open: guns on the
-   newer `wea_*_vmgun` view models (the USP), attachments (type 43) and
-   hiding for guns MW2 lacks; world guns and the RPG's rocket are unchecked.
-4. **Sounds:** map sounds play; gun sounds are unchecked.
+3. **Guns:** CoD Online's weapons load, equip and draw. 11 of 187 guns use
+   the newer part-built view models (`wea_<gun>_<gun>_blk_vmgun`, with
+   parts `mag_`, `sto_`, `gri_`, `rai_`... each ending `_vmgun`);
+   `asset_model::model_kind` counts `_vmgun` as first-person and `wea_` as a
+   world gun so their surfaces stream from the packs. Open: attachments
+   (type 43) and hiding for guns MW2 lacks; world guns and the RPG's rocket
+   are unchecked.
+4. **Sounds:** map sounds play; gun sounds play CoD Online's own aliases
+   (`JMOD_AUDIO_TRACE=1` shows `codol:weap_ak47_fire_plr`).
 6. **mp_rust:** CoD Online's own Rust is `mp_rust_long`; the 165-asset
    `mp_rust.ff` shows MW2's Rust.
 5. **Menu look:** today it is jmod's menu with CoD Online's map list.

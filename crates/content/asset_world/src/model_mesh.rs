@@ -985,6 +985,21 @@ pub fn build_xmodel_mesh(
     geometry: XModelGeometry,
     materials: Option<&MaterialCatalog>,
 ) -> Result<ModelMesh, ModelMeshError> {
+    build_xmodel_mesh_with_files(stream, geometry, materials, None)
+}
+
+/// A CoD Online surface file's bytes by the name a LOD gives it.
+pub type CodolSurfaceFiles<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
+
+/// As [`build_xmodel_mesh`]; a LOD whose surfaces are not in the zone (CoD
+/// Online keeps most of them in its model packs) is read from `files`, and
+/// its surfaces take their materials from the model in the zone.
+pub fn build_xmodel_mesh_with_files(
+    stream: &ZoneStream<'_>,
+    geometry: XModelGeometry,
+    materials: Option<&MaterialCatalog>,
+    files: Option<CodolSurfaceFiles<'_>>,
+) -> Result<ModelMesh, ModelMeshError> {
     let name = geometry
         .name
         .map(|ptr| stream.cstr(ptr))
@@ -997,10 +1012,41 @@ pub fn build_xmodel_mesh(
     let mut total_triangles = 0usize;
     let mut any = false;
     for lod in 0..4 {
+        let count = geometry.lod_numsurfs[lod] as usize;
         let Some(surfaces) = geometry.lod_xsurfaces[lod] else {
+            if count == 0 {
+                continue;
+            }
+            let Some(mut draws) = files.and_then(|files| {
+                let file = stream
+                    .cstr(geometry.lod_surface_names[lod]?)
+                    .ok()?
+                    .trim_start_matches(',');
+                let bytes = files(file)?;
+                asset_model::with_codol_surface_stream(&bytes, |file_stream, surfaces, n, _| {
+                    (n == count).then_some(())?;
+                    decode_iw4_xsurfaces(file_stream, surfaces, n, None, 0, 0, None).ok()
+                })
+            }) else {
+                continue;
+            };
+            let handle_base = usize::from(geometry.lod_surf_index[lod]);
+            for (offset, draw) in draws.0.iter_mut().enumerate() {
+                let slot = handle_base + offset;
+                draw.material = (slot < geometry.material_handle_count)
+                    .then_some(())
+                    .and(geometry.material_handles)
+                    .and_then(|handles| {
+                        materials?.material_index(handles.at(slot * stream.pointer_bytes()))
+                    })
+                    .map(|i| i.get());
+            }
+            any = any || !draws.0.is_empty();
+            total_vertices += draws.1;
+            total_triangles += draws.2;
+            lod_surfaces[lod] = draws.0;
             continue;
         };
-        let count = geometry.lod_numsurfs[lod] as usize;
         if count == 0 {
             continue;
         }

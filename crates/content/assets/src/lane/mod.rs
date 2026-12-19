@@ -9,7 +9,7 @@ pub(crate) mod t6;
 
 use std::path::Path;
 
-pub(crate) use helpers::{MapXModelCatalog, link_model_placements};
+pub(crate) use helpers::{CodolDonorModels, MapXModelCatalog, link_model_placements};
 pub(crate) use helpers::{
     build_iw5_static_model_draw, build_static_model_draw, build_t5_static_model_draw,
 };

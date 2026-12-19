@@ -2813,7 +2813,12 @@ fn sound_alias_in_bank<'a>(
     catalog: &'a crate::SoundCatalog,
 ) -> Option<(crate::AssetNamespace, &'a str)> {
     let name = hint.filter(|name| !name.is_empty())?;
-    let order = catalog.index_in(ns, name)?;
+    // A CoD Online gun whose sound CoD Online lacks plays MW2's same-named one.
+    let order = catalog.index_in(ns, name).or_else(|| {
+        (ns == crate::AssetNamespace::Codol)
+            .then(|| catalog.index_in(crate::AssetNamespace::Iw4, name))
+            .flatten()
+    })?;
     Some((catalog.namespace_of_alias(order), catalog.name_at(order)?))
 }
 

@@ -1496,6 +1496,15 @@ pub(crate) struct MaterialPopulationSink {
     pub stats_tables: BTreeMap<String, crate::CapturedStringTable>,
 
     pub sound: Option<asset_audio::ZoneSoundCapture>,
+
+    /// Also captures the zone's models as map props (CoD Online's
+    /// `common_mp`, which lends maps the props they name by reference).
+    pub models: Option<super::helpers::MapXModelCatalog>,
+    strings: ScriptStrings,
+    phys_presets: crate::PhysPresetCatalog,
+    xmodel_surface_names: HashMap<Ptr, Ptr>,
+    xmodel_surfaces: HashMap<Ptr, Ptr>,
+    xmodel_names: HashMap<Ptr, Ptr>,
 }
 
 impl MaterialPopulationSink {
@@ -1540,7 +1549,9 @@ impl AssetSink for MaterialPopulationSink {
         }
     }
 
-    fn set_script_strings(&mut self, _strings: ScriptStrings) {}
+    fn set_script_strings(&mut self, strings: ScriptStrings) {
+        self.strings = strings;
+    }
 
     fn load_asset(
         &mut self,
@@ -1566,7 +1577,20 @@ impl AssetLinkSink for MaterialPopulationSink {
         if let Some(sound) = self.sound.as_mut() {
             sound.iw4_loaded(stream, ty, slot, insert_slot);
         }
-        self.materials.loaded(stream, ty, slot, insert_slot)
+        self.materials.loaded(stream, ty, slot, insert_slot)?;
+        if ty == AssetType::XModel
+            && let Some(models) = self.models.as_mut()
+        {
+            models.capture(
+                stream,
+                &self.materials,
+                slot,
+                insert_slot,
+                &self.strings,
+                &self.phys_presets,
+            );
+        }
+        Ok(())
     }
 
     fn alias(&mut self, ty: AssetType, slot: Ptr, target: Ptr) -> fastfile_iw4::Result<()> {
@@ -1602,6 +1626,33 @@ impl AssetLinkSink for MaterialPopulationSink {
     }
 
     asset_audio::forward_iw4_sound!();
+
+    fn remember_xmodel_surface_name(&mut self, slot: Ptr, name: Ptr) {
+        self.xmodel_surface_names.insert(slot, name);
+    }
+
+    fn xmodel_surface_name(&self, slot: Ptr) -> Option<Ptr> {
+        self.xmodel_surface_names.get(&slot).copied()
+    }
+
+    fn remember_xmodel_surfaces(&mut self, slot: Ptr, surfaces: Ptr) {
+        self.xmodel_surfaces.insert(slot, surfaces);
+    }
+
+    fn xmodel_surfaces(&self, slot: Ptr) -> Option<Ptr> {
+        self.xmodel_surfaces.get(&slot).copied()
+    }
+
+    fn remember_xmodel_name(&mut self, slot: Ptr, insert_slot: Option<Ptr>, name: Ptr) {
+        self.xmodel_names.insert(slot, name);
+        if let Some(insert_slot) = insert_slot {
+            self.xmodel_names.insert(insert_slot, name);
+        }
+    }
+
+    fn xmodel_name_ptr(&self, slot: Ptr) -> Option<Ptr> {
+        self.xmodel_names.get(&slot).copied()
+    }
 }
 
 impl fastfile_iw5::AssetSink for MaterialPopulationSink {

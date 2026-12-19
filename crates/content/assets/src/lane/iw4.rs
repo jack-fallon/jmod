@@ -111,9 +111,20 @@ impl ZoneLane for Iw4Lane {
 
         let mut sink =
             ZoneWalkSink::with_stage(progress.begin_scoped(StageId::MapAssets, "walk", None));
+        let mut material_seed = material_seed;
+        if image.game == crate::ZoneGame::Codol
+            && let Some(donor) = codol_common_donor(path, progress, &mut report)
+        {
+            // The donor props' materials join the map's catalog first.
+            material_seed.absorb_asset_population(donor.materials.clone());
+        }
         let seeded_techsets = material_seed.technique_set_facts().to_vec();
         sink.seed_materials(material_seed);
         sink.map_xmodels.shared_surfaces = shared_surfaces;
+        if image.game == crate::ZoneGame::Codol {
+            sink.map_xmodels.codol_models = asset_transport::CodolModelFiles::for_zone(path);
+            sink.map_xmodels.codol_donor = codol_common_donor(path, progress, &mut report);
+        }
         sink.set_capture_zone(crate::ZoneOwner::from_zone_path(path));
         sink.set_capture_ns(crate::AssetNamespace::Iw4);
         sink.sound = Some(asset_audio::ZoneSoundCapture::for_map(
@@ -240,6 +251,8 @@ impl ZoneLane for Iw4Lane {
         let fx_models = std::mem::take(&mut sink.fx_models);
         let mut impact_fx = sink.impact_fx.take_table();
         let mut map_xmodels = std::mem::take(&mut sink.map_xmodels);
+        let codol_props = (map_xmodels.codol_streamed, map_xmodels.codol_donated);
+        let failed_props = std::mem::take(&mut map_xmodels.failed_names);
         let phys_presets = std::mem::take(&mut sink.phys_presets);
         let bodies = std::mem::take(&mut sink.bodies);
         let fpv_meshes = std::mem::take(&mut sink.fpv_meshes);
@@ -498,6 +511,19 @@ impl ZoneLane for Iw4Lane {
                 }
                 if let Some(error) = map_models.static_error.as_ref() {
                     report.push(format!("static models: {error}"));
+                }
+                if image.game == crate::ZoneGame::Codol {
+                    report.push(format!(
+                        "codol props: {} surface files read, {} taken from the common zones",
+                        codol_props.0, codol_props.1
+                    ));
+                }
+                if !failed_props.is_empty() {
+                    report.push(format!(
+                        "map models without a mesh ({}): {}",
+                        failed_props.len(),
+                        failed_props.iter().take(12).cloned().collect::<Vec<_>>().join(", ")
+                    ));
                 }
                 let smodels = &map_models.static_draw;
                 report.push(format!(
@@ -1377,6 +1403,81 @@ impl ZoneLane for Iw4Lane {
             cac_tables: sink.stats_tables.into_values().collect(),
         }
     }
+}
+
+/// CoD Online's `common_mp` beside a map, walked once per process for its
+/// materials and models: maps name many props (`,com_bottle1`) that only it
+/// holds; `code_post_gfx_mp` (first, so its shaders link) and
+/// `common_gametype_mp` hold a few more, such as the shell casings on
+/// mp_killhouse_sh's range.
+fn codol_common_donor(
+    map: &Path,
+    progress: &LoadProgress,
+    report: &mut Vec<String>,
+) -> Option<std::sync::Arc<crate::lane::CodolDonorModels>> {
+    use std::sync::{Arc, Mutex};
+    static WALKED: Mutex<Vec<(std::path::PathBuf, Option<Arc<crate::lane::CodolDonorModels>>)>> =
+        Mutex::new(Vec::new());
+    let dir = map.parent()?.to_path_buf();
+    let mut walked = WALKED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, donor)) = walked.iter().find(|(d, _)| *d == dir) {
+        return donor.clone();
+    }
+    let started = std::time::Instant::now();
+    let mut seed = crate::MaterialCatalog::default();
+    let mut models: Option<crate::lane::MapXModelCatalog> = None;
+    for zone in ["code_post_gfx_mp", "common_mp", "common_gametype_mp"] {
+        let path = dir.join(format!("{zone}.ff"));
+        let image = match crate::zone::open_zone_shared(&path) {
+            Ok(image) => image,
+            Err(error) => {
+                report.push(format!("codol props: open {}: {error}", path.display()));
+                break;
+            }
+        };
+        let Ok(header) = image.header() else { break };
+        let mut memory = ZoneMemory::for_header(&header);
+        let Ok(mut stream) = memory.stream(&image.bytes) else { break };
+        let mut sink = MaterialPopulationSink::with_stage(progress.begin_scoped(
+            StageId::MapAssets,
+            format!("CoD Online {zone}"),
+            None,
+        ));
+        sink.seed_materials(std::mem::take(&mut seed));
+        sink.set_capture_zone(crate::ZoneOwner::intern(zone));
+        sink.set_capture_ns(crate::AssetNamespace::Iw4);
+        let mut catalog = models.take().unwrap_or_default();
+        catalog.codol_models = asset_transport::CodolModelFiles::for_zone(&path);
+        catalog.skip_gun_parts = true;
+        sink.models = Some(catalog);
+        let walk = load_zone(&mut stream, &mut sink);
+        if let Some(stage) = sink.stage.take() {
+            stage.finish_from(&walk);
+        }
+        if let Err(error) = walk {
+            // `code_post_gfx_mp` stops partway; what it read is kept.
+            report.push(format!("codol props: {zone} read until: {error}"));
+        }
+        models = sink.models.take();
+        seed = sink.materials;
+    }
+    let mut models = models.unwrap_or_default();
+    if !models.failed_names.is_empty() {
+        report.push(format!(
+            "codol props: common models without a mesh ({}): {}",
+            models.failed_names.len(),
+            std::mem::take(&mut models.failed_names).join(", ")
+        ));
+    }
+    let donor = (!models.captured_meshes().is_empty())
+        .then(|| Arc::new(crate::lane::CodolDonorModels::new(seed, models)));
+    report.push(format!(
+        "codol props: CoD Online's common zones lend {} models ({:.0}ms)",
+        donor.as_ref().map_or(0, |d| d.len()),
+        started.elapsed().as_secs_f64() * 1000.0
+    ));
+    walked.push((dir, donor.clone()));
+    donor
 }
 
 fn push_mapents_key_census(report: &mut Vec<String>, stream: &fastfile_iw4::ZoneStream<'_>) {

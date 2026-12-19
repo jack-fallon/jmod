@@ -9,10 +9,11 @@
 //! the vertex section, blend weights and rigid vertex lists into the
 //! records themselves.
 //!
-//! [`capture_codol_surface_file`] lays the sections out as zone blocks,
+//! [`with_codol_surface_stream`] lays the sections out as zone blocks,
 //! turns those offsets into zone pointers and reads the surfaces with the
-//! MW2 model reader, so the result joins [`SharedXModelSurfaces`] like a
-//! surface set another model in the zone holds.
+//! MW2 model reader: [`capture_codol_surface_file`] for a gun, whose
+//! result joins [`SharedXModelSurfaces`] like a surface set another model in
+//! the zone holds, and the map mesh builder for props.
 
 use asset_iw4::size as sz;
 use fastfile_iw4::{
@@ -73,6 +74,36 @@ fn in_block(block: usize, offset: u32) -> Ptr {
 /// packs), read as LOD 0 of a model with a stand-in skeleton. `None` when
 /// the file does not read as one.
 pub fn capture_codol_surface_file(bytes: &[u8]) -> Option<ModelSkel> {
+    with_codol_surface_stream(bytes, |stream, surfaces, count, layout| {
+        let mut geometry = XModelGeometry {
+            name: layout.name,
+            num_bones: STAND_IN_BONES,
+            bone_names: layout.bone_names,
+            base_mat: layout.base_mat,
+            ..Default::default()
+        };
+        geometry.lod_xsurfaces[0] = Some(surfaces);
+        geometry.lod_numsurfs[0] = count as u16;
+        geometry.surfaces = geometry.lod_xsurfaces[0];
+        geometry.surface_count = count;
+        crate::capture_untyped_skel(stream, &ScriptStrings::default(), geometry, None)
+    })
+}
+
+/// Where the stand-in model's pieces sit in a surface file's stream.
+pub struct CodolSurfaceLayout {
+    pub name: Option<Ptr>,
+    pub bone_names: Option<Ptr>,
+    pub base_mat: Option<Ptr>,
+}
+
+/// Lays a CoD Online surface file out as a zone stream and hands `read` the
+/// stream, its XSurface array and the surface count. `None` when the file
+/// does not read as one, or when `read` gives `None`.
+pub fn with_codol_surface_stream<R>(
+    bytes: &[u8],
+    read: impl FnOnce(&ZoneStream<'_>, Ptr, usize, CodolSurfaceLayout) -> Option<R>,
+) -> Option<R> {
     let mut sections = [(0usize, 0usize); 4];
     for (row, section) in SECTION_ROWS.iter().zip(&mut sections) {
         let size = u32_at(bytes, *row)? as usize;
@@ -164,19 +195,12 @@ pub fn capture_codol_surface_file(bytes: &[u8]) -> Option<ModelSkel> {
     let mut stream =
         ZoneStream::new_with_format(&header, blocks, &mut insert_map, Iw4WireFormat::X86).ok()?;
     stream.set_codol(true);
-
-    let mut geometry = XModelGeometry {
+    let layout = CodolSurfaceLayout {
         name: records(name),
-        num_bones: STAND_IN_BONES,
         bone_names: records(bone_names as u32),
         base_mat: records(base_mat as u32),
-        ..Default::default()
     };
-    geometry.lod_xsurfaces[0] = records(surfaces);
-    geometry.lod_numsurfs[0] = count as u16;
-    geometry.surfaces = geometry.lod_xsurfaces[0];
-    geometry.surface_count = count;
-    crate::capture_untyped_skel(&stream, &ScriptStrings::default(), geometry, None)
+    read(&stream, records(surfaces)?, count, layout)
 }
 
 impl SharedXModelSurfaces {

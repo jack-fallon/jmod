@@ -17,7 +17,7 @@ mod world_weapon_catalog;
 
 pub use asset_core::*;
 pub use body_catalog::*;
-pub use codol_surfs::capture_codol_surface_file;
+pub use codol_surfs::{CodolSurfaceLayout, capture_codol_surface_file, with_codol_surface_stream};
 pub use fpv_catalog::*;
 pub use light_volume::OwnedLightVolume;
 pub use model_kind::*;
