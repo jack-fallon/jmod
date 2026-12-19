@@ -225,6 +225,9 @@ pub(crate) struct ZoneWalkSink {
 pub(crate) struct CommonWalkSink {
     pub scene_models: crate::MapXModelSceneCatalog,
     pub shared_surfaces: asset_model::SharedXModelSurfaces,
+    /// CoD Online's model packs, for the gun surfaces its zones stream.
+    pub codol_models: Option<std::sync::Arc<asset_transport::CodolModelFiles>>,
+    pub codol_streamed: usize,
     script_strings: ScriptStrings,
     pub walked: usize,
 
@@ -1256,6 +1259,55 @@ impl AssetSink for CommonWalkSink {
     }
 }
 
+impl CommonWalkSink {
+    /// Reads the surfaces a CoD Online gun model's LODs name from the
+    /// install's model packs into `shared_surfaces`. True when the model
+    /// is a CoD Online view or world gun, so its capture should look there.
+    fn stream_codol_surfaces(&mut self, stream: &ZoneStream<'_>) -> bool {
+        let Some(files) = self.codol_models.as_ref().filter(|_| stream.is_codol()) else {
+            return false;
+        };
+        let Some(geometry) = stream.xmodel() else {
+            return false;
+        };
+        let Some(name) = geometry.name.and_then(|p| stream.cstr(p).ok()) else {
+            return false;
+        };
+        if !matches!(
+            asset_model::model_kind(name),
+            Some(asset_model::ModelKind::Fpv | asset_model::ModelKind::WorldWeapon)
+        ) {
+            return false;
+        }
+        for lod in 0..4 {
+            if geometry.lod_xsurfaces[lod].is_some() || geometry.lod_numsurfs[lod] == 0 {
+                continue;
+            }
+            let Some(surfaces) = geometry.lod_surface_names[lod]
+                .and_then(|p| stream.cstr(p).ok())
+                .map(|name| name.trim_start_matches(','))
+            else {
+                continue;
+            };
+            if self.shared_surfaces.contains(surfaces) {
+                continue;
+            }
+            match files.read(surfaces) {
+                Some(Ok(bytes)) => {
+                    if self.shared_surfaces.insert_codol_file(surfaces, &bytes) {
+                        self.codol_streamed += 1;
+                    } else {
+                        diag::warn!(World, "CoD Online surfaces models/{surfaces} did not read");
+                    }
+                }
+                Some(Err(error)) => diag::warn!(World, "CoD Online surfaces: {error}"),
+                None => {}
+            }
+        }
+        true
+    }
+}
+
 impl AssetLinkSink for CommonWalkSink {
     fn loaded(
         &mut self,
@@ -1295,8 +1347,12 @@ impl AssetLinkSink for CommonWalkSink {
                 self.scene_models
                     .insert(crate::MapXModelAssetKey(name.to_owned()), asset);
             }
-            self.fpv_meshes.capture(stream, &self.materials);
-            self.world_weapons.capture(stream, &self.materials);
+            let shared = self.stream_codol_surfaces(stream);
+            let shared = shared.then_some(&self.shared_surfaces);
+            self.fpv_meshes
+                .capture_with_shared(stream, &self.materials, shared);
+            self.world_weapons
+                .capture_with_shared(stream, &self.materials, shared);
             self.projectile_meshes
                 .capture_unclassified(stream, &self.materials);
             self.models.capture(stream);

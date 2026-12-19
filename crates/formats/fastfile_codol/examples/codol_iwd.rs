@@ -22,7 +22,7 @@ fn main() {
         dir
     });
     let [game, packs @ ..] = args.as_slice() else {
-        eprintln!("usage: codol_iwd <game folder> <pack.iwd>... [--out <dir>] [--check]");
+        eprintln!("usage: codol_iwd <game folder> <pack.iwd>... [--out <dir>] [--check] (IWD_LIST=1 lists every entry)");
         std::process::exit(2);
     };
     let exe = std::fs::read(Path::new(game).join("codoMP_client_shipRetail.exe")).expect("exe");
@@ -46,7 +46,8 @@ fn main() {
             iwd.entries.len(),
             iwd.is_encrypted()
         );
-        for e in iwd.entries.iter().take(5) {
+        let shown = if std::env::var_os("IWD_LIST").is_some() { usize::MAX } else { 5 };
+        for e in iwd.entries.iter().take(shown) {
             println!("  {} ({} -> {} bytes)", e.name, e.compressed_size, e.size);
         }
         if check || out.is_some() {

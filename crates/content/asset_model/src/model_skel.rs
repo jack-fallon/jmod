@@ -242,12 +242,13 @@ pub fn capture_fpv_skel(
     strings: &ScriptStrings,
     geometry: XModelGeometry,
     materials: Option<&MaterialCatalog>,
+    shared: Option<&SharedXModelSurfaces>,
 ) -> Option<ModelSkel> {
     let name = geometry.name.and_then(|p| stream.cstr(p).ok())?.to_owned();
     if model_kind(&name) != Some(ModelKind::Fpv) {
         return None;
     }
-    capture_model_skel_iw4(stream, strings, geometry, name, materials, None)
+    capture_model_skel_iw4(stream, strings, geometry, name, materials, shared)
 }
 
 pub fn capture_body_skel(
@@ -268,12 +269,13 @@ pub fn capture_world_weapon_skel(
     strings: &ScriptStrings,
     geometry: XModelGeometry,
     materials: Option<&MaterialCatalog>,
+    shared: Option<&SharedXModelSurfaces>,
 ) -> Option<ModelSkel> {
     let name = geometry.name.and_then(|p| stream.cstr(p).ok())?.to_owned();
     if model_kind(&name) != Some(ModelKind::WorldWeapon) {
         return None;
     }
-    capture_model_skel_iw4(stream, strings, geometry, name, materials, None)
+    capture_model_skel_iw4(stream, strings, geometry, name, materials, shared)
 }
 
 pub fn capture_untyped_skel(

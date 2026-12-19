@@ -243,7 +243,7 @@ fn load_lod_info(
 
     s.push(crate::zone::XFILE_BLOCK_TEMP)?;
     let (load, insert_slot) = s.begin_body_with_insert(lp.at(8))?;
-    let surfaces = if load {
+    let mut surfaces = if load {
         let body = s.next_ptr(4)?;
         let surfaces = load_xmodel_surfs(s, num_surfs)?;
         s.fixup_slot(lp.at(8), body)?;
@@ -272,6 +272,15 @@ fn load_lod_info(
         // CoD Online's extra LOD field: a string (e.g. "fx10"), streamed
         // after the LOD's surfaces.
         follow_name(s, lp, 12)?;
+        // A LOD with surfaces but none in the zone: CoD Online streams them
+        // from its model packs, and this string names the file
+        // (`models/<name>`).
+        if surfaces.0.is_none()
+            && num_surfs > 0
+            && let ZonePtr::Offset(name) = s.ptr_at(lp, 12)?
+        {
+            surfaces.1 = Some(s.resolve_alias(name));
+        }
     }
     Ok(surfaces)
 }

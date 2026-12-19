@@ -361,6 +361,10 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
         let progress = progress.clone();
         pool.spawn(async move { walk_waw_weapon_bundle(&progress) })
     };
+    let codol_weapon_walk = {
+        let progress = progress.clone();
+        pool.spawn(async move { walk_codol_weapon_bundle(&progress) })
+    };
     // COD4's campaign guns, WaW's zombies guns and MW3's campaign AK-74u.
     let sp_extra_walks: Vec<_> = [
         crate::AssetNamespace::Iw3,
@@ -721,7 +725,24 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
         weapons.namespace_count(crate::AssetNamespace::T5)
     ));
     let mut sp_extra_materials = MaterialCatalog::default();
+    let (codol, codol_images) = codol_weapon_walk.await;
+    common_report.extend(codol.report);
+    let codol_weapon_n = codol.weapons.len();
+    weapons.absorb(codol.weapons);
+    let codol_fpv_added = fpv_meshes.absorb(codol.fpv);
+    let codol_world_added = world_weapons.absorb(codol.world_weapons);
+    let codol_xanim_added = xanims.absorb(codol.xanims);
+    common_fx.absorb_missing(codol.fx);
+    common_fx_models.absorb(codol.fx_models);
+    let codol_material_n = codol.material_population.materials.len();
+    sp_extra_materials.absorb_asset_population(codol.material_population);
+    common_report.push(format!(
+        "codol weapon absorb: weapons={codol_weapon_n} fpv=+{codol_fpv_added} world_guns=+{codol_world_added} xanims=+{codol_xanim_added} materials={codol_material_n}; registry now {} (codol={})",
+        weapons.len(),
+        weapons.namespace_count(crate::AssetNamespace::Codol)
+    ));
     let mut sp_extra_images = Vec::new();
+    sp_extra_images.extend(codol_images.map(|pending| ("codol", pending)));
     for task in sp_extra_walks {
         let (namespace, extra) = task.await;
         let T5ExtraWeapons {

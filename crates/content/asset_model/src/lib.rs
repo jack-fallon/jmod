@@ -1,4 +1,5 @@
 mod body_catalog;
+mod codol_surfs;
 mod fpv_catalog;
 mod light_volume;
 pub mod link;
@@ -16,6 +17,7 @@ mod world_weapon_catalog;
 
 pub use asset_core::*;
 pub use body_catalog::*;
+pub use codol_surfs::capture_codol_surface_file;
 pub use fpv_catalog::*;
 pub use light_volume::OwnedLightVolume;
 pub use model_kind::*;

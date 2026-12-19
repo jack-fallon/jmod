@@ -763,3 +763,75 @@ impl IwdSoundIndex {
         Some(read_pooled_entry(archive, entry, None))
     }
 }
+
+/// The model files in a CoD Online install's encrypted packs
+/// (`models/<name>`): the surfaces its zones leave out. Read on demand.
+#[derive(Debug, Default)]
+pub struct CodolModelFiles {
+    files: HashMap<String, (PathBuf, Arc<fastfile_codol::IwdDirectory>, usize)>,
+}
+
+impl CodolModelFiles {
+    /// Indexes the packs in `<install>/main`.
+    pub fn open(install: &Path) -> Result<Self, String> {
+        let main = install.join(crate::codol::MAIN_DIR);
+        let archives =
+            iwd_archives_in(&main).map_err(|e| format!("cannot read {}: {e}", main.display()))?;
+        let mut files = HashMap::new();
+        for path in archives {
+            let Some(dir) = codol_directory(&path) else {
+                continue;
+            };
+            let dir = dir?;
+            for (index, entry) in dir.entries.iter().enumerate() {
+                let name = entry.name.replace('\\', "/").to_ascii_lowercase();
+                if let Some(model) = name.strip_prefix("models/") {
+                    files
+                        .entry(model.to_owned())
+                        .or_insert_with(|| (path.clone(), Arc::clone(&dir), index));
+                }
+            }
+        }
+        Ok(Self { files })
+    }
+
+    /// The install the zone at `zone_path` belongs to, indexed once per
+    /// process.
+    pub fn for_zone(zone_path: &Path) -> Option<Arc<Self>> {
+        static INDEXED: std::sync::Mutex<Vec<(PathBuf, Arc<CodolModelFiles>)>> =
+            std::sync::Mutex::new(Vec::new());
+        let install = crate::codol::install_root_for(zone_path)?;
+        let mut indexed = INDEXED.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, files)) = indexed.iter().find(|(root, _)| *root == install) {
+            return Some(Arc::clone(files));
+        }
+        let files = match Self::open(&install) {
+            Ok(files) => Arc::new(files),
+            Err(error) => {
+                diag::warn!(World, "CoD Online model packs: {error}");
+                return None;
+            }
+        };
+        indexed.push((install, Arc::clone(&files)));
+        Some(files)
+    }
+
+    pub fn len(&self) -> usize {
+        self.files.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty()
+    }
+
+    /// The file `models/<name>`, `None` when no pack holds it.
+    pub fn read(&self, name: &str) -> Option<Result<Vec<u8>, String>> {
+        let (archive, dir, index) = self.files.get(&name.to_ascii_lowercase())?;
+        Some((|| {
+            let mut disk = std::fs::File::open(archive)
+                .map_err(|error| format!("cannot open {}: {error}", archive.display()))?;
+            dir.read_entry(&mut disk, &dir.entries[*index])
+                .map_err(|error| format!("models/{name} in {}: {error}", archive.display()))
+        })())
+    }
+}

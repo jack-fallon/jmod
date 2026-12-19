@@ -147,6 +147,15 @@ impl FpvHands {
                 return def;
             }
         }
+        // CoD Online's zones leave its hands to MW2's common zone.
+        if map_ns == AssetNamespace::Codol || weapon_ns == AssetNamespace::Codol {
+            let def = Self::game_default(AssetNamespace::Iw4);
+            if let Some((ns, name)) = def.key()
+                && catalog.contains(ns, name)
+            {
+                return def;
+            }
+        }
         Self::Unresolved
     }
 }
@@ -295,6 +304,17 @@ impl FpvMeshBuild {
     }
 
     pub fn capture(&mut self, stream: &ZoneStream<'_>, materials: &MaterialCatalog) {
+        self.capture_with_shared(stream, materials, None);
+    }
+
+    /// As [`Self::capture`], with surfaces a LOD names but the zone does not
+    /// hold looked up in `shared` (CoD Online's streamed surfaces).
+    pub fn capture_with_shared(
+        &mut self,
+        stream: &ZoneStream<'_>,
+        materials: &MaterialCatalog,
+        shared: Option<&crate::SharedXModelSurfaces>,
+    ) {
         let Some(geometry) = stream.xmodel() else {
             return;
         };
@@ -307,7 +327,8 @@ impl FpvMeshBuild {
         if model_kind(name) != Some(ModelKind::Fpv) {
             return;
         }
-        let Some(skel) = capture_fpv_skel(stream, &self.strings, geometry, Some(materials)) else {
+        let Some(skel) = capture_fpv_skel(stream, &self.strings, geometry, Some(materials), shared)
+        else {
             return;
         };
         self.insert_captured(skel, Some(materials));

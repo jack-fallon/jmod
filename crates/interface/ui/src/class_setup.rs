@@ -165,11 +165,14 @@ pub struct ClassLoadoutCatalog {
 }
 
 /// The games the weapon pickers list, in order: MW2 first, then the rest in
-/// release order. Future Warfare's edition lists only its own guns.
+/// release order. Future Warfare's edition lists only its own guns, CoD
+/// Online's its own and MW2's.
 pub fn picker_games() -> &'static [assets::AssetNamespace] {
     use assets::AssetNamespace as N;
     if diag::edition::is_future_warfare() {
         &[N::Nx1]
+    } else if diag::edition::is_cod_online() {
+        &[N::Codol, N::Iw4]
     } else {
         &[N::Iw4, N::Iw3, N::T4, N::T5, N::Iw5, N::T6]
     }

@@ -125,6 +125,666 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
     s.plain_array(p, s.layout(104, 136), 4, 8, ai_vs_ai_knots)?;
     s.plain_array(p, s.layout(108, 144), 4, 8, ai_vs_player_knots)?;
 
+    record_geometry(
+        s,
+        p,
+        Streamed {
+            weap_def,
+            gun_xmodel_name,
+            hand_xmodel_name,
+            world_model_name,
+            projectile_model_name,
+            rocket_model_name,
+            sound_names,
+            sz_xanims,
+            sz_xanims_right,
+            sz_xanims_left,
+            display_name_at_0x8,
+            hide_tags,
+            alternate_weapon_name,
+            kill_icon_name,
+            dpad_icon_name,
+        },
+    )?;
+
+    s.pop()
+}
+
+#[derive(Clone, Copy, Default)]
+struct WeapDefScalars {
+    raise_time_ms: i32,
+    drop_time_ms: i32,
+    fire_delay_ms: i32,
+
+    hold_fire_time_ms: i32,
+    weap_type: i32,
+    weap_class: i32,
+
+    player_anim_type: i32,
+    offhand_class: i32,
+    shots_per_fire: i32,
+    ammo_index: i32,
+    clip_index: i32,
+
+    ammo_counter_clip: i32,
+
+    low_ammo_warning_threshold: f32,
+    hip_spread_stand_min: f32,
+    hip_spread_ducked_min: f32,
+    hip_spread_prone_min: f32,
+    hip_spread_stand_max: f32,
+    hip_spread_ducked_max: f32,
+    hip_spread_prone_max: f32,
+    hip_spread_decay_rate: f32,
+    hip_spread_fire_add: f32,
+    hip_spread_turn_add: f32,
+    hip_spread_move_add: f32,
+    hip_spread_ducked_decay: f32,
+    hip_spread_prone_decay: f32,
+    reticle_center_size_at_0x128: i32,
+    i_reticle_side_size: i32,
+    i_reticle_min_ofs: i32,
+    hip_reticle_side_pos: f32,
+    ads_aim_pitch: f32,
+    ads_crosshair_in_frac: f32,
+    ads_crosshair_out_frac: f32,
+    ads_spread: f32,
+    aim_down_sight: bool,
+    no_ads_when_mag_empty: bool,
+    inherits_perks: bool,
+    ads_in_rate: f32,
+    ads_out_rate: f32,
+    rechamber_while_ads: bool,
+    ads_fire_only: bool,
+    dual_wield_view_model_offset: f32,
+    no_dual_wield: bool,
+    melee_damage: i32,
+    overlay_reticle: i32,
+    overlay_interface: i32,
+    ads_zoom_in_frac: f32,
+    ads_zoom_out_frac: f32,
+    ads_overlay_width: f32,
+    ads_overlay_height: f32,
+    melee_time_ms: i32,
+    melee_delay_ms: i32,
+    melee_charge_time_ms: i32,
+    melee_charge_delay_ms: i32,
+    knife_model: u32,
+    quick_raise_time_ms: i32,
+    quick_drop_time_ms: i32,
+    select_requires_ammo_at_0x667: Option<bool>,
+    offhand_hold_is_cancelable_at_0x681: Option<bool>,
+    move_speed_scale: f32,
+    ads_move_speed_scale: f32,
+    sprint_duration_scale: f32,
+    stance_ofs_at_0x168: [f32; 3],
+    stance_ofs_at_0x18c: [f32; 3],
+    night_vision_wear_time: i32,
+    ads_bob_factor_at_0x330: f32,
+    ads_view_bob_mult_at_0x334: f32,
+    movement: WeaponMovementOfsCapture,
+    idle: WeaponIdleCapture,
+    penetrate_type: i32,
+    rifle_bullet: bool,
+    inventory_type: i32,
+    fire_type: i32,
+    max_ammo: i32,
+    damage: i32,
+    rechamber_time_ms: i32,
+    rechamber_bolt_time_ms: i32,
+    rechamber_bolt_delay_ms: i32,
+    reload_time_ms: i32,
+
+    reload_show_rocket_time_ms: i32,
+    reload_empty_time_ms: i32,
+    reload_add_time_ms: i32,
+    reload_start_time_ms: i32,
+    reload_start_add_time_ms: i32,
+    reload_end_time_ms: i32,
+
+    kill_icon_ratio: i32,
+
+    flip_kill_icon: bool,
+    reload_ammo_add: i32,
+    reload_start_add: i32,
+    no_partial_reload: bool,
+
+    bolt_action: bool,
+
+    segmented_reload: bool,
+    sprint_raise_time_ms: i32,
+    sprint_loop_time_ms: i32,
+    sprint_drop_time_ms: i32,
+    fuse_time_ms: i32,
+    auto_aim_range: f32,
+    aim_assist_range: f32,
+    aim_assist_range_ads: f32,
+
+    cook_off_hold: bool,
+
+    clip_only: bool,
+
+    timed_detonation: bool,
+
+    proj_impact_explode: bool,
+
+    stick_to_players: bool,
+    explosion_radius: i32,
+    explosion_radius_min: i32,
+    explosion_inner_damage: i32,
+    explosion_outer_damage: i32,
+    missile_guidance: i32,
+    stickiness: i32,
+    projectile_speed: i32,
+    projectile_speed_up: i32,
+    projectile_speed_forward: i32,
+    projectile_activate_dist: i32,
+    projectile_explosion_type: i32,
+    parallel_bounce: Option<[f32; 31]>,
+    perpendicular_bounce: Option<[f32; 31]>,
+    location_damage_mult: Option<[f32; 20]>,
+    start_ammo: i32,
+    min_damage: i32,
+    min_player_damage: i32,
+    max_damage_range: f32,
+    min_damage_range: f32,
+    kick: WeaponKickCapture,
+    sway: WeaponSwayCapture,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct WeaponSoundNames {
+    pub(super) projectile: Option<Ptr>,
+    pub(super) proj_ignition_sound: Option<Ptr>,
+    pub(super) fire: Option<Ptr>,
+    pub(super) fire_player: Option<Ptr>,
+    pub(super) fire_last: Option<Ptr>,
+    pub(super) fire_last_player: Option<Ptr>,
+    pub(super) empty_fire: Option<Ptr>,
+    pub(super) empty_fire_player: Option<Ptr>,
+    pub(super) melee_swipe: Option<Ptr>,
+    pub(super) melee_swipe_player: Option<Ptr>,
+    pub(super) melee_hit: Option<Ptr>,
+    pub(super) melee_miss: Option<Ptr>,
+    pub(super) pickup: Option<Ptr>,
+    pub(super) pickup_player: Option<Ptr>,
+    pub(super) ammo_pickup: Option<Ptr>,
+    pub(super) ammo_pickup_player: Option<Ptr>,
+    pub(super) pullback: Option<Ptr>,
+    pub(super) pullback_player: Option<Ptr>,
+    pub(super) reload: Option<Ptr>,
+    pub(super) reload_player: Option<Ptr>,
+    pub(super) reload_empty: Option<Ptr>,
+    pub(super) reload_empty_player: Option<Ptr>,
+    pub(super) reload_start: Option<Ptr>,
+    pub(super) reload_start_player: Option<Ptr>,
+    pub(super) reload_end: Option<Ptr>,
+    pub(super) reload_end_player: Option<Ptr>,
+    pub(super) rechamber: Option<Ptr>,
+    pub(super) rechamber_player: Option<Ptr>,
+    pub(super) alt_switch: Option<Ptr>,
+    pub(super) alt_switch_player: Option<Ptr>,
+    pub(super) raise: Option<Ptr>,
+    pub(super) raise_player: Option<Ptr>,
+    pub(super) first_raise: Option<Ptr>,
+    pub(super) first_raise_player: Option<Ptr>,
+    pub(super) putaway: Option<Ptr>,
+    pub(super) putaway_player: Option<Ptr>,
+    pub(super) proj_explosion: Option<Ptr>,
+    pub(super) bounce: [Option<Ptr>; sz::SURF_TYPE_NUM],
+    pub(super) notetrack_sound_keys: Option<Ptr>,
+    pub(super) notetrack_sound_values: Option<Ptr>,
+    pub(super) notetrack_rumble_keys: Option<Ptr>,
+    pub(super) notetrack_rumble_values: Option<Ptr>,
+}
+
+impl WeaponSoundNames {
+    /// Keeps the sound name streamed for the WeaponDef sound field at
+    /// `field_x86` (an x86 offset), if geometry records that sound.
+    pub(super) fn note(&mut self, field_x86: usize, name: Option<Ptr>) {
+        match field_x86 {
+            0x50 => self.pickup = name,
+            0x54 => self.pickup_player = name,
+            0x58 => self.ammo_pickup = name,
+            0x5c => self.ammo_pickup_player = name,
+            0x60 => self.projectile = name,
+            0x64 => self.pullback = name,
+            0x68 => self.pullback_player = name,
+            0x6c => self.fire = name,
+            0x70 => self.fire_player = name,
+            0x88 => self.fire_last = name,
+            0x8c => self.fire_last_player = name,
+            0x90 => self.empty_fire = name,
+            0x94 => self.empty_fire_player = name,
+            0x98 => self.melee_swipe = name,
+            0x9c => self.melee_swipe_player = name,
+            0xa0 => self.melee_hit = name,
+            0xa4 => self.melee_miss = name,
+            0xa8 => self.rechamber = name,
+            0xac => self.rechamber_player = name,
+            0xb0 => self.reload = name,
+            0xb4 => self.reload_player = name,
+            0xb8 => self.reload_empty = name,
+            0xbc => self.reload_empty_player = name,
+            0xc0 => self.reload_start = name,
+            0xc4 => self.reload_start_player = name,
+            0xc8 => self.reload_end = name,
+            0xcc => self.reload_end_player = name,
+            0xe8 => self.alt_switch = name,
+            0xec => self.alt_switch_player = name,
+            0xf0 => self.raise = name,
+            0xf4 => self.raise_player = name,
+            0xf8 => self.first_raise = name,
+            0xfc => self.first_raise_player = name,
+            0x100 => self.putaway = name,
+            0x104 => self.putaway_player = name,
+            _ => {}
+        }
+    }
+}
+
+fn f32x3_at(s: &ZoneStream<'_>, body: Ptr, off: usize) -> Result<[f32; 3]> {
+    Ok([
+        s.f32_at(body, off)?,
+        s.f32_at(body, off + 4)?,
+        s.f32_at(body, off + 8)?,
+    ])
+}
+
+fn load_movement_ofs(s: &ZoneStream<'_>, body: Ptr) -> Result<WeaponMovementOfsCapture> {
+    Ok(WeaponMovementOfsCapture {
+        stand_move_at_0x138: f32x3_at(s, body, s.layout(0x138, 576))?,
+        stand_rot_at_0x144: f32x3_at(s, body, s.layout(0x144, 588))?,
+        strafe_move_at_0x150: f32x3_at(s, body, s.layout(0x150, 600))?,
+        strafe_rot_at_0x15c: f32x3_at(s, body, s.layout(0x15c, 612))?,
+        ducked_move_at_0x174: f32x3_at(s, body, s.layout(0x174, 636))?,
+        ducked_rot_at_0x180: f32x3_at(s, body, s.layout(0x180, 648))?,
+        prone_move_at_0x198: f32x3_at(s, body, s.layout(0x198, 672))?,
+        prone_rot_at_0x1a4: f32x3_at(s, body, s.layout(0x1a4, 684))?,
+        pos_move_rate_at_0x1b0: s.f32_at(body, s.layout(0x1b0, 696))?,
+        pos_prone_move_rate_at_0x1b4: s.f32_at(body, s.layout(0x1b4, 700))?,
+        stand_move_min_speed_at_0x1b8: s.f32_at(body, s.layout(0x1b8, 704))?,
+        ducked_move_min_speed_at_0x1bc: s.f32_at(body, s.layout(0x1bc, 708))?,
+        prone_move_min_speed_at_0x1c0: s.f32_at(body, s.layout(0x1c0, 712))?,
+        pos_rot_rate_at_0x1c4: s.f32_at(body, s.layout(0x1c4, 716))?,
+        pos_prone_rot_rate_at_0x1c8: s.f32_at(body, s.layout(0x1c8, 720))?,
+    })
+}
+
+fn load_idle(s: &ZoneStream<'_>, body: Ptr) -> Result<WeaponIdleCapture> {
+    Ok(WeaponIdleCapture {
+        ads_idle_amount_at_0x36c: s.f32_at(body, s.layout(0x36c, 1220))?,
+        hip_idle_amount_at_0x370: s.f32_at(body, s.layout(0x370, 1224))?,
+        ads_idle_speed_at_0x374: s.f32_at(body, s.layout(0x374, 1228))?,
+        hip_idle_speed_at_0x378: s.f32_at(body, s.layout(0x378, 1232))?,
+        idle_crouch_factor_at_0x37c: s.f32_at(body, s.layout(0x37c, 1236))?,
+        idle_prone_factor_at_0x380: s.f32_at(body, s.layout(0x380, 1240))?,
+    })
+}
+
+fn load_weapon_def(
+    s: &mut ZoneStream<'_>,
+    links: &mut dyn AssetLinkSink,
+    ai_vs_ai_knots: usize,
+    ai_vs_player_knots: usize,
+) -> Result<(
+    Ptr,
+    Option<Ptr>,
+    Option<Ptr>,
+    Option<Ptr>,
+    Option<Ptr>,
+    Option<Ptr>,
+    WeaponSoundNames,
+    Option<Ptr>,
+    Option<Ptr>,
+)> {
+    let p = s.alloc_load(4, s.layout(sz::WEAPON_DEF, 2192))?;
+
+    follow_name(s, p, 0)?;
+    let gun0 = follow_xmodel_array(s, links, p, s.layout(4, 8))?;
+    let hand0 = follow_xmodel_ptr(s, links, p.at(s.layout(8, 16)))?;
+    let sz_xanims_right = follow_string_array(s, p, s.layout(12, 24), sz::WEAPON_ANIM_COUNT)?;
+    let sz_xanims_left = follow_string_array(s, p, s.layout(16, 32), sz::WEAPON_ANIM_COUNT)?;
+    follow_name(s, p, s.layout(20, 40))?;
+
+    let notetrack_sound_keys = s.plain_array(p, s.layout(24, 48), 2, 2, 16)?;
+    let notetrack_sound_values = s.plain_array(p, s.layout(28, 56), 2, 2, 16)?;
+    let notetrack_rumble_keys = s.plain_array(p, s.layout(32, 64), 2, 2, 16)?;
+    let notetrack_rumble_values = s.plain_array(p, s.layout(36, 72), 2, 2, 16)?;
+
+    asset_ptr_at(s, links, AssetType::Fx, p.at(s.layout(0x48, 112)))?;
+    asset_ptr_at(s, links, AssetType::Fx, p.at(s.layout(0x4c, 120)))?;
+
+    let mut sound_names = WeaponSoundNames::default();
+    for field in (80..=264).step_by(4) {
+        let name = follow_snd_alias_custom(s, p.at(s.layout(field, 128 + (field - 80) * 2)))?;
+        sound_names.note(field, name);
+    }
+    sound_names.notetrack_sound_keys = notetrack_sound_keys;
+    sound_names.notetrack_sound_values = notetrack_sound_values;
+    sound_names.notetrack_rumble_keys = notetrack_rumble_keys;
+    sound_names.notetrack_rumble_values = notetrack_rumble_values;
+    if s.begin_body(p.at(s.layout(268, 504)))? {
+        let arr = s.alloc_load(4, s.layout(sz::SND_ALIAS_CUSTOM, 8) * sz::SURF_TYPE_NUM)?;
+        for i in 0..sz::SURF_TYPE_NUM {
+            sound_names.bounce[i] =
+                follow_snd_alias_custom(s, arr.at(i * s.layout(sz::SND_ALIAS_CUSTOM, 8)))?;
+        }
+    }
+
+    for (field_x86, field_x64) in [(272, 512), (276, 520), (280, 528), (284, 536)] {
+        let field = s.layout(field_x86, field_x64);
+        asset_ptr_at(s, links, AssetType::Fx, p.at(field))?;
+    }
+    for (field_x86, field_x64) in [(288, 544), (292, 552)] {
+        let field = s.layout(field_x86, field_x64);
+        asset_ptr_at(s, links, AssetType::Material, p.at(field))?;
+    }
+
+    let world0 = follow_xmodel_array(s, links, p, s.layout(472, 736))?;
+    asset_ptr_at(s, links, AssetType::XModel, p.at(s.layout(476, 744)))?;
+    let rocket0 = follow_xmodel_ptr(s, links, p.at(s.layout(480, 752)))?;
+    asset_ptr_at(s, links, AssetType::XModel, p.at(s.layout(484, 760)))?;
+    asset_ptr_at(s, links, AssetType::XModel, p.at(s.layout(488, 768)))?;
+    asset_ptr_at(s, links, AssetType::Material, p.at(s.layout(492, 776)))?;
+    asset_ptr_at(s, links, AssetType::Material, p.at(s.layout(500, 792)))?;
+    asset_ptr_at(s, links, AssetType::Material, p.at(s.layout(508, 808)))?;
+    for (field_x86, field_x64) in [(524, 832), (532, 848), (548, 872)] {
+        let field = s.layout(field_x86, field_x64);
+        follow_name(s, p, field)?;
+    }
+    for (field_x86, field_x64) in [(0x308, 1104), (0x30c, 1112), (0x310, 1120), (0x314, 1128)] {
+        let field = s.layout(field_x86, field_x64);
+        asset_ptr_at(s, links, AssetType::Material, p.at(field))?;
+    }
+
+    asset_ptr_at(s, links, AssetType::PhysCollmap, p.at(s.layout(968, 1312)))?;
+    let projectile0 = follow_xmodel_ptr(s, links, p.at(s.layout(0x420, 1408)))?;
+    asset_ptr_at(s, links, AssetType::Fx, p.at(s.layout(0x428, 1424)))?;
+    asset_ptr_at(s, links, AssetType::Fx, p.at(s.layout(0x42c, 1432)))?;
+    sound_names.proj_explosion = follow_snd_alias_custom(s, p.at(s.layout(0x430, 1440)))?;
+    follow_snd_alias_custom(s, p.at(s.layout(0x434, 1448)))?;
+    s.plain_array(p, s.layout(1092, 1472), 4, 4, sz::SURF_TYPE_NUM)?;
+    s.plain_array(p, s.layout(1096, 1480), 4, 4, sz::SURF_TYPE_NUM)?;
+    for (field_x86, field_x64) in [(0x44c, 1488), (0x450, 1496), (0x46c, 1528)] {
+        let field = s.layout(field_x86, field_x64);
+        asset_ptr_at(s, links, AssetType::Fx, p.at(field))?;
+    }
+    sound_names.proj_ignition_sound = follow_snd_alias_custom(s, p.at(s.layout(1136, 1536)))?;
+
+    follow_name(s, p, s.layout(1292, 1696))?;
+    s.plain_array(p, s.layout(1300, 1712), 4, 8, ai_vs_ai_knots)?;
+    follow_name(s, p, s.layout(1296, 1704))?;
+    s.plain_array(p, s.layout(1304, 1720), 4, 8, ai_vs_player_knots)?;
+
+    for (field_x86, field_x64) in [(1384, 1808), (1388, 1816), (1420, 1856)] {
+        let field = s.layout(field_x86, field_x64);
+        follow_name(s, p, field)?;
+    }
+    s.plain_array(p, s.layout(1460, 1904), 4, 4, 20)?;
+    for (field_x86, field_x64) in [(1464, 1912), (1468, 1920)] {
+        let field = s.layout(field_x86, field_x64);
+        follow_name(s, p, field)?;
+    }
+
+    asset_ptr_at(s, links, AssetType::Tracer, p.at(s.layout(0x5c0, 1928)))?;
+    follow_snd_alias_custom(s, p.at(s.layout(1500, 1960)))?;
+    asset_ptr_at(s, links, AssetType::Fx, p.at(s.layout(1504, 1968)))?;
+    follow_name(s, p, s.layout(1508, 1976))?;
+    follow_snd_alias_custom(s, p.at(s.layout(1524, 2000)))?;
+    for i in 0..4 {
+        follow_snd_alias_custom(s, p.at(s.layout(1528, 2008) + i * s.pointer_bytes()))?;
+    }
+    for i in 0..4 {
+        follow_snd_alias_custom(s, p.at(s.layout(1544, 2040) + i * s.pointer_bytes()))?;
+    }
+    follow_snd_alias_custom(s, p.at(s.layout(1560, 2072)))?;
+    follow_snd_alias_custom(s, p.at(s.layout(1564, 2080)))?;
+
+    Ok((
+        p,
+        gun0,
+        hand0,
+        world0,
+        projectile0,
+        rocket0,
+        sound_names,
+        sz_xanims_right,
+        sz_xanims_left,
+    ))
+}
+
+pub(super) fn load_tracer(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -> Result<()> {
+    let p = s.alloc_load(4, s.layout(sz::TRACER_DEF, 120))?;
+    s.push(XFILE_BLOCK_VIRTUAL)?;
+    follow_name(s, p, 0)?;
+
+    let material_fresh = asset_ptr_at_linked(s, links, AssetType::Material, p.at(s.layout(4, 8)))?;
+    let name = match s.ptr_at(p, 0)? {
+        ZonePtr::Offset(q) => Some(s.resolve_alias(q)),
+        _ => None,
+    };
+    let material_slot = match s.ptr_at(p, s.layout(4, 8))? {
+        ZonePtr::Null => None,
+        _ => Some(p.at(s.layout(4, 8))),
+    };
+    let material_name = if material_fresh {
+        s.latest_material().and_then(|g| g.name)
+    } else {
+        None
+    };
+    let mut colors = [[0f32; 4]; 5];
+    for (i, row) in colors.iter_mut().enumerate() {
+        for (c, cell) in row.iter_mut().enumerate() {
+            *cell = s.f32_at(p, s.layout(0x20, 40) + i * 16 + c * 4)?;
+        }
+    }
+    links.capture_tracer(
+        s,
+        crate::TracerDefGeometry {
+            header: Some(p),
+            name,
+            material_slot,
+            material_name,
+            material_fresh,
+            draw_interval: s.u32_at(p, s.layout(8, 16))?,
+            speed: s.f32_at(p, s.layout(0xc, 20))?,
+            beam_length: s.f32_at(p, s.layout(0x10, 24))?,
+            beam_width: s.f32_at(p, s.layout(0x14, 28))?,
+            screw_radius: s.f32_at(p, s.layout(0x18, 32))?,
+            screw_dist: s.f32_at(p, s.layout(0x1c, 36))?,
+            colors,
+        },
+    )?;
+    s.pop()
+}
+
+fn follow_string_array(
+    s: &mut ZoneStream<'_>,
+    p: Ptr,
+    field: usize,
+    count: usize,
+) -> Result<Option<Ptr>> {
+    match s.ptr_at(p, field)? {
+        ZonePtr::Null => Ok(None),
+        ZonePtr::Offset(q) => {
+            s.note_offset(q);
+            Ok(Some(s.resolve_alias(q)))
+        }
+        _ => {
+            if !s.begin_body(p.at(field))? {
+                return Ok(None);
+            }
+            let arr = s.alloc_load(4, s.pointer_bytes() * count)?;
+            for i in 0..count {
+                s.follow_string(arr, i * s.pointer_bytes())?;
+            }
+            Ok(Some(arr))
+        }
+    }
+}
+
+fn follow_xmodel_array(
+    s: &mut ZoneStream<'_>,
+    links: &mut dyn AssetLinkSink,
+    p: Ptr,
+    field: usize,
+) -> Result<Option<Ptr>> {
+    match s.ptr_at(p, field)? {
+        ZonePtr::Null => Ok(None),
+        ZonePtr::Offset(q) => {
+            s.note_offset(q);
+            let arr = s.resolve_alias(q);
+
+            if let Some(name) = links.xmodel_name_ptr(arr) {
+                return Ok(Some(name));
+            }
+            Ok(match s.ptr_at(arr, 0)? {
+                ZonePtr::Offset(m) => {
+                    let body = s.resolve_alias(m);
+                    links
+                        .xmodel_name_ptr(body)
+                        .or_else(|| links.xmodel_name_ptr(m))
+                }
+                _ => None,
+            })
+        }
+        _ => {
+            if !s.begin_body(p.at(field))? {
+                return Ok(None);
+            }
+            let arr = s.alloc_load(4, s.pointer_bytes() * 16)?;
+            let mut first_name = None;
+            for i in 0..16 {
+                let slot = arr.at(i * s.pointer_bytes());
+                let loaded = load_asset_at_observed(s, AssetType::XModel, slot, links)?;
+                if i == 0 {
+                    first_name = if loaded {
+                        s.xmodel().and_then(|g| g.name)
+                    } else {
+                        match s.ptr_at(slot, 0)? {
+                            ZonePtr::Offset(q) => {
+                                let body = s.resolve_alias(q);
+                                links
+                                    .xmodel_name_ptr(body)
+                                    .or_else(|| links.xmodel_name_ptr(q))
+                                    .or_else(|| links.xmodel_name_ptr(slot))
+                            }
+                            _ => None,
+                        }
+                    };
+                }
+            }
+            Ok(first_name)
+        }
+    }
+}
+
+pub(super) fn follow_xmodel_ptr(
+    s: &mut ZoneStream<'_>,
+    links: &mut dyn AssetLinkSink,
+    slot: Ptr,
+) -> Result<Option<Ptr>> {
+    let loaded = load_asset_at_observed(s, AssetType::XModel, slot, links)?;
+    if loaded {
+        if let Some(name) = s.xmodel().and_then(|g| g.name) {
+            return Ok(Some(name));
+        }
+    }
+    Ok(links
+        .xmodel_name_ptr(slot)
+        .or_else(|| match s.ptr_at(slot, 0).ok()? {
+            ZonePtr::Offset(q) => {
+                let body = s.resolve_alias(q);
+                links
+                    .xmodel_name_ptr(body)
+                    .or_else(|| links.xmodel_name_ptr(q))
+            }
+            _ => None,
+        }))
+}
+
+pub(super) fn follow_snd_alias_custom(s: &mut ZoneStream<'_>, slot: Ptr) -> Result<Option<Ptr>> {
+    match s.ptr_at(slot, 0)? {
+        ZonePtr::Null => Ok(None),
+        ZonePtr::Offset(q) => {
+            s.note_offset(q);
+            let wrapper = s.resolve_alias(q);
+            Ok(match s.ptr_at(wrapper, 0)? {
+                ZonePtr::Offset(name) => Some(s.resolve_alias(name)),
+                _ => None,
+            })
+        }
+        _ => {
+            if !s.begin_body(slot)? {
+                return Ok(None);
+            }
+            let n = s.alloc_load(4, s.layout(sz::SND_ALIAS_CUSTOM, 8))?;
+            follow_name(s, n, 0)?;
+            Ok(match s.ptr_at(n, 0)? {
+                ZonePtr::Offset(name) => Some(s.resolve_alias(name)),
+                _ => None,
+            })
+        }
+    }
+}
+
+fn read_f32_array<const N: usize>(
+    s: &ZoneStream<'_>,
+    body: Ptr,
+    field: usize,
+) -> Result<Option<[f32; N]>> {
+    let arr = match s.ptr_at(body, field)? {
+        ZonePtr::Null => return Ok(None),
+        ZonePtr::Offset(p) => s.resolve_alias(p),
+        _ => return Err(crate::ZoneError::UnresolvedPointer(body.at(field))),
+    };
+    let mut values = [0.0; N];
+    for (i, value) in values.iter_mut().enumerate() {
+        *value = s.f32_at(arr, i * 4)?;
+    }
+    Ok(Some(values))
+}
+
+/// What streaming a weapon found: the names and arrays its geometry
+/// records. MW2 and CoD Online stream weapons differently but record the
+/// same geometry from an MW2-shaped WeaponCompleteDef at `p`.
+pub(super) struct Streamed {
+    pub weap_def: Option<Ptr>,
+    pub gun_xmodel_name: Option<Ptr>,
+    pub hand_xmodel_name: Option<Ptr>,
+    pub world_model_name: Option<Ptr>,
+    pub projectile_model_name: Option<Ptr>,
+    pub rocket_model_name: Option<Ptr>,
+    pub sound_names: WeaponSoundNames,
+    pub sz_xanims: Option<Ptr>,
+    pub sz_xanims_right: Option<Ptr>,
+    pub sz_xanims_left: Option<Ptr>,
+    pub display_name_at_0x8: Option<Ptr>,
+    pub hide_tags: Option<Ptr>,
+    pub alternate_weapon_name: Option<Ptr>,
+    pub kill_icon_name: Option<Ptr>,
+    pub dpad_icon_name: Option<Ptr>,
+}
+
+pub(super) fn record_geometry(s: &mut ZoneStream<'_>, p: Ptr, streamed: Streamed) -> Result<()> {
+    let Streamed {
+        weap_def,
+        gun_xmodel_name,
+        hand_xmodel_name,
+        world_model_name,
+        projectile_model_name,
+        rocket_model_name,
+        sound_names,
+        sz_xanims,
+        sz_xanims_right,
+        sz_xanims_left,
+        display_name_at_0x8,
+        hide_tags,
+        alternate_weapon_name,
+        kill_icon_name,
+        dpad_icon_name,
+    } = streamed;
     let name = match s.ptr_at(p, 0)? {
         ZonePtr::Offset(q) => Some(s.resolve_alias(q)),
         _ => None,
@@ -564,594 +1224,5 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
         kick: body_facts.kick,
         sway: body_facts.sway,
     });
-
-    s.pop()
-}
-
-#[derive(Clone, Copy, Default)]
-struct WeapDefScalars {
-    raise_time_ms: i32,
-    drop_time_ms: i32,
-    fire_delay_ms: i32,
-
-    hold_fire_time_ms: i32,
-    weap_type: i32,
-    weap_class: i32,
-
-    player_anim_type: i32,
-    offhand_class: i32,
-    shots_per_fire: i32,
-    ammo_index: i32,
-    clip_index: i32,
-
-    ammo_counter_clip: i32,
-
-    low_ammo_warning_threshold: f32,
-    hip_spread_stand_min: f32,
-    hip_spread_ducked_min: f32,
-    hip_spread_prone_min: f32,
-    hip_spread_stand_max: f32,
-    hip_spread_ducked_max: f32,
-    hip_spread_prone_max: f32,
-    hip_spread_decay_rate: f32,
-    hip_spread_fire_add: f32,
-    hip_spread_turn_add: f32,
-    hip_spread_move_add: f32,
-    hip_spread_ducked_decay: f32,
-    hip_spread_prone_decay: f32,
-    reticle_center_size_at_0x128: i32,
-    i_reticle_side_size: i32,
-    i_reticle_min_ofs: i32,
-    hip_reticle_side_pos: f32,
-    ads_aim_pitch: f32,
-    ads_crosshair_in_frac: f32,
-    ads_crosshair_out_frac: f32,
-    ads_spread: f32,
-    aim_down_sight: bool,
-    no_ads_when_mag_empty: bool,
-    inherits_perks: bool,
-    ads_in_rate: f32,
-    ads_out_rate: f32,
-    rechamber_while_ads: bool,
-    ads_fire_only: bool,
-    dual_wield_view_model_offset: f32,
-    no_dual_wield: bool,
-    melee_damage: i32,
-    overlay_reticle: i32,
-    overlay_interface: i32,
-    ads_zoom_in_frac: f32,
-    ads_zoom_out_frac: f32,
-    ads_overlay_width: f32,
-    ads_overlay_height: f32,
-    melee_time_ms: i32,
-    melee_delay_ms: i32,
-    melee_charge_time_ms: i32,
-    melee_charge_delay_ms: i32,
-    knife_model: u32,
-    quick_raise_time_ms: i32,
-    quick_drop_time_ms: i32,
-    select_requires_ammo_at_0x667: Option<bool>,
-    offhand_hold_is_cancelable_at_0x681: Option<bool>,
-    move_speed_scale: f32,
-    ads_move_speed_scale: f32,
-    sprint_duration_scale: f32,
-    stance_ofs_at_0x168: [f32; 3],
-    stance_ofs_at_0x18c: [f32; 3],
-    night_vision_wear_time: i32,
-    ads_bob_factor_at_0x330: f32,
-    ads_view_bob_mult_at_0x334: f32,
-    movement: WeaponMovementOfsCapture,
-    idle: WeaponIdleCapture,
-    penetrate_type: i32,
-    rifle_bullet: bool,
-    inventory_type: i32,
-    fire_type: i32,
-    max_ammo: i32,
-    damage: i32,
-    rechamber_time_ms: i32,
-    rechamber_bolt_time_ms: i32,
-    rechamber_bolt_delay_ms: i32,
-    reload_time_ms: i32,
-
-    reload_show_rocket_time_ms: i32,
-    reload_empty_time_ms: i32,
-    reload_add_time_ms: i32,
-    reload_start_time_ms: i32,
-    reload_start_add_time_ms: i32,
-    reload_end_time_ms: i32,
-
-    kill_icon_ratio: i32,
-
-    flip_kill_icon: bool,
-    reload_ammo_add: i32,
-    reload_start_add: i32,
-    no_partial_reload: bool,
-
-    bolt_action: bool,
-
-    segmented_reload: bool,
-    sprint_raise_time_ms: i32,
-    sprint_loop_time_ms: i32,
-    sprint_drop_time_ms: i32,
-    fuse_time_ms: i32,
-    auto_aim_range: f32,
-    aim_assist_range: f32,
-    aim_assist_range_ads: f32,
-
-    cook_off_hold: bool,
-
-    clip_only: bool,
-
-    timed_detonation: bool,
-
-    proj_impact_explode: bool,
-
-    stick_to_players: bool,
-    explosion_radius: i32,
-    explosion_radius_min: i32,
-    explosion_inner_damage: i32,
-    explosion_outer_damage: i32,
-    missile_guidance: i32,
-    stickiness: i32,
-    projectile_speed: i32,
-    projectile_speed_up: i32,
-    projectile_speed_forward: i32,
-    projectile_activate_dist: i32,
-    projectile_explosion_type: i32,
-    parallel_bounce: Option<[f32; 31]>,
-    perpendicular_bounce: Option<[f32; 31]>,
-    location_damage_mult: Option<[f32; 20]>,
-    start_ammo: i32,
-    min_damage: i32,
-    min_player_damage: i32,
-    max_damage_range: f32,
-    min_damage_range: f32,
-    kick: WeaponKickCapture,
-    sway: WeaponSwayCapture,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct WeaponSoundNames {
-    projectile: Option<Ptr>,
-    proj_ignition_sound: Option<Ptr>,
-    fire: Option<Ptr>,
-    fire_player: Option<Ptr>,
-    fire_last: Option<Ptr>,
-    fire_last_player: Option<Ptr>,
-    empty_fire: Option<Ptr>,
-    empty_fire_player: Option<Ptr>,
-    melee_swipe: Option<Ptr>,
-    melee_swipe_player: Option<Ptr>,
-    melee_hit: Option<Ptr>,
-    melee_miss: Option<Ptr>,
-    pickup: Option<Ptr>,
-    pickup_player: Option<Ptr>,
-    ammo_pickup: Option<Ptr>,
-    ammo_pickup_player: Option<Ptr>,
-    pullback: Option<Ptr>,
-    pullback_player: Option<Ptr>,
-    reload: Option<Ptr>,
-    reload_player: Option<Ptr>,
-    reload_empty: Option<Ptr>,
-    reload_empty_player: Option<Ptr>,
-    reload_start: Option<Ptr>,
-    reload_start_player: Option<Ptr>,
-    reload_end: Option<Ptr>,
-    reload_end_player: Option<Ptr>,
-    rechamber: Option<Ptr>,
-    rechamber_player: Option<Ptr>,
-    alt_switch: Option<Ptr>,
-    alt_switch_player: Option<Ptr>,
-    raise: Option<Ptr>,
-    raise_player: Option<Ptr>,
-    first_raise: Option<Ptr>,
-    first_raise_player: Option<Ptr>,
-    putaway: Option<Ptr>,
-    putaway_player: Option<Ptr>,
-    proj_explosion: Option<Ptr>,
-    bounce: [Option<Ptr>; sz::SURF_TYPE_NUM],
-    notetrack_sound_keys: Option<Ptr>,
-    notetrack_sound_values: Option<Ptr>,
-    notetrack_rumble_keys: Option<Ptr>,
-    notetrack_rumble_values: Option<Ptr>,
-}
-
-fn f32x3_at(s: &ZoneStream<'_>, body: Ptr, off: usize) -> Result<[f32; 3]> {
-    Ok([
-        s.f32_at(body, off)?,
-        s.f32_at(body, off + 4)?,
-        s.f32_at(body, off + 8)?,
-    ])
-}
-
-fn load_movement_ofs(s: &ZoneStream<'_>, body: Ptr) -> Result<WeaponMovementOfsCapture> {
-    Ok(WeaponMovementOfsCapture {
-        stand_move_at_0x138: f32x3_at(s, body, s.layout(0x138, 576))?,
-        stand_rot_at_0x144: f32x3_at(s, body, s.layout(0x144, 588))?,
-        strafe_move_at_0x150: f32x3_at(s, body, s.layout(0x150, 600))?,
-        strafe_rot_at_0x15c: f32x3_at(s, body, s.layout(0x15c, 612))?,
-        ducked_move_at_0x174: f32x3_at(s, body, s.layout(0x174, 636))?,
-        ducked_rot_at_0x180: f32x3_at(s, body, s.layout(0x180, 648))?,
-        prone_move_at_0x198: f32x3_at(s, body, s.layout(0x198, 672))?,
-        prone_rot_at_0x1a4: f32x3_at(s, body, s.layout(0x1a4, 684))?,
-        pos_move_rate_at_0x1b0: s.f32_at(body, s.layout(0x1b0, 696))?,
-        pos_prone_move_rate_at_0x1b4: s.f32_at(body, s.layout(0x1b4, 700))?,
-        stand_move_min_speed_at_0x1b8: s.f32_at(body, s.layout(0x1b8, 704))?,
-        ducked_move_min_speed_at_0x1bc: s.f32_at(body, s.layout(0x1bc, 708))?,
-        prone_move_min_speed_at_0x1c0: s.f32_at(body, s.layout(0x1c0, 712))?,
-        pos_rot_rate_at_0x1c4: s.f32_at(body, s.layout(0x1c4, 716))?,
-        pos_prone_rot_rate_at_0x1c8: s.f32_at(body, s.layout(0x1c8, 720))?,
-    })
-}
-
-fn load_idle(s: &ZoneStream<'_>, body: Ptr) -> Result<WeaponIdleCapture> {
-    Ok(WeaponIdleCapture {
-        ads_idle_amount_at_0x36c: s.f32_at(body, s.layout(0x36c, 1220))?,
-        hip_idle_amount_at_0x370: s.f32_at(body, s.layout(0x370, 1224))?,
-        ads_idle_speed_at_0x374: s.f32_at(body, s.layout(0x374, 1228))?,
-        hip_idle_speed_at_0x378: s.f32_at(body, s.layout(0x378, 1232))?,
-        idle_crouch_factor_at_0x37c: s.f32_at(body, s.layout(0x37c, 1236))?,
-        idle_prone_factor_at_0x380: s.f32_at(body, s.layout(0x380, 1240))?,
-    })
-}
-
-fn load_weapon_def(
-    s: &mut ZoneStream<'_>,
-    links: &mut dyn AssetLinkSink,
-    ai_vs_ai_knots: usize,
-    ai_vs_player_knots: usize,
-) -> Result<(
-    Ptr,
-    Option<Ptr>,
-    Option<Ptr>,
-    Option<Ptr>,
-    Option<Ptr>,
-    Option<Ptr>,
-    WeaponSoundNames,
-    Option<Ptr>,
-    Option<Ptr>,
-)> {
-    let p = s.alloc_load(4, s.layout(sz::WEAPON_DEF, 2192))?;
-
-    follow_name(s, p, 0)?;
-    let gun0 = follow_xmodel_array(s, links, p, s.layout(4, 8))?;
-    let hand0 = follow_xmodel_ptr(s, links, p.at(s.layout(8, 16)))?;
-    let sz_xanims_right = follow_string_array(s, p, s.layout(12, 24), sz::WEAPON_ANIM_COUNT)?;
-    let sz_xanims_left = follow_string_array(s, p, s.layout(16, 32), sz::WEAPON_ANIM_COUNT)?;
-    follow_name(s, p, s.layout(20, 40))?;
-
-    let notetrack_sound_keys = s.plain_array(p, s.layout(24, 48), 2, 2, 16)?;
-    let notetrack_sound_values = s.plain_array(p, s.layout(28, 56), 2, 2, 16)?;
-    let notetrack_rumble_keys = s.plain_array(p, s.layout(32, 64), 2, 2, 16)?;
-    let notetrack_rumble_values = s.plain_array(p, s.layout(36, 72), 2, 2, 16)?;
-
-    asset_ptr_at(s, links, AssetType::Fx, p.at(s.layout(0x48, 112)))?;
-    asset_ptr_at(s, links, AssetType::Fx, p.at(s.layout(0x4c, 120)))?;
-
-    let mut sound_names = WeaponSoundNames::default();
-    for field in (80..=264).step_by(4) {
-        let name = follow_snd_alias_custom(s, p.at(s.layout(field, 128 + (field - 80) * 2)))?;
-        match field {
-            0x50 => sound_names.pickup = name,
-            0x54 => sound_names.pickup_player = name,
-            0x58 => sound_names.ammo_pickup = name,
-            0x5c => sound_names.ammo_pickup_player = name,
-            0x60 => sound_names.projectile = name,
-            0x64 => sound_names.pullback = name,
-            0x68 => sound_names.pullback_player = name,
-            0x6c => sound_names.fire = name,
-            0x70 => sound_names.fire_player = name,
-            0x88 => sound_names.fire_last = name,
-            0x8c => sound_names.fire_last_player = name,
-            0x90 => sound_names.empty_fire = name,
-            0x94 => sound_names.empty_fire_player = name,
-            0x98 => sound_names.melee_swipe = name,
-            0x9c => sound_names.melee_swipe_player = name,
-            0xa0 => sound_names.melee_hit = name,
-            0xa4 => sound_names.melee_miss = name,
-            0xa8 => sound_names.rechamber = name,
-            0xac => sound_names.rechamber_player = name,
-            0xb0 => sound_names.reload = name,
-            0xb4 => sound_names.reload_player = name,
-            0xb8 => sound_names.reload_empty = name,
-            0xbc => sound_names.reload_empty_player = name,
-            0xc0 => sound_names.reload_start = name,
-            0xc4 => sound_names.reload_start_player = name,
-            0xc8 => sound_names.reload_end = name,
-            0xcc => sound_names.reload_end_player = name,
-            0xe8 => sound_names.alt_switch = name,
-            0xec => sound_names.alt_switch_player = name,
-            0xf0 => sound_names.raise = name,
-            0xf4 => sound_names.raise_player = name,
-            0xf8 => sound_names.first_raise = name,
-            0xfc => sound_names.first_raise_player = name,
-            0x100 => sound_names.putaway = name,
-            0x104 => sound_names.putaway_player = name,
-            _ => {}
-        }
-    }
-    sound_names.notetrack_sound_keys = notetrack_sound_keys;
-    sound_names.notetrack_sound_values = notetrack_sound_values;
-    sound_names.notetrack_rumble_keys = notetrack_rumble_keys;
-    sound_names.notetrack_rumble_values = notetrack_rumble_values;
-    if s.begin_body(p.at(s.layout(268, 504)))? {
-        let arr = s.alloc_load(4, s.layout(sz::SND_ALIAS_CUSTOM, 8) * sz::SURF_TYPE_NUM)?;
-        for i in 0..sz::SURF_TYPE_NUM {
-            sound_names.bounce[i] =
-                follow_snd_alias_custom(s, arr.at(i * s.layout(sz::SND_ALIAS_CUSTOM, 8)))?;
-        }
-    }
-
-    for (field_x86, field_x64) in [(272, 512), (276, 520), (280, 528), (284, 536)] {
-        let field = s.layout(field_x86, field_x64);
-        asset_ptr_at(s, links, AssetType::Fx, p.at(field))?;
-    }
-    for (field_x86, field_x64) in [(288, 544), (292, 552)] {
-        let field = s.layout(field_x86, field_x64);
-        asset_ptr_at(s, links, AssetType::Material, p.at(field))?;
-    }
-
-    let world0 = follow_xmodel_array(s, links, p, s.layout(472, 736))?;
-    asset_ptr_at(s, links, AssetType::XModel, p.at(s.layout(476, 744)))?;
-    let rocket0 = follow_xmodel_ptr(s, links, p.at(s.layout(480, 752)))?;
-    asset_ptr_at(s, links, AssetType::XModel, p.at(s.layout(484, 760)))?;
-    asset_ptr_at(s, links, AssetType::XModel, p.at(s.layout(488, 768)))?;
-    asset_ptr_at(s, links, AssetType::Material, p.at(s.layout(492, 776)))?;
-    asset_ptr_at(s, links, AssetType::Material, p.at(s.layout(500, 792)))?;
-    asset_ptr_at(s, links, AssetType::Material, p.at(s.layout(508, 808)))?;
-    for (field_x86, field_x64) in [(524, 832), (532, 848), (548, 872)] {
-        let field = s.layout(field_x86, field_x64);
-        follow_name(s, p, field)?;
-    }
-    for (field_x86, field_x64) in [(0x308, 1104), (0x30c, 1112), (0x310, 1120), (0x314, 1128)] {
-        let field = s.layout(field_x86, field_x64);
-        asset_ptr_at(s, links, AssetType::Material, p.at(field))?;
-    }
-
-    asset_ptr_at(s, links, AssetType::PhysCollmap, p.at(s.layout(968, 1312)))?;
-    let projectile0 = follow_xmodel_ptr(s, links, p.at(s.layout(0x420, 1408)))?;
-    asset_ptr_at(s, links, AssetType::Fx, p.at(s.layout(0x428, 1424)))?;
-    asset_ptr_at(s, links, AssetType::Fx, p.at(s.layout(0x42c, 1432)))?;
-    sound_names.proj_explosion = follow_snd_alias_custom(s, p.at(s.layout(0x430, 1440)))?;
-    follow_snd_alias_custom(s, p.at(s.layout(0x434, 1448)))?;
-    s.plain_array(p, s.layout(1092, 1472), 4, 4, sz::SURF_TYPE_NUM)?;
-    s.plain_array(p, s.layout(1096, 1480), 4, 4, sz::SURF_TYPE_NUM)?;
-    for (field_x86, field_x64) in [(0x44c, 1488), (0x450, 1496), (0x46c, 1528)] {
-        let field = s.layout(field_x86, field_x64);
-        asset_ptr_at(s, links, AssetType::Fx, p.at(field))?;
-    }
-    sound_names.proj_ignition_sound = follow_snd_alias_custom(s, p.at(s.layout(1136, 1536)))?;
-
-    follow_name(s, p, s.layout(1292, 1696))?;
-    s.plain_array(p, s.layout(1300, 1712), 4, 8, ai_vs_ai_knots)?;
-    follow_name(s, p, s.layout(1296, 1704))?;
-    s.plain_array(p, s.layout(1304, 1720), 4, 8, ai_vs_player_knots)?;
-
-    for (field_x86, field_x64) in [(1384, 1808), (1388, 1816), (1420, 1856)] {
-        let field = s.layout(field_x86, field_x64);
-        follow_name(s, p, field)?;
-    }
-    s.plain_array(p, s.layout(1460, 1904), 4, 4, 20)?;
-    for (field_x86, field_x64) in [(1464, 1912), (1468, 1920)] {
-        let field = s.layout(field_x86, field_x64);
-        follow_name(s, p, field)?;
-    }
-
-    asset_ptr_at(s, links, AssetType::Tracer, p.at(s.layout(0x5c0, 1928)))?;
-    follow_snd_alias_custom(s, p.at(s.layout(1500, 1960)))?;
-    asset_ptr_at(s, links, AssetType::Fx, p.at(s.layout(1504, 1968)))?;
-    follow_name(s, p, s.layout(1508, 1976))?;
-    follow_snd_alias_custom(s, p.at(s.layout(1524, 2000)))?;
-    for i in 0..4 {
-        follow_snd_alias_custom(s, p.at(s.layout(1528, 2008) + i * s.pointer_bytes()))?;
-    }
-    for i in 0..4 {
-        follow_snd_alias_custom(s, p.at(s.layout(1544, 2040) + i * s.pointer_bytes()))?;
-    }
-    follow_snd_alias_custom(s, p.at(s.layout(1560, 2072)))?;
-    follow_snd_alias_custom(s, p.at(s.layout(1564, 2080)))?;
-
-    Ok((
-        p,
-        gun0,
-        hand0,
-        world0,
-        projectile0,
-        rocket0,
-        sound_names,
-        sz_xanims_right,
-        sz_xanims_left,
-    ))
-}
-
-pub(super) fn load_tracer(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -> Result<()> {
-    let p = s.alloc_load(4, s.layout(sz::TRACER_DEF, 120))?;
-    s.push(XFILE_BLOCK_VIRTUAL)?;
-    follow_name(s, p, 0)?;
-
-    let material_fresh = asset_ptr_at_linked(s, links, AssetType::Material, p.at(s.layout(4, 8)))?;
-    let name = match s.ptr_at(p, 0)? {
-        ZonePtr::Offset(q) => Some(s.resolve_alias(q)),
-        _ => None,
-    };
-    let material_slot = match s.ptr_at(p, s.layout(4, 8))? {
-        ZonePtr::Null => None,
-        _ => Some(p.at(s.layout(4, 8))),
-    };
-    let material_name = if material_fresh {
-        s.latest_material().and_then(|g| g.name)
-    } else {
-        None
-    };
-    let mut colors = [[0f32; 4]; 5];
-    for (i, row) in colors.iter_mut().enumerate() {
-        for (c, cell) in row.iter_mut().enumerate() {
-            *cell = s.f32_at(p, s.layout(0x20, 40) + i * 16 + c * 4)?;
-        }
-    }
-    links.capture_tracer(
-        s,
-        crate::TracerDefGeometry {
-            header: Some(p),
-            name,
-            material_slot,
-            material_name,
-            material_fresh,
-            draw_interval: s.u32_at(p, s.layout(8, 16))?,
-            speed: s.f32_at(p, s.layout(0xc, 20))?,
-            beam_length: s.f32_at(p, s.layout(0x10, 24))?,
-            beam_width: s.f32_at(p, s.layout(0x14, 28))?,
-            screw_radius: s.f32_at(p, s.layout(0x18, 32))?,
-            screw_dist: s.f32_at(p, s.layout(0x1c, 36))?,
-            colors,
-        },
-    )?;
-    s.pop()
-}
-
-fn follow_string_array(
-    s: &mut ZoneStream<'_>,
-    p: Ptr,
-    field: usize,
-    count: usize,
-) -> Result<Option<Ptr>> {
-    match s.ptr_at(p, field)? {
-        ZonePtr::Null => Ok(None),
-        ZonePtr::Offset(q) => {
-            s.note_offset(q);
-            Ok(Some(s.resolve_alias(q)))
-        }
-        _ => {
-            if !s.begin_body(p.at(field))? {
-                return Ok(None);
-            }
-            let arr = s.alloc_load(4, s.pointer_bytes() * count)?;
-            for i in 0..count {
-                s.follow_string(arr, i * s.pointer_bytes())?;
-            }
-            Ok(Some(arr))
-        }
-    }
-}
-
-fn follow_xmodel_array(
-    s: &mut ZoneStream<'_>,
-    links: &mut dyn AssetLinkSink,
-    p: Ptr,
-    field: usize,
-) -> Result<Option<Ptr>> {
-    match s.ptr_at(p, field)? {
-        ZonePtr::Null => Ok(None),
-        ZonePtr::Offset(q) => {
-            s.note_offset(q);
-            let arr = s.resolve_alias(q);
-
-            if let Some(name) = links.xmodel_name_ptr(arr) {
-                return Ok(Some(name));
-            }
-            Ok(match s.ptr_at(arr, 0)? {
-                ZonePtr::Offset(m) => {
-                    let body = s.resolve_alias(m);
-                    links
-                        .xmodel_name_ptr(body)
-                        .or_else(|| links.xmodel_name_ptr(m))
-                }
-                _ => None,
-            })
-        }
-        _ => {
-            if !s.begin_body(p.at(field))? {
-                return Ok(None);
-            }
-            let arr = s.alloc_load(4, s.pointer_bytes() * 16)?;
-            let mut first_name = None;
-            for i in 0..16 {
-                let slot = arr.at(i * s.pointer_bytes());
-                let loaded = load_asset_at_observed(s, AssetType::XModel, slot, links)?;
-                if i == 0 {
-                    first_name = if loaded {
-                        s.xmodel().and_then(|g| g.name)
-                    } else {
-                        match s.ptr_at(slot, 0)? {
-                            ZonePtr::Offset(q) => {
-                                let body = s.resolve_alias(q);
-                                links
-                                    .xmodel_name_ptr(body)
-                                    .or_else(|| links.xmodel_name_ptr(q))
-                                    .or_else(|| links.xmodel_name_ptr(slot))
-                            }
-                            _ => None,
-                        }
-                    };
-                }
-            }
-            Ok(first_name)
-        }
-    }
-}
-
-fn follow_xmodel_ptr(
-    s: &mut ZoneStream<'_>,
-    links: &mut dyn AssetLinkSink,
-    slot: Ptr,
-) -> Result<Option<Ptr>> {
-    let loaded = load_asset_at_observed(s, AssetType::XModel, slot, links)?;
-    if loaded {
-        if let Some(name) = s.xmodel().and_then(|g| g.name) {
-            return Ok(Some(name));
-        }
-    }
-    Ok(links
-        .xmodel_name_ptr(slot)
-        .or_else(|| match s.ptr_at(slot, 0).ok()? {
-            ZonePtr::Offset(q) => {
-                let body = s.resolve_alias(q);
-                links
-                    .xmodel_name_ptr(body)
-                    .or_else(|| links.xmodel_name_ptr(q))
-            }
-            _ => None,
-        }))
-}
-
-fn follow_snd_alias_custom(s: &mut ZoneStream<'_>, slot: Ptr) -> Result<Option<Ptr>> {
-    match s.ptr_at(slot, 0)? {
-        ZonePtr::Null => Ok(None),
-        ZonePtr::Offset(q) => {
-            s.note_offset(q);
-            let wrapper = s.resolve_alias(q);
-            Ok(match s.ptr_at(wrapper, 0)? {
-                ZonePtr::Offset(name) => Some(s.resolve_alias(name)),
-                _ => None,
-            })
-        }
-        _ => {
-            if !s.begin_body(slot)? {
-                return Ok(None);
-            }
-            let n = s.alloc_load(4, s.layout(sz::SND_ALIAS_CUSTOM, 8))?;
-            follow_name(s, n, 0)?;
-            Ok(match s.ptr_at(n, 0)? {
-                ZonePtr::Offset(name) => Some(s.resolve_alias(name)),
-                _ => None,
-            })
-        }
-    }
-}
-
-fn read_f32_array<const N: usize>(
-    s: &ZoneStream<'_>,
-    body: Ptr,
-    field: usize,
-) -> Result<Option<[f32; N]>> {
-    let arr = match s.ptr_at(body, field)? {
-        ZonePtr::Null => return Ok(None),
-        ZonePtr::Offset(p) => s.resolve_alias(p),
-        _ => return Err(crate::ZoneError::UnresolvedPointer(body.at(field))),
-    };
-    let mut values = [0.0; N];
-    for (i, value) in values.iter_mut().enumerate() {
-        *value = s.f32_at(arr, i * 4)?;
-    }
-    Ok(Some(values))
+    Ok(())
 }

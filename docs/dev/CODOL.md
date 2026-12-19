@@ -5,7 +5,7 @@ and Future Warfare), with its own app in `mac-launcher/`. The player supplies
 their own CoD Online 1.1.1.13 install (with or without the offline patch);
 nothing from it is shipped, the keys included.
 
-## Status (2026-12-18)
+## Status (2026-12-19)
 
 Done: `crates/formats/fastfile_codol` reads every file container of the game,
 and jmod's MW2 loader (`fastfile_iw4`) streams CoD Online zones in its
@@ -112,6 +112,43 @@ map zones read to the end. Open (where the other 11 stop): standalone
 headers (image sizes, fx element fields, xmodel bits) still
 use MW2 offsets: rendering CoD Online assets needs those checkers too.
 
+**Translated in place (2026-12-19).** `weapon_codol::load_weapon` rewrites
+the record into MW2's layout before streaming: the WeaponCompleteDef at +0,
+the WeaponDef at +116, then the lists MW2 points at (gun and world models,
+three animation lists, notetrack lists, bounce and location-damage floats)
+and extra slots for CoD Online-only pointers. Each pointer then streams in
+CoD Online's order into its MW2 slot, so `WeaponBuild::capture` and the
+model catalogs read CoD Online guns unchanged. The byte runs were matched
+over 90 guns both games have. CoD Online's 0x28 (magazine models such as
+`mag_default_*_vmgun`) is not MW2's rocket model and sits in an extra slot.
+
+**Guns in a match (CoD Online edition).** `walk_codol_weapon_bundle` reads
+`common_gametype_mp` (its 187 MP weapons; common_mp has none) under the
+`codol` namespace, and Create-a-Class lists CoD Online's guns, then MW2's.
+`load_zone` reads past CoD Online's own asset types (attachments, 43).
+Pieces that live elsewhere:
+
+- **Streamed surfaces.** Most gun models keep no surfaces in the zone: a
+  LOD's extra string names `models/<name>` in the `iw_model_*.iwd` packs
+  (`asset_transport::CodolModelFiles`). The file: section rows (size,
+  offset) at 0x08 + 20·k for the surface records, triangle indices,
+  vertices and a tail; the records are an XModelSurfs with 84-byte
+  XSurfaces whose pointers are offsets into those sections.
+  `asset_model::capture_codol_surface_file` lays them out as zone blocks and
+  reads them with the MW2 reader into `SharedXModelSurfaces`.
+- **MW2's pieces.** Hands (`,viewmodel_base_viewhands`) and some materials
+  (`,mc/mtl_weapon_ak47`) come from MW2's common zone: CoD Online rows fall
+  back to the `iw4` namespace for them.
+- **Images** are queued as a donor batch (`codol`), about 1.2 GB of CPU
+  images for the whole zone: pruning to the guns' materials is open.
+
+**Open:** a CoD Online gun equips (ammo, HUD, materials resolved) but its
+view model draws wrong: only the right hand shows, low, and no gun, on
+every gun tried (AK-47 with streamed surfaces, M4 with in-zone ones), and
+with MW2's same-named animations too. MW2's AK in the same match is fine,
+so the gun model's skeleton or rig is the suspect (bones and animation
+names read correctly: `BONE_DUMP=<name>` in `codol_iw4_probe`).
+
 ### Sounds
 
 `snd_alias_t` is 108 bytes (MW2: 100): two more words after the flags (56),
@@ -185,10 +222,11 @@ and `codol_bank` check a zone offline).
 ## Next steps
 
 2. **xmodelsurfs and structureddatadef** in the zones that still stop early.
-3. **common_mp** reads fully now, but a match still uses MW2's guns and
-   sounds: wiring CoD Online's own weapons into the weapon catalog is next.
-4. **Sounds:** map sounds play; CoD Online's own common sounds (guns, UI)
-   come with its weapons (step 3).
+3. **Guns:** CoD Online's weapons load and equip; the view model's pose is
+   wrong (see Weapons, Open). World guns and the RPG's rocket are unchecked.
+4. **Sounds:** map sounds play; gun sounds are unchecked.
+6. **mp_rust:** CoD Online's own Rust is `mp_rust_long`; the 165-asset
+   `mp_rust.ff` shows MW2's Rust.
 5. **Menu look:** today it is jmod's menu with CoD Online's map list.
 
 ## Sources and licence

@@ -70,7 +70,18 @@ pub fn stamp_xmodel_material_edges(
             edges[i] = AssetEdge::Absent;
             continue;
         }
-        let index = hint.and_then(|key| materials.material_index_by_key(key));
+        let index = hint.and_then(|key| {
+            materials.material_index_by_key(key).or_else(|| {
+                // CoD Online's guns name some of MW2's materials from MW2's
+                // common zone (`,mc/mtl_weapon_ak47`).
+                (key.namespace == crate::AssetNamespace::Codol)
+                    .then(|| MaterialKey {
+                        namespace: crate::AssetNamespace::Iw4,
+                        name: key.name.trim_start_matches(',').to_owned(),
+                    })
+                    .and_then(|key| materials.material_index_by_key(&key))
+            })
+        });
         if let Some(index) = index.filter(|index| {
             materials
                 .materials

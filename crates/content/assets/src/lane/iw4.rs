@@ -918,10 +918,19 @@ impl ZoneLane for Iw4Lane {
         ));
         sink.seed_materials(material_seed);
         sink.set_capture_zone(crate::ZoneOwner::intern(&zone_name));
-        sink.set_capture_ns(crate::AssetNamespace::Iw4);
+        // CoD Online's zones read through this lane: its guns keep their own
+        // namespace so they sit beside MW2's same-named ones.
+        sink.set_capture_ns(crate::AssetNamespace::from_zone_game(image.game));
+        if image.game == ZoneGame::Codol {
+            sink.codol_models = asset_transport::CodolModelFiles::for_zone(path);
+        }
         sink.sound = asset_audio::ZoneSoundCapture::claim_common(
             path,
-            asset_audio::ZoneGame::Iw4,
+            if image.game == ZoneGame::Codol {
+                asset_audio::ZoneGame::Codol
+            } else {
+                asset_audio::ZoneGame::Iw4
+            },
             "common census",
         );
         let walk = load_zone(&mut stream, &mut sink);
@@ -951,6 +960,13 @@ impl ZoneLane for Iw4Lane {
             sink.materials.images.len(),
         ));
         let captured = sink.weapons.len();
+        if let Some(files) = &sink.codol_models {
+            report.push(format!(
+                "codol streamed surfaces: {} files read of {} in the model packs",
+                sink.codol_streamed,
+                files.len()
+            ));
+        }
 
         sink.weapons.resolve_reticles(&sink.materials);
         let mut projectile_keys = sink.weapons.projectile_model_hints();

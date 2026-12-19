@@ -7891,6 +7891,18 @@ impl WeaponBuild {
                 row.hand_xmodel = Some(hands.clone());
                 row.hand_xmodel_edge = fpv_model_edge(Some(hands), row.namespace.content(), fpv);
             }
+            // CoD Online's guns name MW2's hands (`,viewmodel_base_viewhands`),
+            // which its weapon zone leaves to MW2's common zone.
+            if row.namespace == crate::AssetNamespace::Codol
+                && row.hand_xmodel.is_some()
+                && !row.hand_xmodel_edge.is_bound()
+            {
+                let hands = row.hand_xmodel.as_deref().map(|name| name.trim_start_matches(','));
+                let mw2 = fpv_model_edge(hands, crate::AssetNamespace::Iw4, fpv);
+                if mw2.is_bound() {
+                    row.hand_xmodel_edge = mw2;
+                }
+            }
             row.rocket_model_edge =
                 fpv_model_edge(row.rocket_model.as_deref(), row.namespace.content(), fpv);
             row.attachment_view_model_edges = row

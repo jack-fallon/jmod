@@ -1448,6 +1448,54 @@ pub(super) fn walk_cod4_weapon_bundle(progress: &LoadProgress) -> crate::lane::C
     }
 }
 
+/// CoD Online's guns, in the CoD Online edition when it is installed: its
+/// `common_gametype_mp` read as a weapon bundle under the `codol` namespace,
+/// with its images queued for decoding.
+pub(super) fn walk_codol_weapon_bundle(
+    progress: &LoadProgress,
+) -> (crate::lane::CommonCensus, Option<PendingImages>) {
+    if !diag::edition::is_cod_online() {
+        return (crate::lane::CommonCensus::default(), None);
+    }
+    let Some(path) = games_root_from_env().ok().and_then(|root| {
+        asset_transport::find_zone_file_version(
+            &root,
+            "common_gametype_mp",
+            asset_transport::zone_version(crate::ZoneGame::Codol),
+        )
+        .ok()
+        .map(|zone| zone.path)
+    }) else {
+        let census = crate::lane::CommonCensus {
+            report: vec!["codol weapons: CoD Online not installed".into()],
+            ..Default::default()
+        };
+        return (census, None);
+    };
+    match open_zone_shared(&path) {
+        Ok(image) => {
+            let mut census = lane(image.game).load_common_mp(
+                &path,
+                &image,
+                progress,
+                true,
+                MaterialCatalog::default(),
+            );
+            let job = load_jobs::open(JobKind::ImageDecode).namespace("codol");
+            let images = hold_image_plan("CoD Online weapons", census.pending_images.take(), job)
+                .map(|held| held.enqueue(progress));
+            (census, images)
+        }
+        Err(error) => {
+            let census = crate::lane::CommonCensus {
+                report: vec![format!("codol weapons: open {}: {error}", path.display())],
+                ..Default::default()
+            };
+            (census, None)
+        }
+    }
+}
+
 /// BO1 zones walked for their weapons on top of `common_mp`: the zombies
 /// guns (Ray Gun, Thunder Gun, Wunderwaffe, Winter's Howl, Wave Gun and the
 /// Pack-a-Punched versions) and a campaign zone with the WWII guns (PPSh,

@@ -136,8 +136,19 @@ pub fn load_zone(s: &mut ZoneStream<'_>, sink: &mut dyn AssetSink) -> Result<Ass
     sink.begin_assets(table.count());
 
     for i in 0..table.count() {
-        let ty = table.kind(s, i)?;
         let slot = table.slot(i).ok_or(ZoneError::NoBlockPushed)?;
+        let ty = match table.kind(s, i) {
+            Ok(ty) => ty,
+            // CoD Online's own asset types (weapon attachments) have no MW2
+            // counterpart: they are read past here, unseen by the sink.
+            Err(ZoneError::UnknownAssetType(raw)) if s.is_codol() => {
+                if crate::load_codol_asset_at(s, raw, slot)? {
+                    continue;
+                }
+                return Err(ZoneError::UnknownAssetType(raw));
+            }
+            Err(error) => return Err(error),
+        };
         sink.load_asset(s, i, ty, slot)?;
     }
 

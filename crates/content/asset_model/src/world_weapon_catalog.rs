@@ -131,11 +131,22 @@ impl WorldWeaponBuild {
     }
 
     pub fn capture(&mut self, stream: &ZoneStream<'_>, materials: &MaterialCatalog) {
+        self.capture_with_shared(stream, materials, None);
+    }
+
+    /// As [`Self::capture`], with surfaces a LOD names but the zone does not
+    /// hold looked up in `shared` (CoD Online's streamed surfaces).
+    pub fn capture_with_shared(
+        &mut self,
+        stream: &ZoneStream<'_>,
+        materials: &MaterialCatalog,
+        shared: Option<&crate::SharedXModelSurfaces>,
+    ) {
         let Some(geometry) = stream.xmodel() else {
             return;
         };
         let Some(skel) =
-            capture_world_weapon_skel(stream, &self.strings, geometry, Some(materials))
+            capture_world_weapon_skel(stream, &self.strings, geometry, Some(materials), shared)
         else {
             return;
         };
