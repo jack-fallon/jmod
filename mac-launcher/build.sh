@@ -73,4 +73,7 @@ make_app "jmod" "jmod" "local.jmod.game" "jmod" "$HERE/icons/jmod.icns" \
 make_app "Future Warfare" "FutureWarfare" "local.jmod.futurewarfare" "fw" \
   "$HERE/icons/future-warfare.icns" \
   future-warfare.png
+make_app "CoD Online" "CoDOnline" "local.jmod.codonline" "codol" \
+  "$HERE/icons/cod-online.icns" \
+  cod-online.png
 rm -f "$OUT/launcher"

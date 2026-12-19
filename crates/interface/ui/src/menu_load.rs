@@ -418,7 +418,12 @@ pub(crate) fn restore_menu_on_return(
                 .collect();
         }
     }
-    diag::info!(Ui, "session: main menu enabled");
+    diag::info!(
+        Ui,
+        "session: main menu enabled ({}, {} maps listed)",
+        diag::edition::title(),
+        maps.0.len()
+    );
     diag::lifecycle_boundary("menu_interactive", "");
 }
 

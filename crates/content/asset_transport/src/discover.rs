@@ -1130,6 +1130,7 @@ pub fn list_mp_maps(root: &GamesRoot) -> Vec<String> {
 /// (the install also keeps `mp_` patch and asset zones).
 fn is_codol_mp_map(path: &Path, stem: &str) -> bool {
     path.with_file_name(format!("{stem}_load.ff")).is_file()
+        && !crate::codol::UNREADABLE_MP_MAPS.contains(&stem)
 }
 
 /// MW2 campaign and Spec Ops maps: the IW4 zones that are neither MP maps

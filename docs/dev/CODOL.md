@@ -56,7 +56,7 @@ patch_mp still stream to the end).
 | XModelSurfs | 36 | 48 |
 | XSurface | 64 | 84: a u16 at +2, counts at +4/+6, 32-bit base indices, tri indices +16, vert info +20, verts0 +32, vert list count +40, vert list +44 |
 | GfxImage | 32, name at 28 | 36, name at 32 |
-| Image pixels | allocated in the temp block | read straight from the stream (lightmaps reach 2 MB, the temp block is 400 KB) |
+| Image load record + pixels | temp block | **virtual block** (both). Getting this wrong shifts every later back-pointer in the world asset; with it, each fully read zone's virtual block ends exactly at the header's size (154 of 160; the 6 that don't are menu/locale zones) |
 | PhysPreset | 44 | 68 (same pointers) |
 | GameWorldMp | 8 (name, glass) | 84: 76 bytes of unstreamed path-data-shaped fields, glass pointer at 80 |
 | FxImpactTable | 15 rows | 16 rows |
@@ -131,22 +131,35 @@ checkers too.
 - `ff0051.ff`, `ff0060.ff`, `ff0061.ff2` in the game root are Windows DLLs
   under another name, not zones.
 
+## Playing it (2026-12-18)
+
+- **Edition:** `JMOD_EDITION=codol` (`diag::edition::Edition::CodOnline`):
+  CoD Online's maps only (key prefix `codol:`), title "CoD Online", local
+  play (no master browser). jmod's own lists leave `codol:` maps out.
+- **App:** `mac-launcher/build.sh` builds `CoD Online.app` (edition `codol`,
+  placeholder icon `icons/cod-online.png`). It finds the install beside MW2's
+  folder or asks for it (games list key `codol`), offers Main menu or Map, and
+  keeps its own settings in `jmod/CoD Online` like Future Warfare.
+- **Maps:** the menu lists 47 multiplayer maps. mp_rust and
+  mp_crash_tropical load through the app with collision, every surface's
+  material, and textures from the encrypted packs (IWi v9 is read as v8).
+  `codol::UNREADABLE_MP_MAPS` hides 7 maps whose zone stops at an effect
+  (cargoship_sh, firingrange, killhouse_sh, nuked, radiation_sh,
+  shipment_long, village); the launcher keeps the same list.
+- **Check a map headless:** `cargo run --release -p assets --example codol_match -- <install> <map>`
+  (or `--mw2-dir <mw2 zone.ff>` for the MW2 version), which prints the
+  world/collision/spawn report and traces down from three spawns.
+
 ## Next steps
 
-1. **Finish the loader mode:** vehicles, the remaining fx cases, standalone
-   xmodelsurfs, menus (see the list above).
-2. **IWi v9:** accept version 9 in `asset_iw4::iwi` (check flags and format
-   values on more images).
-3. **Loose models:** work out the `iw_model_*` file format.
-4. **Game discovery:** recognise a CoD Online folder (exe + `client_shipRetail`),
-   find keys once and cache the decoded files under `Data/`. Its zones must not
-   clash by name with MW2/MW3 zones (`common_mp`, `code_post_gfx_mp`, …).
-   Today `assets/codol-classic` is skipped because of its zone version.
-5. **First map:** mp_rust (also in MW2, so it can be compared) or
-   mp_crash_tropical.
-6. **Edition:** `IW4L_EDITION=codol`, as Future Warfare does, with CoD Online's
-   maps, modes and menus.
-7. **Launcher:** a third app in `mac-launcher/build.sh` (`CoD Online.app`).
+1. **Static models:** 0 of 3513 on mp_rust. They live in `iw_model_*` packs
+   (loose model format not worked out yet).
+2. **Effects:** the FX case behind the 7 hidden maps (all fail at an `fx`
+   asset, `InvalidWirePointer`), plus vehicles, xmodelsurfs and menus.
+3. **common_mp** stops at asset 1506 (menufile), so CoD Online's own guns and
+   sounds are not in a match yet; MW2's are used.
+4. **Sounds:** `iw_sound_*` packs and the zone sound walk.
+5. **Menu look:** today it is jmod's menu with CoD Online's map list.
 
 ## Sources and licence
 

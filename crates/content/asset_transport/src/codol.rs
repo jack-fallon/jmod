@@ -17,6 +17,19 @@ pub const ZONE_DIRS: [&str; 2] = ["client_shipRetail/patch", "client_shipRetail/
 /// The pack (`.iwd`) folder under the install.
 pub const MAIN_DIR: &str = "main";
 
+/// Multiplayer maps whose zone stops early in the MW2 loader (an effect
+/// laid out differently), so they are not listed. mac-launcher/launcher.m
+/// keeps the same list.
+pub const UNREADABLE_MP_MAPS: &[&str] = &[
+    "mp_cargoship_sh",
+    "mp_firingrange",
+    "mp_killhouse_sh",
+    "mp_nuked",
+    "mp_radiation_sh",
+    "mp_shipment_long",
+    "mp_village",
+];
+
 /// The keys of one install's client.
 pub struct CodolKeys {
     pub zone: fastfile_codol::ZoneKey,
@@ -108,6 +121,7 @@ pub fn list_mp_maps(root: &Path) -> Vec<String> {
             (stem.starts_with("mp_") && !stem.ends_with("_load")).then(|| stem.to_owned())
         })
         .filter(|stem| dir.join(format!("{stem}_load.ff")).is_file())
+        .filter(|stem| !UNREADABLE_MP_MAPS.contains(&stem.as_str()))
         .collect();
     maps.sort();
     maps

@@ -1,7 +1,7 @@
-// jmod / Future Warfare launcher for macOS.
+// jmod / Future Warfare / CoD Online launcher for macOS.
 //
-// One small AppKit program, built twice (build.sh): jmod.app and Future
-// Warfare.app. Info.plist's JmodEdition picks which one this is. It shows a
+// One small AppKit program, built three times (build.sh): jmod.app, Future
+// Warfare.app and CoD Online.app. Info.plist's JmodEdition picks which one this is. It shows a
 // native dialog (the app's icon, its name, the start options, the games, LAN
 // and display), saves the choices, then replaces itself with the game
 // (execv), so the game runs in this process under the app's one Dock icon.
@@ -11,7 +11,7 @@
 // told apart by their zone files, not by folder names.
 //
 // Info.plist keys (all optional):
-//   JmodEdition  "jmod" (default) or "fw"
+//   JmodEdition  "jmod" (default), "fw" or "codol"
 //   JmodRoot     the game's working folder (dev builds: the checkout);
 //                default the jmod folder beside the apps
 //   JmodGame     the game executable; default Contents/MacOS/jmod-game
@@ -169,6 +169,20 @@ static BOOL isNX1Folder(NSString *folder) {
 // Sorts what the player picked into game folders and an NX1 folder: a pick
 // is a game's own folder, NX1's folder, or a folder holding those (one or
 // two levels down, as `nx1_game_files/NX1`).
+// CoD Online maps the game cannot read yet (asset_transport's
+// codol::UNREADABLE_MP_MAPS): left out of the list.
+static BOOL codOnlineUnreadable(NSString *stem) {
+    return [@[@"mp_cargoship_sh", @"mp_firingrange", @"mp_killhouse_sh", @"mp_nuked", @"mp_radiation_sh",
+              @"mp_shipment_long", @"mp_village"] containsObject:stem];
+}
+
+// A CoD Online install: its client beside client_shipRetail. Kept in the
+// games list as "codol" (not one of kGames: only CoD Online.app plays it).
+static BOOL isCodOnlineFolder(NSString *folder) {
+    return [NSFileManager.defaultManager fileExistsAtPath:[folder stringByAppendingPathComponent:@"codoMP_client_shipRetail.exe"]]
+        && isDir([folder stringByAppendingPathComponent:@"client_shipRetail"]);
+}
+
 static void classifyPicks(NSArray<NSString *> *picks, NSMutableDictionary *games, NSString **nx1) {
     NSMutableArray *queue = [NSMutableArray array];
     for (NSString *pick in picks) [queue addObject:@[pick.stringByStandardizingPath, @0]];
@@ -178,6 +192,10 @@ static void classifyPicks(NSArray<NSString *> *picks, NSMutableDictionary *games
         NSString *path = item[0];
         int depth = [item[1] intValue];
         if (!isDir(path)) continue;
+        if (isCodOnlineFolder(path)) {
+            if (!games[@"codol"]) games[@"codol"] = path;
+            continue;
+        }
         const GameKind *game = identifyGame(path);
         if (game) {
             if (!games[@(game->key)]) games[@(game->key)] = path;
@@ -324,7 +342,8 @@ static NSString *originalBundlePath(void) {
 
 @interface App : NSObject
 @property BOOL fw;
-@property NSString *name;          // "jmod" / "Future Warfare"
+@property BOOL codol;              // CoD Online.app
+@property NSString *name;          // "jmod" / "Future Warfare" / "CoD Online"
 @property NSString *support;       // ~/Library/Application Support/<name> (Public Alpha 1's place)
 @property NSString *jmod;          // the jmod folder: beside the apps (dev: the checkout)
 @property NSString *root;          // the game's working folder (jmod, or jmod/Future Warfare)
@@ -341,8 +360,10 @@ static NSString *originalBundlePath(void) {
 - (instancetype)init {
     if ((self = [super init])) {
         NSBundle *bundle = NSBundle.mainBundle;
-        _fw = [[bundle objectForInfoDictionaryKey:@"JmodEdition"] isEqual:@"fw"];
-        _name = _fw ? @"Future Warfare" : @"jmod";
+        NSString *edition = [bundle objectForInfoDictionaryKey:@"JmodEdition"];
+        _fw = [edition isEqual:@"fw"];
+        _codol = [edition isEqual:@"codol"];
+        _name = _fw ? @"Future Warfare" : _codol ? @"CoD Online" : @"jmod";
         // JMOD_SUPPORT_DIR: a scratch folder in place of Application Support (tests).
         NSString *scratch = NSProcessInfo.processInfo.environment[@"JMOD_SUPPORT_DIR"];
         _support = scratch.length ? [scratch stringByAppendingPathComponent:_name]
@@ -350,9 +371,9 @@ static NSString *originalBundlePath(void) {
         NSString *root = [bundle objectForInfoDictionaryKey:@"JmodRoot"];
         BOOL dev = root.length > 0;
         _jmod = dev ? root.stringByExpandingTildeInPath : [self jmodFolder];
-        // Future Warfare keeps its own settings, logs and data in a folder of its
-        // own inside the jmod folder; maps are shared.
-        _root = _fw && !dev ? [_jmod stringByAppendingPathComponent:_name] : _jmod;
+        // Future Warfare and CoD Online keep their own settings, logs and data
+        // in a folder of their own inside the jmod folder; maps are shared.
+        _root = (_fw || _codol) && !dev ? [_jmod stringByAppendingPathComponent:_name] : _jmod;
         NSString *customMaps = NSProcessInfo.processInfo.environment[@"JMOD_MAPS_DIR"];
         _maps = customMaps.length ? customMaps.stringByExpandingTildeInPath : [_jmod stringByAppendingPathComponent:@"Maps"];
         NSString *game = [bundle objectForInfoDictionaryKey:@"JmodGame"];
@@ -416,6 +437,7 @@ static NSString *originalBundlePath(void) {
     NSMutableDictionary *env = [NSProcessInfo.processInfo.environment mutableCopy];
     env[@"JMOD_MAPS_DIR"] = self.maps;
     if (self.fw) env[@"JMOD_EDITION"] = @"fw";
+    if (self.codol) env[@"JMOD_EDITION"] = @"codol";
     task.environment = env;
     if ([task launchAndReturnError:nil]) {
         [task waitUntilExit];
@@ -453,7 +475,7 @@ static NSString *originalBundlePath(void) {
 - (void)seed {
     // jmod's Settings, or Future Warfare's inside the jmod folder; else the
     // other edition's old Application Support (a JMOD_SUPPORT_DIR test stays inside it).
-    NSString *otherRoot = self.fw ? self.jmod : [self.jmod stringByAppendingPathComponent:@"Future Warfare"];
+    NSString *otherRoot = self.fw || self.codol ? self.jmod : [self.jmod stringByAppendingPathComponent:@"Future Warfare"];
     NSString *other = [[otherRoot stringByAppendingPathComponent:@"Settings"] stringByAppendingPathComponent:@"launcher.plist"];
     NSDictionary *theirs = [NSDictionary dictionaryWithContentsOfFile:other] ?: [NSDictionary dictionaryWithContentsOfFile:
         [[self.support.stringByDeletingLastPathComponent stringByAppendingPathComponent:self.fw ? @"jmod" : @"Future Warfare"]
@@ -482,8 +504,23 @@ static NSString *originalBundlePath(void) {
     for (NSString *key in self.games.allKeys)
         if (!isDir(self.games[key])) [self.games removeObjectForKey:key];
     if (self.nx1 && !isDir(self.nx1)) [self.config removeObjectForKey:@"nx1"];
-    return self.games[@"mw2"] && (!self.fw || self.nx1);
+    // CoD Online's install is often beside the other games: look there before asking.
+    if (self.codol && !self.games[@"codol"]) {
+        NSMutableArray *picks = [NSMutableArray array];
+        if (self.games[@"mw2"]) [picks addObject:[self.games[@"mw2"] stringByDeletingLastPathComponent]];
+        if (self.dotenv[@"JMOD_GAMES"]) [picks addObject:self.dotenv[@"JMOD_GAMES"]];
+        NSMutableDictionary *found = [NSMutableDictionary dictionary];
+        classifyPicks(picks, found, NULL);
+        if (found[@"codol"]) {
+            self.games[@"codol"] = found[@"codol"];
+            [self save];
+        }
+    }
+    return self.games[@"mw2"] && (!self.fw || self.nx1) && (!self.codol || self.games[@"codol"]);
 }
+
+// Future Warfare and CoD Online: one game's maps, no Sandbox or Games list.
+- (BOOL)oneGame { return self.fw || self.codol; }
 
 - (void)save {
     [NSFileManager.defaultManager createDirectoryAtPath:self.configPath.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
@@ -736,10 +773,11 @@ static NSString *nx1Title(NSString *stem) {
 @implementation Launcher
 
 - (NSArray *)startChoices {
+    if (self.app.codol) return @[@"Main menu", @"Map"];
     return self.app.fw ? @[@"Main menu", @"Map", @"Map editor"] : @[@"Main menu", @"Sandbox", @"Multiplayer map", @"Map editor", @"Minecraft"];
 }
 - (NSArray *)modes {
-    return self.app.fw ? @[@[@"Free-for-all", @"dm"], @[@"Team Deathmatch", @"war"], @[@"Domination", @"dom"],
+    return self.app.oneGame ? @[@[@"Free-for-all", @"dm"], @[@"Team Deathmatch", @"war"], @[@"Domination", @"dom"],
                            @[@"Demolition", @"dd"]]
                        : @[@[@"Free-for-all", @"dm"], @[@"Team Deathmatch", @"war"], @[@"Domination", @"dom"], @[@"Demolition", @"dd"], @[@"Search and Destroy", @"sd"], @[@"Capture the Flag", @"ctf"], @[@"Headquarters", @"koth"], @[@"Gun Game", @"gun"], @[@"Sandbox", @"sandbox"]];
 }
@@ -852,7 +890,7 @@ static void selectObject(NSPopUpButton *popup, id object) {
     NSString *value = self.map.selectedItem.representedObject ?: @"";
     NSString *start = self.start.titleOfSelectedItem;
     BOOL editor = [start isEqual:@"Map editor"];
-    BOOL sandbox = [start isEqual:@"Sandbox"] || (editor && ![value hasPrefix:@"edit:"] && !self.app.fw);
+    BOOL sandbox = [start isEqual:@"Sandbox"] || (editor && ![value hasPrefix:@"edit:"] && !self.app.oneGame);
     BOOL retail = value.length && !sandbox && (editor || [start isEqual:@"Multiplayer map"] || [start isEqual:@"Map"]);
     NSString *key = retail ? [self retailEditsKey:value] : value;
     NSString *folder = retail ? [self.app.maps stringByAppendingPathComponent:@"Edits"] : self.app.maps;
@@ -878,7 +916,23 @@ static void selectObject(NSPopUpButton *popup, id object) {
     [self.map removeAllItems];
     self.map.autoenablesItems = NO;
     NSString *start = self.start.titleOfSelectedItem;
-    if (self.app.fw) {
+    if (self.app.codol) {
+        // CoD Online's multiplayer maps: each has its `_load` zone beside it.
+        NSString *zones = [self.app.games[@"codol"] stringByAppendingPathComponent:@"client_shipRetail/chinese"];
+        NSMutableArray *stems = [NSMutableArray array];
+        for (NSString *path in children(zones)) {
+            NSString *name = path.lastPathComponent.lowercaseString;
+            if (![name hasPrefix:@"mp_"] || ![name hasSuffix:@".ff"] || [name hasSuffix:@"_load.ff"]) continue;
+            NSString *stem = name.stringByDeletingPathExtension;
+            if (codOnlineUnreadable(stem)) continue;
+            if ([NSFileManager.defaultManager fileExistsAtPath:[zones stringByAppendingPathComponent:[stem stringByAppendingString:@"_load.ff"]]])
+                [stems addObject:stem];
+        }
+        for (NSString *stem in [stems sortedArrayUsingComparator:^(NSString *a, NSString *b) {
+                 return [mapTitle(a) localizedStandardCompare:mapTitle(b)]; }])
+            [self addMap:mapTitle(stem) value:[@"codol:" stringByAppendingString:stem]];
+        if (!self.map.numberOfItems) [self addMap:@"(no CoD Online maps found)" value:@""];
+    } else if (self.app.fw) {
         // The editor changes a map itself (`edit:nx_<stem>`, every mode).
         BOOL editor = [start isEqual:@"Map editor"];
         NSSet *edited = editor ? self.editedMaps : nil;
@@ -1005,15 +1059,15 @@ static void selectObject(NSPopUpButton *popup, id object) {
 
 - (void)startChanged:(id)sender {
     NSString *start = self.start.titleOfSelectedItem;
-    BOOL onMap = self.app.fw ? ([start isEqual:@"Map"] || [start isEqual:@"Map editor"]) : ([start isEqual:@"Sandbox"] || [start isEqual:@"Multiplayer map"] || [start isEqual:@"Map editor"]);
-    BOOL match = self.app.fw ? [start isEqual:@"Map"] : [start isEqual:@"Multiplayer map"];
-    BOOL sandbox = !self.app.fw && [start isEqual:@"Sandbox"];
+    BOOL onMap = self.app.oneGame ? ([start isEqual:@"Map"] || [start isEqual:@"Map editor"]) : ([start isEqual:@"Sandbox"] || [start isEqual:@"Multiplayer map"] || [start isEqual:@"Map editor"]);
+    BOOL match = self.app.oneGame ? [start isEqual:@"Map"] : [start isEqual:@"Multiplayer map"];
+    BOOL sandbox = !self.app.oneGame && [start isEqual:@"Sandbox"];
     // Each of the two keeps its own mode: switching shows the other's.
-    if (!self.app.fw && self.modeStart && ![self.modeStart isEqual:start] && self.mode.titleOfSelectedItem) {
+    if (!self.app.oneGame && self.modeStart && ![self.modeStart isEqual:start] && self.mode.titleOfSelectedItem) {
         if ([self.modeStart isEqual:@"Sandbox"]) self.app.prefs[@"sandbox_mode"] = self.mode.titleOfSelectedItem;
         else if ([self.modeStart isEqual:@"Multiplayer map"]) self.app.prefs[@"mode"] = self.mode.titleOfSelectedItem;
     }
-    if (!self.app.fw && ![self.modeStart isEqual:start]) {
+    if (!self.app.oneGame && ![self.modeStart isEqual:start]) {
         if (sandbox) selectTitle(self.mode, self.app.prefs[@"sandbox_mode"] ?: @"Sandbox");
         else if (match) selectTitle(self.mode, self.app.prefs[@"mode"]);
     }
@@ -1042,7 +1096,7 @@ static void selectObject(NSPopUpButton *popup, id object) {
     else if (choice == 2)
         text = @"Leave the address empty: FIND LOBBIES lists games on this network. Choose one whose code matches the host's lobby. "
                 "With an address you'll be asked for the host's LAN key the first time.";
-    if (!self.app.fw && choice) text = [text stringByAppendingString:@" Everyone needs the same games switched on."];
+    if (!self.app.oneGame && choice) text = [text stringByAppendingString:@" Everyone needs the same games switched on."];
     self.lanNote.stringValue = text;
 }
 - (void)displayChanged:(id)sender {
@@ -1181,7 +1235,7 @@ static void selectObject(NSPopUpButton *popup, id object) {
     [self.view addSubview:self.bots];
     self.y += 30;
 
-    if (!app.fw) {
+    if (!app.oneGame) {
         [self separator];
         [self section:@"Games"];
         self.gameBoxes = [NSMutableDictionary dictionary];
@@ -1340,10 +1394,12 @@ static NSString *const kExample =
 static NSAlert *setupAlert(App *app, NSArray *found, BOOL again) {
     NSAlert *alert = [NSAlert new];
     alert.icon = NSApp.applicationIconImage;
-    alert.messageText = app.fw ? @"Where are your game files?" : @"Where are your games?";
+    alert.messageText = app.oneGame ? @"Where are your game files?" : @"Where are your games?";
     NSMutableString *text = [NSMutableString string];
     if (app.fw)
         [text appendString:@"Future Warfare needs Modern Warfare 2's files and NX1's files (the folder with the mp_nx_ maps). "];
+    else if (app.codol)
+        [text appendString:@"CoD Online needs Modern Warfare 2's files and your CoD Online install (the folder with codoMP_client_shipRetail.exe). "];
     else
         [text appendString:@"jmod needs Modern Warfare 2. Call of Duty 4, World at War, Black Ops, Modern Warfare 3 and "
                             "Black Ops II are optional and add their maps and guns. "];
@@ -1380,6 +1436,9 @@ static NSAlert *welcomeAlert(App *app) {
     alert.informativeText = app.fw
         ? @"Future Warfare plays NX1's maps and guns in jmod's engine. It needs your own copy of "
            "Modern Warfare 2 and NX1's files."
+        : app.codol
+        ? @"CoD Online plays Call of Duty Online's maps in jmod's engine. It needs your own copy of "
+           "Modern Warfare 2 and a CoD Online install."
         : @"jmod plays Modern Warfare 2 in a new engine, with maps and guns from other Call of Duty "
            "games, Sandbox and Minecraft. It needs your own copy of Modern Warfare 2; the other games are optional.";
     CGFloat width = 400;
@@ -1401,9 +1460,9 @@ static NSAlert *welcomeAlert(App *app) {
     path.font = [NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular];
     path.lineBreakMode = NSLineBreakByTruncatingMiddle;
     add(path, 2);
-    NSArray *rows = app.fw ? @[
+    NSArray *rows = app.oneGame ? @[
         @[@"Maps", @"Sandbox maps, shared with jmod. Put maps people send you here."],
-        @[@"Future Warfare", @"Its own Screenshots (F12 in game), Logs and Settings."],
+        @[app.name, @"Its own Screenshots (F12 in game), Logs and Settings."],
     ] : @[
         @[@"Maps", @"Sandbox maps. Put maps people send you here."],
         @[@"Screenshots", @"Press F12 in game."],
@@ -1490,6 +1549,10 @@ static BOOL runSetup(App *app) {
             tell(@"NX1's files weren't found", @"Choose the folder holding the mp_nx_ map files (for example nx1_game_files/NX1).");
             continue;
         }
+        if (app.codol && !app.games[@"codol"]) {
+            tell(@"CoD Online wasn't found", @"Choose the CoD Online folder (the one with codoMP_client_shipRetail.exe and client_shipRetail inside).");
+            continue;
+        }
         [app save];
         return YES;
     }
@@ -1525,18 +1588,24 @@ static int launch(App *app, NSDictionary *prefs) {
         if ([key hasPrefix:@"JMOD_GAMETYPE"] || [key hasPrefix:@"JMOD_SKIP_GAMES"] || [key hasPrefix:@"JMOD_MASTER_HOST_NAME"]
             || [key hasPrefix:@"JMOD_EDITOR"] || [key isEqual:@"JMOD_ORIGINAL_MAP"] || [key isEqual:@"JMOD_LOCAL_DRAFT"])
             [env removeObjectForKey:key];
-    NSArray *off = app.fw ? @[] : (prefs[@"games_off"] ?: @[]);
-    if (app.fw) {
+    NSArray *off = app.oneGame ? @[] : (prefs[@"games_off"] ?: @[]);
+    if (app.oneGame) {
         NSMutableArray *others = [NSMutableArray array];
-        for (NSString *key in app.games) if (![key isEqual:@"mw2"]) [others addObject:key];
+        for (NSString *key in app.games)
+            if (![key isEqual:@"mw2"] && !(app.codol && [key isEqual:@"codol"])) [others addObject:key];
         off = others;
+    } else if (app.games[@"codol"]) {
+        off = [off arrayByAddingObject:@"codol"];
     }
     NSArray *skip = nil;
     env[@"JMOD_GAMES"] = [app gamesRootSkipping:off skip:&skip];
     env[@"JMOD_MAPS_DIR"] = app.maps;
     if (skip.count) env[@"JMOD_SKIP_GAMES"] = [skip componentsJoinedByString:@","];
     if (app.nx1) env[@"JMOD_NX1_ASSETS"] = app.nx1;
-    if (app.fw) {
+    if (app.codol) {
+        env[@"JMOD_EDITION"] = @"codol";
+        if (!env[@"JMOD_PRESENT_MODE"]) env[@"JMOD_PRESENT_MODE"] = @"Fifo";
+    } else if (app.fw) {
         env[@"JMOD_EDITION"] = @"fw";
         if (!env[@"JMOD_NX1_HOST"]) env[@"JMOD_NX1_HOST"] = @"iw4:mp_rust";
         if (!env[@"JMOD_PRESENT_MODE"]) env[@"JMOD_PRESENT_MODE"] = @"Fifo";
@@ -1573,7 +1642,7 @@ static int launch(App *app, NSDictionary *prefs) {
     NSInteger lan = [prefs[@"lan"] hasPrefix:@"Host"] ? 1 : [prefs[@"lan"] hasPrefix:@"Join"] ? 2 : 0;
     if (lan == 2) start = @"Main menu";  // joining is FIND LOBBIES in the menu
     NSString *gametype = nil;
-    for (NSArray *mode in app.fw ? @[@[@"Free-for-all", @"dm"], @[@"Team Deathmatch", @"war"], @[@"Domination", @"dom"],
+    for (NSArray *mode in app.oneGame ? @[@[@"Free-for-all", @"dm"], @[@"Team Deathmatch", @"war"], @[@"Domination", @"dom"],
                                      @[@"Demolition", @"dd"]]
                                  : @[@[@"Free-for-all", @"dm"], @[@"Team Deathmatch", @"war"], @[@"Domination", @"dom"], @[@"Demolition", @"dd"], @[@"Search and Destroy", @"sd"], @[@"Capture the Flag", @"ctf"], @[@"Headquarters", @"koth"], @[@"Gun Game", @"gun"], @[@"Sandbox", @"sandbox"]])
         if ([mode[0] isEqual:([start isEqual:@"Sandbox"] ? (prefs[@"sandbox_mode"] ?: @"Sandbox") : prefs[@"mode"])]) gametype = mode[1];
@@ -1706,7 +1775,8 @@ int main(int argc, char **argv) {
             if (!runWelcome(app)) return 0;
             [app save];
         }
-        if (!preview && ![app ready] && !runSetup(app)) return 0;
+        BOOL ready = [app ready];
+        if (!preview && !ready && !runSetup(app)) return 0;
         [app save];
         if (bypass) return launch(app, app.prefs);
         while (YES) {
