@@ -51,6 +51,11 @@ fn main() {
                 error = Some(format!("#{i} {ty:?}: {e:?}"));
                 break;
             }
+            if ty == fastfile_iw4::AssetType::TechniqueSet
+                && std::env::var_os("TECH_DUMP").is_some()
+            {
+                dump_techset(&s);
+            }
             loaded += 1;
         }
         let end = if s.cursor() == image.bytes.len() {
@@ -71,4 +76,33 @@ fn main() {
         }
     }
     std::process::exit(if failed > 0 { 1 } else { 0 });
+}
+
+/// `TECH_DUMP=1`: one line per technique argument of the set just loaded:
+/// set, technique slot, pass, type, destination register, code constant.
+fn dump_techset(s: &fastfile_iw4::ZoneStream<'_>) {
+    let (Some(set), Some(graph)) = (s.latest_technique_set(), s.latest_technique_graph()) else {
+        return;
+    };
+    let Some(name) = set.name.and_then(|p| s.cstr(p).ok()) else {
+        return;
+    };
+    for row in &graph.rows[..graph.row_count as usize] {
+        let start = row.argument_start as usize;
+        for arg in graph
+            .arguments
+            .iter()
+            .skip(start)
+            .take(row.argument_count as usize)
+        {
+            let r = arg.raw;
+            let ty = u16::from_le_bytes([r[0], r[1]]);
+            let dest = u16::from_le_bytes([r[2], r[3]]);
+            let code = u16::from_le_bytes([r[4], r[5]]);
+            println!(
+                "TECH {name} {} {} {ty} {dest} {code} {} {}",
+                row.tech_slot, row.pass_index, r[6], r[7]
+            );
+        }
+    }
 }

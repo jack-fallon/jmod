@@ -63,6 +63,7 @@ patch_mp still stream to the end).
 | snd_alias_t | 100; curve 80, speaker map 96 | 108; curve 88, speaker map 104 |
 | LoadedSound | 44; data at 40 | 48; data at 44 |
 | FxElemDef | 252 | 260 (8 more at the end) |
+| Code constants (technique arguments) | MW2's numbering | three extra constants: CoD Online's number is MW2's +1 from 0x16, +2 from 0x21, +3 from 0x3d; samplers unchanged. The loader rewrites them to MW2's (`codol_code_const`), checked on 33,604 arguments of same-named technique sets (`TECH_DUMP=1` on `codol_iw4_probe` and `iw4_zone_check`). Wrong numbers had materials refused (pink checker) and palm props drawn green |
 | FX element types | trail 3 … runner 12 | two new types at 3 and 4; trail is 5, every type from trail on is MW2's + 2 |
 
 Same as MW2: rawfile, stringtable, material, techset (with shaders and vertex
@@ -156,10 +157,6 @@ checkers too.
 
 ## Next steps
 
-1. **Distant scenery on mp_crash_tropical** draws with the pink
-   missing-texture pattern (hills and palm cards past the playable area).
-   Not tracked down yet: no prop surface lacks a material, and the sky
-   itself is a good cube map (from MW2's packs).
 2. **Effects:** the FX case behind the 7 hidden maps (all fail at an `fx`
    asset, `InvalidWirePointer`), plus vehicles, xmodelsurfs and menus.
 3. **common_mp** stops at asset 1506 (menufile), so CoD Online's own guns and

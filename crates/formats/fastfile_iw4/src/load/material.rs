@@ -150,6 +150,11 @@ fn load_material_pass(
                     },
                 )?;
             }
+            if s.is_codol() && (ty == mtl_arg::CODE_VERTEX_CONST || ty == mtl_arg::CODE_PIXEL_CONST)
+            {
+                let code = u16::from_le_bytes([argument.raw[4], argument.raw[5]]);
+                argument.raw[4..6].copy_from_slice(&codol_code_const(code).to_le_bytes());
+            }
             if ty == mtl_arg::LITERAL_VERTEX_CONST || ty == mtl_arg::LITERAL_PIXEL_CONST {
                 let literal = match s.ptr_at(a, s.layout(4, 8))? {
                     ZonePtr::Null => None,
@@ -168,7 +173,8 @@ fn load_material_pass(
                     }
                     argument.literal_present = true;
                 }
-            } else if s.u16_at(a, s.layout(4, 8))? == asset_iw4::material::CODE_CONST_MODEL_LIGHTING
+            } else if u16::from_le_bytes([argument.raw[4], argument.raw[5]])
+                == asset_iw4::material::CODE_CONST_MODEL_LIGHTING
             {
                 *uses_model_lighting_const = true;
             }
@@ -326,6 +332,20 @@ pub(super) fn load_shader(s: &mut ZoneStream<'_>) -> Result<()> {
 
 /// CoD Online's GfxImage (x86) has 4 more bytes after the dimensions; its
 /// name pointer is at 32.
+/// CoD Online's code constant numbers as MW2's. CoD Online added three
+/// constants, so its numbers run one higher than MW2's from 0x16, two from
+/// 0x21 and three from 0x3d (measured on technique sets both games ship
+/// under the same name; samplers are unchanged). Numbers inside a gap were
+/// not seen and keep the nearer step.
+fn codol_code_const(code: u16) -> u16 {
+    match code {
+        0..=0x15 => code,
+        0x16..=0x20 => code - 1,
+        0x21..=0x3c => code - 2,
+        _ => code - 3,
+    }
+}
+
 const CODOL_GFX_IMAGE: usize = sz::GFX_IMAGE + 4;
 
 pub(super) fn load_image(s: &mut ZoneStream<'_>) -> Result<()> {
