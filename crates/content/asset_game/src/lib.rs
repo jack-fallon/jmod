@@ -14,6 +14,7 @@ use asset_world::decode_rawfile_text;
 pub mod arena;
 mod attachment_hide;
 mod cac_stats;
+mod codol_items;
 mod fpv_assembly;
 mod fx_catalog;
 mod fx_model_catalog;
@@ -40,6 +41,7 @@ pub use weapon_t6::{
 
 pub use arena::*;
 pub use attachment_hide::*;
+pub use codol_items::*;
 pub use cac_stats::*;
 pub use nx1_perks::*;
 pub use fpv_assembly::*;

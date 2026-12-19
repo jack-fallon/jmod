@@ -6416,6 +6416,20 @@ fn compose_t6_configuration(base: &WeaponRow, kinds: &[u32], name: String) -> Op
     Some(row)
 }
 
+/// What [`WeaponBuild::prepare_codol_configurations`] did.
+#[derive(Clone, Debug, Default)]
+pub struct CodolPreparationCensus {
+    /// Part-built guns that now wear their starting parts.
+    pub dressed: usize,
+    /// One-piece guns moved onto their part-built bodies.
+    pub rebuilt: usize,
+    /// Rows made for chosen parts.
+    pub prepared: usize,
+    /// Part rows (per gun and camo) left out because their first-person
+    /// model is not loaded.
+    pub missing: usize,
+}
+
 /// What [`WeaponBuild::prepare_t6_configurations`] did.
 #[derive(Clone, Debug, Default)]
 pub struct T6PreparationCensus {
@@ -6677,6 +6691,127 @@ impl WeaponBuild {
                 self.registry.rows.push(alternate);
                 census.alternates += 1;
             }
+        }
+        self.registry.rebuild_name_maps();
+        self.registry.revision = mint_weapon_revision();
+        census
+    }
+
+    /// CoD Online's guns dressed from its part tables
+    /// ([`crate::CodolItemTables`]): a part-built gun wears its slots'
+    /// starting parts, and every gun gets a row for each part offered and
+    /// each pair of parts from different slots, the parts mounted on the
+    /// gun bones the tables name. `has_view` and `has_world` say whether a
+    /// part's model is loaded; a part whose model is not is left off.
+    pub fn prepare_codol_configurations(
+        &mut self,
+        has_view: impl Fn(&str) -> bool,
+        has_world: impl Fn(&str) -> bool,
+    ) -> CodolPreparationCensus {
+        let mut census = CodolPreparationCensus::default();
+        let ns = crate::AssetNamespace::Codol;
+        // A part whose first-person model is not loaded is not offered.
+        for (namespace, table) in &mut self.family_tables {
+            if *namespace == ns && table.name.to_ascii_lowercase().starts_with("mp/coweapitems/") {
+                let columns = table.columns;
+                if columns < 6 {
+                    continue;
+                }
+                let kept: Vec<String> = table
+                    .cells
+                    .chunks(columns)
+                    .filter(|row| has_view(&row[4].trim().to_ascii_lowercase()))
+                    .flatten()
+                    .cloned()
+                    .collect();
+                census.missing += table.rows - kept.len() / columns;
+                table.rows = kept.len() / columns;
+                table.cells = kept;
+            }
+        }
+        let items = crate::CodolItemTables::read(&self.family_tables);
+        if items.is_empty() {
+            return census;
+        }
+        let dress = |row: &mut WeaponRow, gun: &crate::CodolGunItems, chosen: &[String]| {
+            let part_built = row
+                .gun_xmodel
+                .as_deref()
+                .is_some_and(crate::is_codol_part_built);
+            let worn = gun.worn(chosen, part_built);
+            row.attachment_view_models = worn
+                .iter()
+                .filter(|part| has_view(&part.view_model))
+                .map(|part| part.view_model.clone())
+                .collect();
+            row.attachment_world_models = worn
+                .iter()
+                .filter(|part| !part.world_model.is_empty() && has_world(&part.world_model))
+                .map(|part| part.world_model.clone())
+                .collect();
+            worn.len() - row.attachment_view_models.len()
+        };
+        for (base, gun) in items.guns() {
+            let Some(&id) = self.registry.by_namespaced.get(&(ns, normalize_weapon_name(base))) else {
+                continue;
+            };
+            let row = &mut self.registry.rows[id as usize];
+            // A one-piece gun whose part-built body is loaded is built from
+            // parts, as CoD Online builds it.
+            if let Some((world, view)) = &gun.body
+                && !row.gun_xmodel.as_deref().is_some_and(crate::is_codol_part_built)
+                && has_view(view)
+                && std::env::var_os("JMOD_CODOL_ONE_PIECE_GUNS").is_none()
+            {
+                row.gun_xmodel = Some(view.clone());
+                if has_world(world) {
+                    row.world_model = Some(world.clone());
+                }
+                census.rebuilt += 1;
+            }
+            census.missing += dress(row, gun, &[]);
+            census.dressed += usize::from(!row.attachment_view_models.is_empty());
+        }
+        let families = crate::WeaponFamilies::build(&self.family_tables, &self.registry);
+        let mut prepared = Vec::new();
+        for (base_id, selection) in families.candidate_selections(ns) {
+            if selection.attachments.is_empty() {
+                continue;
+            }
+            let Some(family) = selection.family.as_ref().and_then(|key| families.family(key)) else {
+                continue;
+            };
+            let Some(gun) = items.gun(&family.key.base) else {
+                continue;
+            };
+            let attachments = families.normalize(ns, &selection.attachments);
+            let mut row = self.registry.rows[base_id as usize].clone();
+            row.name = families.configuration_name(family, &attachments);
+            census.missing += dress(&mut row, gun, &attachments);
+            row.prepared_attachments = attachments.clone();
+            prepared.push((
+                base_id,
+                crate::WeaponSelection {
+                    attachments,
+                    ..selection
+                },
+                row,
+            ));
+        }
+        census.prepared = prepared.len();
+        for (base_id, selection, row) in prepared {
+            self.registry
+                .configurations
+                .insert(selection, self.registry.rows.len() as u32);
+            let slots = self
+                .combat_slots
+                .get(base_id as usize)
+                .copied()
+                .unwrap_or_default();
+            self.combat_slots
+                .resize(self.registry.rows.len(), CombatFxSlots::default());
+            self.combat_slots.push(slots);
+            self.registry.rows.push(row);
         }
         self.registry.rebuild_name_maps();
         self.registry.revision = mint_weapon_revision();
@@ -9998,11 +10133,13 @@ impl WeaponRegistry {
             return None;
         }
         let gun = row.gun_xmodel.as_deref()?.trim_start_matches(',');
+        // A gun with parts chosen (`m4+red_reflex`) hides as its bare gun.
+        let base = row.name.split('+').next().unwrap_or(&row.name);
         self.rows
             .iter()
             .find(|mw2| {
                 mw2.namespace == crate::AssetNamespace::Iw4
-                    && mw2.name == row.name
+                    && mw2.name == base
                     && mw2.gun_xmodel.as_deref() == Some(gun)
             })
             .map(|mw2| mw2.hide_tags.as_slice())
@@ -10915,6 +11052,10 @@ impl crate::weapon_families::FamilyContent for WeaponRegistry {
 
     fn hud_image(&self, id: u32) -> Option<String> {
         self.menu_icon_of(id)
+    }
+
+    fn gun_model(&self, id: u32) -> Option<String> {
+        self.gun_xmodel_of(id).map(str::to_owned)
     }
 
     fn admission(&self, id: u32) -> Result<(), crate::ConfigurationRefusal> {

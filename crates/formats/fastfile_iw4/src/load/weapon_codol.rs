@@ -555,10 +555,77 @@ fn first_unmapped_pointer(s: &ZoneStream<'_>, p: Ptr) -> Result<Option<usize>> {
 /// net constant strings and marketplace data.
 pub const CODOL_WEAPON_ATTACH: u32 = 43;
 
+/// One override of a CoD Online weapon attachment: the weapon record field
+/// (CoD Online's layout), how the value applies, and the value as text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CodolAttachOverride<'a> {
+    pub field: u32,
+    pub kind: u32,
+    pub value: &'a str,
+}
+
+/// A CoD Online weapon attachment (asset type 43) as loaded in zone memory:
+/// a name and the weapon fields it changes.
+pub struct CodolAttachment<'a, 'z> {
+    stream: &'a ZoneStream<'z>,
+    header: Ptr,
+    list: Option<Ptr>,
+    count: usize,
+}
+
+impl<'a> CodolAttachment<'a, '_> {
+    const OVERRIDE: usize = 12;
+
+    fn text(&self, p: Ptr, field: usize) -> &'a str {
+        match self.stream.ptr_at(p, field) {
+            Ok(ZonePtr::Offset(q)) => self.stream.cstr(self.stream.resolve_alias(q)).unwrap_or(""),
+            _ => "",
+        }
+    }
+
+    pub fn name(&self) -> &'a str {
+        self.text(self.header, 0)
+    }
+
+    pub fn len(&self) -> usize {
+        self.count
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    pub fn get(&self, i: usize) -> Option<CodolAttachOverride<'a>> {
+        let list = self.list.filter(|_| i < self.count)?;
+        let at = i * Self::OVERRIDE;
+        Some(CodolAttachOverride {
+            field: self.stream.u32_at(list, at).ok()?,
+            kind: self.stream.u32_at(list, at + 4).ok()?,
+            value: self.text(list, at + 8),
+        })
+    }
+
+    pub fn overrides(&self) -> impl Iterator<Item = CodolAttachOverride<'a>> + '_ {
+        (0..self.count).filter_map(|i| self.get(i))
+    }
+}
+
 /// Loads one of CoD Online's own asset types (`type_id` from its asset
 /// directory) from its table slot. Returns `Ok(false)` for a type with no
 /// loader yet.
 pub fn load_codol_asset_at(s: &mut ZoneStream<'_>, type_id: u32, slot: Ptr) -> Result<bool> {
+    load_codol_asset_with(s, type_id, slot, &mut |_| {})
+}
+
+/// [`load_codol_asset_at`], handing each weapon attachment read to `found`.
+/// An attachment that is only a reference to one loaded earlier is not
+/// handed on.
+pub fn load_codol_asset_with(
+    s: &mut ZoneStream<'_>,
+    type_id: u32,
+    slot: Ptr,
+    found: &mut dyn FnMut(&CodolAttachment<'_, '_>),
+) -> Result<bool> {
     let pointer = s.ptr_at(slot, 0)?;
     if !matches!(pointer, ZonePtr::Following | ZonePtr::Insert) {
         if let ZonePtr::Offset(target) = pointer {
@@ -570,7 +637,16 @@ pub fn load_codol_asset_at(s: &mut ZoneStream<'_>, type_id: u32, slot: Ptr) -> R
     let result = match type_id {
         CODOL_WEAPON_ATTACH => {
             s.begin_body_with_insert(slot)?;
-            load_weapon_attach(s).map(|()| true)
+            load_weapon_attach(s).map(|(header, list, count)| {
+                let stream: &ZoneStream<'_> = s;
+                found(&CodolAttachment {
+                    stream,
+                    header,
+                    list,
+                    count,
+                });
+                true
+            })
         }
         _ => Ok(false),
     };
@@ -581,17 +657,19 @@ pub fn load_codol_asset_at(s: &mut ZoneStream<'_>, type_id: u32, slot: Ptr) -> R
 /// A weapon attachment: a name and a list of 12-byte overrides (weapon
 /// field, kind, value); every inline value is a string, such as
 /// `[=] 1.25`, `[r] <w> <w>_reflex` or a sound name.
-fn load_weapon_attach(s: &mut ZoneStream<'_>) -> Result<()> {
+fn load_weapon_attach(s: &mut ZoneStream<'_>) -> Result<(Ptr, Option<Ptr>, usize)> {
     const ATTACH: usize = 12;
     const OVERRIDE: usize = 12;
     let p = s.alloc_load(4, ATTACH)?;
     let count = s.u32_at(p, 4)? as usize;
     s.push(XFILE_BLOCK_VIRTUAL)?;
     follow_name(s, p, 0)?;
-    if let Some(list) = s.follow_array(p, 8, 4, OVERRIDE, count)? {
+    let list = s.follow_array(p, 8, 4, OVERRIDE, count)?;
+    if let Some(list) = list {
         for i in 0..count {
             follow_name(s, list, i * OVERRIDE + 8)?;
         }
     }
-    s.pop()
+    s.pop()?;
+    Ok((p, list, count))
 }

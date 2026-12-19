@@ -419,7 +419,9 @@ pub use playeranim_parse::{
 pub use plugin::AssetPlugin;
 
 pub use asset_game::{
-    AttachmentChoice, AttachmentOption, ConfigurationRefusal, FamilyKey, FamilySlot, LoadoutRules,
+    AttachmentChoice, AttachmentOption, CodolGunItems, CodolItemTables, CodolPart, CodolSlot,
+    ConfigurationRefusal, FamilyKey, FamilySlot, LoadoutRules, codol_part_caption,
+    is_codol_item_table, is_codol_part_built,
     ResolvedConfiguration, WeaponFamilies, WeaponFamily, WeaponSelection, attachment_withheld,
     extra_weapon_caption, extra_weapon_group, is_t5_extra_weapon, not_a_loadout_choice,
 };

@@ -47,6 +47,12 @@ pub trait AssetSink {
         ty: AssetType,
         slot: Ptr,
     ) -> Result<()>;
+
+    /// A CoD Online weapon attachment (its own asset type, 43), read past
+    /// in the asset table. Ignored unless a sink wants them.
+    fn codol_attachment(&mut self, attachment: &crate::CodolAttachment<'_, '_>) {
+        let _ = attachment;
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -142,7 +148,7 @@ pub fn load_zone(s: &mut ZoneStream<'_>, sink: &mut dyn AssetSink) -> Result<Ass
             // CoD Online's own asset types (weapon attachments) have no MW2
             // counterpart: they are read past here, unseen by the sink.
             Err(ZoneError::UnknownAssetType(raw)) if s.is_codol() => {
-                if crate::load_codol_asset_at(s, raw, slot)? {
+                if crate::load_codol_asset_with(s, raw, slot, &mut |a| sink.codol_attachment(a))? {
                     continue;
                 }
                 return Err(ZoneError::UnknownAssetType(raw));

@@ -161,6 +161,53 @@ Guns checked in game on `mp_rust_long`: AK-47, M4 and SPAS-12 draw and
 animate. `usp_mp` does not equip: it names `wea_usp_usp_blk_vmgun`, one of
 CoD Online's newer `wea_*` view models, which is not loaded.
 
+### Gun parts and attachments (2026-12-19)
+
+CoD Online builds its guns from parts, set out in string tables of
+`common_gametype_mp` (the `codol_attach_dump` example of `assets` prints
+them: `codol_attach_dump <zone.ff> coweapitems`):
+
+- `mp/coweapitemswea.csv`: 54 guns, each with its slot (primary or
+  secondary) and, from column 10, part slots as (slot, starting part, `y`
+  when the gun has one) triples. Slots: `muz` muzzle, `sto` stock, `gri`
+  grip, `rai` rail, `bas` under-barrel (grips, launchers, shotguns,
+  lasers), `sco` optic, `hbs` heartbeat, `mag` magazine, `sra` side rail,
+  `iro` iron sights, `cqc`, `bip` bipod.
+- `mp/coweapitems/<slot>.csv`: part, gun, camo, world model, first-person
+  model, gun tag. Each part model's root bone is that tag (`tag_clip`,
+  `tag_ironsight`...), so `plan_fpv_mounts` hangs it there unchanged.
+- `mp/coweapmodels/<gun>.csv`: the gun's bare body per camo
+  (`wea_<gun>_<gun>_blk`). The weapon records of 8 guns name it; the other
+  46 name MW2-style one-piece models with their parts built in.
+- `mp/coweapitems<slot>.csv` (no slash): part names, icons and stats keys.
+
+jmod reads the tables (`asset_game::CodolItemTables`, captured with the
+class tables) and in `WeaponBuild::prepare_codol_configurations`:
+
+- moves every gun whose body is loaded onto it (38 one-piece guns;
+  `JMOD_CODOL_ONE_PIECE_GUNS=1` keeps the one-piece models) and dresses it
+  in its slots' starting parts (39 guns);
+- makes a row per offered part and per pair from different slots (1423),
+  named `<gun>+<part>[+<part>]` since part names hold underscores
+  (`ak47+muz_silencerakm+red_ak`; `give codol:<that>` works).
+
+Create-a-Class lists CoD Online's guns from these families (38 primaries,
+14 secondaries) with their parts as attachments, at most one per slot and
+two per gun; part names read in English (`codol_part_caption`). Parts
+whose first-person model is not in the zone (about half the table rows,
+DLC optics and launchers among them) are not offered.
+
+Attachment assets (type 43) are read (`fastfile_iw4::CodolAttachment`,
+`AssetSink::codol_attachment`) but not applied: they change stats, sounds
+(silenced fire), ADS animations and sight bones (`tag_up`/`tag_down` of
+the iron sight part), and how a chosen part maps to one is not known yet.
+So parts are looks only: an optic does not move the aim point, a
+suppressor does not change the sound, a launcher does not fire.
+
+Checked in game on `mp_rust_long`: USP (iron sights, suppressor), M4
+(body and parts, reload, red dot and suppressor), SCAR (red dot), AK-47
+(side red dot). MW2's guns are unchanged.
+
 ### Sounds
 
 `snd_alias_t` is 108 bytes (MW2: 100): two more words after the flags (56),
@@ -261,13 +308,13 @@ every CoD Online gun was silent.
 ## Next steps
 
 2. **xmodelsurfs and structureddatadef** in the zones that still stop early.
-3. **Guns:** CoD Online's weapons load, equip and draw. 11 of 187 guns use
-   the newer part-built view models (`wea_<gun>_<gun>_blk_vmgun`, with
-   parts `mag_`, `sto_`, `gri_`, `rai_`... each ending `_vmgun`);
-   `asset_model::model_kind` counts `_vmgun` as first-person and `wea_` as a
-   world gun so their surfaces stream from the packs. Open: attachments
-   (type 43) and hiding for guns MW2 lacks; world guns and the RPG's rocket
-   are unchecked.
+3. **Guns:** CoD Online's weapons load, equip and draw, built from their
+   parts, and Create-a-Class offers their parts as attachments (see "Gun
+   parts and attachments"). Open: what the attachment assets (type 43) do
+   for a chosen part (aim point through optics, suppressed sound, stats,
+   launchers); world (third-person) parts, world guns and the RPG's
+   rocket are unchecked; one-piece guns borrowed MW2's hide lists, which
+   are now used only with `JMOD_CODOL_ONE_PIECE_GUNS=1`.
 4. **Sounds:** map sounds play; gun sounds play CoD Online's own aliases
    (`JMOD_AUDIO_TRACE=1` shows `codol:weap_ak47_fire_plr`).
 6. **mp_rust:** CoD Online's own Rust is `mp_rust_long`; the 165-asset

@@ -23,7 +23,8 @@ impl LoadoutRules {
     /// NX1 lets every gun carry two attachments, as if Bling were always on.
     pub fn for_namespace(self, namespace: AssetNamespace) -> Self {
         match namespace {
-            AssetNamespace::Nx1 => Self {
+            // CoD Online fills several part slots on every gun.
+            AssetNamespace::Nx1 | AssetNamespace::Codol => Self {
                 max_attachments: self.max_attachments.max(2),
             },
             _ => self,
@@ -391,6 +392,11 @@ pub(crate) trait FamilyContent {
     fn hud_image(&self, _id: u32) -> Option<String> {
         None
     }
+    /// The weapon's first-person gun model (CoD Online tells part-built
+    /// guns by it).
+    fn gun_model(&self, _id: u32) -> Option<String> {
+        None
+    }
 }
 
 /// COD4 attachments, named as the `{base}_{attachment}` weapon suffixes.
@@ -486,6 +492,7 @@ impl WeaponFamilies {
         for namespace in [AssetNamespace::Iw3, AssetNamespace::T4, AssetNamespace::Iw4, AssetNamespace::Iw5, AssetNamespace::T6] {
             out.synthesize_extras(namespace, content);
         }
+        out.read_codol_items(tables, content);
         out.describe_registry(content);
         for family in &out.families {
             let key = family.key.asset_key();
@@ -683,6 +690,103 @@ impl WeaponFamilies {
         for (id, name) in names {
             self.push_extra(namespace, id, &name, content);
         }
+    }
+
+    /// CoD Online's guns, from its gun part tables ([`crate::CodolItemTables`]):
+    /// a family per gun, its parts as attachments, at most one per slot.
+    fn read_codol_items(
+        &mut self,
+        tables: &[(AssetNamespace, CapturedStringTable)],
+        content: &impl FamilyContent,
+    ) {
+        use CacAuthoredCategory as C;
+        let namespace = AssetNamespace::Codol;
+        let items = crate::CodolItemTables::read(tables);
+        if items.is_empty() {
+            return;
+        }
+        let mut known = NamespaceTables::default();
+        let mut by_slot: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (base, gun) in items.guns() {
+            let key = FamilyKey::new(namespace, base);
+            if self.by_key.contains_key(&key) {
+                continue;
+            }
+            let id = content.lookup(namespace, base);
+            let facts = id.and_then(|id| content.class_facts(id));
+            let part_built = id
+                .and_then(|id| content.gun_model(id))
+                .is_some_and(|model| crate::is_codol_part_built(&model));
+            let mut attachments = Vec::new();
+            for part in gun.offered(part_built) {
+                let order = known.attachments.len() as u32;
+                let choice = known
+                    .attachments
+                    .entry(part.item.clone())
+                    .or_insert_with(|| AttachmentChoice {
+                        name: part.item.clone(),
+                        point: part.slot.clone(),
+                        caption_key: String::new(),
+                        icon: String::new(),
+                        desc_key: String::new(),
+                        order,
+                    })
+                    .clone();
+                let slot = by_slot.entry(part.slot.clone()).or_default();
+                if !slot.contains(&part.item) {
+                    slot.push(part.item.clone());
+                }
+                attachments.push(choice);
+            }
+            let category = facts.as_ref().and_then(|(weap_class, _, _)| match weap_class {
+                0 => Some(C::Assault),
+                1 => Some(C::Sniper),
+                2 => Some(C::Lmg),
+                3 => Some(C::Smg),
+                4 => Some(C::Shotgun),
+                5 => Some(C::Pistol),
+                7 => Some(C::Projectile),
+                _ => None,
+            });
+            let slot = if gun.secondary {
+                FamilySlot::Secondary
+            } else {
+                FamilySlot::Primary
+            };
+            match id {
+                None => self.excluded.push((
+                    key.asset_key(),
+                    format!("`{base}_mp` is not in the loaded content"),
+                )),
+                Some(id) if let Err(refusal) = content.admission(id) => {
+                    self.excluded.push((key.asset_key(), refusal.to_string()))
+                }
+                Some(_) => {}
+            }
+            self.by_key.insert(key.clone(), self.families.len());
+            self.families.push(WeaponFamily {
+                key,
+                item_group: String::new(),
+                category,
+                slot,
+                display_key: facts.map(|(_, _, display)| display).unwrap_or_default(),
+                image: id
+                    .and_then(|id| content.hud_image(id))
+                    .map(|image| format!("{}:material/{image}", namespace.as_str()))
+                    .unwrap_or_default(),
+                base: id,
+                attachments,
+            });
+        }
+        // A slot holds one part.
+        for parts in by_slot.values() {
+            for (i, a) in parts.iter().enumerate() {
+                for b in &parts[i + 1..] {
+                    known.forbidden.insert(ordered_pair(a, b));
+                }
+            }
+        }
+        self.tables.insert(namespace, known);
     }
 
     fn push_extra(&mut self, namespace: AssetNamespace, id: u32, name: &str, content: &impl FamilyContent) {
@@ -888,8 +992,13 @@ impl WeaponFamilies {
         if family.key.namespace == AssetNamespace::T5 && name == format!("{}dw", family.key.base) {
             return Some(vec!["dw".to_owned()]);
         }
-        let rest = name.strip_prefix(&family.key.base)?.strip_prefix('_')?;
-        let parts: Vec<String> = rest.split('_').map(str::to_owned).collect();
+        let separator = if family.key.namespace == AssetNamespace::Codol {
+            '+'
+        } else {
+            '_'
+        };
+        let rest = name.strip_prefix(&family.key.base)?.strip_prefix(separator)?;
+        let parts: Vec<String> = rest.split(separator).map(str::to_owned).collect();
         if parts.is_empty()
             || !parts
                 .iter()
@@ -933,6 +1042,10 @@ impl WeaponFamilies {
         // any other attachment.
         if family.key.namespace == AssetNamespace::T5 && attachments == ["dw"] {
             return format!("{}dw", family.key.base);
+        }
+        // CoD Online's part names hold underscores (`muz_silencerpst`).
+        if family.key.namespace == AssetNamespace::Codol {
+            return format!("{}+{}", family.key.base, attachments.join("+"));
         }
         format!("{}_{}", family.key.base, attachments.join("_"))
     }

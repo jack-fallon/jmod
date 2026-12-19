@@ -729,6 +729,8 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     common_report.extend(codol.report);
     let codol_weapon_n = codol.weapons.len();
     weapons.absorb(codol.weapons);
+    // CoD Online's gun part tables, for its guns' parts and attachments.
+    let codol_tables = codol.cac_tables;
     let codol_fpv_added = fpv_meshes.absorb(codol.fpv);
     let codol_world_added = world_weapons.absorb(codol.world_weapons);
     let codol_xanim_added = xanims.absorb(codol.xanims);
@@ -932,11 +934,26 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
             .flatten()
             .map(|table| (crate::AssetNamespace::Nx1, table)),
     )
+    .chain(
+        codol_tables
+            .into_iter()
+            .map(|table| (crate::AssetNamespace::Codol, table)),
+    )
     .collect();
 
     weapons.set_family_tables(cac_tables.clone());
     let iw5_prepared = weapons.prepare_iw5_configurations();
     let t6_prepared = weapons.prepare_t6_configurations();
+    let codol_prepared = weapons.prepare_codol_configurations(
+        |name| fpv_meshes.contains(crate::AssetNamespace::Codol, name),
+        |name| world_weapons.contains(crate::AssetNamespace::Codol, name),
+    );
+    if codol_prepared.dressed + codol_prepared.prepared > 0 {
+        common_report.push(format!(
+            "CoD Online parts: {} part-built guns dressed ({} moved off one-piece models), {} configurations, {} parts without a model",
+            codol_prepared.dressed, codol_prepared.rebuilt, codol_prepared.prepared, codol_prepared.missing
+        ));
+    }
     common_report.push(format!(
         "T6 configurations: prepared={} refused={}",
         t6_prepared.prepared, t6_prepared.refused

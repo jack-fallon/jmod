@@ -22,7 +22,10 @@ pub use envelope::{
     MAGIC_AUTH_HEADER, MAGIC_IW4X, MAGIC_SIGNED, MAGIC_UNSIGNED, Signing, ZONE_VERSION_PC,
     decode_iw4x_stream, parse_file_header,
 };
-pub use load::weapon_codol::{CODOL_WEAPON_ATTACH, load_codol_asset_at};
+pub use load::weapon_codol::{
+    CODOL_WEAPON_ATTACH, CodolAttachOverride, CodolAttachment, load_codol_asset_at,
+    load_codol_asset_with,
+};
 pub use load::{
     AssetLinkSink, FontCapture, GlyphCapture, MenuDefCapture, MenuItemLayout, MenuRectCapture,
     MenuScriptKind, load_asset_at, load_asset_at_observed, load_asset_at_with, load_asset_body,

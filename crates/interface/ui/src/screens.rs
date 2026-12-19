@@ -3312,6 +3312,10 @@ impl<'a> CacTables<'a> {
                 },
             );
         }
+        // CoD Online names its gun parts in text jmod does not read.
+        if let Some(item) = key.strip_prefix("jmod_codol_part:") {
+            return Some(assets::codol_part_caption(item));
+        }
         // NX1's perk names are the classes' in Future Warfare only.
         assets::nx1_perk_text(key)
             .filter(|_| diag::edition::is_future_warfare())

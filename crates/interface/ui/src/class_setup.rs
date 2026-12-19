@@ -384,7 +384,11 @@ impl ClassLoadoutCatalog {
                     attachment_preview_key(&key, &choice.name),
                     assets::CacWeaponPreview {
                         reference: choice.name.clone(),
-                        name_key: format!("@{}", choice.caption_key),
+                        name_key: if family.key.namespace == assets::AssetNamespace::Codol {
+                            format!("@jmod_codol_part:{}", choice.name)
+                        } else {
+                            format!("@{}", choice.caption_key)
+                        },
                         image: image(family.key.namespace, &choice.icon),
                         desc_key: format!("@{}", choice.desc_key),
                         bars: Vec::new(),
