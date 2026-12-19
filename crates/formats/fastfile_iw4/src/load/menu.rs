@@ -206,9 +206,25 @@ pub(super) fn load_menu_list(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSi
     s.pop()
 }
 
+/// CoD Online's Statement (x86) is 20 bytes, MW2's 24; entry count,
+/// entries and supporting data keep MW2's offsets (0, 4, 8).
+const CODOL_STATEMENT: usize = 20;
+
+/// A menuDef field's x86 offset in this zone from MW2's. CoD Online's
+/// menuDef (400 bytes, as MW2's) has 4 more bytes before the item count, so
+/// MW2's fields from 172 (item count) through 280 (items) sit 4 later.
+/// Measured on common_mp's menus.
+fn menu_field(s: &ZoneStream<'_>, mw2: usize) -> usize {
+    if s.is_codol() && (172..=280).contains(&mw2) {
+        mw2 + 4
+    } else {
+        mw2
+    }
+}
+
 pub(super) fn load_menu(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -> Result<()> {
     let p = s.alloc_load(4, s.layout(sz::MENU_DEF, 488))?;
-    let item_count = s.i32_at(p, s.layout(172, 188))? as usize;
+    let item_count = s.i32_at(p, s.layout(menu_field(s, 172), 188))? as usize;
 
     s.push(XFILE_BLOCK_VIRTUAL)?;
 
@@ -219,12 +235,12 @@ pub(super) fn load_menu(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -
             buf: &mut dvar_buf,
             used: 0,
         };
-        if s.begin_body(p.at(s.layout(396, 480)))? {
+        if s.begin_body(p.at(s.layout(menu_field(s, 396), 480)))? {
             let support = load_expression_supporting_data(s, &mut cache)?;
-            s.fixup_slot(p.at(s.layout(396, 480)), support)?;
+            s.fixup_slot(p.at(s.layout(menu_field(s, 396), 480)), support)?;
         }
 
-        if let ZonePtr::Offset(support) = s.ptr_at(p, s.layout(396, 480))? {
+        if let ZonePtr::Offset(support) = s.ptr_at(p, s.layout(menu_field(s, 396), 480))? {
             dump_static_dvars(s, s.resolve_alias(support), &mut dump)?;
         }
         dump.used
@@ -253,27 +269,27 @@ pub(super) fn load_menu(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -
             s,
             links,
             p,
-            s.layout(field, 224 + (field - 204) * 2),
+            s.layout(menu_field(s, field), 224 + (field - 204) * 2),
             menu_name,
             "",
             kind,
             &mut cache,
         )?;
     }
-    if s.begin_body(p.at(s.layout(220, 256)))? {
+    if s.begin_body(p.at(s.layout(menu_field(s, 220), 256)))? {
         load_item_key_handler(s, links, menu_name, &mut cache)?;
     }
     let mut vis_buf = [0u8; ITEM_STATEMENT_DUMP];
     let mut vis_dump = "";
-    if s.begin_body(p.at(s.layout(224, 264)))? {
+    if s.begin_body(p.at(s.layout(menu_field(s, 224), 264)))? {
         vis_dump = dump_item_statement(s, &mut vis_buf, &mut cache)?;
     }
-    s.follow_string(p, s.layout(228, 272))?;
-    s.follow_string(p, s.layout(232, 280))?;
+    s.follow_string(p, s.layout(menu_field(s, 228), 272))?;
+    s.follow_string(p, s.layout(menu_field(s, 232), 280))?;
     let rect = read_rect(s, p, s.layout(4, 8))?;
     links.capture_menu_def(&MenuDefCapture {
         name: menu_name,
-        sound_name: string_at(s, p, s.layout(232, 280)),
+        sound_name: string_at(s, p, s.layout(menu_field(s, 232), 280)),
         window_background,
         expr_dvars,
         fullscreen,
@@ -284,7 +300,7 @@ pub(super) fn load_menu(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -
         links.capture_menu_visible_exp(menu_name, vis_dump)?;
     }
     for field in [256, 260, 264, 268] {
-        if s.begin_body(p.at(s.layout(field, 312 + (field - 256) * 2)))? {
+        if s.begin_body(p.at(s.layout(menu_field(s, field), 312 + (field - 256) * 2)))? {
             let mut buf = [0u8; ITEM_STATEMENT_DUMP];
             let dump = dump_item_statement(s, &mut buf, &mut cache)?;
             let key = ((field - 256) / 4) as u32;
@@ -292,12 +308,12 @@ pub(super) fn load_menu(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -
         }
     }
     for field in [272, 276] {
-        if s.begin_body(p.at(s.layout(field, 312 + (field - 256) * 2)))? {
+        if s.begin_body(p.at(s.layout(menu_field(s, field), 312 + (field - 256) * 2)))? {
             load_statement(s, &mut cache)?;
         }
     }
 
-    if s.begin_body(p.at(s.layout(280, 360)))? {
+    if s.begin_body(p.at(s.layout(menu_field(s, 280), 360)))? {
         let arr = s.alloc_load(4, s.pointer_bytes() * item_count)?;
         for i in 0..item_count {
             if s.begin_body(arr.at(i * s.pointer_bytes()))? {
@@ -580,7 +596,7 @@ fn load_statement_rec(
     const VAL_STRING: u8 = 2;
     const VAL_FUNCTION: u8 = 3;
 
-    let p = s.alloc_load(4, s.layout(sz::STATEMENT, 48))?;
+    let p = s.alloc_load(4, s.layout3(sz::STATEMENT, 48, CODOL_STATEMENT))?;
     let num_entries = s.i32_at(p, 0)? as usize;
 
     if let Some(arr) = s.follow_array(

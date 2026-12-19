@@ -100,10 +100,15 @@ as a sprite, which is unchecked. Vehicles: MW2's VehicleDef with every field
 from byte 400 on 8 bytes earlier (788 bytes; turret weapon 404, surface
 sounds 572..692).
 
-Survey (`codol_iw4_probe` over the install): 178 of 195 zones and all 61 MP
-map zones read to the end. Open (where the other 17 stop): standalone
-**xmodelsurfs** (7), **menufile/menu** (9, including common_mp at asset
-1506), one zombies **weapon**. Fields jmod's *consumers* read from loaded
+Menus: CoD Online's menuDef has 4 more bytes before the item count (MW2's
+fields 172..280 sit 4 later; the window and the item list's itemDefs are
+MW2's), and its Statement is 20 bytes (MW2: 24; count, entries and
+supporting data at MW2's offsets). common_mp now reads to the end with every
+block's size matching its header.
+
+Survey (`codol_iw4_probe` over the install): 184 of 195 zones and all 61 MP
+map zones read to the end. Open (where the other 11 stop): standalone
+**xmodelsurfs** (8), **structureddatadef** (2), one zombies **weapon**. Fields jmod's *consumers* read from loaded
 headers (sound rates, image sizes, fx element fields, xmodel bits) still
 use MW2 offsets: rendering CoD Online assets needs those checkers too.
 
@@ -160,9 +165,9 @@ use MW2 offsets: rendering CoD Online assets needs those checkers too.
 
 ## Next steps
 
-2. **xmodelsurfs and menus** in the zones that still stop early.
-3. **common_mp** stops at asset 1506 (menufile), so CoD Online's own guns and
-   sounds are not in a match yet; MW2's are used.
+2. **xmodelsurfs and structureddatadef** in the zones that still stop early.
+3. **common_mp** reads fully now, but a match still uses MW2's guns and
+   sounds: wiring CoD Online's own weapons into the weapon catalog is next.
 4. **Sounds:** `iw_sound_*` packs and the zone sound walk.
 5. **Menu look:** today it is jmod's menu with CoD Online's map list.
 
