@@ -172,8 +172,7 @@ static BOOL isNX1Folder(NSString *folder) {
 // CoD Online maps the game cannot read yet (asset_transport's
 // codol::UNREADABLE_MP_MAPS): left out of the list.
 static BOOL codOnlineUnreadable(NSString *stem) {
-    return [@[@"mp_cargoship_sh", @"mp_firingrange", @"mp_killhouse_sh", @"mp_nuked", @"mp_radiation_sh",
-              @"mp_shipment_long", @"mp_village"] containsObject:stem];
+    return [@[] containsObject:stem];
 }
 
 // A CoD Online install: its client beside client_shipRetail. Kept in the

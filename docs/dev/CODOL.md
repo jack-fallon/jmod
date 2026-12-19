@@ -93,15 +93,19 @@ then `count` 12-byte overrides (weapon record field, kind, value). Every
 inline value is text, such as `[=] 1.25`, `[+] -150`, `[r] <w> <w>_reflex` or
 a sound or material name.
 
-Open (where the 36 other zones stop): **vehicle** (10, including
-mp_cargoship_sh and mp_killhouse_sh), more **fx** element cases (9:
-mp_firingrange, mp_nuked, mp_radiation_sh, mp_shipment_long, mp_village and
-zm_factory, zm_sumpf, zm_theater), standalone **xmodelsurfs** (7),
-**menufile/menu** (9), **localize** (1). New element types 3 and 4
-are read as sprites, which is unchecked. Fields jmod's *consumers* read
-from loaded headers (sound rates, image sizes, fx element fields, xmodel
-bits) still use MW2 offsets: rendering CoD Online assets needs those
-checkers too.
+Effects: CoD Online's FxElemDef is 8 bytes longer and its last field (256)
+is an effect name, streamed when set (seen on its new element type 4, e.g.
+`dst_electronics_sparks_lg`). Element types 3 and 4 are new; 3 is still read
+as a sprite, which is unchecked. Vehicles: MW2's VehicleDef with every field
+from byte 400 on 8 bytes earlier (788 bytes; turret weapon 404, surface
+sounds 572..692).
+
+Survey (`codol_iw4_probe` over the install): 178 of 195 zones and all 61 MP
+map zones read to the end. Open (where the other 17 stop): standalone
+**xmodelsurfs** (7), **menufile/menu** (9, including common_mp at asset
+1506), one zombies **weapon**. Fields jmod's *consumers* read from loaded
+headers (sound rates, image sizes, fx element fields, xmodel bits) still
+use MW2 offsets: rendering CoD Online assets needs those checkers too.
 
 ## What the formats are
 
@@ -148,17 +152,15 @@ checkers too.
   rest are models kept in common_mp, which stops early). The props are in
   the map zone; readers take CoD Online's surface offsets from
   `ZoneStream::xsurface_layout()`.
-  `codol::UNREADABLE_MP_MAPS` hides 7 maps whose zone stops at an effect
-  (cargoship_sh, firingrange, killhouse_sh, nuked, radiation_sh,
-  shipment_long, village); the launcher keeps the same list.
+  Every MP map is listed; `codol::UNREADABLE_MP_MAPS` (empty, kept in step
+  with the launcher) can hide one that stops early.
 - **Check a map headless:** `cargo run --release -p assets --example codol_match -- <install> <map>`
   (or `--mw2-dir <mw2 zone.ff>` for the MW2 version), which prints the
   world/collision/spawn report and traces down from three spawns.
 
 ## Next steps
 
-2. **Effects:** the FX case behind the 7 hidden maps (all fail at an `fx`
-   asset, `InvalidWirePointer`), plus vehicles, xmodelsurfs and menus.
+2. **xmodelsurfs and menus** in the zones that still stop early.
 3. **common_mp** stops at asset 1506 (menufile), so CoD Online's own guns and
    sounds are not in a match yet; MW2's are used.
 4. **Sounds:** `iw_sound_*` packs and the zone sound walk.

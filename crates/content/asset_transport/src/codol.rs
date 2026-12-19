@@ -17,18 +17,10 @@ pub const ZONE_DIRS: [&str; 2] = ["client_shipRetail/patch", "client_shipRetail/
 /// The pack (`.iwd`) folder under the install.
 pub const MAIN_DIR: &str = "main";
 
-/// Multiplayer maps whose zone stops early in the MW2 loader (an effect
-/// laid out differently), so they are not listed. mac-launcher/launcher.m
-/// keeps the same list.
-pub const UNREADABLE_MP_MAPS: &[&str] = &[
-    "mp_cargoship_sh",
-    "mp_firingrange",
-    "mp_killhouse_sh",
-    "mp_nuked",
-    "mp_radiation_sh",
-    "mp_shipment_long",
-    "mp_village",
-];
+/// Multiplayer maps whose zone stops early in the MW2 loader, so they are
+/// not listed. Empty since effects and vehicles read (all 61 map zones read
+/// to the end); mac-launcher/launcher.m keeps the same list.
+pub const UNREADABLE_MP_MAPS: &[&str] = &[];
 
 /// The keys of one install's client.
 pub struct CodolKeys {

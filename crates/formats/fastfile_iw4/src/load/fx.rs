@@ -129,6 +129,11 @@ fn load_fx_elem_def(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink, p: Pt
     follow_name(s, p, s.layout(216, 232))?;
     follow_name(s, p, s.layout(220, 240))?;
     follow_name(s, p, s.layout(224, 248))?;
+    if s.is_codol() {
+        // CoD Online's extra element field: an effect name (seen on its new
+        // element type 4, e.g. "dst_electronics_sparks_lg").
+        follow_name(s, p, 256)?;
+    }
 
     match elem_type {
         fx_elem::TRAIL => {
