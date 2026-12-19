@@ -1613,7 +1613,8 @@ impl<'a> ZoneStream<'a> {
             verts: self.layout3(28, 40, 32),
             vert_list_count: self.layout3(32, 48, 40),
             vert_list: self.layout3(36, 56, 44),
-            part_bits: self.layout3(40, 64, 48),
+            // CoD Online has one more word after the vertex lists.
+            part_bits: self.layout3(40, 64, 52),
         }
     }
 

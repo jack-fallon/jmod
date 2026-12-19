@@ -13,6 +13,9 @@ use std::sync::Mutex;
 
 use fastfile_codol::{AssetType as CodolType, parse_image};
 
+#[path = "common/bone_dump.rs"]
+mod bone_dump;
+
 /// The last allocations, printed when an asset fails.
 static TRACE: Mutex<Vec<(usize, usize, usize)>> = Mutex::new(Vec::new());
 /// Every allocation start, per block, and back references that hit none.
@@ -76,6 +79,10 @@ fn trace(block: usize, cursor: usize, size: usize, pos: usize) {
     if size == usize::MAX {
         INSERTS.lock().unwrap().push(pos);
         return;
+    }
+    // `WEAP_AT=1`: where each CoD Online weapon record starts in the zone.
+    if size == 3068 && std::env::var_os("WEAP_AT").is_some() {
+        println!("WEAPAT {cursor}");
     }
     if std::env::var("PROBE_ALLOCS")
         .ok()
@@ -545,29 +552,9 @@ struct NameSink {
     models: std::collections::HashMap<(u8, u32), fastfile_iw4::Ptr>,
     /// The zone's script strings, for `BONE_DUMP`.
     strings: fastfile_iw4::ScriptStrings,
+    strings_listed: bool,
 }
 
-/// `BONE_DUMP=<text>`: the bone names of every XModel and XAnim whose name
-/// contains the text.
-fn bone_dump_wanted(name: &str) -> bool {
-    std::env::var("BONE_DUMP").is_ok_and(|want| name.contains(&want))
-}
-
-fn print_bones(
-    s: &fastfile_iw4::ZoneStream<'_>,
-    strings: &fastfile_iw4::ScriptStrings,
-    label: &str,
-    names: Option<fastfile_iw4::Ptr>,
-    count: usize,
-) {
-    let bones: Vec<String> = (0..count)
-        .map(|i| {
-            let id = names.and_then(|p| s.u16_at(p, i * 2).ok()).unwrap_or(u16::MAX);
-            strings.get(s, id).unwrap_or("?").to_owned()
-        })
-        .collect();
-    println!("BONES {label} ({count}): {}", bones.join(" "));
-}
 
 impl NameSink {
     fn key(p: fastfile_iw4::Ptr) -> (u8, u32) {
@@ -590,12 +577,7 @@ impl fastfile_iw4::AssetLinkSink for NameSink {
         s: &fastfile_iw4::ZoneStream<'_>,
         g: fastfile_iw4::XAnimPartsGeometry,
     ) -> fastfile_iw4::Result<()> {
-        if let Some(name) = g.name.and_then(|n| s.cstr(n).ok())
-            && bone_dump_wanted(name)
-        {
-            let label = format!("xanim {name} frames={} counts={:?}", g.numframes, g.bone_count);
-            print_bones(s, &self.strings, &label, g.names, usize::from(g.bone_count[9]));
-        }
+        bone_dump::xanim(s, &self.strings, &g);
         Ok(())
     }
 
@@ -627,13 +609,21 @@ impl fastfile_iw4::AssetLinkSink for NameSink {
             Ok(ZonePtr::Offset(q)) => Some(s.resolve_alias(q)),
             _ => None,
         };
-        if ty == fastfile_iw4::AssetType::XModel
-            && let Some(g) = s.xmodel()
-            && let Some(name) = g.name.and_then(|n| s.cstr(n).ok())
-            && bone_dump_wanted(name)
+        if ty == fastfile_iw4::AssetType::XModel {
+            bone_dump::xmodel(s, &self.strings);
+        }
+        if std::env::var_os("STR_LIST").is_some() && !self.strings_listed {
+            self.strings_listed = true;
+            for i in 0..self.strings.count() {
+                println!("STR {i} {}", self.strings.get(s, i as u16).unwrap_or("?"));
+            }
+        }
+        if std::env::var_os("SHADER_DUMP").is_some()
+            && matches!(ty, fastfile_iw4::AssetType::PixelShader | fastfile_iw4::AssetType::VertexShader)
+            && let Some(g) = s.latest_shader()
         {
-            let label = format!("xmodel {name} roots={}", g.num_root_bones);
-            print_bones(s, &self.strings, &label, g.bone_names, g.num_bones);
+            let name = g.name.and_then(|n| s.cstr(n).ok()).unwrap_or("?");
+            println!("SHADER {ty:?} {name} words={} program={}", g.program_words, g.program.is_some());
         }
         let name = if ty == fastfile_iw4::AssetType::XModel {
             s.xmodel().and_then(|g| g.name).and_then(|n| s.cstr(n).ok().map(str::to_owned))

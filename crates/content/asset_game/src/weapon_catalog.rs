@@ -9983,6 +9983,26 @@ impl WeaponRegistry {
             .unwrap_or(&[])
     }
 
+    /// CoD Online's guns carry no hide list (its game hides the parts of
+    /// one combined gun model from the attachments chosen); a gun with
+    /// MW2's same-named weapon on the same view model borrows MW2's list,
+    /// so the plain gun shows no scope, sights or sensor.
+    pub fn codol_mw2_hide_tags_of(&self, index: u32) -> Option<&[String]> {
+        let row = self.rows.get(index as usize)?;
+        if row.namespace != crate::AssetNamespace::Codol || !row.hide_tags.is_empty() {
+            return None;
+        }
+        let gun = row.gun_xmodel.as_deref()?.trim_start_matches(',');
+        self.rows
+            .iter()
+            .find(|mw2| {
+                mw2.namespace == crate::AssetNamespace::Iw4
+                    && mw2.name == row.name
+                    && mw2.gun_xmodel.as_deref() == Some(gun)
+            })
+            .map(|mw2| mw2.hide_tags.as_slice())
+    }
+
     pub fn attachment_view_models_of(&self, index: u32) -> &[String] {
         self.rows
             .get(index as usize)

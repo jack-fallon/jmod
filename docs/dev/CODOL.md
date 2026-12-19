@@ -142,12 +142,24 @@ Pieces that live elsewhere:
 - **Images** are queued as a donor batch (`codol`), about 1.2 GB of CPU
   images for the whole zone: pruning to the guns' materials is open.
 
-**Open:** a CoD Online gun equips (ammo, HUD, materials resolved) but its
-view model draws wrong: only the right hand shows, low, and no gun, on
-every gun tried (AK-47 with streamed surfaces, M4 with in-zone ones), and
-with MW2's same-named animations too. MW2's AK in the same match is fine,
-so the gun model's skeleton or rig is the suspect (bones and animation
-names read correctly: `BONE_DUMP=<name>` in `codol_iw4_probe`).
+- **Shaders.** 443 of the zone's shaders are references with no program:
+  their bodies are in CoD Online's `code_post_gfx_mp` and `common_mp`, which
+  the walk reads first (about 100 ms) as the material seed, so the
+  references link by name. Without them every gun surface drew nothing.
+- **Hide lists.** CoD Online's weapon record has no hide-tag list (its game
+  hides parts of one combined gun model from the attachments chosen). A gun
+  whose MW2 namesake uses the same view model borrows MW2's list
+  (`codol_mw2_hide_tags_of`); others show every attachment for now.
+- **Dual wield.** MW2's `noDualWield` byte has no CoD Online source and is
+  set on every gun (none of the 187 is akimbo); left as copied, every gun
+  built a second, left-hand gun.
+
+An XSurface's part bits sit at 52 in CoD Online (one more word after the
+vertex lists), not 48.
+
+Guns checked in game on `mp_rust_long`: AK-47, M4 and SPAS-12 draw and
+animate. `usp_mp` does not equip: it names `wea_usp_usp_blk_vmgun`, one of
+CoD Online's newer `wea_*` view models, which is not loaded.
 
 ### Sounds
 
@@ -222,8 +234,9 @@ and `codol_bank` check a zone offline).
 ## Next steps
 
 2. **xmodelsurfs and structureddatadef** in the zones that still stop early.
-3. **Guns:** CoD Online's weapons load and equip; the view model's pose is
-   wrong (see Weapons, Open). World guns and the RPG's rocket are unchecked.
+3. **Guns:** CoD Online's weapons load, equip and draw. Open: guns on the
+   newer `wea_*_vmgun` view models (the USP), attachments (type 43) and
+   hiding for guns MW2 lacks; world guns and the RPG's rocket are unchecked.
 4. **Sounds:** map sounds play; gun sounds are unchecked.
 6. **mp_rust:** CoD Online's own Rust is `mp_rust_long`; the 165-asset
    `mp_rust.ff` shows MW2's Rust.

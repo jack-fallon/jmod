@@ -367,6 +367,8 @@ fn anim_source(mw2: usize) -> Option<usize> {
 
 const ANIM_SETS: usize = 0x80;
 const ANIM_SET: usize = 48 * 4;
+/// MW2's WeaponDef `noDualWield` flag.
+const NO_DUAL_WIELD: usize = 0x66b;
 /// Notetrack sound keys and values, rumble keys and values: 16 script
 /// strings each.
 const CODOL_NOTETRACKS: usize = 0x2bc;
@@ -486,6 +488,11 @@ fn translate(s: &mut ZoneStream<'_>, p: Ptr) -> Result<[u8; WEAPON]> {
     for &off in DEF_POINTERS {
         clear(DEF + off, source(DEF_RUNS, off));
     }
+    // MW2's noDualWield has no CoD Online field (it makes akimbo guns
+    // through attachments), and the byte copied there reads false: every
+    // gun has right- and left-hand clips, so jmod would build a second,
+    // left-hand gun for each.
+    out[DEF + NO_DUAL_WIELD] = 1;
     for (i, w) in out.chunks_exact(4).enumerate() {
         s.write_u32_at(p, 4 * i, u32::from_le_bytes([w[0], w[1], w[2], w[3]]))?;
     }

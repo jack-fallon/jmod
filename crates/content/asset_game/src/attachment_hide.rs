@@ -3,7 +3,10 @@ use anim_iw4::xmodel_no_scale_bit;
 use crate::weapon_catalog::WeaponRegistry;
 
 pub fn effective_hide_tags(registry: &WeaponRegistry, weapon_id: u32) -> Vec<String> {
-    let mut tags = registry.hide_tags_of(weapon_id).to_vec();
+    let mut tags = registry
+        .codol_mw2_hide_tags_of(weapon_id)
+        .unwrap_or(registry.hide_tags_of(weapon_id))
+        .to_vec();
     if registry.namespace_of(weapon_id) == Some(crate::AssetNamespace::Iw5) {
         let scoped = registry
             .iw5_configuration_of(weapon_id)

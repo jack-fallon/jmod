@@ -38,6 +38,7 @@ fn main() {
         let mut s = memory.stream(&image.bytes).unwrap();
         let mut sink = NameSink::default();
     let table = open_asset_table(&mut s).unwrap();
+        sink.strings = table.strings;
         let mut loaded = 0;
         let mut error = None;
         for i in 0..table.count() {
@@ -170,7 +171,11 @@ fn dump_record_ptrs(s: &fastfile_iw4::ZoneStream<'_>, sink: &NameSink, tag: &str
 struct NameSink {
     names: std::collections::HashMap<(u8, u32), String>,
     models: std::collections::HashMap<(u8, u32), fastfile_iw4::Ptr>,
+    strings: fastfile_iw4::ScriptStrings,
 }
+
+#[path = "../../../formats/fastfile_codol/examples/common/bone_dump.rs"]
+mod bone_dump;
 
 impl NameSink {
     fn key(p: fastfile_iw4::Ptr) -> (u8, u32) {
@@ -188,6 +193,15 @@ impl NameSink {
 }
 
 impl fastfile_iw4::AssetLinkSink for NameSink {
+    fn capture_xanim(
+        &mut self,
+        s: &fastfile_iw4::ZoneStream<'_>,
+        g: fastfile_iw4::XAnimPartsGeometry,
+    ) -> fastfile_iw4::Result<()> {
+        bone_dump::xanim(s, &self.strings, &g);
+        Ok(())
+    }
+
     fn remember_xmodel_name(
         &mut self,
         slot: fastfile_iw4::Ptr,
@@ -212,6 +226,9 @@ impl fastfile_iw4::AssetLinkSink for NameSink {
         insert_slot: Option<fastfile_iw4::Ptr>,
     ) -> fastfile_iw4::Result<()> {
         use fastfile_iw4::ZonePtr;
+        if ty == fastfile_iw4::AssetType::XModel {
+            bone_dump::xmodel(s, &self.strings);
+        }
         let body = match s.ptr_at(slot, 0) {
             Ok(ZonePtr::Offset(q)) => Some(s.resolve_alias(q)),
             _ => None,

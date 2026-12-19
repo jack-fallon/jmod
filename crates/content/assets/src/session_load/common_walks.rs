@@ -1457,30 +1457,56 @@ pub(super) fn walk_codol_weapon_bundle(
     if !diag::edition::is_cod_online() {
         return (crate::lane::CommonCensus::default(), None);
     }
-    let Some(path) = games_root_from_env().ok().and_then(|root| {
-        asset_transport::find_zone_file_version(
-            &root,
-            "common_gametype_mp",
-            asset_transport::zone_version(crate::ZoneGame::Codol),
-        )
-        .ok()
-        .map(|zone| zone.path)
-    }) else {
+    let find = |zone: &str| {
+        games_root_from_env().ok().and_then(|root| {
+            asset_transport::find_zone_file_version(
+                &root,
+                zone,
+                asset_transport::zone_version(crate::ZoneGame::Codol),
+            )
+            .ok()
+            .map(|zone| zone.path)
+        })
+    };
+    let Some(path) = find("common_gametype_mp") else {
         let census = crate::lane::CommonCensus {
             report: vec!["codol weapons: CoD Online not installed".into()],
             ..Default::default()
         };
         return (census, None);
     };
+    // Many of the weapon zone's shaders are references whose bodies live in
+    // CoD Online's `code_post_gfx_mp` and `common_mp`; walking their
+    // materials first lets those references link to real programs (without
+    // them the guns draw nothing).
+    let mut seed = MaterialCatalog::default();
+    let mut seed_report = Vec::new();
+    for zone in ["code_post_gfx_mp", "common_mp"] {
+        let Some(donor) = find(zone) else {
+            seed_report.push(format!("codol weapons: no {zone} for shaders"));
+            continue;
+        };
+        match open_zone_shared(&donor) {
+            Ok(image) => {
+                let started = std::time::Instant::now();
+                let census = lane(image.game).load_common_mp(&donor, &image, progress, false, seed);
+                seed = census.material_population;
+                seed_report.push(format!(
+                    "codol weapons: shader seed {zone} ({} shaders so far, {:.0}ms)",
+                    seed.shaders.len(),
+                    started.elapsed().as_secs_f64() * 1000.0
+                ));
+            }
+            Err(error) => {
+                seed_report.push(format!("codol weapons: open {}: {error}", donor.display()));
+            }
+        }
+    }
     match open_zone_shared(&path) {
         Ok(image) => {
-            let mut census = lane(image.game).load_common_mp(
-                &path,
-                &image,
-                progress,
-                true,
-                MaterialCatalog::default(),
-            );
+            let mut census =
+                lane(image.game).load_common_mp(&path, &image, progress, true, seed);
+            census.report.extend(seed_report);
             let job = load_jobs::open(JobKind::ImageDecode).namespace("codol");
             let images = hold_image_plan("CoD Online weapons", census.pending_images.take(), job)
                 .map(|held| held.enqueue(progress));
