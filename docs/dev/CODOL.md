@@ -142,7 +142,11 @@ checkers too.
   keeps its own settings in `jmod/CoD Online` like Future Warfare.
 - **Maps:** the menu lists 47 multiplayer maps. mp_rust and
   mp_crash_tropical load through the app with collision, every surface's
-  material, and textures from the encrypted packs (IWi v9 is read as v8).
+  material, textures from the encrypted packs (IWi v9 is read as v8) and
+  props: mp_rust 3513/3513 static models, mp_crash_tropical 6820/6851 (the
+  rest are models kept in common_mp, which stops early). The props are in
+  the map zone; readers take CoD Online's surface offsets from
+  `ZoneStream::xsurface_layout()`.
   `codol::UNREADABLE_MP_MAPS` hides 7 maps whose zone stops at an effect
   (cargoship_sh, firingrange, killhouse_sh, nuked, radiation_sh,
   shipment_long, village); the launcher keeps the same list.
@@ -152,8 +156,10 @@ checkers too.
 
 ## Next steps
 
-1. **Static models:** 0 of 3513 on mp_rust. They live in `iw_model_*` packs
-   (loose model format not worked out yet).
+1. **Distant scenery on mp_crash_tropical** draws with the pink
+   missing-texture pattern (hills and palm cards past the playable area).
+   Not tracked down yet: no prop surface lacks a material, and the sky
+   itself is a good cube map (from MW2's packs).
 2. **Effects:** the FX case behind the 7 hidden maps (all fail at an `fx`
    asset, `InvalidWirePointer`), plus vehicles, xmodelsurfs and menus.
 3. **common_mp** stops at asset 1506 (menufile), so CoD Online's own guns and

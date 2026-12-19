@@ -43,5 +43,6 @@ pub use zone::{
     WeaponSwayCapture, XAnimDeltaTransGeometry, XAnimPartsGeometry, XFILE_BLOCK_CALLBACK,
     XFILE_BLOCK_INDEX, XFILE_BLOCK_LARGE, XFILE_BLOCK_PHYSICAL, XFILE_BLOCK_RUNTIME,
     XFILE_BLOCK_TEMP, XFILE_BLOCK_VERTEX, XFILE_BLOCK_VIRTUAL, XFILE_HEADER_LEN, XModelGeometry,
-    ZoneError, ZoneHeader, ZonePtr, ZoneStream, block_is_aliasable, parse_zone_header,
+    XSurfaceLayout, ZoneError, ZoneHeader, ZonePtr, ZoneStream, block_is_aliasable,
+    parse_zone_header,
 };

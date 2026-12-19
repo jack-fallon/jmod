@@ -1,5 +1,20 @@
 use crate::{Iw4WireFormat, WirePointer};
 
+/// Byte offsets of an `XSurface`'s fields (MW2 x86, x64 or CoD Online).
+#[derive(Clone, Copy, Debug)]
+pub struct XSurfaceLayout {
+    pub stride: usize,
+    pub vert_count: usize,
+    pub tri_count: usize,
+    pub tri_indices: usize,
+    pub vert_info: usize,
+    pub verts: usize,
+    pub vert_list_count: usize,
+    pub vert_list: usize,
+    /// Six words of part bits.
+    pub part_bits: usize,
+}
+
 pub const MAX_XFILE_COUNT: usize = 8;
 
 pub const XFILE_BLOCK_TEMP: usize = 0;
@@ -1585,6 +1600,21 @@ impl<'a> ZoneStream<'a> {
 
     pub fn pointer_bytes(&self) -> usize {
         self.format.pointer_bytes()
+    }
+
+    /// Where an `XSurface`'s fields sit in this zone's layout.
+    pub fn xsurface_layout(&self) -> XSurfaceLayout {
+        XSurfaceLayout {
+            stride: self.layout3(64, 88, 84),
+            vert_count: self.layout3(2, 2, 4),
+            tri_count: self.layout3(4, 4, 6),
+            tri_indices: self.layout3(12, 16, 16),
+            vert_info: self.layout3(16, 24, 20),
+            verts: self.layout3(28, 40, 32),
+            vert_list_count: self.layout3(32, 48, 40),
+            vert_list: self.layout3(36, 56, 44),
+            part_bits: self.layout3(40, 64, 48),
+        }
     }
 
     pub fn layout(&self, x86: usize, x64: usize) -> usize {

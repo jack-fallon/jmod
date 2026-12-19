@@ -901,11 +901,12 @@ fn decode_iw4_xsurfaces(
     let mut total_triangles = 0usize;
     let handle_base = usize::from(surf_index);
     for surface_index in 0..surface_count {
-        let surface = surfaces.at(surface_index * stream.layout(sz::XSURFACE, 88));
-        let vertex_count = stream.u16_at(surface, 2)? as usize;
-        let tri_count = stream.u16_at(surface, 4)? as usize;
-        let vertices = resolved_ptr(stream, surface, stream.layout(28, 40))?;
-        let triangles = resolved_ptr(stream, surface, stream.layout(12, 16))?;
+        let layout = stream.xsurface_layout();
+        let surface = surfaces.at(surface_index * layout.stride);
+        let vertex_count = stream.u16_at(surface, layout.vert_count)? as usize;
+        let tri_count = stream.u16_at(surface, layout.tri_count)? as usize;
+        let vertices = resolved_ptr(stream, surface, layout.verts)?;
+        let triangles = resolved_ptr(stream, surface, layout.tri_indices)?;
 
         let mut positions = Vec::with_capacity(vertex_count);
         let mut normals = Vec::with_capacity(vertex_count);
@@ -970,8 +971,9 @@ fn decode_iw4_xsurfaces(
             material,
             packed_vertices,
             xsurface_plus_1: Some(stream.u8_at(surface, 1)?),
+            // CoD Online widened these to 32 bits.
             xsurface_base_index: stream.u16_at(surface, 8)?,
-            xsurface_vert_offset: stream.u16_at(surface, 10)?,
+            xsurface_vert_offset: stream.u16_at(surface, stream.layout3(10, 10, 12))?,
             collision: capture_iw4_xsurface_collision(stream, surface, surface_index, tri_count)?,
         });
     }
@@ -1375,11 +1377,12 @@ fn capture_iw4_xsurface_collision(
     surface_index: usize,
     surface_tri_count: usize,
 ) -> Result<RetailXSurfaceCollisionPayload, ModelMeshError> {
-    let count = stream.u32_at(surface, stream.layout(32, 48))? as usize;
+    let layout = stream.xsurface_layout();
+    let count = stream.u32_at(surface, layout.vert_list_count)? as usize;
     if count == 0 {
         return Ok(RetailXSurfaceCollisionPayload::Iw4(Vec::new()));
     }
-    let lists = resolved_ptr(stream, surface, stream.layout(36, 56))?;
+    let lists = resolved_ptr(stream, surface, layout.vert_list)?;
     stream.slice_at(
         lists,
         0,
@@ -1697,8 +1700,13 @@ pub fn build_iw3_xmodel_mesh(
             continue;
         }
         for index in first..first + count {
-            let (draw, verts, tris) =
-                decode_iw3_xsurface(stream, surfaces.at(index * stream.shape().xsurface().stride), index, handles, materials)?;
+            let (draw, verts, tris) = decode_iw3_xsurface(
+                stream,
+                surfaces.at(index * stream.shape().xsurface().stride),
+                index,
+                handles,
+                materials,
+            )?;
             total_vertices += verts;
             total_triangles += tris;
             lod_surfaces[lod].push(draw);
@@ -1748,8 +1756,12 @@ fn decode_iw3_xsurface(
         let f = |off| iw3_mesh_err(stream.f32_at(v, off));
         positions.push([f(0)?, f(4)?, f(8)?]);
         colors.push(unpack_color(iw3_mesh_err(stream.u32_at(v, 16))?));
-        uvs.push(unpack_packed_tex_coords(iw3_mesh_err(stream.u32_at(v, 20))?));
-        normals.push(normalize_or_up(unpack_unit_vec(iw3_mesh_err(stream.u32_at(v, 24))?)));
+        uvs.push(unpack_packed_tex_coords(iw3_mesh_err(
+            stream.u32_at(v, 20),
+        )?));
+        normals.push(normalize_or_up(unpack_unit_vec(iw3_mesh_err(
+            stream.u32_at(v, 24),
+        )?)));
     }
     let mut indices = Vec::with_capacity(tri_count * 3);
     for i in 0..tri_count * 3 {

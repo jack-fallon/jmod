@@ -417,20 +417,21 @@ fn capture_model_skel_iw4(
         let start = surface_vertex_ranges.len();
         let handle_base = usize::from(geometry.lod_surf_index[lod]);
         for surface_index in 0..count {
-            let surface = surfaces.at(surface_index * stream.layout(sz::XSURFACE, 88));
-            let vertex_count = stream.u16_at(surface, 2).ok()? as usize;
-            let tri_count = stream.u16_at(surface, 4).ok()? as usize;
+            let layout = stream.xsurface_layout();
+            let surface = surfaces.at(surface_index * layout.stride);
+            let vertex_count = stream.u16_at(surface, layout.vert_count).ok()? as usize;
+            let tri_count = stream.u16_at(surface, layout.tri_count).ok()? as usize;
             let deformed = stream.u8_at(surface, 1).ok()? != 0;
-            let vert_list_count = stream.u32_at(surface, stream.layout(32, 48)).ok()? as usize;
+            let vert_list_count = stream.u32_at(surface, layout.vert_list_count).ok()? as usize;
             let mut part_bits = [0u32; 6];
             for (i, word) in part_bits.iter_mut().enumerate() {
-                *word = stream.u32_at(surface, stream.layout(40, 64) + i * 4).ok()?;
+                *word = stream.u32_at(surface, layout.part_bits + i * 4).ok()?;
             }
-            let vertices = match stream.ptr_at(surface, stream.layout(28, 40)).ok()? {
+            let vertices = match stream.ptr_at(surface, layout.verts).ok()? {
                 ZonePtr::Offset(p) => stream.resolve_alias(p),
                 _ => return None,
             };
-            let triangles = match stream.ptr_at(surface, stream.layout(12, 16)).ok()? {
+            let triangles = match stream.ptr_at(surface, layout.tri_indices).ok()? {
                 ZonePtr::Offset(p) => stream.resolve_alias(p),
                 _ => return None,
             };
@@ -768,7 +769,9 @@ fn decode_surface_skin(
     };
 
     if vert_list_count > 0 {
-        if let Ok(ZonePtr::Offset(list_ptr)) = stream.ptr_at(surface, stream.layout(36, 56)) {
+        if let Ok(ZonePtr::Offset(list_ptr)) =
+            stream.ptr_at(surface, stream.xsurface_layout().vert_list)
+        {
             let list = stream.resolve_alias(list_ptr);
             let mut vertex = 0usize;
             for i in 0..vert_list_count {
@@ -794,7 +797,7 @@ fn decode_surface_skin(
         }
     }
 
-    let vi = surface.at(stream.layout(16, 24));
+    let vi = surface.at(stream.xsurface_layout().vert_info);
     let counts = [
         stream.i16_at(vi, 0).ok()?.max(0) as usize,
         stream.i16_at(vi, 2).ok()?.max(0) as usize,
