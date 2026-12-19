@@ -98,6 +98,12 @@ pub enum ZoneError {
         needed: usize,
         got: usize,
     },
+
+    /// An inline pointer in a field the asset's layout does not describe.
+    UnmappedPointer {
+        ty: crate::AssetType,
+        field: usize,
+    },
 }
 
 impl core::fmt::Display for ZoneError {
@@ -135,6 +141,13 @@ impl core::fmt::Display for ZoneError {
             ZoneError::UnknownAssetType(v) => write!(f, "unknown asset pool id {v:#x}"),
             ZoneError::NoAssetLoader(ty) => {
                 write!(f, "no zone walk implemented for asset type `{}`", ty.name())
+            }
+            ZoneError::UnmappedPointer { ty, field } => {
+                write!(
+                    f,
+                    "`{}` has an inline pointer at unmapped field {field:#x}",
+                    ty.name()
+                )
             }
             ZoneError::BadOffset {
                 block,

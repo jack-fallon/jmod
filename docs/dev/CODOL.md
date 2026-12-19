@@ -9,8 +9,9 @@ nothing from it is shipped, the keys included.
 
 Done: `crates/formats/fastfile_codol` reads every file container of the game,
 and jmod's MW2 loader (`fastfile_iw4`) streams CoD Online zones in its
-CoD Online mode (below): **mp_rust and mp_crash_tropical load completely, and
-146 of 195 zones (44 of 58 multiplayer maps) do**.
+CoD Online mode (below): **159 of 195 zones load completely, including 51 of
+58 multiplayer maps and 3 of 6 zombies maps** (asylum, prototype, zombie
+training). Every weapon and weapon attachment in the install loads.
 
 - **Zones** (`.ff`): both kinds decrypt and inflate. On the test install, all 195
   zones in `client_shipRetail/{patch,chinese}` decoded (stock signed ones with
@@ -68,11 +69,34 @@ Same as MW2: rawfile, stringtable, material, techset (with shaders and vertex
 decls), com_map, fx_map, lightdef, gfx_map (the whole world: 41 MB on
 mp_rust), col_map_mp, xanim, sound curves, PhysCollmap.
 
-Open (where the 49 other zones stop): **weapon** (26 zones, including 9 MP
-maps and every zombies map), **menufile/menu** (8), standalone
-**xmodelsurfs** (6), more **fx** element cases (6: mp_firingrange, mp_nuked,
-mp_radiation, mp_shipment_long, mp_village, zm_theater_sh), **vehicle** (3:
-mp_cargoship_sh, mp_killhouse_sh, coop_prolog). New element types 3 and 4
+### Weapons
+
+MW2 streams a WeaponCompleteDef (116 bytes) and a separate WeaponDef (1668).
+CoD Online streams one flat **3068-byte record**; its pointer fields are
+listed, in streaming order, in `fastfile_iw4/src/load/weapon_codol.rs`. In
+short: four strings (name, display name and two more), nine models
+(0x10–0x30), three lists of 48 animation names (0x80–0x2bc), view and world
+muzzle flashes (0x35c, 0x360), 49 sounds (0x364–0x424), the bounce sounds
+(one per surface type, 31 as MW2), four shell-eject effects, reticle,
+heartbeat, HUD-icon and scope materials, ammo names, the dropped weapon's
+PhysCollmap (0x758), the projectile model, effects and sounds, the AI
+accuracy graphs (names, points, u16 counts at 0x9b0/0x9b2), turret hints,
+rumbles, the tracer (0xaa8), the turret sounds (same order after the tracer
+as MW2) and the D-pad icons (0xb90–0xb98). A pointer in any other field
+stops the load with `ZoneError::UnmappedPointer`, so a missed field shows
+up instead of misreading the stream.
+
+**Weapon attachments** (CoD Online's asset type 43, loaded by
+`fastfile_iw4::load_codol_asset_at`): a 12-byte header (name, count, list),
+then `count` 12-byte overrides (weapon record field, kind, value). Every
+inline value is text, such as `[=] 1.25`, `[+] -150`, `[r] <w> <w>_reflex` or
+a sound or material name.
+
+Open (where the 36 other zones stop): **vehicle** (10, including
+mp_cargoship_sh and mp_killhouse_sh), more **fx** element cases (9:
+mp_firingrange, mp_nuked, mp_radiation_sh, mp_shipment_long, mp_village and
+zm_factory, zm_sumpf, zm_theater), standalone **xmodelsurfs** (7),
+**menufile/menu** (9), **localize** (1). New element types 3 and 4
 are read as sprites, which is unchecked. Fields jmod's *consumers* read
 from loaded headers (sound rates, image sizes, fx element fields, xmodel
 bits) still use MW2 offsets: rendering CoD Online assets needs those
@@ -109,8 +133,8 @@ checkers too.
 
 ## Next steps
 
-1. **Finish the loader mode:** weapon, menus, standalone xmodelsurfs, the
-   remaining fx and vehicle cases (see the list above).
+1. **Finish the loader mode:** vehicles, the remaining fx cases, standalone
+   xmodelsurfs, menus (see the list above).
 2. **IWi v9:** accept version 9 in `asset_iw4::iwi` (check flags and format
    values on more images).
 3. **Loose models:** work out the `iw_model_*` file format.

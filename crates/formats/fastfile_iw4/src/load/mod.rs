@@ -15,6 +15,7 @@ mod model;
 mod sound;
 mod vehicle;
 mod weapon;
+pub(crate) mod weapon_codol;
 mod world;
 mod xanim;
 

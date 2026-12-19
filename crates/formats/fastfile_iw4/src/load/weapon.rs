@@ -24,6 +24,9 @@ fn authored_material_slot(
 }
 
 pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -> Result<()> {
+    if s.is_codol() {
+        return super::weapon_codol::load_weapon(s, links);
+    }
     let p = s.alloc_load(4, s.layout(sz::WEAPON_COMPLETE_DEF, 160))?;
     let ai_vs_ai_knots = s.u16_at(p, s.layout(100, 132))? as usize;
     let ai_vs_player_knots = s.u16_at(p, s.layout(102, 134))? as usize;

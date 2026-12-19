@@ -86,7 +86,10 @@ fn main() {
         let label = format!(
             "#{i} {codol_name} ({} bytes{})",
             a.body.len(),
-            a.name().map(|n| format!(", {n}")).unwrap_or_default()
+            match a.name() {
+                Some(n) => format!(", {n}"),
+                None => String::new(),
+            }
         );
         if s.cursor() != start {
             println!(
@@ -95,11 +98,19 @@ fn main() {
             );
             break;
         }
-        let Some(ty) = AssetType::from_u32(a.type_id) else {
-            println!("{label}: no MW2 asset type {}", a.type_id);
-            break;
+        let result: Result<(), ZoneError> = match AssetType::from_u32(a.type_id) {
+            Some(ty) => load_asset_at(&mut s, ty, table.slot(i).unwrap()),
+            None => {
+                match fastfile_iw4::load_codol_asset_at(&mut s, a.type_id, table.slot(i).unwrap()) {
+                    Ok(true) => Ok(()),
+                    Ok(false) => {
+                        println!("{label}: no loader for CoD Online asset type {}", a.type_id);
+                        break;
+                    }
+                    Err(e) => Err(e),
+                }
+            }
         };
-        let result: Result<(), ZoneError> = load_asset_at(&mut s, ty, table.slot(i).unwrap());
         match result {
             Ok(()) if s.cursor() == end => done += 1,
             Ok(()) => {

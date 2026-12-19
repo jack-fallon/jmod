@@ -51,7 +51,6 @@ pub trait AssetSink {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct AssetTable {
-    pointer_bytes: usize,
     /// Bytes per entry: two pointers (type, asset), or 16 in CoD Online
     /// (type, offset, asset, size).
     entry_len: usize,
@@ -123,7 +122,6 @@ pub fn open_asset_table(s: &mut ZoneStream<'_>) -> Result<AssetTable> {
     };
 
     Ok(AssetTable {
-        pointer_bytes: width,
         entry_len,
         slot_offset,
         strings,
