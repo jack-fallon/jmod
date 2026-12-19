@@ -62,6 +62,9 @@ pub fn content_required_by_map(map: &str) -> Result<ContentFlags> {
         // A BO2 map is asked of every peer as MW2 content: jmod does not
         // advertise BO2 installs on the wire yet.
         "t6" => CONTENT_IW4,
+        // CoD Online maps play on MW2's weapons and bodies; CoD Online
+        // installs are not advertised either.
+        "codol" => CONTENT_IW4,
         other => return Err(format!("unknown content namespace `{other}` in map `{map}`").into()),
     }))
 }
@@ -392,7 +395,11 @@ impl MasterLaunchIntent {
                     name,
                     map: map.to_owned(),
                     mode: std::env::var("JMOD_GAMETYPE").unwrap_or_else(|_| {
-                        if map == "sandbox" || map.starts_with("sandbox_") { "sandbox".into() } else { "dm".into() }
+                        if map == "sandbox" || map.starts_with("sandbox_") {
+                            "sandbox".into()
+                        } else {
+                            "dm".into()
+                        }
                     }),
                     max_players: parse_max_players()?,
                     requires,
@@ -406,8 +413,12 @@ impl MasterLaunchIntent {
                 advert_id: advert_id.parse()?,
                 map: map.to_owned(),
                 mode: std::env::var("JMOD_GAMETYPE").unwrap_or_else(|_| {
-                        if map == "sandbox" || map.starts_with("sandbox_") { "sandbox".into() } else { "dm".into() }
-                    }),
+                    if map == "sandbox" || map.starts_with("sandbox_") {
+                        "sandbox".into()
+                    } else {
+                        "dm".into()
+                    }
+                }),
                 have,
             }))),
             (Some(_), Some(_)) => {
@@ -952,7 +963,13 @@ fn arm_master_browser(
     let worker = std::thread::Builder::new()
         .name("jmod-master-browser".into())
         .spawn(move || {
-            browser_worker(target, worker_state, worker_targets, worker_refresh, worker_cancel)
+            browser_worker(
+                target,
+                worker_state,
+                worker_targets,
+                worker_refresh,
+                worker_cancel,
+            )
         })
         .expect("spawn master browser thread");
     commands.insert_resource(MasterBrowser {
@@ -1035,7 +1052,10 @@ fn apply_master_menu_action(
             return;
         }
         MasterMenuAction::JoinLiveMatch => {
-            if bridge.as_ref().is_some_and(|bridge| bridge.state().in_match()) {
+            if bridge
+                .as_ref()
+                .is_some_and(|bridge| bridge.state().in_match())
+            {
                 retry.0 = true;
             } else {
                 diag::warn!(Net, "join match requested without a live lobby match");

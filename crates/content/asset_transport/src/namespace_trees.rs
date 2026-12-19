@@ -29,6 +29,7 @@ pub struct NamespaceTrees {
     iw3: Option<NamespaceTree>,
     t4: Option<NamespaceTree>,
     nx1: Option<NamespaceTree>,
+    codol: Option<NamespaceTree>,
 }
 
 impl NamespaceTrees {
@@ -70,6 +71,7 @@ impl NamespaceTrees {
             AssetNamespace::Iw3 => self.iw3.as_ref(),
             AssetNamespace::T4 => self.t4.as_ref(),
             AssetNamespace::Nx1 => self.nx1.as_ref(),
+            AssetNamespace::Codol => self.codol.as_ref(),
         }
     }
 
@@ -85,6 +87,7 @@ impl NamespaceTrees {
             && self.t4.is_none()
             && self.t6.is_none()
             && self.nx1.is_none()
+            && self.codol.is_none()
     }
 
     pub fn present(&self) -> impl Iterator<Item = (AssetNamespace, &NamespaceTree)> {
@@ -96,6 +99,7 @@ impl NamespaceTrees {
             (AssetNamespace::Iw3, self.iw3.as_ref()),
             (AssetNamespace::T4, self.t4.as_ref()),
             (AssetNamespace::Nx1, self.nx1.as_ref()),
+            (AssetNamespace::Codol, self.codol.as_ref()),
         ]
         .into_iter()
         .filter_map(|(ns, tree)| tree.map(|tree| (ns, tree)))
@@ -134,6 +138,7 @@ impl NamespaceTrees {
             AssetNamespace::Iw3 => &mut self.iw3,
             AssetNamespace::T4 => &mut self.t4,
             AssetNamespace::Nx1 => &mut self.nx1,
+            AssetNamespace::Codol => &mut self.codol,
         }
     }
 }
@@ -147,6 +152,7 @@ const fn zone_game_of(ns: AssetNamespace) -> Option<ZoneGame> {
         AssetNamespace::Iw3 => Some(ZoneGame::Iw3),
         AssetNamespace::T4 => Some(ZoneGame::T4),
         AssetNamespace::Nx1 => None,
+        AssetNamespace::Codol => Some(ZoneGame::Codol),
     }
 }
 
@@ -158,6 +164,7 @@ pub struct NamespaceSoundIwd {
     iw3: Option<crate::iwd::IwdSoundIndex>,
     t4: Option<crate::iwd::IwdSoundIndex>,
     nx1: Option<crate::iwd::IwdSoundIndex>,
+    codol: Option<crate::iwd::IwdSoundIndex>,
 }
 
 impl NamespaceSoundIwd {
@@ -203,6 +210,7 @@ impl NamespaceSoundIwd {
             AssetNamespace::Iw3 => self.iw3.as_ref(),
             AssetNamespace::T4 => self.t4.as_ref(),
             AssetNamespace::Nx1 => self.nx1.as_ref(),
+            AssetNamespace::Codol => self.codol.as_ref(),
         }
     }
 
@@ -221,6 +229,7 @@ impl NamespaceSoundIwd {
             && self.iw3.is_none()
             && self.t4.is_none()
             && self.nx1.is_none()
+            && self.codol.is_none()
     }
 
     /// `None` for T6: it ships no IWD archives, so there is no slot.
@@ -233,6 +242,7 @@ impl NamespaceSoundIwd {
             AssetNamespace::Iw3 => Some(&mut self.iw3),
             AssetNamespace::T4 => Some(&mut self.t4),
             AssetNamespace::Nx1 => Some(&mut self.nx1),
+            AssetNamespace::Codol => Some(&mut self.codol),
         }
     }
 }

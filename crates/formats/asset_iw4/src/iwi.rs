@@ -4,6 +4,9 @@ pub const IWI_MAGIC: [u8; 3] = *b"IWi";
 
 pub const IWI_VERSION_V8: u8 = 8;
 
+/// CoD Online's images: v8's header and pixel layout under another number.
+pub const IWI_VERSION_V9: u8 = 9;
+
 pub const IWI_FLAG_NO_MIPMAPS: u8 = 0x2;
 
 pub const IWI_USAGE_COLOR: u8 = 0x0;
@@ -38,7 +41,7 @@ impl IwiHeader {
         if bytes[..3] != IWI_MAGIC {
             return Err(IwiHeaderError::BadMagic);
         }
-        if bytes[3] != IWI_VERSION_V8 {
+        if bytes[3] != IWI_VERSION_V8 && bytes[3] != IWI_VERSION_V9 {
             return Err(IwiHeaderError::UnsupportedVersion(bytes[3]));
         }
         let u16_at = |o: usize| u16::from_le_bytes([bytes[o], bytes[o + 1]]);

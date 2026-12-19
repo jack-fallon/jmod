@@ -179,7 +179,10 @@ impl DecodedMips {
             )?,
             MipStorage::Rgba16F => level0
                 .chunks_exact(2)
-                .map(|h| (f16_to_f32(u16::from_le_bytes([h[0], h[1]])).clamp(0.0, 1.0) * 255.0).round() as u8)
+                .map(|h| {
+                    (f16_to_f32(u16::from_le_bytes([h[0], h[1]])).clamp(0.0, 1.0) * 255.0).round()
+                        as u8
+                })
                 .collect(),
         };
         Ok((self.width, self.height, pixels))
@@ -403,9 +406,11 @@ fn cod4_has_zone_named(cod4_main: &Path, zone_ff: &Path) -> bool {
     let Some(zone_dir) = cod4_main.parent().map(|install| install.join("zone")) else {
         return false;
     };
-    std::fs::read_dir(zone_dir).into_iter().flatten().flatten().any(|lang| {
-        lang.path().is_dir() && lang.path().join(file_name).is_file()
-    })
+    std::fs::read_dir(zone_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|lang| lang.path().is_dir() && lang.path().join(file_name).is_file())
 }
 
 fn requested_color_map_slots(catalog: &MaterialDefinitions) -> Vec<ImageRequest> {
@@ -661,7 +666,8 @@ fn share_builtin_bodies(catalog: &mut MaterialDefinitions) -> usize {
     for index in 0..catalog.images.len() {
         let image = &catalog.images[index];
         // A name-only row has no header either (map type 0, 0×0).
-        if image.decoded.is_some() || !image.payload.is_empty() || !matches!(image.map_type, 0 | 3) {
+        if image.decoded.is_some() || !image.payload.is_empty() || !matches!(image.map_type, 0 | 3)
+        {
             continue;
         }
         let Some(&donor) = bodies.get(image.name.as_str()) else {
@@ -669,7 +675,14 @@ fn share_builtin_bodies(catalog: &mut MaterialDefinitions) -> usize {
         };
         let (width, height, depth, format, levels, body) = {
             let donor = &catalog.images[donor];
-            (donor.width, donor.height, donor.depth, donor.format, donor.level_count, donor.decoded.clone())
+            (
+                donor.width,
+                donor.height,
+                donor.depth,
+                donor.format,
+                donor.level_count,
+                donor.decoded.clone(),
+            )
         };
         let image = &mut catalog.images[index];
         image.map_type = 3;
@@ -1383,14 +1396,20 @@ pub fn store_zone_ui_images(
 /// (MW3's `weapon_attachment_acog` draws `weapon_attachment_acog_2`), per
 /// game, keyed by lower-case material name. Filled by a lane from the
 /// materials its common zone carries, read by [`decode_ui_image`].
-static UI_MATERIAL_IMAGES: RwLock<
-    std::collections::BTreeMap<(&'static str, String), String>,
-> = RwLock::new(std::collections::BTreeMap::new());
+static UI_MATERIAL_IMAGES: RwLock<std::collections::BTreeMap<(&'static str, String), String>> =
+    RwLock::new(std::collections::BTreeMap::new());
 
 /// Whether a material name is one a menu draws as a weapon, attachment or
 /// perk picture: the only ones [`store_ui_material_images`] keeps.
 pub fn is_ui_icon_material(name: &str) -> bool {
-    const PREFIXES: [&str; 6] = ["weapon_", "menu_mp_weapons_", "cac_", "specialty_", "hud_", "equipment_"];
+    const PREFIXES: [&str; 6] = [
+        "weapon_",
+        "menu_mp_weapons_",
+        "cac_",
+        "specialty_",
+        "hud_",
+        "equipment_",
+    ];
     PREFIXES.iter().any(|prefix| name.starts_with(prefix))
 }
 
@@ -1420,7 +1439,10 @@ pub fn ui_material_image(namespace: asset_core::AssetNamespace, material: &str) 
     UI_MATERIAL_IMAGES
         .read()
         .unwrap_or_else(|poison| poison.into_inner())
-        .get(&(namespace.as_str(), crate::AssetRef::bare_name(material).to_ascii_lowercase()))
+        .get(&(
+            namespace.as_str(),
+            crate::AssetRef::bare_name(material).to_ascii_lowercase(),
+        ))
         .cloned()
 }
 
@@ -1499,13 +1521,15 @@ fn discovered_trees(games_root: &Path) -> Arc<asset_transport::NamespaceTrees> {
         std::sync::Mutex<std::collections::HashMap<PathBuf, Arc<asset_transport::NamespaceTrees>>>,
     > = std::sync::OnceLock::new();
     let cache = TREES.get_or_init(Default::default);
-    let mut cache = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut cache = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     cache
         .entry(games_root.to_owned())
         .or_insert_with(|| {
-            Arc::new(asset_transport::NamespaceTrees::discover(&asset_transport::GamesRoot(
-                games_root.to_owned(),
-            )))
+            Arc::new(asset_transport::NamespaceTrees::discover(
+                &asset_transport::GamesRoot(games_root.to_owned()),
+            ))
         })
         .clone()
 }
@@ -1766,7 +1790,7 @@ fn decode_iwi_mips_with(bytes: &[u8], keep_bc5: bool) -> Result<DecodedMips, Str
     }
     if bytes.len() >= IWI_V8_HEADER_LEN
         && bytes[..3] == *b"IWi"
-        && bytes[3] == 8
+        && matches!(bytes[3], 8 | 9)
         && let Ok(header) = IwiHeader::parse(bytes)
         && img_format_info(header.format).is_some_and(|info| info.kind == ImgFormatKind::Wavelet)
     {
@@ -1788,8 +1812,13 @@ fn decode_iwi_mips_with(bytes: &[u8], keep_bc5: bool) -> Result<DecodedMips, Str
     };
 
     let single = || -> Result<DecodedMips, String> {
-        let (w, h, pixels) =
-            load_mip_level_with(payload, header.width, header.height, header.format, keep_bc5)?;
+        let (w, h, pixels) = load_mip_level_with(
+            payload,
+            header.width,
+            header.height,
+            header.format,
+            keep_bc5,
+        )?;
         Ok(match storage {
             MipStorage::Rgba8 => DecodedMips::single(w, h, pixels),
             other => DecodedMips::single_compressed(w, h, other, pixels),
@@ -1824,7 +1853,13 @@ fn decode_iwi_mips_with(bytes: &[u8], keep_bc5: bool) -> Result<DecodedMips, Str
 
     let mut levels = Vec::with_capacity(ranges.len());
     for (level_start, level_end, w, h) in ranges {
-        match load_mip_level_with(&bytes[level_start..level_end], w, h, header.format, keep_bc5) {
+        match load_mip_level_with(
+            &bytes[level_start..level_end],
+            w,
+            h,
+            header.format,
+            keep_bc5,
+        ) {
             Ok((_, _, pixels)) => levels.push(pixels),
             Err(_) => return single(),
         }
@@ -1970,7 +2005,11 @@ struct IwiHeaderInfo {
 /// displaced the sea by a placeholder. Kept as half floats.
 fn decode_iwi_v8_rgba32f(bytes: &[u8]) -> Option<Result<DecodedMips, String>> {
     const RGBA32F: u8 = 23;
-    if bytes.len() < 32 || bytes[..3] != *b"IWi" || bytes[3] != 8 || bytes[8] != RGBA32F {
+    if bytes.len() < 32
+        || bytes[..3] != *b"IWi"
+        || !matches!(bytes[3], 8 | 9)
+        || bytes[8] != RGBA32F
+    {
         return None;
     }
     let width = u32::from(u16::from_le_bytes([bytes[10], bytes[11]]));
@@ -1978,13 +2017,21 @@ fn decode_iwi_v8_rgba32f(bytes: &[u8]) -> Option<Result<DecodedMips, String>> {
     let size = width as usize * height as usize * 16;
     let mip0_end = (u32::from_le_bytes(bytes[16..20].try_into().ok()?) as usize).min(bytes.len());
     let Some(start) = mip0_end.checked_sub(size).filter(|start| *start >= 32) else {
-        return Some(Err(format!("truncated RGBA32F IWI: {} bytes for {width}x{height}", bytes.len())));
+        return Some(Err(format!(
+            "truncated RGBA32F IWI: {} bytes for {width}x{height}",
+            bytes.len()
+        )));
     };
     let half: Vec<u8> = bytes[start..mip0_end]
         .chunks_exact(4)
         .flat_map(|f| f32_to_f16(f32::from_le_bytes([f[0], f[1], f[2], f[3]])).to_le_bytes())
         .collect();
-    Some(Ok(DecodedMips::single_compressed(width, height, MipStorage::Rgba16F, half)))
+    Some(Ok(DecodedMips::single_compressed(
+        width,
+        height,
+        MipStorage::Rgba16F,
+        half,
+    )))
 }
 
 fn f32_to_f16(value: f32) -> u16 {
@@ -2021,7 +2068,8 @@ fn parse_iwi_header(bytes: &[u8]) -> Result<IwiHeaderInfo, String> {
         return Err("unsupported IWI header".into());
     }
     match bytes[3] {
-        8 => {
+        // 9: CoD Online, laid out as 8.
+        8 | 9 => {
             if bytes.len() < 32 {
                 return Err("truncated IWI v8 header".into());
             }
@@ -2181,7 +2229,10 @@ pub fn decode_iwi_texture_t6_folded(
                     // A BC3 colour block is four-colour whatever its endpoint order.
                     bcdec_rs::bc3(block, &mut tile, 16);
                 }
-                let (bx, by) = (index % blocks_wide * 4, (first_row + index / blocks_wide) * 4);
+                let (bx, by) = (
+                    index % blocks_wide * 4,
+                    (first_row + index / blocks_wide) * 4,
+                );
                 let texels: [[f32; 3]; 16] = core::array::from_fn(|i| {
                     let (x, y) = ((bx + i % 4).min(w - 1), (by + i / 4).min(h - 1));
                     let add = spec[(y * sh / h) * sw + x * sw / w];
@@ -2194,7 +2245,10 @@ pub fn decode_iwi_texture_t6_folded(
         };
         let row_bytes = blocks_wide * block_bytes;
         let rows = data.len() / row_bytes;
-        let threads = std::thread::available_parallelism().map_or(1, usize::from).min(rows / 16).max(1);
+        let threads = std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(rows / 16)
+            .max(1);
         if threads == 1 {
             fold_rows(0, data);
         } else {
@@ -2231,8 +2285,12 @@ fn specular_pyramid(specular: &[u8]) -> Result<Vec<(usize, usize, Vec<[f32; 3]>)
         let next = (0..nw * nh)
             .map(|i| {
                 let (x, y) = (i % nw, i / nw);
-                let at = |dx: usize, dy: usize| prev[(2 * y + dy).min(h - 1) * w + (2 * x + dx).min(w - 1)];
-                core::array::from_fn(|c| (at(0, 0)[c] + at(1, 0)[c] + at(0, 1)[c] + at(1, 1)[c]) / 4.0)
+                let at = |dx: usize, dy: usize| {
+                    prev[(2 * y + dy).min(h - 1) * w + (2 * x + dx).min(w - 1)]
+                };
+                core::array::from_fn(|c| {
+                    (at(0, 0)[c] + at(1, 0)[c] + at(0, 1)[c] + at(1, 1)[c]) / 4.0
+                })
             })
             .collect();
         levels.push((nw, nh, next));
@@ -2280,8 +2338,7 @@ fn linear_to_srgb_byte(c: f32) -> f32 {
 /// endpoints at the extremes along the colours' principal axis, each texel
 /// the nearest of the four palette entries.
 fn encode_bc1_colour(texels: &[[f32; 3]; 16]) -> [u8; 8] {
-    let mean: [f32; 3] =
-        core::array::from_fn(|c| texels.iter().map(|t| t[c]).sum::<f32>() / 16.0);
+    let mean: [f32; 3] = core::array::from_fn(|c| texels.iter().map(|t| t[c]).sum::<f32>() / 16.0);
     let mut cov = [[0f32; 3]; 3];
     for t in texels {
         let d: [f32; 3] = core::array::from_fn(|c| t[c] - mean[c]);
@@ -2293,8 +2350,7 @@ fn encode_bc1_colour(texels: &[[f32; 3]; 16]) -> [u8; 8] {
     }
     let mut axis = [1f32, 1.0, 1.0];
     for _ in 0..8 {
-        let next: [f32; 3] =
-            core::array::from_fn(|a| (0..3).map(|b| cov[a][b] * axis[b]).sum());
+        let next: [f32; 3] = core::array::from_fn(|a| (0..3).map(|b| cov[a][b] * axis[b]).sum());
         let len = next.iter().map(|v| v * v).sum::<f32>().sqrt();
         if len < 1e-6 {
             break;

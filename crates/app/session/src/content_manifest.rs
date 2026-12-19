@@ -286,6 +286,7 @@ fn namespace_tag(namespace: assets::AssetNamespace) -> u8 {
         assets::AssetNamespace::T4 => 5,
         assets::AssetNamespace::T6 => 6,
         assets::AssetNamespace::Nx1 => 7,
+        assets::AssetNamespace::Codol => 8,
     }
 }
 

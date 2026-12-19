@@ -309,7 +309,12 @@ pub struct CapturedSound {
 impl CapturedSound {
     pub fn ent_channel(&self, variant: usize) -> Option<u32> {
         match self.game {
-            ZoneGame::T5 | ZoneGame::T6 | ZoneGame::Iw3 | ZoneGame::T4 | ZoneGame::Nx1 => None,
+            ZoneGame::T5
+            | ZoneGame::T6
+            | ZoneGame::Iw3
+            | ZoneGame::T4
+            | ZoneGame::Nx1
+            | ZoneGame::Codol => None,
             ZoneGame::Iw4 | ZoneGame::Iw5 => self
                 .aliases
                 .get(variant)

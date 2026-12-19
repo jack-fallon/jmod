@@ -40,14 +40,17 @@ impl ZoneSoundCapture {
             ZoneGame::T5 => Capture::T5(T5SoundCapture::for_zone(path)),
             ZoneGame::T6 => Capture::T6(None),
             ZoneGame::Iw3 | ZoneGame::T4 => Capture::Iw3(SoundCatalog::default()),
-            ZoneGame::Nx1 => Capture::Iw4(SoundCatalog::default()),
+            ZoneGame::Nx1 | ZoneGame::Codol => Capture::Iw4(SoundCatalog::default()),
         };
         Self {
             path: path.to_path_buf(),
             walk,
             capture,
-            stopped: (game == ZoneGame::Nx1)
-                .then(|| "NX1 sound requires the source audio adapter".into()),
+            stopped: match game {
+                ZoneGame::Nx1 => Some("NX1 sound requires the source audio adapter".into()),
+                ZoneGame::Codol => Some(crate::sound_load::CODOL_SOUND.into()),
+                _ => None,
+            },
             claim,
         }
     }
@@ -200,7 +203,7 @@ fn is_sound_source(path: &Path, game: ZoneGame) -> bool {
         ],
         ZoneGame::T6 => &["common_mp"],
         ZoneGame::Iw3 | ZoneGame::T4 => &[],
-        ZoneGame::Nx1 => &[],
+        ZoneGame::Nx1 | ZoneGame::Codol => &[],
     };
     // Campaign and Special Ops zones whose weapons jmod borrows: their walk
     // claims the sounds too, so the bank does not read them twice.
@@ -209,7 +212,10 @@ fn is_sound_source(path: &Path, game: ZoneGame) -> bool {
         ZoneGame::T6 => &crate::sound_load::T6_EXTRA_ZONES,
         _ => &[],
     };
-    names.iter().chain(extra).any(|name| stem.eq_ignore_ascii_case(name))
+    names
+        .iter()
+        .chain(extra)
+        .any(|name| stem.eq_ignore_ascii_case(name))
 }
 
 type Stored = Result<Arc<SoundCatalog>, String>;

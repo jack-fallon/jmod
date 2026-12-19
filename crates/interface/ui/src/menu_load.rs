@@ -141,7 +141,8 @@ pub(crate) fn begin_map_from_menu(
             // The lobby's Game Setup picks how many bots join the match.
             // The SSX course is ridden alone: no bots on the mountain.
             lobby_bots.0 = Some((id, if ssx_run { 0 } else { game_setup.bot_count }));
-            lobby_teams.pending = (!ssx_run && game_setup.selected_mode.kind().is_team()
+            lobby_teams.pending = (!ssx_run
+                && game_setup.selected_mode.kind().is_team()
                 && (game_setup.team != 0 || game_setup.bot_teams != 0))
                 .then_some((id, game_setup.team, game_setup.bot_teams));
             lobby_teams.active = None;
@@ -231,7 +232,13 @@ fn enforce_lobby_teams(
     let Some(mine) = team_of(local.0).filter(|team| sides.contains(team)) else {
         return;
     };
-    let other = |team: i32| if team == entity_iw4::TEAM_ALLIES { entity_iw4::TEAM_AXIS } else { entity_iw4::TEAM_ALLIES };
+    let other = |team: i32| {
+        if team == entity_iw4::TEAM_ALLIES {
+            entity_iw4::TEAM_AXIS
+        } else {
+            entity_iw4::TEAM_ALLIES
+        }
+    };
     let my_wanted = match active.team {
         1 => entity_iw4::TEAM_ALLIES,
         2 => entity_iw4::TEAM_AXIS,
@@ -239,14 +246,23 @@ fn enforce_lobby_teams(
     };
     let mut wanted = vec![(local.0, my_wanted)];
     if active.bot_teams != 0 {
-        let bot_team = if active.bot_teams == 1 { other(my_wanted) } else { my_wanted };
+        let bot_team = if active.bot_teams == 1 {
+            other(my_wanted)
+        } else {
+            my_wanted
+        };
         wanted.extend(roster.bots.iter().map(|bot| (bot.id, bot_team)));
     }
     for (id, want) in wanted {
         let Some(team) = team_of(id).filter(|team| sides.contains(team)) else {
             continue;
         };
-        if team == want || active.asked.get(&id).is_some_and(|at| at.elapsed().as_secs_f32() < 2.0) {
+        if team == want
+            || active
+                .asked
+                .get(&id)
+                .is_some_and(|at| at.elapsed().as_secs_f32() < 2.0)
+        {
             continue;
         }
         active.asked.insert(id, std::time::Instant::now());
@@ -281,7 +297,9 @@ fn install_lobby_bots(
         {
             pending.0 = None;
             // Minecraft, and the SSX course (ridden alone), get no bots.
-            let count = if assets::minecraft_map::is_minecraft_load(&fact.zone) || fact.zone == frame::SSX_MENU_ZONE {
+            let count = if assets::minecraft_map::is_minecraft_load(&fact.zone)
+                || fact.zone == frame::SSX_MENU_ZONE
+            {
                 0
             } else {
                 count
@@ -396,7 +414,7 @@ pub(crate) fn restore_menu_on_return(
         if let Some(identity) = identity {
             maps.0 = list_mp_maps(&assets::GamesRoot(identity.games_root.clone()))
                 .into_iter()
-                .filter(|map| !diag::edition::is_future_warfare() || map.starts_with("nx1:"))
+                .filter(|map| diag::edition::lists_map(map))
                 .collect();
         }
     }
@@ -473,7 +491,6 @@ fn scripted_menu_start(
     screen: Res<AppScreen>,
     mut pending: ResMut<PendingMenuMap>,
     mut setup: ResMut<crate::menu::GameSetupDraft>,
-
 ) {
     let queue = queue.get_or_insert_with(|| {
         std::env::var("JMOD_MENU_START")
@@ -522,17 +539,23 @@ fn scripted_menu_start(
 
 /// The last map load that failed and sent the player back to the menu, shown
 /// on the game lobby until the next load starts.
-pub(crate) static LAST_MAP_LOAD_FAILURE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+pub(crate) static LAST_MAP_LOAD_FAILURE: std::sync::Mutex<Option<String>> =
+    std::sync::Mutex::new(None);
 
 pub(crate) fn last_map_load_failure() -> Option<String> {
-    LAST_MAP_LOAD_FAILURE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    LAST_MAP_LOAD_FAILURE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
 }
 
 fn remember_map_load_failure(
     mut failed: MessageReader<frame::MapLoadFailed>,
     mut approved: MessageReader<MapLoadApproved>,
 ) {
-    let mut slot = LAST_MAP_LOAD_FAILURE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut slot = LAST_MAP_LOAD_FAILURE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if approved.read().last().is_some() {
         *slot = None;
     }
@@ -546,10 +569,21 @@ pub(crate) fn register_menu_load_systems(app: &mut App) {
     app.init_resource::<PendingLobbyBots>()
         .init_resource::<LobbyTeams>()
         .add_message::<ReturnedToMenu>()
-        .add_systems(Update, (install_lobby_bots, enforce_lobby_teams).chain().in_set(ClientSet::Ui))
         .add_systems(
             Update,
-            (scripted_menu_start, sync_bot_models_setting, begin_map_from_menu).chain().in_set(ClientSet::Ui),
+            (install_lobby_bots, enforce_lobby_teams)
+                .chain()
+                .in_set(ClientSet::Ui),
+        )
+        .add_systems(
+            Update,
+            (
+                scripted_menu_start,
+                sync_bot_models_setting,
+                begin_map_from_menu,
+            )
+                .chain()
+                .in_set(ClientSet::Ui),
         )
         .add_systems(
             Update,

@@ -486,6 +486,7 @@ dependencies = [
  "asset_core",
  "diag",
  "dotenvy",
+ "fastfile_codol",
  "fastfile_iw3",
  "fastfile_iw4",
  "fastfile_iw5",

@@ -1355,6 +1355,9 @@ pub struct ZoneHeader {
     pub size: u32,
     pub external_size: u32,
     pub block_size: [u32; MAX_XFILE_COUNT],
+    /// A CoD Online zone image: streams over it run in CoD Online mode. The
+    /// image does not say so itself; whoever decoded it sets this.
+    pub codol: bool,
 }
 
 pub fn parse_zone_header(image: &[u8]) -> Result<ZoneHeader> {
@@ -1374,6 +1377,7 @@ pub fn parse_zone_header(image: &[u8]) -> Result<ZoneHeader> {
         size: rd(0),
         external_size: rd(4),
         block_size,
+        codol: false,
     })
 }
 
@@ -1392,7 +1396,8 @@ pub struct ZoneStream<'a> {
     codol: bool,
     /// Debug hook: called with (block, stream cursor, size) before each
     /// `alloc_load`. Off unless a tool sets it.
-    alloc_trace: Option<fn(usize, usize, usize)>,
+    alloc_trace: Option<fn(usize, usize, usize, usize)>,
+    offset_trace: Option<fn(usize, usize)>,
     data: &'a [u8],
     cursor: usize,
     blocks: [&'a mut [u8]; MAX_XFILE_COUNT],
@@ -1492,6 +1497,7 @@ impl<'a> ZoneStream<'a> {
             format,
             codol: false,
             alloc_trace: None,
+            offset_trace: None,
             data: image,
             cursor: XFILE_HEADER_LEN,
             blocks,
@@ -1553,8 +1559,14 @@ impl<'a> ZoneStream<'a> {
 
     /// Sets a hook called before every `alloc_load` (block, cursor, size),
     /// for tools that need to see where a layout goes wrong.
-    pub fn set_alloc_trace(&mut self, trace: Option<fn(usize, usize, usize)>) {
+    /// Called on every allocation with (block, stream cursor, size, block offset).
+    pub fn set_alloc_trace(&mut self, trace: Option<fn(usize, usize, usize, usize)>) {
         self.alloc_trace = trace;
+    }
+
+    /// Called with (block, offset) for every back reference decoded.
+    pub fn set_offset_trace(&mut self, trace: Option<fn(usize, usize)>) {
+        self.offset_trace = trace;
     }
 
     pub fn is_codol(&self) -> bool {
@@ -1587,7 +1599,12 @@ impl<'a> ZoneStream<'a> {
             Some(WirePointer::Null) => Ok(ZonePtr::Null),
             Some(WirePointer::Following) => Ok(ZonePtr::Following),
             Some(WirePointer::Insert) => Ok(ZonePtr::Insert),
-            Some(WirePointer::Offset(p)) => Ok(ZonePtr::Offset(p)),
+            Some(WirePointer::Offset(p)) => {
+                if let Some(trace) = self.offset_trace {
+                    trace(p.block as usize, p.offset as usize);
+                }
+                Ok(ZonePtr::Offset(p))
+            }
             None => Err(ZoneError::InvalidWirePointer {
                 raw,
                 format: self.format,
@@ -1752,10 +1769,10 @@ impl<'a> ZoneStream<'a> {
 
     pub fn alloc_load(&mut self, align: usize, size: usize) -> Result<Ptr> {
         let b = self.top()?;
-        if let Some(trace) = self.alloc_trace {
-            trace(b, self.cursor, size);
-        }
         let pos = align_up(self.offsets[b], align);
+        if let Some(trace) = self.alloc_trace {
+            trace(b, self.cursor, size, pos);
+        }
         let end = pos + size;
         if end > self.blocks[b].len() {
             return Err(ZoneError::BlockOverflow {
@@ -1843,6 +1860,10 @@ impl<'a> ZoneStream<'a> {
                 size: self.blocks[b].len(),
                 request: width,
             });
+        }
+        if let Some(trace) = self.alloc_trace {
+            // `usize::MAX` marks an insert slot.
+            trace(b, self.cursor, usize::MAX, pos);
         }
         self.offsets[b] = end;
         Ok(Ptr {

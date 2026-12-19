@@ -238,30 +238,121 @@ impl<'a> Iwd<'a> {
         if let Some(key) = &self.key {
             key.crypt_data(self.archive, start as u32, &mut data);
         }
-        let data = match entry.method {
-            0 => data,
-            8 => {
-                let mut out = Vec::with_capacity(entry.size as usize);
-                flate2::read::DeflateDecoder::new(&data[..])
-                    .read_to_end(&mut out)
-                    .map_err(|_| IwdError::Inflate {
-                        name: entry.name.clone(),
-                    })?;
-                out
-            }
-            _ => {
-                return Err(IwdError::Inflate {
-                    name: entry.name.clone(),
-                });
-            }
+        finish_entry(entry, data)
+    }
+}
+
+/// A pack's directory, read from the file without loading the rest: for
+/// packs too large to hold in memory (CoD Online's are 7 GB together).
+/// Entries are then read one at a time with [`IwdDirectory::read_entry`].
+#[derive(Clone, Debug)]
+pub struct IwdDirectory {
+    archive: u32,
+    key: Option<IwdKey>,
+    pub entries: Vec<IwdEntry>,
+}
+
+impl IwdDirectory {
+    /// Reads the directory of the pack `file` named `file_name` (the name
+    /// decides whether it is encrypted, as for [`Iwd::open`]).
+    pub fn read<R: std::io::Read + std::io::Seek>(
+        file: &mut R,
+        file_name: &str,
+        key: Option<&IwdKey>,
+    ) -> std::io::Result<Self> {
+        use std::io::SeekFrom;
+        let len = file.seek(SeekFrom::End(0))?;
+        let window = len.min(0x10000 + 22);
+        let tail_start = len - window;
+        file.seek(SeekFrom::Start(tail_start))?;
+        let mut tail = vec![0u8; window as usize];
+        file.read_exact(&mut tail)?;
+        let bad = || std::io::Error::new(std::io::ErrorKind::InvalidData, IwdError::NotAZip);
+        let eocd = (0..tail.len().saturating_sub(21))
+            .rev()
+            .find(|&o| tail[o..].starts_with(b"PK\x05\x06"))
+            .ok_or_else(bad)?;
+        let dir_size = u32::from_le_bytes(tail[eocd + 12..eocd + 16].try_into().unwrap()) as u64;
+        let dir_at = u32::from_le_bytes(tail[eocd + 16..eocd + 20].try_into().unwrap()) as u64;
+        if dir_at + dir_size > len {
+            return Err(bad());
+        }
+        // A buffer laid out like the file from the directory on: the
+        // directory, then the end record `Iwd::open` looks for.
+        file.seek(SeekFrom::Start(dir_at))?;
+        let mut dir = vec![0u8; (len - dir_at) as usize];
+        file.read_exact(&mut dir)?;
+        let mut shifted = dir.clone();
+        let eocd_in_dir = (tail_start + eocd as u64 - dir_at) as usize;
+        shifted[eocd_in_dir + 16..eocd_in_dir + 20].copy_from_slice(&0u32.to_le_bytes());
+        let opened = Iwd::open(&shifted, file_name, key)
+            .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
+        Ok(Self {
+            archive: opened.archive,
+            key: opened.key,
+            entries: opened.entries,
+        })
+    }
+
+    pub fn is_encrypted(&self) -> bool {
+        self.key.is_some()
+    }
+
+    /// Reads, decrypts, inflates and CRC-checks one entry of the pack this
+    /// directory was read from.
+    pub fn read_entry<R: std::io::Read + std::io::Seek>(
+        &self,
+        file: &mut R,
+        entry: &IwdEntry,
+    ) -> Result<Vec<u8>, IwdError> {
+        use std::io::SeekFrom;
+        let bad = || IwdError::Entry {
+            index: entry.index as usize,
         };
-        if crc32(&data) != entry.crc {
-            return Err(IwdError::Crc {
+        let local = u64::from(entry.local_offset);
+        let mut header = [0u8; 30];
+        file.seek(SeekFrom::Start(local)).map_err(|_| bad())?;
+        file.read_exact(&mut header).map_err(|_| bad())?;
+        if &header[..4] != b"PK\x03\x04" {
+            return Err(bad());
+        }
+        let skip = u64::from(u16::from_le_bytes([header[26], header[27]]))
+            + u64::from(u16::from_le_bytes([header[28], header[29]]));
+        let start = local + 30 + skip;
+        let mut data = vec![0u8; entry.compressed_size as usize];
+        file.seek(SeekFrom::Start(start)).map_err(|_| bad())?;
+        file.read_exact(&mut data).map_err(|_| bad())?;
+        if let Some(key) = &self.key {
+            key.crypt_data(self.archive, start as u32, &mut data);
+        }
+        finish_entry(entry, data)
+    }
+}
+
+fn finish_entry(entry: &IwdEntry, data: Vec<u8>) -> Result<Vec<u8>, IwdError> {
+    let data = match entry.method {
+        0 => data,
+        8 => {
+            let mut out = Vec::with_capacity(entry.size as usize);
+            flate2::read::DeflateDecoder::new(&data[..])
+                .read_to_end(&mut out)
+                .map_err(|_| IwdError::Inflate {
+                    name: entry.name.clone(),
+                })?;
+            out
+        }
+        _ => {
+            return Err(IwdError::Inflate {
                 name: entry.name.clone(),
             });
         }
-        Ok(data)
+    };
+    if crc32(&data) != entry.crc {
+        return Err(IwdError::Crc {
+            name: entry.name.clone(),
+        });
     }
+    Ok(data)
 }
 
 pub fn crc32(bytes: &[u8]) -> u32 {

@@ -24,7 +24,8 @@ pub fn pass_color_space(namespace: AssetNamespace, tech_slot: u8) -> PassColorSp
         AssetNamespace::Iw4
         | AssetNamespace::Iw5
         | AssetNamespace::Iw3
-        | AssetNamespace::T4 => PassColorSpace::Linear,
+        | AssetNamespace::T4
+        | AssetNamespace::Codol => PassColorSpace::Linear,
         AssetNamespace::Nx1 => PassColorSpace::Unknown,
         AssetNamespace::T5 => {
             if is_lit_remap_slot(tech_slot) {

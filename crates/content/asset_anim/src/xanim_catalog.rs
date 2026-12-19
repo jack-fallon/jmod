@@ -190,6 +190,7 @@ impl XAnimCatalog {
                 AssetNamespace::T4 => 16,
                 AssetNamespace::T6 => 32,
                 AssetNamespace::Nx1 => 64,
+                AssetNamespace::Codol => 128,
             };
         }
         seen.values().filter(|bits| bits.count_ones() >= 2).count()

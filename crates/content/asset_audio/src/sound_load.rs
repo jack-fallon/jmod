@@ -150,6 +150,10 @@ fn namespace_of_game(game: ZoneGame) -> AssetNamespace {
     AssetNamespace::from_zone_game(game)
 }
 
+/// CoD Online's sound aliases are not read yet (their layout differs from
+/// MW2's), so its maps play silent.
+pub(crate) const CODOL_SOUND: &str = "CoD Online sounds are not read yet";
+
 pub(crate) fn walk_zone_sound(path: &Path) -> Result<SoundCatalog, String> {
     let game = crate::zone_game_for_path(path)
         .ok_or_else(|| format!("{} is not a readable IWff envelope", path.display()))?;
@@ -160,6 +164,7 @@ pub(crate) fn walk_zone_sound(path: &Path) -> Result<SoundCatalog, String> {
         ZoneGame::T6 => Err(format!("{}: T6 sound banks are not read", path.display())),
         ZoneGame::Iw3 | ZoneGame::T4 => crate::sound_load_iw3::load_sound_catalog_iw3(path),
         ZoneGame::Nx1 => Err("NX1 sound requires the source audio adapter".into()),
+        ZoneGame::Codol => Err(CODOL_SOUND.into()),
     }
 }
 
@@ -203,7 +208,13 @@ pub const T4_EXTRA_ZONES: [&str; 2] = ["nazi_zombie_factory", "nazi_zombie_proto
 pub const IW5_EXTRA_ZONES: [&str; 1] = ["so_deltacamp"];
 /// BO2 zombies zones whose own guns jmod borrows: Origins, Mob of the Dead,
 /// TranZit, Buried and Die Rise.
-pub const T6_EXTRA_ZONES: [&str; 5] = ["zm_tomb", "zm_prison", "zm_transit", "zm_buried", "zm_highrise"];
+pub const T6_EXTRA_ZONES: [&str; 5] = [
+    "zm_tomb",
+    "zm_prison",
+    "zm_transit",
+    "zm_buried",
+    "zm_highrise",
+];
 
 pub fn sp_extra_weapons_enabled() -> bool {
     !std::env::var("JMOD_SP_WEAPONS").is_ok_and(|v| v == "0")
@@ -280,21 +291,41 @@ fn sound_sources(games: &GamesRoot, map: &Path) -> (Vec<SoundSource>, Vec<SoundS
     // come from (unless `JMOD_T5_EXTRA_WEAPONS=0` leaves those guns out).
     if !std::env::var("JMOD_T5_EXTRA_WEAPONS").is_ok_and(|v| v == "0") {
         for zone in T5_EXTRA_SOUND_ZONES {
-            after_map.push(donor(AssetNamespace::T5, zone, fastfile_t5::ZONE_VERSION_PC));
+            after_map.push(donor(
+                AssetNamespace::T5,
+                zone,
+                fastfile_t5::ZONE_VERSION_PC,
+            ));
         }
     }
     if sp_extra_weapons_enabled() {
         for zone in IW3_EXTRA_ZONES {
-            after_map.push(donor(AssetNamespace::Iw3, zone, fastfile_iw3::ZONE_VERSION_PC));
+            after_map.push(donor(
+                AssetNamespace::Iw3,
+                zone,
+                fastfile_iw3::ZONE_VERSION_PC,
+            ));
         }
         for zone in T4_EXTRA_ZONES {
-            after_map.push(donor(AssetNamespace::T4, zone, fastfile_iw3::ZONE_VERSION_T4));
+            after_map.push(donor(
+                AssetNamespace::T4,
+                zone,
+                fastfile_iw3::ZONE_VERSION_T4,
+            ));
         }
         for zone in IW5_EXTRA_ZONES {
-            after_map.push(donor(AssetNamespace::Iw5, zone, fastfile_iw5::ZONE_VERSION_PC));
+            after_map.push(donor(
+                AssetNamespace::Iw5,
+                zone,
+                fastfile_iw5::ZONE_VERSION_PC,
+            ));
         }
         for zone in T6_EXTRA_ZONES {
-            after_map.push(donor(AssetNamespace::T6, zone, fastfile_t6::ZONE_VERSION_PC));
+            after_map.push(donor(
+                AssetNamespace::T6,
+                zone,
+                fastfile_t6::ZONE_VERSION_PC,
+            ));
         }
     }
     (before_map, after_map)

@@ -40,7 +40,8 @@ const fn game_default_hands_name(ns: AssetNamespace) -> Option<&'static str> {
         | AssetNamespace::Iw5
         | AssetNamespace::T6
         | AssetNamespace::Iw3
-        | AssetNamespace::T4 => Some(VIEWHANDS_NAME),
+        | AssetNamespace::T4
+        | AssetNamespace::Codol => Some(VIEWHANDS_NAME),
         AssetNamespace::T5 => Some(VIEWHANDS_NAME_T5),
         AssetNamespace::Nx1 => None,
     }
@@ -459,7 +460,12 @@ impl FpvMeshBuild {
         for (i, key) in self.catalog.order.iter().enumerate() {
             let entry = &self.catalog.entries[i];
             if keep(&entry.skel.name) {
-                out.capture_zone = self.catalog.zones.get(i).copied().unwrap_or(self.capture_zone);
+                out.capture_zone = self
+                    .catalog
+                    .zones
+                    .get(i)
+                    .copied()
+                    .unwrap_or(self.capture_zone);
                 out.retain(key.clone(), entry.clone());
             }
         }
@@ -477,7 +483,12 @@ impl FpvMeshBuild {
             if self.catalog.indices.contains_key(&key) {
                 continue;
             }
-            self.capture_zone = other.catalog.zones.get(i).copied().unwrap_or(other.capture_zone);
+            self.capture_zone = other
+                .catalog
+                .zones
+                .get(i)
+                .copied()
+                .unwrap_or(other.capture_zone);
             self.retain(key, entry);
             added += 1;
         }
@@ -641,6 +652,7 @@ impl FpvMeshCatalog {
                 AssetNamespace::T4 => 16,
                 AssetNamespace::T6 => 32,
                 AssetNamespace::Nx1 => 64,
+                AssetNamespace::Codol => 128,
             };
         }
         seen.values().filter(|bits| bits.count_ones() >= 2).count()
@@ -819,7 +831,10 @@ pub fn plan_fpv_mounts(
                     .find(|name| name.eq_ignore_ascii_case(tag))
             });
             on_gun_root
-                .then(|| tag.or(gun_skel.bone_names.first()).map(|bone| (1, bone.as_str())))
+                .then(|| {
+                    tag.or(gun_skel.bone_names.first())
+                        .map(|bone| (1, bone.as_str()))
+                })
                 .flatten()
         };
         let joint = if on_gun_root {

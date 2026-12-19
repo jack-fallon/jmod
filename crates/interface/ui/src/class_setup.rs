@@ -107,9 +107,7 @@ impl ClassEditRow {
             Self::Perk3 => "@MENU_PERK3_CAPS",
             Self::Deathstreak => "@MENU_DEATHSTREAK_CAPS",
             Self::Equipment => "@MENU_EQUIPMENT_CAPS",
-            Self::Killstreak1 | Self::Killstreak2 | Self::Killstreak3 => {
-                "@MPUI_KILLSTREAK_REWARDS"
-            }
+            Self::Killstreak1 | Self::Killstreak2 | Self::Killstreak3 => "@MPUI_KILLSTREAK_REWARDS",
         }
     }
 
@@ -187,6 +185,7 @@ pub fn game_title(namespace: assets::AssetNamespace) -> &'static str {
         N::Iw5 => "MODERN WARFARE 3",
         N::T6 => "BLACK OPS II",
         N::Nx1 => "FUTURE WARFARE",
+        N::Codol => "CALL OF DUTY ONLINE",
     }
 }
 
@@ -201,6 +200,7 @@ pub fn game_tag(namespace: assets::AssetNamespace) -> &'static str {
         N::Iw5 => "MW3",
         N::T6 => "BO2",
         N::Nx1 => "FW",
+        N::Codol => "CODOL",
     }
 }
 
@@ -366,7 +366,9 @@ impl ClassLoadoutCatalog {
                         (assets::AssetNamespace::Iw3 | assets::AssetNamespace::T4, Some(id)) => {
                             registry.menu_icon_of(id).map_or_else(
                                 || family.image.clone(),
-                                |image| format!("{}:material/{image}", family.key.namespace.as_str()),
+                                |image| {
+                                    format!("{}:material/{image}", family.key.namespace.as_str())
+                                },
                             )
                         }
                         _ => family.image.clone(),
@@ -524,7 +526,8 @@ impl ClassLoadoutCatalog {
         self.deathstreak = of_slot(assets::Nx1CacSlot::Deathstreak);
         // Claymore, C4 and the insertion move from the grenade slots to the
         // equipment slot.
-        let equipment: Vec<&str> = assets::nx1_slot_references(assets::Nx1CacSlot::Equipment).collect();
+        let equipment: Vec<&str> =
+            assets::nx1_slot_references(assets::Nx1CacSlot::Equipment).collect();
         let is_equipment = |offer: &frame::CacWeaponOffer| {
             equipment
                 .iter()
@@ -558,7 +561,11 @@ impl ClassLoadoutCatalog {
     /// Whether an offer from `owner` is filed under the game `game`. Future
     /// Warfare runs on MW2's grenades and equipment, so its edition files
     /// those MW2 items under it; its guns are its own.
-    fn files_under(row: ClassEditRow, owner: assets::AssetNamespace, game: assets::AssetNamespace) -> bool {
+    fn files_under(
+        row: ClassEditRow,
+        owner: assets::AssetNamespace,
+        game: assets::AssetNamespace,
+    ) -> bool {
         owner == game
             || (game == assets::AssetNamespace::Nx1
                 && owner == assets::AssetNamespace::Iw4
@@ -916,7 +923,9 @@ pub const CLASS_SLOT_COUNT: usize = 10;
 /// The default classes, one per slot: the presets, then copies of them
 /// named "Custom Class N".
 pub fn default_slots() -> Vec<ClassSlotState> {
-    (0..CLASS_SLOT_COUNT).map(ClassSlotState::default_for).collect()
+    (0..CLASS_SLOT_COUNT)
+        .map(ClassSlotState::default_for)
+        .collect()
 }
 
 /// Pads a loaded class list to `CLASS_SLOT_COUNT` with default classes.
@@ -1036,10 +1045,7 @@ impl ClassSetupScratch {
     }
 
     pub(crate) fn leave_summary(&mut self) -> bool {
-        if !self.summary_active
-            || self.editing.is_some()
-            || self.editing_attachment.is_some()
-        {
+        if !self.summary_active || self.editing.is_some() || self.editing_attachment.is_some() {
             return false;
         }
         self.summary_active = false;
@@ -1056,7 +1062,9 @@ impl ClassSetupScratch {
         }
         let category = self.picker_category.take();
         // A row without weapon types goes from its items to the games.
-        let typed = self.editing.is_some_and(ClassLoadoutCatalog::has_categories);
+        let typed = self
+            .editing
+            .is_some_and(ClassLoadoutCatalog::has_categories);
         if category.is_some() && typed {
             self.bump();
             return;
@@ -1594,9 +1602,13 @@ pub(crate) fn apply_cac_intents(
 ) {
     for intent in intents.read() {
         if crate::appearance::is_intent(intent) {
-            let closed = scratch.appearance.as_ref().and_then(|edit| edit.family.clone());
+            let closed = scratch
+                .appearance
+                .as_ref()
+                .and_then(|edit| edit.family.clone());
             if crate::appearance::apply_intent(&mut scratch, intent)
-                && let Some(target) = crate::appearance::focus_after(&scratch, intent, closed.as_ref())
+                && let Some(target) =
+                    crate::appearance::focus_after(&scratch, intent, closed.as_ref())
             {
                 focus.widget = Some(target);
             }
@@ -1663,7 +1675,10 @@ pub(crate) fn drive_cac_pages(
     {
         return;
     }
-    if (!appearance && keys.just_pressed(KeyCode::ArrowLeft)) || keys.just_pressed(KeyCode::PageUp) || scroll > 0.0 {
+    if (!appearance && keys.just_pressed(KeyCode::ArrowLeft))
+        || keys.just_pressed(KeyCode::PageUp)
+        || scroll > 0.0
+    {
         direction = -1;
     }
     if (!appearance && keys.just_pressed(KeyCode::ArrowRight))
@@ -1865,10 +1880,19 @@ mod mw2_tactical_tests {
     #[test]
     fn other_games_special_grenades_become_mw2_ones() {
         for (saved, mw2) in [
-            ("iw4:weapon/concussion_grenade_mp", "iw4:weapon/concussion_grenade_mp"),
+            (
+                "iw4:weapon/concussion_grenade_mp",
+                "iw4:weapon/concussion_grenade_mp",
+            ),
             ("iw4:weapon/flare_mp", "iw4:weapon/flare_mp"),
-            ("t6:weapon/proximity_grenade_mp", "iw4:weapon/concussion_grenade_mp"),
-            ("t6:weapon/emp_grenade_mp", "iw4:weapon/concussion_grenade_mp"),
+            (
+                "t6:weapon/proximity_grenade_mp",
+                "iw4:weapon/concussion_grenade_mp",
+            ),
+            (
+                "t6:weapon/emp_grenade_mp",
+                "iw4:weapon/concussion_grenade_mp",
+            ),
             ("t5:weapon/willy_pete_mp", "iw4:weapon/smoke_grenade_mp"),
             ("t5:weapon/tabun_gas_mp", "iw4:weapon/concussion_grenade_mp"),
             ("iw5:weapon/smoke_grenade_mp", "iw4:weapon/smoke_grenade_mp"),

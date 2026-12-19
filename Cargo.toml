@@ -145,6 +145,7 @@ dpvs_iw4 = { path = "crates/graphics/dpvs_iw4" }
 entity_iw4 = { path = "crates/game/entity_iw4" }
 fastfile_iw4 = { path = "crates/formats/fastfile_iw4" }
 fastfile_nx1 = { path = "crates/formats/fastfile_nx1" }
+fastfile_codol = { path = "crates/formats/fastfile_codol" }
 fastfile_t5 = { path = "crates/formats/fastfile_t5" }
 fastfile_iw3 = { path = "crates/formats/fastfile_iw3" }
 fastfile_iw5 = { path = "crates/formats/fastfile_iw5" }

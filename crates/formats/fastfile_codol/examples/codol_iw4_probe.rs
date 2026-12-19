@@ -15,8 +15,108 @@ use fastfile_codol::{AssetType as CodolType, parse_image};
 
 /// The last allocations, printed when an asset fails.
 static TRACE: Mutex<Vec<(usize, usize, usize)>> = Mutex::new(Vec::new());
+/// Every allocation start, per block, and back references that hit none.
+static STARTS: Mutex<Vec<std::collections::BTreeSet<usize>>> = Mutex::new(Vec::new());
+static ASSET: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static MISSES: Mutex<Vec<(usize, usize, usize, i64)>> = Mutex::new(Vec::new());
+static LAST: Mutex<(usize, usize)> = Mutex::new((usize::MAX, 0));
+static IMAGES: Mutex<Vec<(usize, usize, usize)>> = Mutex::new(Vec::new());
+static ALLOCS_SHOWN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static DHIST: Mutex<std::collections::BTreeMap<(usize, i64), usize>> =
+    Mutex::new(std::collections::BTreeMap::new());
+static HITS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+/// Per asset: back references landing 4, 8, 12, 16 bytes past an allocation start.
+static DRIFT: Mutex<Vec<[usize; 4]>> = Mutex::new(Vec::new());
 
-fn trace(block: usize, cursor: usize, size: usize) {
+fn offset_seen(block: usize, offset: usize) {
+    let starts = STARTS.lock().unwrap();
+    let Some(set) = starts.get(block) else { return };
+    let asset = ASSET.load(std::sync::atomic::Ordering::Relaxed);
+    let mut hits = HITS.lock().unwrap();
+    if hits.len() <= asset {
+        hits.resize(asset + 1, 0);
+    }
+    if set.contains(&offset) {
+        hits[asset] += 1;
+        return;
+    }
+    let before = set.range(..offset).next_back().copied().unwrap_or(0);
+    let after = set.range(offset..).next().copied().unwrap_or(usize::MAX);
+    if block == 3 {
+        let mut h = DHIST.lock().unwrap();
+        for &start in set.range(offset.saturating_sub(8192)..offset + 8192) {
+            let d = offset as i64 - start as i64;
+            *h.entry((asset, d)).or_insert(0usize) += 1;
+        }
+        drop(h);
+        let mut d = DRIFT.lock().unwrap();
+        if d.len() <= asset {
+            d.resize(asset + 1, [0; 4]);
+        }
+        for (k, by) in [4usize, 8, 12, 16].iter().enumerate() {
+            if offset >= *by && set.contains(&(offset - by)) {
+                d[asset][k] += 1;
+            }
+        }
+    }
+    let near = if after - offset < offset - before {
+        after as i64 - offset as i64
+    } else {
+        before as i64 - offset as i64
+    };
+    MISSES.lock().unwrap().push((asset, block, offset, near));
+}
+
+/// The first allocation of the asset being loaded: (block, offset).
+static FIRST: Mutex<Option<(usize, usize)>> = Mutex::new(None);
+
+static INSERTS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+fn trace(block: usize, cursor: usize, size: usize, pos: usize) {
+    if size == usize::MAX {
+        INSERTS.lock().unwrap().push(pos);
+        return;
+    }
+    if std::env::var("PROBE_ALLOCS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        == Some(ASSET.load(std::sync::atomic::Ordering::Relaxed))
+    {
+        let n = ALLOCS_SHOWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let window = std::env::var("PROBE_WIN")
+            .ok()
+            .and_then(|v| usize::from_str_radix(v.trim_start_matches("0x"), 16).ok());
+        let show = match window {
+            Some(w) => block == 3 && pos + 0x3000 >= w && pos <= w + 0x800,
+            None => n < 40,
+        };
+        if show {
+            println!("  alloc #{n}: block {block} +{pos:#x} size {size:#x} (stream {cursor:#x})");
+        }
+    }
+    {
+        let mut last = LAST.lock().unwrap();
+        if block == 0 && size == 0x10 && last.0 == 0x24 {
+            IMAGES.lock().unwrap().push((
+                ASSET.load(std::sync::atomic::Ordering::Relaxed),
+                last.1,
+                cursor,
+            ));
+        }
+        *last = (if block == 0 { size } else { usize::MAX }, cursor);
+    }
+    {
+        let mut starts = STARTS.lock().unwrap();
+        if starts.len() <= block {
+            starts.resize(block + 1, Default::default());
+        }
+        starts[block].insert(pos);
+    }
+    let mut first = FIRST.lock().unwrap();
+    if first.is_none() {
+        *first = Some((block, pos));
+    }
+    drop(first);
     let mut t = TRACE.lock().unwrap();
     if t.len() >= 24 {
         t.remove(0);
@@ -73,6 +173,9 @@ fn main() {
     .unwrap_or_else(|e| panic!("stream: {e:?}"));
     s.set_codol(true);
     s.set_alloc_trace(Some(trace));
+    if std::env::var_os("PROBE_OFFSETS").is_some() {
+        s.set_offset_trace(Some(offset_seen));
+    }
     let table = open_asset_table(&mut s).unwrap_or_else(|e| panic!("asset table: {e:?}"));
     println!(
         "{path}: {count} assets, {} script strings",
@@ -98,6 +201,8 @@ fn main() {
             );
             break;
         }
+        *FIRST.lock().unwrap() = None;
+        ASSET.store(i, std::sync::atomic::Ordering::Relaxed);
         let result: Result<(), ZoneError> = match AssetType::from_u32(a.type_id) {
             Some(ty) => load_asset_at(&mut s, ty, table.slot(i).unwrap()),
             None => {
@@ -111,6 +216,21 @@ fn main() {
                 }
             }
         };
+        if std::env::var_os("PROBE_PTRS").is_some() {
+            let first = *FIRST.lock().unwrap();
+            let dir = a.ptr;
+            let (db, doff) = (
+                (dir.wrapping_sub(1) >> 28) as usize,
+                (dir.wrapping_sub(1) & 0x0fff_ffff) as usize,
+            );
+            match first {
+                Some((b, pos)) => println!(
+                    "{label}: dir ptr {dir:#010x} (block {db} +{doff:#x}); header at block {b} +{pos:#x}; delta {:+}",
+                    doff as i64 - pos as i64
+                ),
+                None => println!("{label}: dir ptr {dir:#010x}; no allocation"),
+            }
+        }
         match result {
             Ok(()) if s.cursor() == end => done += 1,
             Ok(()) => {
@@ -131,6 +251,194 @@ fn main() {
         }
     }
     println!("{done} of {count} assets loaded with MW2 layouts");
+    for (b, &size) in header.block_size.iter().enumerate() {
+        let used = s.watermark(b as u8);
+        let size = size as usize;
+        if used != 0 || size != 0 {
+            println!(
+                "block {b}: used {used:#x} of {size:#x} ({:+})",
+                used as i64 - size as i64
+            );
+        }
+    }
+    if std::env::var_os("PROBE_IMAGES").is_some() {
+        for (asset, h, d) in IMAGES.lock().unwrap().iter() {
+            let n = CodolType::from_u32(parsed.assets[*asset].type_id).map_or("?", CodolType::name);
+            let len = u32::from_le_bytes(image[d + 12..d + 16].try_into().unwrap());
+            let name_end = image[h + 0x24..].iter().position(|&b| b == 0).unwrap();
+            let name = String::from_utf8_lossy(&image[h + 0x24..h + 0x24 + name_end]);
+            println!(
+                "image in #{asset} {n}: {name} map_type {} semantic {} category {} levels {} pixels {len}",
+                image[h + 4],
+                image[h + 5],
+                image[h + 6],
+                image[*d]
+            );
+        }
+    }
+    if std::env::var("PROBE_DHIST").is_ok() {
+        let want: Vec<usize> = std::env::var("PROBE_DHIST")
+            .unwrap()
+            .split(',')
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        let h = DHIST.lock().unwrap();
+        for a in want {
+            let mut v: Vec<(i64, usize)> = h
+                .iter()
+                .filter(|((x, _), _)| *x == a)
+                .map(|((_, d), c)| (*d, *c))
+                .collect();
+            v.sort_by_key(|x| std::cmp::Reverse(x.1));
+            println!("dhist #{a}: {:?}", &v[..v.len().min(12)]);
+        }
+    }
+    if std::env::var_os("PROBE_SURF").is_some()
+        && let Some(g) = s.gfx_world()
+        && let Some(surfs) = g.surfaces
+    {
+        println!("surfaces at block {} +{:#x}", surfs.block, surfs.offset);
+        let inserts: std::collections::BTreeSet<usize> =
+            INSERTS.lock().unwrap().iter().copied().collect();
+        let mut hit = 0;
+        let mut total = 0;
+        let mut first_miss = None;
+        for i in 0..g.surface_count {
+            if let Ok(fastfile_iw4::ZonePtr::Offset(m)) = s.ptr_at(surfs.at(i * 24), 16) {
+                total += 1;
+                if inserts.contains(&(m.offset as usize)) {
+                    hit += 1;
+                } else if first_miss.is_none() {
+                    let below = inserts
+                        .range(..m.offset as usize)
+                        .next_back()
+                        .copied()
+                        .unwrap_or(0);
+                    first_miss = Some((i, m.offset, m.offset as i64 - below as i64));
+                }
+            }
+        }
+        println!("surface materials on insert slots: {hit}/{total}; first miss {first_miss:x?}");
+        for i in 0..4 {
+            let w: Vec<String> = (0..8)
+                .map(|k| format!("{:08x}", s.u32_at(surfs, i * 24 + k * 4).unwrap()))
+                .collect();
+            println!("  surf {i}: {}", w.join(" "));
+        }
+    }
+    if std::env::var_os("PROBE_CLIP").is_some()
+        && let Some(g) = s.clip_map()
+        && let (Some(planes), Some(nodes), Some(sides)) = (g.planes, g.nodes, g.brush_sides)
+    {
+        println!(
+            "planes at block {} +{:#x}, {} planes; nodes at +{:#x}",
+            planes.block, planes.offset, g.plane_count, nodes.offset
+        );
+        for k in [30usize, 33, 103] {
+            // Undo the loader's reorder to show the stored words.
+            let n: Vec<u32> = (0..5)
+                .map(|j| s.u32_at(planes, k * 20 + j * 4).unwrap())
+                .collect();
+            let w = [n[0], n[1], n[2], n[3], n[4]];
+            let f: Vec<String> = w
+                .iter()
+                .map(|v| {
+                    let x = f32::from_bits(*v);
+                    if x.abs() > 1e-30 || *v == 0 {
+                        format!("{x}")
+                    } else {
+                        format!("i{v:#x}")
+                    }
+                })
+                .collect();
+            println!("  plane {k}: {f:?}");
+        }
+        let mut mods = std::collections::BTreeMap::new();
+        for i in 0..g.node_count {
+            if let Ok(fastfile_iw4::ZonePtr::Offset(p)) = s.ptr_at(nodes.at(i * 8), 0) {
+                let d = p.offset as i64 - planes.offset as i64;
+                *mods.entry((p.block, d.rem_euclid(20))).or_insert(0) += 1;
+                if i < 3 {
+                    println!(
+                        "  node {i} -> block {} +{:#x} (plane {} rem {})",
+                        p.block,
+                        p.offset,
+                        d / 20,
+                        d.rem_euclid(20)
+                    );
+                }
+            }
+        }
+        println!("node plane ptr (block, rem 20): {mods:?}");
+        if let Some(brushes) = g.brushes {
+            println!(
+                "brush sides array at +{:#x} ({} sides), brushes at +{:#x}, leaves at +{:#x}",
+                sides.offset,
+                g.brush_side_count,
+                brushes.offset,
+                g.leaves.map_or(0, |l| l.offset)
+            );
+            let w: Vec<String> = (0..12)
+                .map(|k| format!("{:08x}", s.u32_at(brushes, k * 4).unwrap()))
+                .collect();
+            println!("  brush 0 words: {}", w.join(" "));
+            let mut lo = u32::MAX;
+            let mut hi = 0u32;
+            for i in 0..g.brush_count {
+                if let Ok(fastfile_iw4::ZonePtr::Offset(p)) = s.ptr_at(brushes.at(i * 36), 4) {
+                    let n = s.u32_at(brushes.at(i * 36), 0).unwrap() & 0xffff;
+                    lo = lo.min(p.offset);
+                    hi = hi.max(p.offset + n * 8);
+                }
+            }
+            println!(
+                "  brush side ptrs span +{lo:#x}..+{hi:#x}; my array +{:#x}..+{:#x}",
+                sides.offset,
+                sides.offset as usize + g.brush_side_count * 8
+            );
+        }
+        let mut mods = std::collections::BTreeMap::new();
+        for i in 0..g.brush_side_count.min(5000) {
+            if let Ok(fastfile_iw4::ZonePtr::Offset(p)) = s.ptr_at(sides.at(i * 8), 0) {
+                let d = p.offset as i64 - planes.offset as i64;
+                *mods.entry((p.block, d.rem_euclid(20))).or_insert(0) += 1;
+            }
+        }
+        println!("brush side plane ptr (block, rem 20): {mods:?}");
+    }
+    if std::env::var_os("PROBE_OFFSETS").is_some() {
+        let misses = MISSES.lock().unwrap();
+        let hits = HITS.lock().unwrap();
+        let mut per: std::collections::BTreeMap<usize, Vec<i64>> = Default::default();
+        for (asset, block, _offset, near) in misses.iter() {
+            if *block == 3 {
+                per.entry(*asset).or_default().push(*near);
+            }
+        }
+        for (i, a) in parsed.assets.iter().enumerate() {
+            let m = per.get(&i);
+            let h = hits.get(i).copied().unwrap_or(0);
+            if h == 0 && m.is_none() {
+                continue;
+            }
+            let n = CodolType::from_u32(a.type_id).map_or("?", CodolType::name);
+            let mut near: Vec<i64> = m.cloned().unwrap_or_else(Vec::new);
+            near.sort();
+            let mut counts: Vec<(i64, usize)> = Vec::new();
+            for d in near {
+                match counts.last_mut() {
+                    Some((v, c)) if *v == d => *c += 1,
+                    _ => counts.push((d, 1)),
+                }
+            }
+            counts.sort_by_key(|c| std::cmp::Reverse(c.1));
+            let d = DRIFT.lock().unwrap().get(i).copied().unwrap_or([0; 4]);
+            println!(
+                "offsets #{i} {n} {}: {h} hit, +4/+8/+12/+16 {d:?}",
+                a.name().unwrap_or("")
+            );
+        }
+    }
     let mut kinds: Vec<(&str, usize)> = Vec::new();
     for a in &parsed.assets[..done] {
         let n = CodolType::from_u32(a.type_id).map_or("?", CodolType::name);

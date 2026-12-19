@@ -1,23 +1,55 @@
-//! Which game this build runs as. One binary carries two editions: jmod, the
-//! default, and Future Warfare (`JMOD_EDITION=fw`), which plays NX1's maps
-//! and weapons with its own menus, map lists and rules.
+//! Which game this build runs as. One binary carries three editions: jmod,
+//! the default; Future Warfare (`JMOD_EDITION=fw`), which plays NX1's maps
+//! and weapons with its own menus, map lists and rules; and CoD Online
+//! (`JMOD_EDITION=codol`), which plays CoD Online's maps on MW2's rules and
+//! menus.
 
 use std::sync::OnceLock;
 
-/// Whether this process runs as Future Warfare. Read once from
-/// `JMOD_EDITION`; anything but `fw` is jmod.
-pub fn is_future_warfare() -> bool {
-    static FUTURE_WARFARE: OnceLock<bool> = OnceLock::new();
-    *FUTURE_WARFARE.get_or_init(|| {
-        std::env::var("JMOD_EDITION").is_ok_and(|edition| edition.eq_ignore_ascii_case("fw"))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edition {
+    Jmod,
+    FutureWarfare,
+    CodOnline,
+}
+
+/// This process's edition. Read once from `JMOD_EDITION`: `fw`, `codol`,
+/// anything else is jmod.
+pub fn edition() -> Edition {
+    static EDITION: OnceLock<Edition> = OnceLock::new();
+    *EDITION.get_or_init(|| match std::env::var("JMOD_EDITION") {
+        Ok(name) if name.eq_ignore_ascii_case("fw") => Edition::FutureWarfare,
+        Ok(name) if name.eq_ignore_ascii_case("codol") => Edition::CodOnline,
+        _ => Edition::Jmod,
     })
+}
+
+/// Whether this process runs as Future Warfare.
+pub fn is_future_warfare() -> bool {
+    edition() == Edition::FutureWarfare
+}
+
+/// Whether this process runs as CoD Online.
+pub fn is_cod_online() -> bool {
+    edition() == Edition::CodOnline
+}
+
+/// Whether this edition's menus list `map` (a `game:stem` key). Future
+/// Warfare lists NX1's maps only and CoD Online its own; jmod lists all but
+/// CoD Online's, whose textures and models it cannot read yet.
+pub fn lists_map(map: &str) -> bool {
+    match edition() {
+        Edition::FutureWarfare => map.starts_with("nx1:"),
+        Edition::CodOnline => map.starts_with("codol:"),
+        Edition::Jmod => !map.starts_with("codol:"),
+    }
 }
 
 /// The window title's first word.
 pub fn title() -> &'static str {
-    if is_future_warfare() {
-        "Future Warfare"
-    } else {
-        "jmod"
+    match edition() {
+        Edition::Jmod => "jmod",
+        Edition::FutureWarfare => "Future Warfare",
+        Edition::CodOnline => "CoD Online",
     }
 }

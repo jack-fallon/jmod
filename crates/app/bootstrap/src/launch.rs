@@ -276,10 +276,10 @@ fn run_menu(games: assets::GamesRoot, artifacts: PathBuf) {
             menu_report.join("\n")
         ));
     }
-    // Future Warfare's menu offers NX1's maps only.
+    // Each edition's menu offers its own maps.
     let maps: Vec<_> = list_mp_maps(&games)
         .into_iter()
-        .filter(|map| !diag::edition::is_future_warfare() || map.starts_with("nx1:"))
+        .filter(|map| diag::edition::lists_map(map))
         .collect();
     diag::info!(
         Launch,
@@ -297,9 +297,9 @@ fn run_menu(games: assets::GamesRoot, artifacts: PathBuf) {
     // Inserted first, so it is the first resource dropped.
     app.insert_resource(ExitOnTeardown);
     let namespace_trees = NamespaceTrees::discover(&games);
-    // Future Warfare plays local matches only: no server browser.
+    // Future Warfare and CoD Online play local matches only: no server browser.
     let have = content_flags(&namespace_trees);
-    let master_intent = if diag::edition::is_future_warfare() {
+    let master_intent = if diag::edition::is_future_warfare() || diag::edition::is_cod_online() {
         net::MasterLaunchIntent::disabled()
     } else if have.0 & net::CONTENT_IW4 == 0 {
         diag::warn!(
@@ -497,7 +497,7 @@ fn run_map(
             "NX1 map import: local match only; relay content admission is not supported"
         );
         net::MasterLaunchIntent::disabled()
-    } else if role == Role::Replay {
+    } else if role == Role::Replay || diag::edition::is_cod_online() {
         net::MasterLaunchIntent::disabled()
     } else if have.0 & net::CONTENT_IW4 == 0 {
         diag::warn!(

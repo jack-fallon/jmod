@@ -33,9 +33,8 @@ impl AdsOverlayConvention {
             | crate::AssetNamespace::T6
             | crate::AssetNamespace::Iw3
             | crate::AssetNamespace::T4
-            | crate::AssetNamespace::Nx1 => {
-                Self::WeightIsFrac
-            }
+            | crate::AssetNamespace::Nx1
+            | crate::AssetNamespace::Codol => Self::WeightIsFrac,
         }
     }
 }

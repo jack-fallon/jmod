@@ -10,6 +10,7 @@ pub enum AssetNamespace {
     Iw3,
     T4,
     Nx1,
+    Codol,
 }
 
 impl AssetNamespace {
@@ -22,6 +23,7 @@ impl AssetNamespace {
             Self::Iw3 => "iw3",
             Self::T4 => "t4",
             Self::Nx1 => "nx1",
+            Self::Codol => "codol",
         }
     }
 
@@ -34,6 +36,7 @@ impl AssetNamespace {
             ZoneGame::Iw3 => Self::Iw3,
             ZoneGame::T4 => Self::T4,
             ZoneGame::Nx1 => Self::Nx1,
+            ZoneGame::Codol => Self::Codol,
         }
     }
 
@@ -56,6 +59,7 @@ impl AssetNamespace {
             "iw3" => Some(Self::Iw3),
             "t4" => Some(Self::T4),
             "nx1" => Some(Self::Nx1),
+            "codol" => Some(Self::Codol),
             _ => None,
         }
     }

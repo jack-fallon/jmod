@@ -89,9 +89,11 @@ pub fn material_alpha_test(namespace: crate::AssetNamespace, bits: [u32; 2]) -> 
     match namespace {
         crate::AssetNamespace::T5 => fastfile_t5::state_bits::alpha_test(bits[0])
             .map(|(func, reference)| AlphaTest::from_raw(func, reference)),
-        crate::AssetNamespace::Iw4 | crate::AssetNamespace::Iw5 | crate::AssetNamespace::Iw3 | crate::AssetNamespace::T4 => {
-            alpha_test_from_state_bits(bits).map(Gfxs0AlphaTest::d3d)
-        }
+        crate::AssetNamespace::Iw4
+        | crate::AssetNamespace::Iw5
+        | crate::AssetNamespace::Iw3
+        | crate::AssetNamespace::T4
+        | crate::AssetNamespace::Codol => alpha_test_from_state_bits(bits).map(Gfxs0AlphaTest::d3d),
         // No T6 material is drawn from its own state bits.
         crate::AssetNamespace::T6 => None,
         crate::AssetNamespace::Nx1 => None,

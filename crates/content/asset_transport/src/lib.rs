@@ -1,4 +1,5 @@
 pub mod artifact_cache;
+pub mod codol;
 pub mod discover;
 pub mod ipak;
 pub mod iwd;

@@ -267,5 +267,6 @@ fn namespace_ord(ns: AssetNamespace) -> u8 {
         AssetNamespace::T4 => 4,
         AssetNamespace::T6 => 5,
         AssetNamespace::Nx1 => 6,
+        AssetNamespace::Codol => 7,
     }
 }

@@ -10,6 +10,8 @@ pub struct IwdFile {
     entry: String,
     crc32: u32,
     size: u64,
+    /// A CoD Online encrypted pack: its directory and this entry's place in it.
+    codol: Option<(Arc<fastfile_codol::IwdDirectory>, usize)>,
 }
 
 impl IwdFile {
@@ -222,6 +224,9 @@ fn iwd_archives_in(directory: &Path) -> std::io::Result<Vec<PathBuf>> {
 }
 
 fn index_image_entries(path: &Path) -> Result<Vec<(String, IwdFile)>, String> {
+    if let Some(entries) = codol_image_entries(path) {
+        return entries;
+    }
     let listed = match central_directory(path) {
         Some(listed) => listed,
         None => central_directory_via_zip(path)?,
@@ -245,6 +250,7 @@ fn index_image_entries(path: &Path) -> Result<Vec<(String, IwdFile)>, String> {
                 entry: exact,
                 crc32,
                 size,
+                codol: None,
             },
         ));
     }
@@ -292,7 +298,11 @@ fn central_directory(path: &Path) -> Option<Vec<(String, u32, u64)>> {
         let extra_len = u16_at(&dir, at + 30) as usize;
         let comment_len = u16_at(&dir, at + 32) as usize;
         let name = dir.get(at + 46..at + 46 + name_len)?;
-        entries.push((String::from_utf8_lossy(name).into_owned(), crc, uncompressed));
+        entries.push((
+            String::from_utf8_lossy(name).into_owned(),
+            crc,
+            uncompressed,
+        ));
         at += 46 + name_len + extra_len + comment_len;
     }
     Some(entries)
@@ -396,7 +406,60 @@ static IWD_DIRECTORY_OPENS: AtomicU64 = AtomicU64::new(0);
 static IWD_INFLATE_NS: AtomicU64 = AtomicU64::new(0);
 
 fn read_indexed_entry(file: &IwdFile, limit: Option<usize>) -> Result<Vec<u8>, String> {
+    if let Some((dir, index)) = &file.codol {
+        let mut disk = std::fs::File::open(&file.archive)
+            .map_err(|error| format!("cannot open {}: {error}", file.archive.display()))?;
+        let mut bytes = dir
+            .read_entry(&mut disk, &dir.entries[*index])
+            .map_err(|error| format!("{} in {}: {error}", file.entry, file.archive.display()))?;
+        if let Some(limit) = limit {
+            bytes.truncate(limit);
+        }
+        return Ok(bytes);
+    }
     read_pooled_entry(&file.archive, &file.entry, limit)
+}
+
+/// A CoD Online encrypted pack's image entries, read with the keys from
+/// its install's client. `None` for any other pack.
+fn codol_image_entries(path: &Path) -> Option<Result<Vec<(String, IwdFile)>, String>> {
+    let file_name = path.file_name()?.to_str()?;
+    if !fastfile_codol::is_encrypted_iwd(file_name) {
+        return None;
+    }
+    let root = crate::codol::install_root_for(path)?;
+    Some((|| {
+        let keys = crate::codol::keys_for_install(&root)?;
+        let mut disk = std::fs::File::open(path)
+            .map_err(|error| format!("cannot open {}: {error}", path.display()))?;
+        let dir = fastfile_codol::IwdDirectory::read(&mut disk, file_name, keys.iwd.as_ref())
+            .map_err(|error| format!("cannot index {}: {error}", path.display()))?;
+        let dir = Arc::new(dir);
+        let mut entries = Vec::new();
+        for (index, entry) in dir.entries.iter().enumerate() {
+            let normalized = entry.name.replace('\\', "/");
+            let Some(name) = normalized
+                .strip_prefix("images/")
+                .and_then(|name| name.strip_suffix(".iwi"))
+            else {
+                continue;
+            };
+            if name.is_empty() || name.contains('/') {
+                continue;
+            }
+            entries.push((
+                name.to_ascii_lowercase(),
+                IwdFile {
+                    archive: path.to_path_buf(),
+                    entry: entry.name.clone(),
+                    crc32: entry.crc,
+                    size: u64::from(entry.size),
+                    codol: Some((Arc::clone(&dir), index)),
+                },
+            ));
+        }
+        Ok(entries)
+    })())
 }
 
 fn read_pooled_entry(
@@ -410,11 +473,9 @@ fn read_pooled_entry(
         .as_mut()
         .expect("lease holds its reader until drop");
     let inflate_at = std::time::Instant::now();
-    let mut entry = archive
-        .by_name(entry_name)
-        .map_err(|error| {
-            format!("cannot open IWD entry {entry_name} in {archive_path:?}: {error}")
-        })?;
+    let mut entry = archive.by_name(entry_name).map_err(|error| {
+        format!("cannot open IWD entry {entry_name} in {archive_path:?}: {error}")
+    })?;
     let bytes = read_entry_bytes(&mut entry, limit).map_err(|error| {
         format!("cannot read IWD entry {entry_name} in {archive_path:?}: {error}")
     })?;

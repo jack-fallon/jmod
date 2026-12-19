@@ -9,6 +9,7 @@ description = "Filesystem transport: discover games, inflate FastFiles, index IW
 asset_core.workspace = true
 diag.workspace = true
 fastfile_iw4.workspace = true
+fastfile_codol.workspace = true
 fastfile_nx1.workspace = true
 fastfile_t5.workspace = true
 fastfile_iw3.workspace = true

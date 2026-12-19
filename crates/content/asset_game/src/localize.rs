@@ -450,7 +450,7 @@ pub fn load_localize_catalog_in_lane(path: &Path) -> Result<LocalizeCatalog, Str
         return Ok(hit);
     }
     let catalog = match asset_transport::zone_game_for_path(path) {
-        Some(ZoneGame::Iw4) | None => load_localize_catalog(path),
+        Some(ZoneGame::Iw4 | ZoneGame::Codol) | None => load_localize_catalog(path),
         Some(ZoneGame::Iw5) => load_localize_catalog_iw5(path),
         Some(ZoneGame::T5) => load_localize_catalog_t5(path),
         Some(ZoneGame::T6) => load_localize_catalog_t6(path),

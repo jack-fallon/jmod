@@ -99,7 +99,9 @@ pub fn set_game_folders(folders: Vec<PathBuf>) {
         .into_iter()
         .filter(|folder| folder.join("zone").is_dir())
         .collect();
-    *GAME_FOLDERS.write().unwrap_or_else(std::sync::PoisonError::into_inner) = folders;
+    *GAME_FOLDERS
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = folders;
 }
 
 /// The install folder a picked folder belongs to: the folder itself, or the
@@ -300,9 +302,7 @@ fn is_not_game_dir(path: &Path, skipped: &[String]) -> bool {
                 || NOT_GAME_DIRS
                     .iter()
                     .any(|skip| name.eq_ignore_ascii_case(skip))
-                || skipped
-                    .iter()
-                    .any(|skip| name.eq_ignore_ascii_case(skip))
+                || skipped.iter().any(|skip| name.eq_ignore_ascii_case(skip))
         })
 }
 
@@ -365,6 +365,7 @@ pub fn zone_game_for_path(path: &Path) -> Option<crate::ZoneGame> {
         T6_ZONE_VERSION => Some(crate::ZoneGame::T6),
         IW3_ZONE_VERSION => Some(crate::ZoneGame::Iw3),
         T4_ZONE_VERSION => Some(crate::ZoneGame::T4),
+        fastfile_codol::ZONE_VERSION => Some(crate::ZoneGame::Codol),
         _ => None,
     }
 }
@@ -405,7 +406,11 @@ pub fn find_zone_file_under(search_root: &Path, zone: &str) -> Result<ZoneFile, 
             _ => {}
         }
     }
-    if iw3.is_some() && HIDDEN_IW4_MP_MAPS.iter().any(|m| zone.eq_ignore_ascii_case(m)) {
+    if iw3.is_some()
+        && HIDDEN_IW4_MP_MAPS
+            .iter()
+            .any(|m| zone.eq_ignore_ascii_case(m))
+    {
         iw4 = None;
     }
     if let Some(path) = iw4 {
@@ -577,7 +582,8 @@ pub fn group_mp_maps(maps: &[String]) -> [Vec<&str>; 3] {
                 crate::ZoneGame::Iw4
                 | crate::ZoneGame::Iw3
                 | crate::ZoneGame::T4
-                | crate::ZoneGame::Nx1,
+                | crate::ZoneGame::Nx1
+                | crate::ZoneGame::Codol,
             )
             | None => 0,
             Some(crate::ZoneGame::Iw5) => 1,
@@ -643,13 +649,17 @@ pub fn sandbox_data_dir() -> PathBuf {
 
 /// Where maps were kept before they moved to `Maps` (Public Alpha 1).
 pub fn legacy_sandbox_maps_dir() -> PathBuf {
-    Path::new(diag::home::LEGACY_DATA).join("sandbox").join("maps")
+    Path::new(diag::home::LEGACY_DATA)
+        .join("sandbox")
+        .join("maps")
 }
 
 /// A map file. `edits_<zone>` names a game map's changes, in `Edits/<zone>`.
 pub fn sandbox_map_path(name: &str) -> PathBuf {
     match name.strip_prefix("edits_").filter(|zone| !zone.is_empty()) {
-        Some(zone) => sandbox_maps_dir().join("Edits").join(format!("{zone}.json")),
+        Some(zone) => sandbox_maps_dir()
+            .join("Edits")
+            .join(format!("{zone}.json")),
         None => sandbox_maps_dir().join(format!("{name}.json")),
     }
 }
@@ -671,7 +681,9 @@ pub fn migrate_legacy_sandbox_maps() -> usize {
 
 /// [`migrate_legacy_sandbox_maps`] from a given old maps folder.
 pub fn migrate_sandbox_maps_from(old: &Path) -> usize {
-    let Ok(entries) = std::fs::read_dir(old) else { return 0 };
+    let Ok(entries) = std::fs::read_dir(old) else {
+        return 0;
+    };
     let mut moved = 0;
     for entry in entries.filter_map(Result::ok) {
         let path = entry.path();
@@ -752,10 +764,17 @@ pub fn sandbox_host_zone(zone: &str) -> String {
         _ => None,
     };
     from_env
-        .or_else(|| sandbox_map_name(zone).and_then(|name| sandbox_draft_path(&name)).and_then(|_| from_file()))
+        .or_else(|| {
+            sandbox_map_name(zone)
+                .and_then(|name| sandbox_draft_path(&name))
+                .and_then(|_| from_file())
+        })
         .or_else(built_in)
         .or_else(from_file)
-        .or_else(|| (sandbox_map_name(zone)?.as_str() == "vacant_after_hours").then(|| "mp_vacant".to_owned()))
+        .or_else(|| {
+            (sandbox_map_name(zone)?.as_str() == "vacant_after_hours")
+                .then(|| "mp_vacant".to_owned())
+        })
         .unwrap_or_else(|| SANDBOX_DEFAULT_HOST.to_owned())
 }
 
@@ -796,6 +815,7 @@ pub fn zone_version(game: crate::ZoneGame) -> u32 {
         crate::ZoneGame::Iw3 => IW3_ZONE_VERSION,
         crate::ZoneGame::T4 => T4_ZONE_VERSION,
         crate::ZoneGame::Nx1 => fastfile_nx1::ZONE_VERSION_XBOX,
+        crate::ZoneGame::Codol => fastfile_codol::ZONE_VERSION,
     }
 }
 
@@ -1040,8 +1060,16 @@ pub fn games_content_report(root: &GamesRoot) -> Vec<String> {
 /// drawable world here; left out of map lists until they are supported
 /// (probed 2026-11-24).
 pub const UNLOADABLE_MP_MAPS: &[&str] = &[
-    "mp_bloc_sh", "mp_bog_sh", "mp_cargoship_sh", "mp_crash_tropical", "mp_cross_fire",
-    "mp_estate_tropical", "mp_fav_tropical", "mp_rust_long", "mp_shipment_long", "mp_storm_spring",
+    "mp_bloc_sh",
+    "mp_bog_sh",
+    "mp_cargoship_sh",
+    "mp_crash_tropical",
+    "mp_cross_fire",
+    "mp_estate_tropical",
+    "mp_fav_tropical",
+    "mp_rust_long",
+    "mp_shipment_long",
+    "mp_storm_spring",
     // A deathrun usermap: no spawns, flags or sites, and the game quits
     // while loading it in every mode.
     "mp_dr_heaven",
@@ -1079,6 +1107,13 @@ pub fn list_mp_maps(root: &GamesRoot) -> Vec<String> {
             if game.prefix() == "iw4" && HIDDEN_IW4_MP_MAPS.contains(&stem.as_str()) {
                 continue;
             }
+            // CoD Online's maps are its own edition's: jmod cannot read
+            // their textures and models yet.
+            if game == crate::ZoneGame::Codol
+                && (!diag::edition::is_cod_online() || !is_codol_mp_map(&path, &stem))
+            {
+                continue;
+            }
             maps.push(format!("{}:{stem}", game.prefix()));
         }
     }
@@ -1089,6 +1124,12 @@ pub fn list_mp_maps(root: &GamesRoot) -> Vec<String> {
     maps.sort();
     maps.dedup();
     maps
+}
+
+/// A CoD Online `mp_` zone that is a map: it has a `_load` zone beside it
+/// (the install also keeps `mp_` patch and asset zones).
+fn is_codol_mp_map(path: &Path, stem: &str) -> bool {
+    path.with_file_name(format!("{stem}_load.ff")).is_file()
 }
 
 /// MW2 campaign and Spec Ops maps: the IW4 zones that are neither MP maps
@@ -1195,10 +1236,16 @@ pub fn find_t5_localized_zones(
     let (dir, prefix) = language_archive(anchor, language, crate::ZoneGame::T5)?;
     // The zombies and campaign zones name the guns jmod borrows from them
     // (Ray Gun, Thunder Gun, PPSh): after multiplayer's, whose strings win.
-    Ok(["code_post_gfx_mp", "common_mp", "ui_mp", "common_zombie", "common"]
-        .into_iter()
-        .filter_map(|stem| t5_localized_zone(&dir, &prefix, stem))
-        .collect())
+    Ok([
+        "code_post_gfx_mp",
+        "common_mp",
+        "ui_mp",
+        "common_zombie",
+        "common",
+    ]
+    .into_iter()
+    .filter_map(|stem| t5_localized_zone(&dir, &prefix, stem))
+    .collect())
 }
 
 pub fn find_t5_localized_zone(
@@ -1290,9 +1337,18 @@ mod maps_folder_tests {
         // SAFETY: no other test in this crate reads JMOD_MAPS_DIR.
         unsafe { std::env::set_var("JMOD_MAPS_DIR", "/m") };
         assert_eq!(sandbox_map_path("rooftops"), Path::new("/m/rooftops.json"));
-        assert_eq!(sandbox_map_picture_path("rooftops"), Path::new("/m/Thumbnails/rooftops.png"));
-        assert_eq!(sandbox_map_path("edits_mp_rust"), Path::new("/m/Edits/mp_rust.json"));
-        assert_eq!(sandbox_map_picture_path("edits_mp_rust"), Path::new("/m/Edits/Thumbnails/mp_rust.png"));
+        assert_eq!(
+            sandbox_map_picture_path("rooftops"),
+            Path::new("/m/Thumbnails/rooftops.png")
+        );
+        assert_eq!(
+            sandbox_map_path("edits_mp_rust"),
+            Path::new("/m/Edits/mp_rust.json")
+        );
+        assert_eq!(
+            sandbox_map_picture_path("edits_mp_rust"),
+            Path::new("/m/Edits/Thumbnails/mp_rust.png")
+        );
         assert_eq!(sandbox_map_path("edits_"), Path::new("/m/edits_.json"));
         unsafe { std::env::remove_var("JMOD_MAPS_DIR") };
     }

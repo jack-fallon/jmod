@@ -350,22 +350,23 @@ pub(super) fn load_image(s: &mut ZoneStream<'_>) -> Result<()> {
     let mut format = 0;
     let mut source_offset = 0;
     let mut source_len = 0;
-    if begin_temp_body(s, p)? {
+    // CoD Online keeps the load record and the pixels in the virtual block
+    // (MW2 loads both into the temp block).
+    let body = if s.is_codol() {
+        s.push(XFILE_BLOCK_VIRTUAL)?;
+        s.begin_body(p)?
+    } else {
+        begin_temp_body(s, p)?
+    };
+    if body {
         let d = s.alloc_load(4, sz::GFX_IMAGE_LOAD_DEF)?;
         level_count = s.u8_at(d, 0)?;
         format = s.u32_at(d, 8)?;
         source_len = s.u32_at(d, 12)? as usize;
         source_offset = s.cursor();
-        if s.is_codol() {
-            // CoD Online's lightmaps (up to 2 MB) do not fit its temp block:
-            // the pixels are read straight from the stream.
-            s.read_raw(source_len)?;
-        } else {
-            s.alloc_load(1, source_len)?;
-        }
+        s.alloc_load(1, source_len)?;
     }
     s.pop()?;
-
     s.record_image(GfxImageGeometry {
         name,
         map_type,

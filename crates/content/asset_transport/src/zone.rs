@@ -46,6 +46,8 @@ pub enum ZoneOpenError {
         expected: ZoneGame,
         got: ZoneGame,
     },
+    /// A CoD Online zone that could not be opened (install, key or decode).
+    Codol(String),
 }
 
 impl std::fmt::Display for ZoneOpenError {
@@ -81,6 +83,7 @@ impl std::fmt::Display for ZoneOpenError {
             ZoneOpenError::WrongGame { expected, got } => {
                 write!(f, "zone game mismatch: expected {expected:?}, got {got:?}")
             }
+            ZoneOpenError::Codol(e) => write!(f, "CoD Online zone: {e}"),
         }
     }
 }
@@ -96,6 +99,7 @@ impl std::error::Error for ZoneOpenError {
 }
 
 pub struct ZoneImage {
+    /// `Codol` for a CoD Online zone: MW2-shaped, read in CoD Online mode.
     pub game: ZoneGame,
     pub version: u32,
     pub bytes: Vec<u8>,
@@ -116,6 +120,12 @@ impl ZoneImage {
 
     pub fn header(&self) -> Result<ZoneHeader, ZoneOpenError> {
         match self.game {
+            ZoneGame::Codol => {
+                let mut header =
+                    parse_zone_header(&self.bytes).map_err(|_| ZoneOpenError::Truncated)?;
+                header.codol = true;
+                Ok(header)
+            }
             ZoneGame::Iw4 => {
                 self.iw4_table()?;
                 parse_zone_header(&self.bytes).map_err(|_| ZoneOpenError::Truncated)
@@ -145,11 +155,10 @@ impl ZoneImage {
                 fastfile_iw3::parse_zone_header(&self.bytes).map_err(|_| ZoneOpenError::Truncated)
             }
             // World at War zones read through COD4's stream in its T4 shape.
-            ZoneGame::T4 => fastfile_iw3::parse_zone_header_shaped(
-                &self.bytes,
-                fastfile_iw3::ZoneShape::T4,
-            )
-            .map_err(|_| ZoneOpenError::Truncated),
+            ZoneGame::T4 => {
+                fastfile_iw3::parse_zone_header_shaped(&self.bytes, fastfile_iw3::ZoneShape::T4)
+                    .map_err(|_| ZoneOpenError::Truncated)
+            }
             other => Err(ZoneOpenError::WrongGame {
                 expected: ZoneGame::Iw3,
                 got: other,
@@ -245,7 +254,13 @@ pub fn open_zone(path: impl AsRef<Path>) -> Result<ZoneImage, ZoneOpenError> {
     let path = path.as_ref();
     let result = std::fs::read(path)
         .map_err(ZoneOpenError::Io)
-        .and_then(|bytes| parse_zone_image(&bytes));
+        .and_then(|bytes| {
+            if crate::codol::is_codol_zone(&bytes) {
+                crate::codol::open_codol_zone(path, &bytes)
+            } else {
+                parse_zone_image(&bytes)
+            }
+        });
     let image = result.map_err(|source| ZoneOpenError::AtPath {
         path: path.to_owned(),
         source: Box::new(source),
@@ -374,8 +389,7 @@ fn parse_iw3_zone_image(bytes: &[u8]) -> Result<ZoneImage, ZoneOpenError> {
 
 /// World at War: COD4's envelope with its own version.
 fn parse_t4_zone_image(bytes: &[u8]) -> Result<ZoneImage, ZoneOpenError> {
-    let header =
-        fastfile_iw3::parse_file_header_t4(bytes).map_err(|_| ZoneOpenError::Truncated)?;
+    let header = fastfile_iw3::parse_file_header_t4(bytes).map_err(|_| ZoneOpenError::Truncated)?;
     let image = inflate_zone(&bytes[fastfile_iw3::FILE_PREAMBLE_LEN..])?;
     if image.len() < fastfile_iw3::ZoneShape::T4.header_len() {
         return Err(ZoneOpenError::Truncated);
@@ -435,6 +449,7 @@ fn dechunk_authed(body: &[u8]) -> Result<Vec<u8>, ZoneOpenError> {
 pub struct ZoneMemory {
     blocks: [Vec<u8>; MAX_XFILE_COUNT],
     insert_map: Vec<u8>,
+    codol: bool,
 }
 
 pub fn xfile_arena_row(
@@ -456,7 +471,11 @@ impl ZoneMemory {
     pub fn for_header(header: &ZoneHeader) -> ZoneMemory {
         let blocks = std::array::from_fn(|i| vec![0u8; header.block_size[i] as usize]);
         let insert_map = vec![0u8; ZoneStream::insert_map_len(header)];
-        ZoneMemory { blocks, insert_map }
+        ZoneMemory {
+            blocks,
+            insert_map,
+            codol: header.codol,
+        }
     }
 
     pub fn total_bytes(&self) -> usize {
@@ -478,6 +497,16 @@ impl ZoneMemory {
             b6.as_mut_slice(),
             b7.as_mut_slice(),
         ];
+        if self.codol {
+            let mut stream = ZoneStream::new_with_format(
+                image,
+                blocks,
+                &mut self.insert_map,
+                Iw4WireFormat::X86,
+            )?;
+            stream.set_codol(true);
+            return Ok(stream);
+        }
         ZoneStream::new(image, blocks, &mut self.insert_map)
     }
 }

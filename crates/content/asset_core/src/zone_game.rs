@@ -12,6 +12,9 @@ pub enum ZoneGame {
 
     T4,
     Nx1,
+    /// CoD Online: MW2-shaped zones with its own layouts, read by the IW4
+    /// loader in its CoD Online mode.
+    Codol,
 }
 
 impl ZoneGame {
@@ -24,6 +27,7 @@ impl ZoneGame {
             Self::Iw3 => "iw3",
             Self::T4 => "t4",
             Self::Nx1 => "nx1",
+            Self::Codol => "codol",
         }
     }
 
@@ -36,6 +40,7 @@ impl ZoneGame {
             "iw3" => Some(Self::Iw3),
             "t4" => Some(Self::T4),
             "nx1" => Some(Self::Nx1),
+            "codol" => Some(Self::Codol),
             _ => None,
         }
     }

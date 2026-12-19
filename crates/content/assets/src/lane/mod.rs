@@ -190,7 +190,9 @@ pub trait ZoneLane: Send + Sync {
 
 pub fn lane(game: ZoneGame) -> &'static dyn ZoneLane {
     match game {
-        ZoneGame::Iw4 => &iw4::Iw4Lane,
+        // CoD Online zones are MW2-shaped; the IW4 walk reads them in its CoD
+        // Online mode (set from the zone header).
+        ZoneGame::Iw4 | ZoneGame::Codol => &iw4::Iw4Lane,
         ZoneGame::T5 => &t5::T5Lane,
         ZoneGame::Iw5 => &iw5::Iw5Lane,
         ZoneGame::T6 => &t6::T6Lane,

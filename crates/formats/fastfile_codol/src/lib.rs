@@ -36,7 +36,7 @@ pub use image::{
     AssetEntry, BLOCK_COUNT, IMAGE_HEADER_LEN, ImageError, PTR_ASSET_REF, PTR_INLINE, ZoneImage,
     parse_image,
 };
-pub use iwd::{Iwd, IwdEntry, IwdError, IwdKey, crc32, is_encrypted_iwd};
+pub use iwd::{Iwd, IwdDirectory, IwdEntry, IwdError, IwdKey, crc32, is_encrypted_iwd};
 
 pub const MAGIC_UNSIGNED: &[u8; 8] = b"IWffu100";
 pub const MAGIC_SIGNED: &[u8; 8] = b"IWff0100";
