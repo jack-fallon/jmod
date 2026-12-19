@@ -54,6 +54,8 @@ const SOUND_BANK_COMPOSE_STALL: std::time::Duration = std::time::Duration::from_
 pub(crate) struct SoundBankCompose {
     load_key: frame::LocalLoadKey,
     zone: String,
+    /// A CoD Online map's zone file (see `MatchLoadAccepted::codol_zone`).
+    codol_zone: Option<std::path::PathBuf>,
     iwd: IwdOpen,
     bank: Option<Task<ComposedBank>>,
     common_profile_id: u64,
@@ -183,6 +185,8 @@ pub(crate) fn start_sound_bank_compose(
     let games = GamesRoot(identity.games_root.clone());
     let zone = accepted.zone.clone();
     let opened_zone = zone.clone();
+    let codol_zone = accepted.codol_zone.clone();
+    let opened_codol = codol_zone.clone();
 
     let iwd = match resident.0.as_ref().filter(|resident| resident.zone == zone) {
         Some(resident) => {
@@ -193,7 +197,9 @@ pub(crate) fn start_sound_bank_compose(
             let pool = AsyncComputeTaskPool::get_or_init(TaskPool::default);
             IwdOpen::Opening(pool.spawn(async move {
                 let mut trees = NamespaceTrees::discover(&games);
-                if let Ok(zone) = assets::find_zone_file(&games, &opened_zone) {
+                if let Some(path) = opened_codol.as_deref() {
+                    trees.adopt_zone(path);
+                } else if let Ok(zone) = assets::find_zone_file(&games, &opened_zone) {
                     trees.adopt_zone(&zone.path);
                 }
                 NamespaceSoundIwd::open(&trees)
@@ -204,6 +210,7 @@ pub(crate) fn start_sound_bank_compose(
     commands.insert_resource(SoundBankCompose {
         load_key: accepted.load_key,
         zone,
+        codol_zone,
         iwd,
         bank: None,
         common_profile_id: 0,
@@ -288,6 +295,7 @@ pub(crate) fn install_sound_bank(
                     .as_ref()
                     .map(|identity| GamesRoot(identity.games_root.clone()));
                 let zone = compose.zone.clone();
+                let codol_zone = compose.codol_zone.clone();
                 let pool = AsyncComputeTaskPool::get_or_init(TaskPool::default);
                 compose.bank = Some(pool.spawn(async move {
                     if let Some(kept) = kept {
@@ -300,9 +308,18 @@ pub(crate) fn install_sound_bank(
                             reused: false,
                         };
                     };
-                    let namespace = namespace_for_zone(&games, &zone);
-                    let loaded = assets::find_zone_file(&games, &zone).map(|found| {
-                        let sources = gather_sound_sources(&games, &found.path);
+                    let (namespace, found) = match codol_zone {
+                        // CoD Online is an IW4 game: the map walk keeps its
+                        // sounds under `iw4`, and its streamed files come from
+                        // its own packs (`NamespaceSoundIwd::read_sound`).
+                        Some(path) => (AssetNamespace::Iw4, Ok(path)),
+                        None => (
+                            namespace_for_zone(&games, &zone),
+                            assets::find_zone_file(&games, &zone).map(|found| found.path),
+                        ),
+                    };
+                    let loaded = found.map(|path| {
+                        let sources = gather_sound_sources(&games, &path);
                         let LoadedSoundBank { catalog, gaps, .. } =
                             compose_sound_bank(sources, &zone, namespace, map);
                         (Arc::new(catalog), gaps.len())
@@ -530,9 +547,11 @@ fn start_map_ambient_prepared(
     // A sandbox map's (or a map's edits') own sounds and effects join the
     // map's.
     if let Some(map) = placed {
-        loops.extend(map.sounds.iter().filter(|s| !s.alias.is_empty()).map(|s| assets::CreateFxLoopSound {
-            soundalias: s.alias.clone(),
-            origin_inches: s.origin,
+        loops.extend(map.sounds.iter().filter(|s| !s.alias.is_empty()).map(|s| {
+            assets::CreateFxLoopSound {
+                soundalias: s.alias.clone(),
+                origin_inches: s.origin,
+            }
         }));
     }
     let mut pcm_by_alias: HashMap<String, Handle<PcmAudio>> = HashMap::new();
@@ -609,11 +628,13 @@ fn start_map_ambient_prepared(
 
     let mut oneshots = bank.createfx_oneshots(map_ns, map_name);
     if let Some(map) = placed {
-        oneshots.extend(map.effects.iter().filter(|e| !e.fx.is_empty()).map(|e| assets::CreateFxOneshot {
-            fxid: e.fx.clone(),
-            origin_inches: e.origin,
-            angles_deg: e.angles,
-            delay: 0.0,
+        oneshots.extend(map.effects.iter().filter(|e| !e.fx.is_empty()).map(|e| {
+            assets::CreateFxOneshot {
+                fxid: e.fx.clone(),
+                origin_inches: e.origin,
+                angles_deg: e.angles,
+                delay: 0.0,
+            }
         }));
     }
     let oneshot_count = oneshots.len();
@@ -651,7 +672,10 @@ pub fn update_map_emitter_gain(
     mut ranked: Local<Vec<(Entity, f32, Handle<PcmAudio>, [f32; 3], bool)>>,
     editor: Option<Res<frame::EditorMode>>,
 ) {
-    let ambience = editor.as_deref().filter(|e| e.active).map_or(1.0, |e| e.ambience);
+    let ambience = editor
+        .as_deref()
+        .filter(|e| e.active)
+        .map_or(1.0, |e| e.ambience);
     let n = listeners.iter().len();
     if n == 0 {
         return;
@@ -713,7 +737,9 @@ pub fn update_map_emitter_gain(
                     pan.set(pan_l, pan_r);
                 }
                 if let Ok(mut sink) = sinks.get_mut(entity) {
-                    sink.set_volume(Volume::Linear(gain * frame::effective_master_volume(&settings) * ambience));
+                    sink.set_volume(Volume::Linear(
+                        gain * frame::effective_master_volume(&settings) * ambience,
+                    ));
                     if sink.is_paused() {
                         sink.play();
                     }

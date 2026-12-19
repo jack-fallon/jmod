@@ -806,7 +806,7 @@ fn prepare_clip_now(
 fn loaded_path(sound: &assets::LoadedSoundPcm) -> Option<ClipPath> {
     if sound.riff_file_bytes().is_some() {
         Some(ClipPath::Pcm)
-    } else if sound.t5_adpcm_bytes().is_some() {
+    } else if sound.t5_adpcm_bytes().is_some() || sound.ima_adpcm_bytes().is_some() {
         Some(ClipPath::Adpcm)
     } else if sound.is_t5_xwma() {
         Some(ClipPath::Xwma)
@@ -824,6 +824,21 @@ fn prepare_loaded(sound: &assets::LoadedSoundPcm) -> Result<PreparedPcm, ClipErr
             samples: Arc::clone(pcm.samples()),
             channels: pcm.channel_count(),
             sample_rate: pcm.rate(),
+        });
+    }
+    if let Some(bytes) = sound.ima_adpcm_bytes() {
+        let channels = usize::try_from(sound.channels().max(1)).map_err(|_| ClipError::Decode)?;
+        let samples = crate::ima_adpcm::decode(
+            bytes,
+            sound.block_size as usize,
+            channels,
+            sound.samples as usize,
+        )
+        .ok_or(ClipError::Decode)?;
+        return Ok(PreparedPcm {
+            samples: samples.into(),
+            channels: channels as u16,
+            sample_rate: sound.rate.max(1),
         });
     }
     if let Some(bytes) = sound.t5_adpcm_bytes() {

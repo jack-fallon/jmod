@@ -30,17 +30,17 @@ pub struct ZoneSoundCapture {
 impl ZoneSoundCapture {
     fn new(path: &Path, game: ZoneGame, walk: &'static str, claim: Option<Claim>) -> Self {
         let capture = match game {
-            ZoneGame::Iw4 => {
+            ZoneGame::Iw4 | ZoneGame::Codol => {
                 let mut catalog = SoundCatalog::default();
                 catalog.set_capture_zone(ZoneOwner::from_zone_path(path));
-                catalog.set_capture_game(ZoneGame::Iw4);
+                catalog.set_capture_game(game);
                 Capture::Iw4(catalog)
             }
             ZoneGame::Iw5 => Capture::Iw5(Iw5SoundCapture::for_zone(path)),
             ZoneGame::T5 => Capture::T5(T5SoundCapture::for_zone(path)),
             ZoneGame::T6 => Capture::T6(None),
             ZoneGame::Iw3 | ZoneGame::T4 => Capture::Iw3(SoundCatalog::default()),
-            ZoneGame::Nx1 | ZoneGame::Codol => Capture::Iw4(SoundCatalog::default()),
+            ZoneGame::Nx1 => Capture::Iw4(SoundCatalog::default()),
         };
         Self {
             path: path.to_path_buf(),
@@ -48,7 +48,6 @@ impl ZoneSoundCapture {
             capture,
             stopped: match game {
                 ZoneGame::Nx1 => Some("NX1 sound requires the source audio adapter".into()),
-                ZoneGame::Codol => Some(crate::sound_load::CODOL_SOUND.into()),
                 _ => None,
             },
             claim,

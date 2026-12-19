@@ -5,6 +5,7 @@ mod clip_store;
 mod emit;
 mod entity_events;
 mod frontend;
+mod ima_adpcm;
 mod messages;
 mod minecraft;
 mod objectives;

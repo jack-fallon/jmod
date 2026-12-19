@@ -205,6 +205,11 @@ fn main() {
         ASSET.store(i, std::sync::atomic::Ordering::Relaxed);
         let result: Result<(), ZoneError> = match AssetType::from_u32(a.type_id) {
             Some(ty) => {
+                if matches!(ty, AssetType::Sound | AssetType::LoadedSound)
+                    && std::env::var_os("SND_DUMP").is_some()
+                {
+                    println!("SND {i} {ty:?} {:#x}", s.cursor());
+                }
                 let r = load_asset_at(&mut s, ty, table.slot(i).unwrap());
                 if r.is_ok()
                     && ty == AssetType::TechniqueSet

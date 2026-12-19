@@ -45,6 +45,9 @@ pub struct MatchLoadAccepted {
     pub request_id: u64,
     pub load_key: frame::LocalLoadKey,
     pub zone: String,
+    /// The zone file of a CoD Online map, whose bare name (`zone`) can name
+    /// MW2's map of the same name: audio opens this one.
+    pub codol_zone: Option<PathBuf>,
 }
 
 #[derive(Resource)]
@@ -117,6 +120,13 @@ fn start_match_load(
     }
     *waiting_for_retirement = None;
     let zone_ff = request.zone_ff.clone();
+    let codol_zone = zone_ff
+        .as_ref()
+        .ok()
+        .filter(|path| {
+            asset_transport::zone_game_for_path(path) == Some(asset_transport::ZoneGame::Codol)
+        })
+        .cloned();
     let common_mp = request.common_mp.clone();
     let progress = request.progress.clone();
     let request_id = request.request_id;
@@ -142,8 +152,9 @@ fn start_match_load(
         let sandbox_name = layout::sandbox_map_name(&zone);
         let edit_zone = match (&zone_ff, zone.contains(':'), &sandbox_name) {
             (Ok(path), false, None) => match asset_transport::zone_game_for_path(path) {
-                Some(game) if game != asset_transport::ZoneGame::Iw4
-                    && asset_transport::nx1_maps::map_stem(&zone).is_none() =>
+                Some(game)
+                    if game != asset_transport::ZoneGame::Iw4
+                        && asset_transport::nx1_maps::map_stem(&zone).is_none() =>
                 {
                     format!("{}:{zone}", game.prefix())
                 }
@@ -172,10 +183,13 @@ fn start_match_load(
             },
         };
         let (zone_ff, common_mp) = if sandbox_name.is_some() {
-            let map = map.as_mut().ok_or("The host did not publish this sandbox map")?;
+            let map = map
+                .as_mut()
+                .ok_or("The host did not publish this sandbox map")?;
             if local {
                 // Includes the existing host override and the built-in map host rules.
-                let host_override = std::env::var("JMOD_SANDBOX_HOST").ok()
+                let host_override = std::env::var("JMOD_SANDBOX_HOST")
+                    .ok()
                     .map(|host| host.trim().to_owned())
                     .filter(|host| !host.is_empty() && !sandbox::is_sandbox_zone(host));
                 if let Some(host) = host_override {
@@ -192,7 +206,9 @@ fn start_match_load(
         } else {
             (zone_ff, common_mp)
         };
-        if share::hosting() && let Some(name) = shared_name {
+        if share::hosting()
+            && let Some(name) = shared_name
+        {
             share::serve_if_hosting();
             if let Err(error) = share::stage(load_key, name, map.as_ref()) {
                 diag::warn!(World, "LAN map sharing: {error}");
@@ -222,13 +238,19 @@ fn start_match_load(
             }
         };
         render_frame::roof_map::set(sandbox::roof::build(&prepared));
-        Ok(Some(PreparedMatchReady { prepared, request_id, load_key, zone }))
+        Ok(Some(PreparedMatchReady {
+            prepared,
+            request_id,
+            load_key,
+            zone,
+        }))
     });
     inflight.0 = true;
     commands.insert_resource(MatchLoadAccepted {
         request_id,
         load_key,
         zone: zone_accepted.clone(),
+        codol_zone,
     });
     commands.insert_resource(MatchLoadTask {
         task,
@@ -343,7 +365,12 @@ fn poll_match_load(
         Ok(outcome) => outcome,
         Err(error) => {
             diag::error!(World, "match load: `{zone}` failed: {error}");
-            failed.write(MapLoadFailed { request_id, load_key, zone, error });
+            failed.write(MapLoadFailed {
+                request_id,
+                load_key,
+                zone,
+                error,
+            });
             return;
         }
     };

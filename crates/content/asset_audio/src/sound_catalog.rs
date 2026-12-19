@@ -43,6 +43,19 @@ impl SoundAliasKey {
     }
 }
 
+/// CoD Online's snd_alias_t (x86) is 108 bytes: two more words after the
+/// flags (56), so MW2's fields from 60 (slave percentage) on sit 8 later.
+const CODOL_SND_ALIAS: usize = sz::SND_ALIAS + 8;
+
+/// An alias field's offset in this zone from MW2's x86 and x64 offsets.
+fn alias_field(s: &ZoneStream<'_>, x86: usize, x64: usize) -> usize {
+    if s.is_codol() && x86 >= 60 {
+        x86 + 8
+    } else {
+        s.layout(x86, x64)
+    }
+}
+
 fn mint_revision() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -54,6 +67,8 @@ fn ns_of(game: ZoneGame) -> AssetNamespace {
 }
 
 pub const MSS_PCM: i32 = 1;
+/// WAVE format tag of IMA ADPCM, as CoD Online's LoadedSound stores it.
+pub const WAVE_IMA_ADPCM: i32 = 0x11;
 
 /// `LoadedSoundPcm::format` for a sound kept as its whole RIFF/WAVE file.
 pub const LOADED_RIFF_FILE: i32 = -0x5249;
@@ -103,6 +118,12 @@ impl LoadedSoundPcm {
     /// A whole RIFF/WAVE file (WaW's loaded sounds), decoded as a file.
     pub fn riff_file_bytes(&self) -> Option<&[u8]> {
         (self.format == LOADED_RIFF_FILE).then_some(&self.pcm[..])
+    }
+
+    /// IMA ADPCM in WAV blocks of `block_size` bytes (CoD Online's loaded
+    /// sounds: WAVE format 0x11).
+    pub fn ima_adpcm_bytes(&self) -> Option<&[u8]> {
+        (self.format == WAVE_IMA_ADPCM).then_some(&self.pcm[..])
     }
 
     pub fn t5_adpcm_bytes(&self) -> Option<&[u8]> {
@@ -309,13 +330,9 @@ pub struct CapturedSound {
 impl CapturedSound {
     pub fn ent_channel(&self, variant: usize) -> Option<u32> {
         match self.game {
-            ZoneGame::T5
-            | ZoneGame::T6
-            | ZoneGame::Iw3
-            | ZoneGame::T4
-            | ZoneGame::Nx1
-            | ZoneGame::Codol => None,
-            ZoneGame::Iw4 | ZoneGame::Iw5 => self
+            ZoneGame::T5 | ZoneGame::T6 | ZoneGame::Iw3 | ZoneGame::T4 | ZoneGame::Nx1 => None,
+            // CoD Online's alias flags are MW2's.
+            ZoneGame::Iw4 | ZoneGame::Iw5 | ZoneGame::Codol => self
                 .aliases
                 .get(variant)
                 .and_then(|a| a.decoded_flags().map(|f| f.channel())),
@@ -794,7 +811,7 @@ impl SoundCatalog {
     }
 
     fn curve_for_row(&mut self, s: &ZoneStream<'_>, row: Ptr) -> Option<CapturedSndCurve> {
-        let field = row.at(s.layout(SND_ALIAS_VOLUME_FALLOFF_CURVE, 104));
+        let field = row.at(alias_field(s, SND_ALIAS_VOLUME_FALLOFF_CURVE, 104));
         let named = self.curve_by_ptr.get(&file_key(field)).cloned();
         if let Some(name) = named.as_deref()
             && let Some(curve) = self.curve_lookup(name)
@@ -802,7 +819,7 @@ impl SoundCatalog {
             return Some(curve);
         }
         match s
-            .ptr_at(row, s.layout(SND_ALIAS_VOLUME_FALLOFF_CURVE, 104))
+            .ptr_at(row, alias_field(s, SND_ALIAS_VOLUME_FALLOFF_CURVE, 104))
             .ok()
         {
             None | Some(ZonePtr::Null) => None,
@@ -1291,7 +1308,10 @@ fn optional_name(s: &ZoneStream<'_>, parent: Ptr, field: usize) -> Option<String
 }
 
 fn speaker_map_name(s: &ZoneStream<'_>, row: Ptr) -> Option<String> {
-    match s.ptr_at(row, s.layout(SND_ALIAS_SPEAKER_MAP, 128)).ok()? {
+    match s
+        .ptr_at(row, alias_field(s, SND_ALIAS_SPEAKER_MAP, 128))
+        .ok()?
+    {
         ZonePtr::Offset(p) => optional_name(s, s.resolve_alias(p), s.layout(4, 8)),
         _ => None,
     }
@@ -1374,13 +1394,15 @@ impl AssetLinkSink for SoundCatalog {
                 };
                 (format, rate, bits, channels, samples, block_size)
             } else {
+                // CoD Online has one more word after `channels`.
+                let tail = if s.is_codol() { 4 } else { 0 };
                 (
                     s.i32_at(header, 4)?,
                     s.u32_at(header, 16)?,
                     s.i32_at(header, 20)?,
                     s.i32_at(header, 24)?,
-                    s.u32_at(header, 28)?,
-                    s.u32_at(header, 32)?,
+                    s.u32_at(header, 28 + tail)?,
+                    s.u32_at(header, 32 + tail)?,
                 )
             };
         let pcm_bytes = s.slice_at(pcm, 0, data_len)?.to_vec();
@@ -1475,12 +1497,13 @@ impl AssetLinkSink for SoundCatalog {
 
         let mut aliases = Vec::with_capacity(count);
         for i in 0..count {
-            let row = arr.at(i * s.layout(sz::SND_ALIAS, 136));
-            let alias_name = name_at(s, row, s.layout(SND_ALIAS_ALIAS_NAME, 0)).unwrap_or_default();
-            let subtitle = optional_name(s, row, s.layout(SND_ALIAS_SUBTITLE, 8));
-            let secondary = optional_name(s, row, s.layout(SND_ALIAS_SECONDARY, 16));
-            let chain = optional_name(s, row, s.layout(SND_ALIAS_CHAIN, 24));
-            let mixer_group = optional_name(s, row, s.layout(SND_ALIAS_MIXER_GROUP, 32));
+            let row = arr.at(i * s.layout3(sz::SND_ALIAS, 136, CODOL_SND_ALIAS));
+            let alias_name =
+                name_at(s, row, alias_field(s, SND_ALIAS_ALIAS_NAME, 0)).unwrap_or_default();
+            let subtitle = optional_name(s, row, alias_field(s, SND_ALIAS_SUBTITLE, 8));
+            let secondary = optional_name(s, row, alias_field(s, SND_ALIAS_SECONDARY, 16));
+            let chain = optional_name(s, row, alias_field(s, SND_ALIAS_CHAIN, 24));
+            let mixer_group = optional_name(s, row, alias_field(s, SND_ALIAS_MIXER_GROUP, 32));
             let (
                 loaded_name,
                 streamed,
@@ -1490,7 +1513,7 @@ impl AssetLinkSink for SoundCatalog {
                 file_u,
                 file_u_ptr,
                 file_u_deref,
-            ) = match s.ptr_at(row, s.layout(SND_ALIAS_SOUND_FILE, 40)).ok() {
+            ) = match s.ptr_at(row, alias_field(s, SND_ALIAS_SOUND_FILE, 40)).ok() {
                 Some(ZonePtr::Offset(p)) => {
                     let file = s.resolve_alias(p);
                     let key = file_key(file);
@@ -1543,17 +1566,17 @@ impl AssetLinkSink for SoundCatalog {
                     Some(0),
                     None,
                     None,
-                    zone_ptr_kind(s.ptr_at(row, s.layout(SND_ALIAS_SOUND_FILE, 40)).ok()),
-                    zone_ptr_label(s.ptr_at(row, s.layout(SND_ALIAS_SOUND_FILE, 40)).ok()),
+                    zone_ptr_kind(s.ptr_at(row, alias_field(s, SND_ALIAS_SOUND_FILE, 40)).ok()),
+                    zone_ptr_label(s.ptr_at(row, alias_field(s, SND_ALIAS_SOUND_FILE, 40)).ok()),
                     None,
                 ),
             };
-            let flags = s.u32_at(row, s.layout(SND_ALIAS_FLAGS, 80)).ok();
+            let flags = s.u32_at(row, alias_field(s, SND_ALIAS_FLAGS, 80)).ok();
             if flags.is_none() {
                 self.alias_flags_missing += 1;
             }
             let volume_falloff = self.curve_for_row(s, row);
-            let sound_file = s.ptr_at(row, s.layout(SND_ALIAS_SOUND_FILE, 40)).ok();
+            let sound_file = s.ptr_at(row, alias_field(s, SND_ALIAS_SOUND_FILE, 40)).ok();
             let loaded = capture_loaded_edge(
                 sound_file,
                 file_type,
@@ -1576,54 +1599,56 @@ impl AssetLinkSink for SoundCatalog {
                 file_u,
                 file_u_ptr,
                 file_u_deref,
-                sequence: s.i32_at(row, s.layout(SND_ALIAS_SEQUENCE, 48)).unwrap_or(0),
+                sequence: s
+                    .i32_at(row, alias_field(s, SND_ALIAS_SEQUENCE, 48))
+                    .unwrap_or(0),
                 vol_min: s
-                    .f32_at(row, s.layout(SND_ALIAS_VOL_MIN, 52))
+                    .f32_at(row, alias_field(s, SND_ALIAS_VOL_MIN, 52))
                     .unwrap_or(0.0),
                 vol_max: s
-                    .f32_at(row, s.layout(SND_ALIAS_VOL_MAX, 56))
+                    .f32_at(row, alias_field(s, SND_ALIAS_VOL_MAX, 56))
                     .unwrap_or(0.0),
                 pitch_min: s
-                    .f32_at(row, s.layout(SND_ALIAS_PITCH_MIN, 60))
+                    .f32_at(row, alias_field(s, SND_ALIAS_PITCH_MIN, 60))
                     .unwrap_or(0.0),
                 pitch_max: s
-                    .f32_at(row, s.layout(SND_ALIAS_PITCH_MAX, 64))
+                    .f32_at(row, alias_field(s, SND_ALIAS_PITCH_MAX, 64))
                     .unwrap_or(0.0),
                 dist_min: s
-                    .f32_at(row, s.layout(SND_ALIAS_DIST_MIN, 68))
+                    .f32_at(row, alias_field(s, SND_ALIAS_DIST_MIN, 68))
                     .unwrap_or(0.0),
                 dist_max: s
-                    .f32_at(row, s.layout(SND_ALIAS_DIST_MAX, 72))
+                    .f32_at(row, alias_field(s, SND_ALIAS_DIST_MAX, 72))
                     .unwrap_or(0.0),
                 velocity_min: s
-                    .f32_at(row, s.layout(SND_ALIAS_VELOCITY_MIN, 76))
+                    .f32_at(row, alias_field(s, SND_ALIAS_VELOCITY_MIN, 76))
                     .unwrap_or(0.0),
                 flags,
                 slave_percentage: s
-                    .f32_at(row, s.layout(SND_ALIAS_SLAVE_PERCENTAGE, 84))
+                    .f32_at(row, alias_field(s, SND_ALIAS_SLAVE_PERCENTAGE, 84))
                     .unwrap_or(0.0),
                 probability: s
-                    .f32_at(row, s.layout(SND_ALIAS_PROBABILITY, 88))
+                    .f32_at(row, alias_field(s, SND_ALIAS_PROBABILITY, 88))
                     .unwrap_or(1.0),
                 lfe_percentage: s
-                    .f32_at(row, s.layout(SND_ALIAS_LFE_PERCENTAGE, 92))
+                    .f32_at(row, alias_field(s, SND_ALIAS_LFE_PERCENTAGE, 92))
                     .unwrap_or(0.0),
                 center_percentage: s
-                    .f32_at(row, s.layout(SND_ALIAS_CENTER_PERCENTAGE, 96))
+                    .f32_at(row, alias_field(s, SND_ALIAS_CENTER_PERCENTAGE, 96))
                     .unwrap_or(0.0),
                 start_delay: s
-                    .i32_at(row, s.layout(SND_ALIAS_START_DELAY, 100))
+                    .i32_at(row, alias_field(s, SND_ALIAS_START_DELAY, 100))
                     .unwrap_or(0),
                 volume_falloff,
                 t5_distance_curves: None,
                 envelop_min: s
-                    .f32_at(row, s.layout(SND_ALIAS_ENVELOP_MIN, 112))
+                    .f32_at(row, alias_field(s, SND_ALIAS_ENVELOP_MIN, 112))
                     .unwrap_or(0.0),
                 envelop_max: s
-                    .f32_at(row, s.layout(SND_ALIAS_ENVELOP_MAX, 116))
+                    .f32_at(row, alias_field(s, SND_ALIAS_ENVELOP_MAX, 116))
                     .unwrap_or(0.0),
                 envelop_percentage: s
-                    .f32_at(row, s.layout(SND_ALIAS_ENVELOP_PERCENTAGE, 120))
+                    .f32_at(row, alias_field(s, SND_ALIAS_ENVELOP_PERCENTAGE, 120))
                     .unwrap_or(0.0),
                 speaker_map: speaker_map_name(s, row),
                 limit_count: None,

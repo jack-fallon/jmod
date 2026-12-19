@@ -119,7 +119,7 @@ pub fn load_sound_catalog(path: &Path) -> Result<SoundCatalog, String> {
     };
     sink.catalog
         .set_capture_zone(crate::ZoneOwner::from_zone_path(path));
-    sink.catalog.set_capture_game(crate::ZoneGame::Iw4);
+    sink.catalog.set_capture_game(image.game);
     load_zone(&mut stream, &mut sink).map_err(|e| {
         format!(
             "sound catalog failed after {} assets at {:?}: {e}",
@@ -150,10 +150,6 @@ fn namespace_of_game(game: ZoneGame) -> AssetNamespace {
     AssetNamespace::from_zone_game(game)
 }
 
-/// CoD Online's sound aliases are not read yet (their layout differs from
-/// MW2's), so its maps play silent.
-pub(crate) const CODOL_SOUND: &str = "CoD Online sounds are not read yet";
-
 pub(crate) fn walk_zone_sound(path: &Path) -> Result<SoundCatalog, String> {
     let game = crate::zone_game_for_path(path)
         .ok_or_else(|| format!("{} is not a readable IWff envelope", path.display()))?;
@@ -164,7 +160,7 @@ pub(crate) fn walk_zone_sound(path: &Path) -> Result<SoundCatalog, String> {
         ZoneGame::T6 => Err(format!("{}: T6 sound banks are not read", path.display())),
         ZoneGame::Iw3 | ZoneGame::T4 => crate::sound_load_iw3::load_sound_catalog_iw3(path),
         ZoneGame::Nx1 => Err("NX1 sound requires the source audio adapter".into()),
-        ZoneGame::Codol => Err(CODOL_SOUND.into()),
+        ZoneGame::Codol => load_sound_catalog(path),
     }
 }
 

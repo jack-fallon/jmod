@@ -109,8 +109,27 @@ block's size matching its header.
 Survey (`codol_iw4_probe` over the install): 184 of 195 zones and all 61 MP
 map zones read to the end. Open (where the other 11 stop): standalone
 **xmodelsurfs** (8), **structureddatadef** (2), one zombies **weapon**. Fields jmod's *consumers* read from loaded
-headers (sound rates, image sizes, fx element fields, xmodel bits) still
+headers (image sizes, fx element fields, xmodel bits) still
 use MW2 offsets: rendering CoD Online assets needs those checkers too.
+
+### Sounds
+
+`snd_alias_t` is 108 bytes (MW2: 100): two more words after the flags (56),
+so MW2's fields from 60 (slave percentage) on sit 8 later (probability 72,
+falloff curve 88, speaker map 104); flags are MW2's. `LoadedSound` has one
+more word after `channels` (samples 32, block size 36, data 44). Loaded
+sounds are **IMA ADPCM** (WAVE format 0x11), mono, 4-bit, in 512/768/1024-
+byte WAV blocks (`samples` = blocks × (1 + 2 × (block − 4))); jmod decodes
+them in `audio/src/ima_adpcm.rs`. Streamed sounds are `sound/...` entries
+of the encrypted packs, which `IwdSoundIndex` reads.
+
+In a match the map walk keeps the map's aliases under `iw4` (CoD Online is
+an IW4 game) so they replace MW2's of the same name; the audio side opens
+the map's own zone file (`MatchLoadAccepted::codol_zone`, since the bare
+name `mp_rust` would find MW2's) and CoD Online's packs, which an `iw4`
+streamed file falls back to when MW2's packs lack it. mp_rust: 24 map
+aliases, 31 loaded sounds, all bind (`asset_audio` examples `zone_sounds`
+and `codol_bank` check a zone offline).
 
 ## What the formats are
 
@@ -168,7 +187,8 @@ use MW2 offsets: rendering CoD Online assets needs those checkers too.
 2. **xmodelsurfs and structureddatadef** in the zones that still stop early.
 3. **common_mp** reads fully now, but a match still uses MW2's guns and
    sounds: wiring CoD Online's own weapons into the weapon catalog is next.
-4. **Sounds:** `iw_sound_*` packs and the zone sound walk.
+4. **Sounds:** map sounds play; CoD Online's own common sounds (guns, UI)
+   come with its weapons (step 3).
 5. **Menu look:** today it is jmod's menu with CoD Online's map list.
 
 ## Sources and licence

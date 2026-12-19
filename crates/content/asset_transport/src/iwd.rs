@@ -420,9 +420,9 @@ fn read_indexed_entry(file: &IwdFile, limit: Option<usize>) -> Result<Vec<u8>, S
     read_pooled_entry(&file.archive, &file.entry, limit)
 }
 
-/// A CoD Online encrypted pack's image entries, read with the keys from
+/// The directory of a CoD Online encrypted pack, read with the keys from
 /// its install's client. `None` for any other pack.
-fn codol_image_entries(path: &Path) -> Option<Result<Vec<(String, IwdFile)>, String>> {
+fn codol_directory(path: &Path) -> Option<Result<Arc<fastfile_codol::IwdDirectory>, String>> {
     let file_name = path.file_name()?.to_str()?;
     if !fastfile_codol::is_encrypted_iwd(file_name) {
         return None;
@@ -434,7 +434,16 @@ fn codol_image_entries(path: &Path) -> Option<Result<Vec<(String, IwdFile)>, Str
             .map_err(|error| format!("cannot open {}: {error}", path.display()))?;
         let dir = fastfile_codol::IwdDirectory::read(&mut disk, file_name, keys.iwd.as_ref())
             .map_err(|error| format!("cannot index {}: {error}", path.display()))?;
-        let dir = Arc::new(dir);
+        Ok(Arc::new(dir))
+    })())
+}
+
+/// A CoD Online encrypted pack's image entries, read with the keys from
+/// its install's client. `None` for any other pack.
+fn codol_image_entries(path: &Path) -> Option<Result<Vec<(String, IwdFile)>, String>> {
+    let dir = codol_directory(path)?;
+    Some((|| {
+        let dir = dir?;
         let mut entries = Vec::new();
         for (index, entry) in dir.entries.iter().enumerate() {
             let normalized = entry.name.replace('\\', "/");
@@ -673,6 +682,9 @@ pub struct IwdSoundIndex {
     dir: PathBuf,
 
     sounds: HashMap<String, (PathBuf, String)>,
+    /// Sounds in CoD Online's encrypted packs: the pack's directory and the
+    /// entry's index in it.
+    codol_sounds: HashMap<String, (PathBuf, Arc<fastfile_codol::IwdDirectory>, usize)>,
 }
 
 fn sound_key(relative: &str) -> String {
@@ -695,7 +707,19 @@ impl IwdSoundIndex {
             .map_err(|e| format!("cannot read {}: {e}", directory.display()))?;
 
         let mut sounds = HashMap::new();
+        let mut codol_sounds = HashMap::new();
         for path in archives {
+            if let Some(dir) = codol_directory(&path) {
+                let dir = dir?;
+                for (index, entry) in dir.entries.iter().enumerate() {
+                    if let Some(rel) = sound_rel_from_zip_name(&entry.name) {
+                        codol_sounds
+                            .entry(rel)
+                            .or_insert_with(|| (path.clone(), Arc::clone(&dir), index));
+                    }
+                }
+                continue;
+            }
             let file = std::fs::File::open(&path)
                 .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
 
@@ -713,6 +737,7 @@ impl IwdSoundIndex {
         Ok(Self {
             dir: directory.to_path_buf(),
             sounds,
+            codol_sounds,
         })
     }
 
@@ -721,11 +746,20 @@ impl IwdSoundIndex {
     }
 
     pub fn sound_count(&self) -> usize {
-        self.sounds.len()
+        self.sounds.len() + self.codol_sounds.len()
     }
 
     pub fn read_sound(&self, relative: &str) -> Option<Result<Vec<u8>, String>> {
-        let (archive, entry) = self.sounds.get(&sound_key(relative))?;
+        let key = sound_key(relative);
+        if let Some((archive, dir, index)) = self.codol_sounds.get(&key) {
+            return Some((|| {
+                let mut disk = std::fs::File::open(archive)
+                    .map_err(|error| format!("cannot open {}: {error}", archive.display()))?;
+                dir.read_entry(&mut disk, &dir.entries[*index])
+                    .map_err(|error| format!("{relative} in {}: {error}", archive.display()))
+            })());
+        }
+        let (archive, entry) = self.sounds.get(&key)?;
         Some(read_pooled_entry(archive, entry, None))
     }
 }

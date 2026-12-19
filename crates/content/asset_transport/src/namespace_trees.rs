@@ -219,7 +219,13 @@ impl NamespaceSoundIwd {
         ns: AssetNamespace,
         relative: &str,
     ) -> Option<Result<Vec<u8>, String>> {
-        self.index(ns)?.read_sound(relative)
+        let found = self.index(ns).and_then(|index| index.read_sound(relative));
+        // A CoD Online map's sounds are `iw4` sounds; the files MW2's packs
+        // lack come from CoD Online's (open only for a CoD Online match).
+        if found.is_none() && ns == AssetNamespace::Iw4 {
+            return self.codol.as_ref()?.read_sound(relative);
+        }
+        found
     }
 
     pub fn is_empty(&self) -> bool {
