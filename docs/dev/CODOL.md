@@ -464,8 +464,15 @@ every CoD Online gun was silent.
     catalog with the props'.
   - Checked: a team match on mp_crash_tropical shows Task Force teammates
     and a Shadow Company enemy, posed and animated; Sandbox lists both.
-  - Open: everyone on a side looks the same (CoD Online's rig follows the
-    weapon class, which needs its guns to report one); no female or zombie
+  - Weapon class: each vest family's assault rig has a sibling per class
+    (`bar_spcsassault_…` → `bar_spcssmg_…`, `…lmg`, `…sniper`,
+    `…shotgun`, `…shield`), so every character also gets a variant per
+    class (`…_woo_smg`; 48 bodies in all, ~0.25 s more donor time), set as
+    the map's class kits. CoD Online guns have no stats-table item group,
+    so `WeaponRegistry::kit_class_of` reads their own weapon class
+    (riot shields by name). Checked: bots in a war match wore the LMG,
+    shotgun, sniper and SMG variants for their guns.
+  - Open: no female or zombie
     characters; first-person sleeves and gloves (`_vmchar`) are not used;
     the Character screen offers nothing in the edition.
 - **Chinese or English (2026-12-20):** the main menu's top-right button

@@ -511,11 +511,23 @@ const SIDES: [(&str, bool); 2] = [("tf", false), ("sc", true)];
 const WORN: [&str; 8] = ["fja", "fpa", "hea", "han", "boo", "ves", "bar", "heg"];
 const RIG: &str = "assault";
 
+/// The weapon classes with a rig of their own: each vest family's assault
+/// rig has a sibling per class (`bar_spcsassault_…` → `bar_spcssmg_…`).
+const CLASS_RIGS: [(&str, asset_model::KitClass); 5] = [
+    ("smg", asset_model::KitClass::Smg),
+    ("lmg", asset_model::KitClass::Lmg),
+    ("sniper", asset_model::KitClass::Sniper),
+    ("shotgun", asset_model::KitClass::Shotgun),
+    ("shield", asset_model::KitClass::Riot),
+];
+
 /// One merged character, its surfaces' materials by key.
 pub(crate) struct Character {
     pub name: String,
     pub axis: bool,
     pub environment: &'static str,
+    /// The weapon class it dresses for; `None` for the side's own kit.
+    pub class: Option<asset_model::KitClass>,
     pub skel: ModelSkel,
     pub keys: Vec<Option<crate::MaterialKey>>,
 }
@@ -527,7 +539,8 @@ pub fn character_name(side: &str, environment: &str) -> String {
 }
 
 /// A character's label: `mp_body_complete_codol_tf_m_urb` →
-/// `TASK FORCE (URBAN)`; `None` for any other model.
+/// `TASK FORCE (URBAN)`, `…_urb_smg` → `TASK FORCE (URBAN, SMG)`; `None`
+/// for any other model.
 pub fn character_label(name: &str) -> Option<String> {
     let rest = name.strip_prefix("mp_body_complete_codol_")?;
     let mut tags = rest.split('_');
@@ -543,7 +556,10 @@ pub fn character_label(name: &str) -> Option<String> {
         "woo" => "WOODLAND",
         other => other,
     };
-    Some(format!("{side} ({environment})"))
+    Some(match tags.next() {
+        Some(class) => format!("{side} ({environment}, {})", class.to_ascii_uppercase()),
+        None => format!("{side} ({environment})"),
+    })
 }
 
 /// The environment a CoD Online map dresses its soldiers for, from its
@@ -637,38 +653,59 @@ pub(crate) fn build(
                     pick(table(slot)?, side, environment, &parts.parts, prefer)
                 })
                 .collect();
-            let name = character_name(side, environment);
-            let names: Vec<&str> = chosen.iter().map(String::as_str).collect();
-            match compose(&name, &names, &parts.parts, &hierarchy, &mut check) {
-                Ok(skel) => {
-                    let keys = skel
-                        .surface_materials
-                        .iter()
-                        .map(|local| {
-                            let row = materials.materials.get(local.as_ref()?.get())?;
-                            Some(crate::MaterialKey {
-                                namespace: row.namespace,
-                                name: row.name.as_str().to_owned(),
-                            })
-                        })
-                        .collect();
-                    report.push(format!(
-                        "codol characters: {name} = {} ({} bones, {} vertices)",
-                        chosen.join(" + "),
-                        skel.bones.len(),
-                        skel.surfaces_for_lod(0)
-                            .map(|s| skel.surface_vertex_ranges[s].1)
-                            .sum::<usize>()
-                    ));
-                    out.push(Character {
-                        name,
-                        axis,
-                        environment,
-                        skel,
-                        keys,
-                    });
+            // The side's own kit wears the assault rig; each class swaps in
+            // its sibling rig when the packs have it.
+            let rig = chosen
+                .iter()
+                .position(|part| part.starts_with("bar_") && part.contains(RIG));
+            let mut variants = vec![(None, character_name(side, environment), chosen.clone())];
+            for (word, class) in CLASS_RIGS {
+                let Some(at) = rig else { break };
+                let swapped = chosen[at].replacen(RIG, word, 1);
+                if !parts.parts.contains_key(&swapped) {
+                    continue;
                 }
-                Err(error) => report.push(format!("codol characters: {error}")),
+                let mut worn = chosen.clone();
+                worn[at] = swapped;
+                variants.push((
+                    Some(class),
+                    format!("{}_{word}", character_name(side, environment)),
+                    worn,
+                ));
+            }
+            for (class, name, worn) in variants {
+                let names: Vec<&str> = worn.iter().map(String::as_str).collect();
+                match compose(&name, &names, &parts.parts, &hierarchy, &mut check) {
+                    Ok(skel) => {
+                        let keys = skel
+                            .surface_materials
+                            .iter()
+                            .map(|local| {
+                                let row = materials.materials.get(local.as_ref()?.get())?;
+                                Some(crate::MaterialKey {
+                                    namespace: row.namespace,
+                                    name: row.name.as_str().to_owned(),
+                                })
+                            })
+                            .collect();
+                        if class.is_none() {
+                            report.push(format!(
+                                "codol characters: {name} = {} ({} bones)",
+                                worn.join(" + "),
+                                skel.bones.len(),
+                            ));
+                        }
+                        out.push(Character {
+                            name,
+                            axis,
+                            environment,
+                            class,
+                            skel,
+                            keys,
+                        });
+                    }
+                    Err(error) => report.push(format!("codol characters: {error}")),
+                }
             }
         }
     }
@@ -705,6 +742,10 @@ mod tests {
             Some("SHADOW COMPANY (WOODLAND)")
         );
         assert_eq!(character_label("mp_body_us_army_assault_a"), None);
+        assert_eq!(
+            character_label(&format!("{name}_lmg")).as_deref(),
+            Some("SHADOW COMPANY (WOODLAND, LMG)")
+        );
     }
 
     #[test]

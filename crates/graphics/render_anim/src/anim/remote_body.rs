@@ -613,7 +613,7 @@ impl KitKey {
                     return Some(assets::KitClass::Exosuit);
                 }
                 let primary = client_meta.loadout.as_ref()?.primary;
-                assets::KitClass::of_item_group(weapons?.item_group_of(primary)?)
+                weapons?.kit_class_of(primary)
             })
             .flatten()
             .filter(|&class| bodies.class_kit(axis, class).is_some());

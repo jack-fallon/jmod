@@ -10223,6 +10223,29 @@ impl WeaponRegistry {
             .map(String::as_str)
     }
 
+    /// The soldier kit class a primary dresses for: its stats-table item
+    /// group, or for CoD Online (which has no such table) the weapon's own
+    /// class.
+    pub fn kit_class_of(&self, index: u32) -> Option<asset_model::KitClass> {
+        if let Some(group) = self.item_group_of(index) {
+            return asset_model::KitClass::of_item_group(group);
+        }
+        if self.namespace_of(index)? != crate::AssetNamespace::Codol {
+            return None;
+        }
+        let name = self.name_of(index);
+        if name.contains("riotshield") {
+            return Some(asset_model::KitClass::Riot);
+        }
+        match self.facts_of(index)?.weap_class {
+            1 => Some(asset_model::KitClass::Sniper),
+            2 => Some(asset_model::KitClass::Lmg),
+            3 => Some(asset_model::KitClass::Smg),
+            4 => Some(asset_model::KitClass::Shotgun),
+            _ => None,
+        }
+    }
+
     #[must_use]
     pub fn item_group_count(&self) -> usize {
         self.item_groups.len()

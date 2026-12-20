@@ -122,6 +122,7 @@ impl CodolDonorModels {
         let stem = map.file_stem().and_then(|s| s.to_str()).unwrap_or("");
         let environment = crate::codol_characters::map_environment(stem);
         let mut kits = asset_model::SoldierKits::default();
+        let mut classes = 0;
         for character in self.characters.iter().filter(|c| c.environment == environment) {
             let mut skel = character.skel.clone();
             for (slot, key) in skel.surface_materials.iter_mut().zip(&character.keys) {
@@ -137,14 +138,17 @@ impl CodolDonorModels {
                 arms: None,
                 nx1_arms: None,
             };
-            if character.axis {
-                kits.axis = Some(kit);
-            } else {
-                kits.allies = Some(kit);
+            match character.class {
+                Some(class) => {
+                    classes += 1;
+                    bodies.set_class_kit(character.axis, class, kit);
+                }
+                None if character.axis => kits.axis = Some(kit),
+                None => kits.allies = Some(kit),
             }
         }
         let line = format!(
-            "codol characters: {stem} ({environment}) allies={} axis={}",
+            "codol characters: {stem} ({environment}) allies={} axis={}, {classes} class kits",
             kits.allies.as_ref().map_or("none", |kit| kit.body.as_str()),
             kits.axis.as_ref().map_or("none", |kit| kit.body.as_str()),
         );

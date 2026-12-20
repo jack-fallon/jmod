@@ -240,6 +240,11 @@ impl BodyMeshBuild {
         self.catalog.kits_cache = std::sync::OnceLock::from(kits);
     }
 
+    /// Gives a team a different kit for players whose primary is `class`.
+    pub fn set_class_kit(&mut self, axis: bool, class: KitClass, kit: SoldierKit) {
+        self.catalog.set_class_kit(axis, class, kit);
+    }
+
     pub fn resolve_materials(&mut self, materials: &MaterialDefinitions) {
         for entry in self.catalog.entries.values_mut() {
             entry.resolve_materials(materials);
