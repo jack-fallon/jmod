@@ -23,8 +23,8 @@ pub use envelope::{
     decode_iw4x_stream, parse_file_header,
 };
 pub use load::weapon_codol::{
-    CODOL_WEAPON_ATTACH, CodolAttachOverride, CodolAttachment, load_codol_asset_at,
-    load_codol_asset_with,
+    CODOL_WEAPON_ATTACH, CodolAttachOverride, CodolAttachment, CodolWeaponField,
+    codol_weapon_field, load_codol_asset_at, load_codol_asset_with,
 };
 pub use load::{
     AssetLinkSink, FontCapture, GlyphCapture, MenuDefCapture, MenuItemLayout, MenuRectCapture,

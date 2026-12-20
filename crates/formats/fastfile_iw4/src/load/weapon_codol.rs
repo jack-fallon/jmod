@@ -430,6 +430,33 @@ fn place(codol: usize) -> Option<Place> {
     None
 }
 
+/// Where a field of CoD Online's weapon record (as a weapon attachment
+/// names it) sits in MW2's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CodolWeaponField {
+    /// An offset in MW2's WeaponCompleteDef.
+    Complete(usize),
+    /// An offset in MW2's WeaponDef.
+    Def(usize),
+    /// An animation: list 0 (the gun), 1 (right hand) or 2 (left hand), and
+    /// MW2's slot in it.
+    Anim { list: usize, slot: usize },
+}
+
+/// MW2's place of CoD Online weapon field `field`, or `None` for one MW2
+/// has no place for.
+pub fn codol_weapon_field(field: usize) -> Option<CodolWeaponField> {
+    match place(field)? {
+        Place::Complete(off) => Some(CodolWeaponField::Complete(off)),
+        Place::Def(off) => Some(CodolWeaponField::Def(off)),
+        Place::Gun | Place::World | Place::Extra(_) => None,
+        Place::Anim(off) => Some(CodolWeaponField::Anim {
+            list: off / ANIM_LIST,
+            slot: off % ANIM_LIST / 4,
+        }),
+    }
+}
+
 /// Rewrites the CoD Online record at `p` into MW2's shape and returns the
 /// original bytes. Pointer fields keep their streamed markers, so each one
 /// still streams, now from its MW2 slot.

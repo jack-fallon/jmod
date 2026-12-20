@@ -1258,6 +1258,10 @@ impl AssetSink for CommonWalkSink {
         self.asset_walked();
         Ok(())
     }
+
+    fn codol_attachment(&mut self, attachment: &fastfile_iw4::CodolAttachment<'_, '_>) {
+        self.weapons.capture_codol_attachment(attachment);
+    }
 }
 
 impl CommonWalkSink {
@@ -2026,4 +2030,61 @@ fn t5_iw4_ptr(p: fastfile_t5::Ptr) -> Ptr {
         block: p.block,
         offset: p.offset,
     }
+}
+
+/// The Create-a-Class string tables of one zone and nothing else: CoD
+/// Online's `mp_weapons`, whose `mp/coweaponattachmenttable.csv` says which
+/// attachment record each gun part applies.
+pub(crate) fn zone_cac_tables(
+    path: &std::path::Path,
+) -> Result<Vec<crate::CapturedStringTable>, String> {
+    #[derive(Default)]
+    struct Tables(Vec<crate::CapturedStringTable>);
+
+    impl AssetLinkSink for Tables {
+        fn loaded(
+            &mut self,
+            _: &ZoneStream<'_>,
+            _: AssetType,
+            _: Ptr,
+            _: Option<Ptr>,
+        ) -> fastfile_iw4::Result<()> {
+            Ok(())
+        }
+
+        fn alias(&mut self, _: AssetType, _: Ptr, _: Ptr) -> fastfile_iw4::Result<()> {
+            Ok(())
+        }
+
+        fn capture_string_table(
+            &mut self,
+            s: &ZoneStream<'_>,
+            header: Ptr,
+        ) -> fastfile_iw4::Result<()> {
+            self.0.extend(iw4_cac_table(s, header));
+            Ok(())
+        }
+    }
+
+    impl AssetSink for Tables {
+        fn set_script_strings(&mut self, _: ScriptStrings) {}
+
+        fn load_asset(
+            &mut self,
+            s: &mut ZoneStream<'_>,
+            _: usize,
+            ty: AssetType,
+            slot: Ptr,
+        ) -> fastfile_iw4::Result<()> {
+            load_asset_at_observed(s, ty, slot, self).map(|_| ())
+        }
+    }
+
+    let image = asset_transport::open_zone(path).map_err(|e| e.to_string())?;
+    let header = image.header().map_err(|e| e.to_string())?;
+    let mut memory = asset_transport::ZoneMemory::for_header(&header);
+    let mut stream = memory.stream(&image.bytes).map_err(|e| e.to_string())?;
+    let mut tables = Tables::default();
+    fastfile_iw4::load_zone(&mut stream, &mut tables).map_err(|e| e.to_string())?;
+    Ok(tables.0)
 }

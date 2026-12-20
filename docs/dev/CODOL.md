@@ -197,14 +197,44 @@ two per gun; part names read in English (`codol_part_caption`). Parts
 whose first-person model is not in the zone (about half the table rows,
 DLC optics and launchers among them) are not offered.
 
-Attachment assets (type 43) are read (`fastfile_iw4::CodolAttachment`,
-`AssetSink::codol_attachment`) but not applied: they change stats, sounds
-(silenced fire), ADS animations and sight bones (`tag_up`/`tag_down` of
-the iron sight part), and how a chosen part maps to one is not known yet.
-So parts are looks only: an optic does not move the aim point, a
-suppressor does not change the sound, a launcher does not fire.
+### What parts do (2026-12-20)
 
-Checked in game on `mp_rust_long`: USP (iron sights, suppressor), M4
+`mp/coweaponattachmenttable.csv` (gun, part, attachment record, a number),
+in CoD Online's `client_shipRetail/patch/mp_weapons.ff`, names the
+attachment record (type 43) each gun's part applies; `nop` changes nothing
+(`ak47_mp,red_ak,reflex_ak47`, `m4_mp,muz_silencerar,silencer_m4`). That
+zone also has newer copies of five part tables (`bas`, `bip`, `sco`, `sra`,
+`sto`) and one body table, which replace the older ones.
+`walk_codol_weapon_bundle` reads its string tables
+(`lane::sink::zone_cac_tables`); the walk keeps every record
+(`WeaponCatalog::capture_codol_attachment`).
+
+A record is a list of (CoD Online weapon field, kind, value). Values are
+text: `[=] x` sets, `[+] x` adds, `[*] x` scales, a name (`[a]`/`[fs]`
+marks dropped) replaces. `fastfile_iw4::codol_weapon_field` gives MW2's
+place for a field, through the same tables that translate the record.
+`apply_codol_attachment` (in `prepare_codol_configurations`) applies, per
+chosen part:
+
+- animations (all three lists; lowercased, as the xanims are named): an
+  optic's `ADS_up`/`ADS_down` aim through it;
+- fire, empty, melee and reload sounds (a suppressor's silenced fire), the
+  muzzle flashes and the scope overlay;
+- zoom, magazine, max ammo, damage, penetration, hip and ADS spread, move
+  speed and handling times (seconds in the record, milliseconds in jmod).
+
+Left out (counted in the report line `CoD Online parts: ... attachment
+records: N changes applied, M left out`): `[r]` (a rewrite of the gun's
+own animation names, e.g. `<w>` to `<w>_tactical`), `[%]`, sway and view
+kick, damage ranges, the `tag_up` sight bone (field 0x3c, CoD Online
+only), booleans (kind 6), and under-barrel launchers and shotguns (the
+alternate weapon, Complete 0x3c), which do not fire yet.
+
+Checked in game on `mp_rust_long` (2026-12-20): `ak47+red_ak` and
+`m4+red_normal` aim through the red dot (plain `ak47` through its iron
+sights); `m4+muz_silencerar` fires `weap_m4silenced_fire_plr`.
+
+Earlier, looks only: USP (iron sights, suppressor), M4
 (body and parts, reload, red dot and suppressor), SCAR (red dot), AK-47
 (side red dot). MW2's guns are unchanged.
 
@@ -332,10 +362,11 @@ every CoD Online gun was silent.
 2. **xmodelsurfs and structureddatadef** in the zones that still stop early.
 3. **Guns:** CoD Online's weapons load, equip and draw, built from their
    parts, and Create-a-Class offers their parts as attachments (see "Gun
-   parts and attachments"). Open: what the attachment assets (type 43) do
-   for a chosen part (aim point through optics, suppressed sound, stats,
-   launchers); world (third-person) parts, world guns and the RPG's
-   rocket are unchecked; one-piece guns borrowed MW2's hide lists, which
+   parts and attachments"); a part's attachment record now applies (see
+   "What parts do"). Open: `[r]` animation rewrites (tactical knife,
+   grips), under-barrel launchers and shotguns, sway/kick/damage ranges;
+   world (third-person) parts, world guns and the RPG's rocket are
+   unchecked; one-piece guns borrowed MW2's hide lists, which
    are now used only with `JMOD_CODOL_ONE_PIECE_GUNS=1`.
 4. **Sounds:** map sounds play; gun sounds play CoD Online's own aliases
    (`JMOD_AUDIO_TRACE=1` shows `codol:weap_ak47_fire_plr`).

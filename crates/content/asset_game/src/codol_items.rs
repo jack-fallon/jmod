@@ -12,6 +12,11 @@
 //! instead. Most guns keep MW2-style one-piece models with their parts
 //! built in: those take only parts for the slots that start empty (scopes,
 //! lasers, under-barrel pieces, bipods), mounted on top.
+//!
+//! What a part does is a weapon attachment record (CoD Online's asset type
+//! 43), named per gun and part by `mp/coweaponattachmenttable.csv` in its
+//! `mp_weapons` zone (`nop` for a part that changes nothing): a list of
+//! weapon record fields and their new values ([`CodolAttachEffect`]).
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -20,6 +25,8 @@ use crate::{AssetNamespace, CapturedStringTable};
 const WEAPON_TABLE: &str = "mp/coweapitemswea.csv";
 const ITEM_TABLE_PREFIX: &str = "mp/coweapitems/";
 const BODY_TABLE_PREFIX: &str = "mp/coweapmodels/";
+/// (gun with `_mp`, part, attachment record, a number not used here).
+const ATTACHMENT_TABLE: &str = "mp/coweaponattachmenttable.csv";
 /// The weapon table's first slot column; slots follow as (slot, starting
 /// part, "y" when the gun has one) triples.
 const FIRST_SLOT_COLUMN: usize = 10;
@@ -123,6 +130,8 @@ impl CodolGunItems {
 #[derive(Clone, Debug, Default)]
 pub struct CodolItemTables {
     guns: BTreeMap<String, CodolGunItems>,
+    /// (gun without `_mp`, part) -> attachment record.
+    attachments: BTreeMap<(String, String), String>,
 }
 
 impl CodolItemTables {
@@ -230,7 +239,29 @@ impl CodolItemTables {
             }
             guns.insert(base.to_owned(), items);
         }
-        Self { guns }
+        let mut attachments = BTreeMap::new();
+        for table in codol().filter(|t| t.name.eq_ignore_ascii_case(ATTACHMENT_TABLE)) {
+            for row in 0..table.rows as i32 {
+                let cell = |col: i32| table.cell(row, col).trim().to_ascii_lowercase();
+                let (gun, part, record) = (cell(0), cell(1), cell(2));
+                if let Some(base) = gun.strip_suffix("_mp")
+                    && !part.is_empty()
+                    && !record.is_empty()
+                    && record != "nop"
+                {
+                    attachments.insert((base.to_owned(), part), record);
+                }
+            }
+        }
+        Self { guns, attachments }
+    }
+
+    /// The attachment record part `part` applies on gun `base` (no `_mp`),
+    /// or `None` when the part changes nothing.
+    pub fn attachment_record(&self, base: &str, part: &str) -> Option<&str> {
+        self.attachments
+            .get(&(base.to_owned(), part.to_owned()))
+            .map(String::as_str)
     }
 
     pub fn gun(&self, base: &str) -> Option<&CodolGunItems> {
@@ -254,7 +285,62 @@ pub fn is_codol_part_built(gun_model: &str) -> bool {
 /// Whether a string table is one of CoD Online's gun part tables.
 pub fn is_codol_item_table(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    lower.starts_with("mp/coweapitems") || lower.starts_with(BODY_TABLE_PREFIX)
+    lower.starts_with("mp/coweapitems")
+        || lower.starts_with(BODY_TABLE_PREFIX)
+        || lower == ATTACHMENT_TABLE
+}
+
+/// One change a CoD Online weapon attachment makes: a field of CoD
+/// Online's weapon record, the kind of value it holds and the new value
+/// as text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CodolAttachEffect {
+    pub field: u32,
+    pub kind: u32,
+    pub value: String,
+}
+
+/// How a CoD Online attachment value changes its field.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CodolAttachValue<'a> {
+    /// A name (animation, sound, effect, material), taking the field's place.
+    Name(&'a str),
+    /// `[=] x`: the field becomes `x`.
+    Set(f64),
+    /// `[+] x`: `x` is added.
+    Add(f64),
+    /// `[*] x`: the field is multiplied by `x`.
+    Scale(f64),
+    /// An operation jmod does not apply: `[%]` and `[r]` (a pattern
+    /// rewrite of the gun's own names), or text it cannot read.
+    Other,
+}
+
+impl CodolAttachEffect {
+    /// The value, read: names lose their `[a]`/`[fs]` marks, numbers their
+    /// operation. An empty value changes nothing (`None`).
+    pub fn parsed(&self) -> Option<CodolAttachValue<'_>> {
+        let value = self.value.trim();
+        if value.is_empty() {
+            return None;
+        }
+        let (op, rest) = match value.strip_prefix('[').and_then(|v| v.split_once(']')) {
+            Some((op, rest)) => (op, rest.trim()),
+            None => ("", value),
+        };
+        let number = || rest.parse::<f64>().ok();
+        Some(match op {
+            "=" => number().map_or(CodolAttachValue::Other, CodolAttachValue::Set),
+            "+" => number().map_or(CodolAttachValue::Other, CodolAttachValue::Add),
+            "*" => number().map_or(CodolAttachValue::Other, CodolAttachValue::Scale),
+            "" | "a" | "fs" => match number() {
+                Some(n) if op.is_empty() => CodolAttachValue::Set(n),
+                _ if rest.is_empty() => return None,
+                _ => CodolAttachValue::Name(rest),
+            },
+            _ => CodolAttachValue::Other,
+        })
+    }
 }
 
 /// An English name for a CoD Online part (its own names are keys into
@@ -461,5 +547,34 @@ mod tests {
         assert_eq!(codol_part_caption("aco_ta31"), "ACOG TA31");
         assert!(is_codol_part_built("wea_usp_usp_blk_vmgun"));
         assert!(!is_codol_part_built("viewmodel_m4"));
+    }
+
+    #[test]
+    fn attachment_values_read() {
+        let effect = |value: &str| CodolAttachEffect {
+            field: 0,
+            kind: 7,
+            value: value.to_owned(),
+        };
+        let read = |value: &str| effect(value).parsed().map(|v| format!("{v:?}"));
+        assert_eq!(read("[=] 40"), Some("Set(40.0)".into()));
+        assert_eq!(read("[+]-10"), Some("Add(-10.0)".into()));
+        assert_eq!(read("[*] 0.90"), Some("Scale(0.9)".into()));
+        assert_eq!(read("15"), Some("Set(15.0)".into()));
+        assert_eq!(
+            read("[fs] viewmodel_ak47_acog_tac_ADS_fire"),
+            Some("Name(\"viewmodel_ak47_acog_tac_ADS_fire\")".into())
+        );
+        assert_eq!(
+            read("[a] scope_overlay_cpu"),
+            Some("Name(\"scope_overlay_cpu\")".into())
+        );
+        assert_eq!(
+            read("weap_m4silenced_fire_plr"),
+            Some("Name(\"weap_m4silenced_fire_plr\")".into())
+        );
+        assert_eq!(read("[r] <w> <w>_tactical"), Some("Other".into()));
+        assert_eq!(read("[%] -0.900"), Some("Other".into()));
+        assert_eq!(read(""), None);
     }
 }

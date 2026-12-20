@@ -3,7 +3,7 @@ mod iw3;
 pub(crate) mod iw4;
 mod iw5;
 mod nx1;
-mod sink;
+pub(crate) mod sink;
 mod t5;
 pub(crate) mod t6;
 

@@ -1507,6 +1507,23 @@ pub(super) fn walk_codol_weapon_bundle(
             let mut census =
                 lane(image.game).load_common_mp(&path, &image, progress, true, seed);
             census.report.extend(seed_report);
+            // Which attachment record each gun part applies lives in
+            // CoD Online's `mp_weapons` patch zone, with newer copies of
+            // some part tables, which replace the older ones.
+            match find("mp_weapons").map(|zone| crate::lane::sink::zone_cac_tables(&zone)) {
+                Some(Ok(tables)) => {
+                    for table in tables {
+                        census
+                            .cac_tables
+                            .retain(|old| !old.name.eq_ignore_ascii_case(&table.name));
+                        census.cac_tables.push(table);
+                    }
+                }
+                Some(Err(error)) => {
+                    census.report.push(format!("codol weapons: mp_weapons tables: {error}"));
+                }
+                None => census.report.push("codol weapons: no mp_weapons zone".into()),
+            }
             let job = load_jobs::open(JobKind::ImageDecode).namespace("codol");
             let images = hold_image_plan("CoD Online weapons", census.pending_images.take(), job)
                 .map(|held| held.enqueue(progress));

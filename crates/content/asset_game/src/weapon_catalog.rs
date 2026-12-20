@@ -1276,10 +1276,31 @@ pub struct WeaponCatalog {
     entries: Vec<CatalogWeapon>,
     strings: ScriptStrings,
     iw5_attachments: HashMap<String, Iw5ScopeRow>,
+    codol_attachments: HashMap<String, Vec<crate::CodolAttachEffect>>,
     capture_ns: crate::AssetNamespace,
 }
 
 impl WeaponCatalog {
+    /// Keeps a CoD Online weapon attachment record: what it changes.
+    pub fn capture_codol_attachment(
+        &mut self,
+        attachment: &fastfile_iw4::CodolAttachment<'_, '_>,
+    ) {
+        let name = attachment.name().trim().to_ascii_lowercase();
+        if name.is_empty() {
+            return;
+        }
+        let effects = attachment
+            .overrides()
+            .map(|o| crate::CodolAttachEffect {
+                field: o.field,
+                kind: o.kind,
+                value: o.value.to_owned(),
+            })
+            .collect();
+        self.codol_attachments.insert(name, effects);
+    }
+
     pub fn capture_iw5_attachment(
         &mut self,
         stream: &fastfile_iw5::ZoneStream<'_>,
@@ -2653,15 +2674,20 @@ impl WeaponCatalog {
     }
 
     pub fn into_build(self) -> WeaponBuild {
+        let codol_attachments = self.codol_attachments;
+        let with_codol = |mut build: WeaponBuild| {
+            build.registry.codol_attachments = codol_attachments;
+            build
+        };
         let Some(namespace) = self.entries.first().map(|entry| entry.namespace) else {
-            return WeaponBuild::from_catalog(self.entries, self.iw5_attachments);
+            return with_codol(WeaponBuild::from_catalog(self.entries, self.iw5_attachments));
         };
         if self
             .entries
             .iter()
             .all(|entry| entry.namespace == namespace)
         {
-            return WeaponBuild::from_catalog(self.entries, self.iw5_attachments);
+            return with_codol(WeaponBuild::from_catalog(self.entries, self.iw5_attachments));
         }
         let mut groups: HashMap<crate::AssetNamespace, Vec<CatalogWeapon>> = HashMap::new();
         for entry in self.entries {
@@ -2678,7 +2704,7 @@ impl WeaponCatalog {
                 build.absorb(WeaponBuild::from_catalog(entries, HashMap::new()));
             }
         }
-        build
+        with_codol(build)
     }
 }
 
@@ -6299,6 +6325,10 @@ pub struct WeaponRegistry {
 
     iw5_attachments: HashMap<String, Iw5ScopeRow>,
 
+    /// CoD Online weapon attachment records by name, applied to its gun
+    /// configurations in `prepare_codol_configurations`.
+    codol_attachments: HashMap<String, Vec<crate::CodolAttachEffect>>,
+
     iw5_candidates: Vec<Iw5ConfigurationCandidate>,
 
     configurations: HashMap<crate::WeaponSelection, u32>,
@@ -6457,6 +6487,168 @@ pub struct CodolPreparationCensus {
     /// Part rows (per gun and camo) left out because their first-person
     /// model is not loaded.
     pub missing: usize,
+    /// Attachment record changes applied to configurations, and those
+    /// left out (fields jmod does not keep, operations it does not apply).
+    pub effects_applied: usize,
+    pub effects_skipped: usize,
+}
+
+/// Applies a CoD Online attachment record to configuration `row`: its
+/// animations, fire sounds, muzzle flashes, scope overlay and the numbers
+/// jmod keeps (zoom, magazine, damage, spread, handling). Returns how many
+/// changes were applied and how many were left out.
+fn apply_codol_attachment(
+    row: &mut WeaponRow,
+    effects: &[crate::CodolAttachEffect],
+) -> (usize, usize) {
+    use crate::CodolAttachValue as V;
+    use fastfile_iw4::CodolWeaponField as F;
+
+    enum Num<'a> {
+        Float(&'a mut f32),
+        Int(&'a mut i32),
+        /// Milliseconds, written in seconds by CoD Online.
+        Ms(&'a mut i32),
+    }
+    let (mut applied, mut skipped) = (0, 0);
+    for effect in effects {
+        let Some(value) = effect.parsed() else {
+            continue;
+        };
+        let Some(field) = fastfile_iw4::codol_weapon_field(effect.field as usize) else {
+            skipped += 1;
+            continue;
+        };
+        let done = match (field, value) {
+            (F::Anim { list, slot }, V::Name(name)) => {
+                let list = match list {
+                    0 => &mut row.sz_xanims,
+                    1 => &mut row.sz_xanims_right,
+                    _ => &mut row.sz_xanims_left,
+                };
+                match list.get_mut(slot) {
+                    Some(anim) => {
+                        *anim = Some(name.to_ascii_lowercase());
+                        true
+                    }
+                    None => false,
+                }
+            }
+            (F::Def(off), V::Name(name)) => {
+                let name = Some(name.to_owned());
+                let sounds = &mut row.sounds;
+                match off {
+                    // Muzzle flashes, first person and world.
+                    0x48 => row.combat_fx.view_flash_hint = name,
+                    0x4c => row.combat_fx.world_flash_hint = name,
+                    // Fire sounds: others, player, player akimbo.
+                    0x6c => sounds.fire = name,
+                    0x70 => sounds.fire_player = name,
+                    0x74 => sounds.fire_player_akimbo = name,
+                    0x88 => sounds.fire_last = name,
+                    0x8c => sounds.fire_last_player = name,
+                    0x90 => sounds.empty_fire = name,
+                    0x94 => sounds.empty_fire_player = name,
+                    0x98 => sounds.melee_swipe = name,
+                    0x9c => sounds.melee_swipe_player = name,
+                    0xb0 => sounds.reload = name,
+                    0xb4 => sounds.reload_player = name,
+                    0xb8 => sounds.reload_empty = name,
+                    0xbc => sounds.reload_empty_player = name,
+                    // The scope overlay (its low-resolution and EMP copies
+                    // are not drawn).
+                    0x308 => {
+                        row.overlay_material = name;
+                        row.overlay_image = None;
+                        row.overlay_material_from_slot = true;
+                    }
+                    0x30c..=0x314 => {}
+                    _ => {
+                        skipped += 1;
+                        continue;
+                    }
+                }
+                true
+            }
+            (F::Complete(_) | F::Def(_), V::Set(_) | V::Add(_) | V::Scale(_)) => {
+                let facts = &mut row.facts;
+                let target = match field {
+                    F::Complete(0x14) => Some(Num::Float(&mut facts.ads_zoom_fov)),
+                    F::Complete(0x20) => Some(Num::Int(&mut facts.clip_size)),
+                    F::Complete(0x30) => Some(Num::Float(&mut facts.penetrate_multiplier)),
+                    F::Def(off) => match off {
+                        0x21c => Some(Num::Int(&mut facts.max_ammo)),
+                        0x220 => Some(Num::Int(&mut facts.shots_per_fire)),
+                        0x230 => Some(Num::Int(&mut facts.damage)),
+                        0x248 => Some(Num::Ms(&mut facts.melee_charge_delay_ms)),
+                        0x264 => Some(Num::Ms(&mut facts.melee_time_ms)),
+                        0x268 => Some(Num::Ms(&mut facts.melee_charge_time_ms)),
+                        0x26c => Some(Num::Ms(&mut facts.reload_time_ms)),
+                        0x274 => Some(Num::Ms(&mut facts.reload_empty_time_ms)),
+                        0x278 => Some(Num::Ms(&mut facts.reload_add_time_ms)),
+                        0x288 => Some(Num::Ms(&mut facts.drop_time_ms)),
+                        0x28c => Some(Num::Ms(&mut facts.raise_time_ms)),
+                        0x294 => Some(Num::Ms(&mut facts.quick_drop_time_ms)),
+                        0x298 => Some(Num::Ms(&mut facts.quick_raise_time_ms)),
+                        0x2a8 => Some(Num::Ms(&mut facts.sprint_raise_time_ms)),
+                        0x2ac => Some(Num::Ms(&mut facts.sprint_loop_time_ms)),
+                        0x2b0 => Some(Num::Ms(&mut facts.sprint_drop_time_ms)),
+                        0x2e8 => Some(Num::Float(&mut facts.aim_assist_range_ads)),
+                        0x2f4 => Some(Num::Float(&mut facts.move_speed_scale)),
+                        0x2f8 => Some(Num::Float(&mut facts.ads_move_speed_scale)),
+                        0x300 => Some(Num::Float(&mut facts.ads_zoom_in_frac)),
+                        0x304 => Some(Num::Float(&mut facts.ads_zoom_out_frac)),
+                        0x320 => Some(Num::Float(&mut facts.ads_overlay_width)),
+                        0x324 => Some(Num::Float(&mut facts.ads_overlay_height)),
+                        0x338 => Some(Num::Float(&mut facts.hip_spread_stand_min)),
+                        0x33c => Some(Num::Float(&mut facts.hip_spread_ducked_min)),
+                        0x340 => Some(Num::Float(&mut facts.hip_spread_prone_min)),
+                        0x344 => Some(Num::Float(&mut facts.hip_spread_stand_max)),
+                        0x348 => Some(Num::Float(&mut facts.hip_spread_ducked_max)),
+                        0x34c => Some(Num::Float(&mut facts.hip_spread_prone_max)),
+                        0x350 => Some(Num::Float(&mut facts.hip_spread_decay_rate)),
+                        0x354 => Some(Num::Float(&mut facts.hip_spread_fire_add)),
+                        0x358 => Some(Num::Float(&mut facts.hip_spread_turn_add)),
+                        0x35c => Some(Num::Float(&mut facts.hip_spread_move_add)),
+                        0x360 => Some(Num::Float(&mut facts.hip_spread_ducked_decay)),
+                        0x364 => Some(Num::Float(&mut facts.hip_spread_prone_decay)),
+                        0x478 => Some(Num::Float(&mut facts.ads_crosshair_in_frac)),
+                        0x47c => Some(Num::Float(&mut facts.ads_crosshair_out_frac)),
+                        0x4c0 => Some(Num::Float(&mut facts.ads_spread)),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let apply = |old: f64| match value {
+                    V::Set(x) => x,
+                    V::Add(x) => old + x,
+                    V::Scale(x) => old * x,
+                    _ => old,
+                };
+                let found = target.is_some();
+                match target {
+                    Some(Num::Float(v)) => *v = apply(f64::from(*v)) as f32,
+                    Some(Num::Int(v)) => *v = apply(f64::from(*v)).round() as i32,
+                    Some(Num::Ms(v)) => {
+                        let ms = match value {
+                            V::Scale(x) => f64::from(*v) * x,
+                            _ => apply(f64::from(*v) / 1000.0) * 1000.0,
+                        };
+                        *v = ms.round().max(0.0) as i32;
+                    }
+                    None => {}
+                }
+                found
+            }
+            _ => false,
+        };
+        if done {
+            applied += 1;
+        } else {
+            skipped += 1;
+        }
+    }
+    (applied, skipped)
 }
 
 /// What [`WeaponBuild::prepare_t6_configurations`] did.
@@ -6818,6 +7010,17 @@ impl WeaponBuild {
             row.name = families.configuration_name(family, &attachments);
             census.missing += dress(&mut row, gun, &attachments);
             row.prepared_attachments = attachments.clone();
+            for part in &attachments {
+                let Some(effects) = items
+                    .attachment_record(&family.key.base, part)
+                    .and_then(|record| self.registry.codol_attachments.get(record))
+                else {
+                    continue;
+                };
+                let (applied, skipped) = apply_codol_attachment(&mut row, effects);
+                census.effects_applied += applied;
+                census.effects_skipped += skipped;
+            }
             prepared.push((
                 base_id,
                 crate::WeaponSelection {
@@ -7017,7 +7220,10 @@ impl WeaponBuild {
         census
     }
 
-    pub fn absorb(&mut self, other: Self) {
+    pub fn absorb(&mut self, mut other: Self) {
+        self.registry
+            .codol_attachments
+            .extend(std::mem::take(&mut other.registry.codol_attachments));
         if other.registry.is_empty() {
             self.registry
                 .iw5_attachments
@@ -8841,6 +9047,7 @@ impl WeaponBuild {
             rows,
             world_catalog_identity: 0,
             iw5_attachments,
+            codol_attachments: HashMap::new(),
             iw5_candidates: Vec::new(),
             configurations: HashMap::new(),
             by_name: index_of,

@@ -950,8 +950,13 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     );
     if codol_prepared.dressed + codol_prepared.prepared > 0 {
         common_report.push(format!(
-            "CoD Online parts: {} part-built guns dressed ({} moved off one-piece models), {} configurations, {} parts without a model",
-            codol_prepared.dressed, codol_prepared.rebuilt, codol_prepared.prepared, codol_prepared.missing
+            "CoD Online parts: {} part-built guns dressed ({} moved off one-piece models), {} configurations, {} parts without a model; attachment records: {} changes applied, {} left out",
+            codol_prepared.dressed,
+            codol_prepared.rebuilt,
+            codol_prepared.prepared,
+            codol_prepared.missing,
+            codol_prepared.effects_applied,
+            codol_prepared.effects_skipped
         ));
     }
     common_report.push(format!(
