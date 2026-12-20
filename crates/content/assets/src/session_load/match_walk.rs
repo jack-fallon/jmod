@@ -725,6 +725,24 @@ pub(super) async fn walk_prepared_match(
         }
 
         crate::resolve_primary_light_attenuation(draw, &global, &common_light_defs);
+        // A spot or omni primary light needs its falloff ramp's width: the
+        // lit shaders read it (LIGHT_FALLOFF_PLACEMENT), and without it
+        // every surface the light owns is refused (drawn as a checker).
+        let no_falloff: Vec<String> = draw
+            .primary_lights
+            .iter()
+            .enumerate()
+            .filter(|(i, light)| {
+                *i != 0
+                    && light.light_type != lighting_iw4::GFX_LIGHT_TYPE_DIR
+                    && light.falloff_image_width.is_none()
+            })
+            .map(|(i, light)| format!("{i}:{}", light.def_name.as_deref().unwrap_or("-")))
+            .collect();
+        report.push(format!(
+            "primary lights without a falloff width: {} {no_falloff:?}",
+            no_falloff.len()
+        ));
         let resolved_dynamic = dynamic_light_name.and_then(|name| {
             crate::resolve_named_light_def(name, &draw.light_defs, &common_light_defs, &global)
         });

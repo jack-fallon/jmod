@@ -1473,9 +1473,15 @@ impl WeaponCatalog {
             hud_material_edges: WeaponHudMaterialEdges::default(),
             overlay_material: None,
             overlay_image: None,
-            reticle_center_slot: geometry.reticle_center_material_slot,
-            reticle_side_slot: geometry.reticle_side_material_slot,
-            overlay_material_slot: geometry.overlay_material_slot,
+            reticle_center_slot: geometry
+                .reticle_center_material_slot
+                .map(|slot| codol_slot_target(stream, slot)),
+            reticle_side_slot: geometry
+                .reticle_side_material_slot
+                .map(|slot| codol_slot_target(stream, slot)),
+            overlay_material_slot: geometry
+                .overlay_material_slot
+                .map(|slot| codol_slot_target(stream, slot)),
             scope_name: None,
             scope_rows: Default::default(),
             iw5_attachment_slots: std::array::from_fn(|_| None),
@@ -1826,9 +1832,22 @@ impl WeaponCatalog {
     pub fn resolve_reticles(&mut self, materials: &crate::MaterialCatalog) {
         let ns = self.capture_ns;
         let names_of = |slot: Ptr| {
-            let material = materials
+            let Some(material) = materials
                 .material_index(slot)
-                .and_then(|i| materials.materials.get(i.get()))?;
+                .and_then(|i| materials.materials.get(i.get()))
+            else {
+                // A stand-in for another zone's material (CoD Online's guns
+                // name `,reticle_side_small` and scope overlays in its
+                // common_mp): its name, and the image of the material by
+                // that name, in this namespace or else MW2's.
+                let name = materials.material_name_at(slot)?.to_owned();
+                let image = [ns, crate::AssetNamespace::Iw4].into_iter().find_map(|ns| {
+                    let index = materials.material_index_by_ns(ns, &name)?;
+                    let material = materials.materials.get(index.order())?;
+                    materials.hud_image_name(material).map(str::to_owned)
+                });
+                return Some((name, image));
+            };
             let name = Some(material.name.to_string()).filter(|n| !n.is_empty())?;
             let image = materials.hud_image_name(material).map(str::to_owned);
             Some((name, image))
@@ -4778,6 +4797,16 @@ fn capture_iw5_body_facts(
     facts.stick_to_players =
         u8_at_iw5(stream, body, sz::WEAPON_DEF_STICK_TO_PLAYERS_OFF, 2463) != 0;
     facts
+}
+
+/// CoD Online streams a weapon as one record in the temporary block, whose
+/// slots the material catalog does not link; a slot that points back at a
+/// material loaded earlier is followed to that pointer, which it does link.
+fn codol_slot_target(stream: &ZoneStream<'_>, slot: Ptr) -> Ptr {
+    match stream.ptr_at(slot, 0) {
+        Ok(ZonePtr::Offset(target)) if stream.is_codol() => target,
+        _ => slot,
+    }
 }
 
 fn read_name(stream: &ZoneStream<'_>, ptr: Ptr) -> Option<String> {

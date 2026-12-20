@@ -1479,7 +1479,9 @@ fn falloff_from_light_def(s: &ZoneStream<'_>, light: Ptr) -> (Option<u16>, i32, 
         let Ok(n) = s.cstr(np) else {
             continue;
         };
-        if crate::AssetRef::bare_name(n) == crate::AssetRef::bare_name(&want) {
+        // Asset names are case-blind: CoD Online's mp_fallen_sh names
+        // `Tungsten_lamp` a light whose def is `tungsten_lamp`.
+        if crate::AssetRef::bare_name(n).eq_ignore_ascii_case(crate::AssetRef::bare_name(&want)) {
             return (
                 def.attenuation_width,
                 def.lmap_lookup_start,
@@ -1526,7 +1528,7 @@ pub fn capture_light_defs(
 }
 
 fn image_name_at(s: &ZoneStream<'_>, img: Ptr) -> Option<String> {
-    match s.ptr_at(img, s.layout(28, 32)) {
+    match s.ptr_at(img, s.layout3(28, 32, 32)) {
         Ok(ZonePtr::Offset(n)) => s.cstr(s.resolve_alias(n)).ok().map(str::to_owned),
         _ => None,
     }
@@ -1544,8 +1546,12 @@ pub(crate) fn find_light_def<'a>(
     let pick = |defs: &'a [CapturedLightDef]| {
         defs.iter()
             .rev()
-            .find(|def| def.name.is_real() && def.name.as_str() == want)
-            .or_else(|| defs.iter().rev().find(|def| def.name.as_str() == want))
+            .find(|def| def.name.is_real() && def.name.as_str().eq_ignore_ascii_case(want))
+            .or_else(|| {
+                defs.iter()
+                    .rev()
+                    .find(|def| def.name.as_str().eq_ignore_ascii_case(want))
+            })
     };
     pick(map_defs).or_else(|| pick(common_defs))
 }
@@ -1605,7 +1611,10 @@ fn apply_captured_def(
                 .or(Some(image.width))
         })
         .filter(|&width| width != 0)
-        .or(def.attenuation_width.filter(|&width| width != 0));
+        .or(def.attenuation_width.filter(|&width| width != 0))
+        // The width read with the map zone stands when the def's image
+        // cannot be named here.
+        .or(light.falloff_image_width);
 }
 
 fn extract_light_regions(

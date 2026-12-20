@@ -208,6 +208,26 @@ Checked in game on `mp_rust_long`: USP (iron sights, suppressor), M4
 (body and parts, reload, red dot and suppressor), SCAR (red dot), AK-47
 (side red dot). MW2's guns are unchanged.
 
+### Room lights and crosshairs (2026-12-19)
+
+- **Checkered rooms** (mp_fallen_sh, mp_nuked's garage): surfaces lit by a
+  spot or omni primary light were refused (drawn as the checker) because
+  the light had no falloff ramp width (`LIGHT_FALLOFF_PLACEMENT`). Two
+  causes: light def names compared case-sensitively (mp_fallen_sh's light
+  `Tungsten_lamp`, def `tungsten_lamp`), and the light def's image name read
+  at MW2's GfxImage offset (CoD Online's is 4 bytes later). A light whose
+  def image still cannot be named keeps the width read with the map. The
+  map report line `primary lights without a falloff width` lists any left.
+- **No crosshairs or scope overlays:** the first gun streams
+  `,reticle_side_small` (a stand-in for common_mp's material) through an
+  insert slot, and later guns point at that slot. CoD Online's weapon
+  record lives in the temporary block, which the material catalog does not
+  link, so the guns' slots resolved to nothing. Now the catalog keeps the
+  names of uncaptured materials (`material_name_at`), and CoD Online weapon
+  slots are followed to the pointer they hold while the zone is read
+  (`codol_slot_target`); the HUD then finds the material by name in
+  CoD Online's namespace or MW2's.
+
 ### Sounds
 
 `snd_alias_t` is 108 bytes (MW2: 100): two more words after the flags (56),

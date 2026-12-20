@@ -59,7 +59,8 @@ pub(super) fn load_light_def(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSi
         None => latest.map(|g| g.width),
     };
     let attenuation_image_name = match image_ptr {
-        Some(img) => match s.ptr_at(img, s.layout(28, 32))? {
+        // CoD Online's GfxImage has its name 4 bytes later (`load_image`).
+        Some(img) => match s.ptr_at(img, s.layout3(28, 32, 32))? {
             ZonePtr::Offset(n) => Some(s.resolve_alias(n)),
             _ => latest.and_then(|g| g.name),
         },

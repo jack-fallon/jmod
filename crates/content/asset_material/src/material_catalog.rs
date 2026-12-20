@@ -452,6 +452,10 @@ struct ZoneLinkState {
     vertex_decls: HashMap<Ptr, Link>,
     technique_bodies: HashMap<Ptr, OwnedTechnique>,
     last_technique_set: Option<TechniqueSetFacts>,
+    /// Names of materials streamed but not captured (a `,name` stand-in for
+    /// another zone's material), by slot, insert slot and header: CoD
+    /// Online's guns point at `,reticle_side_small` this way.
+    uncaptured_material_names: HashMap<Ptr, String>,
 }
 
 /// The population a build finished with. Everything here is an answer: names
@@ -573,6 +577,25 @@ impl MaterialCatalog {
 
     pub fn image_index(&self, slot: Ptr) -> Option<usize> {
         resolve(&self.link.images, slot)
+    }
+
+    /// The name of the material a slot points at, captured or not (a
+    /// stand-in for another zone's material has only its name here), while
+    /// the walk is on.
+    pub fn material_name_at(&self, mut slot: Ptr) -> Option<&str> {
+        for _ in 0..32 {
+            if let Some(name) = self.link.uncaptured_material_names.get(&slot) {
+                return Some(name);
+            }
+            match self.link.materials.get(&slot).copied()? {
+                Link::Direct(index) => {
+                    let name = self.materials.get(index)?.name.as_str();
+                    return Some(AssetRef::bare_name(name)).filter(|n| !n.is_empty());
+                }
+                Link::Alias(target) => slot = target,
+            }
+        }
+        None
     }
 
     pub fn prepare_for_next_zone(&mut self) {
@@ -1968,6 +1991,19 @@ impl AssetLinkSink for MaterialCatalog {
                 let header = s.latest_material().and_then(|g| g.header);
                 let Some(index) = self.capture_material(s) else {
                     self.capture_gaps += 1;
+                    let name = s
+                        .latest_material()
+                        .and_then(|g| g.name)
+                        .and_then(|n| s.cstr(n).ok())
+                        .map(|n| AssetRef::bare_name(n).to_owned())
+                        .filter(|n| !n.is_empty());
+                    if let Some(name) = name {
+                        for at in [Some(slot), insert_slot, header].into_iter().flatten() {
+                            if block_is_aliasable(at.block) {
+                                self.link.uncaptured_material_names.insert(at, name.clone());
+                            }
+                        }
+                    }
                     return Ok(());
                 };
                 if let Some(header) = header {
