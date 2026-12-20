@@ -42,6 +42,8 @@ impl NamespaceTrees {
             AssetNamespace::T6,
             AssetNamespace::Iw3,
             AssetNamespace::T4,
+            // CoD Online's HUD icons and player card art are in its IWDs.
+            AssetNamespace::Codol,
         ] {
             let Some(game) = zone_game_of(ns) else {
                 continue;

@@ -376,6 +376,58 @@ fn foreign_badge(catalog: &MenuCatalog, cache: &PlayerCardCache, slot: i32, cmds
     }
 }
 
+/// CoD Online's kill card: MW2's card menu draws the background, emblem
+/// and rank icon named by MW2's tables; each is swapped for CoD Online's own
+/// picture of the same number (`assets::menu_theme_art`), read from its IWDs,
+/// and MW2's card title text is left out (its cards are pictures only).
+fn codol_card(catalog: &MenuCatalog, cache: &PlayerCardCache, slot: i32, cmds: &mut Vec<crate::draw2d::Draw2dCmd>) {
+    use assets::menu_theme_art as art;
+    let (Some(data), Some(&stored)) = (cache.get(slot), cache.prestige.get(slot as usize)) else {
+        return;
+    };
+    let cell = |table: &str, row: i32, col: i32| {
+        catalog
+            .string_table(table)
+            .map(|table| table.cell(row, col).to_owned())
+            .unwrap_or_default()
+    };
+    let mw2_card = cell("mp/cardTitleTable.csv", data.title, 2);
+    let mw2_title_key = cell("mp/cardTitleTable.csv", data.title, 1);
+    let mw2_emblem = cell("mp/cardIconTable.csv", data.icon, 1);
+    let mw2_rank = catalog
+        .string_table("mp/rankIconTable.csv")
+        .map(|table| table.lookup_col(&data.rank.to_string(), frame::profile::mw2_prestige(stored) + 1).to_owned())
+        .unwrap_or_default();
+    let plain_rank = catalog
+        .string_table("mp/rankIconTable.csv")
+        .map(|table| table.lookup_col(&data.rank.to_string(), 1).to_owned())
+        .unwrap_or_default();
+    let level = frame::profile::prestige_parts(stored).map_or(0, |(_, level)| level);
+    // The swaps name images by their IWD names, without the theme prefix.
+    let iwd_name = |material: Option<String>| material.map(|name| name.trim_start_matches("theme_ui/codol/").to_owned());
+    let swaps = [
+        (mw2_card, iwd_name(art::CODOL_CARDS.get(data.title as usize).map(|n| format!("pcb_{n}_item_icon")))),
+        (mw2_emblem, iwd_name(art::CODOL_EMBLEMS.get(data.icon as usize).map(|n| format!("pci_{n}_item_icon")))),
+        (mw2_rank, iwd_name(art::codol_rank_icon(&plain_rank, level))),
+    ];
+    let title_key = mw2_title_key.trim_start_matches('@');
+    cmds.retain(|cmd| {
+        !matches!(&cmd.op, Draw2dOp::TextRun { loc_key, .. }
+            if !title_key.is_empty() && loc_key.trim_start_matches('@').eq_ignore_ascii_case(title_key))
+    });
+    for cmd in cmds.iter_mut() {
+        for (mw2, codol) in &swaps {
+            if let Some(codol) = codol
+                && !mw2.is_empty()
+                && cmd.material.eq_ignore_ascii_case(mw2)
+            {
+                cmd.material = codol.clone();
+                cmd.material_namespace = assets::AssetNamespace::Codol;
+            }
+        }
+    }
+}
+
 fn operand_int(value: &Operand) -> i32 {
     match value {
         Operand::Int(v) => *v,
@@ -588,7 +640,11 @@ pub(crate) fn update_playercard(
             _ => None,
         };
         if let Some(slot) = slot {
-            foreign_badge(catalog, &cache, slot, &mut frame_list.cmds);
+            if diag::edition::is_cod_online() {
+                codol_card(catalog, &cache, slot, &mut frame_list.cmds);
+            } else {
+                foreign_badge(catalog, &cache, slot, &mut frame_list.cmds);
+            }
         }
         list.cmds.extend(frame_list.cmds);
     }

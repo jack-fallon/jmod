@@ -201,6 +201,7 @@ pub enum SettingKey {
     FontPopups,
     ShowMinimap,
     ShowKillfeed,
+    CodolChinese,
     CrosshairPreset,
     CrosshairStyle,
     CrosshairColor,

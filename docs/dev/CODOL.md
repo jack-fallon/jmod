@@ -416,6 +416,45 @@ every CoD Online gun was silent.
   Classic and per-game orders, and an own list with no CoD Online gun,
   build its ladder from CoD Online's guns in the usual shape (pistols
   first, a launcher last); Random draws from them too.
+- **Only CoD Online's things everywhere (2026-12-20):**
+  - Player card: the calling cards (35 `pcb_*_item_icon`), emblems (27
+    `pci_*_item_icon`), rank icons (`cardicon_rank_*`) and the 10 prestige
+    badges (`cardicon_prestige_N`) are CoD Online's own, read from the IWDs
+    (`menu_theme_art::CODOL_*`, `codol_card`, `codol_emblem`,
+    `codol_rank_icon`). CoD Online has no card title table, so cards carry
+    no title. The kill card in a match swaps MW2's pictures the same way
+    (`hud::playercard::codol_card`; not checked in a match yet). The
+    profile is `player-cod-online.txt`, the look `appearance-cod-online.txt`.
+  - Outfits: no other game's soldiers are offered (`outfit_catalog` is
+    empty in the edition), so players wear the map's own CoD Online
+    soldiers. CoD Online's own characters are modular part models (head,
+    vest, gloves...: `mp/cocharitems/*.csv`) kept as loose models in the
+    encrypted IWDs; jmod does not read those yet.
+  - Sandbox: weapons lists CoD Online's guns with no game filter (Physics
+    Gun and Empty Hands stay; the skate, Faith, swing and portal toys go),
+    maps lists CoD Online's (All, Multiplayer, Zombies), the Modes tab and
+    other maps' outfits are gone, and a Sandbox load borrows nothing.
+  - The HUD's weapon icons come from CoD Online's IWDs (`namespace_trees`
+    now discovers the `codol` tree).
+- **Chinese or English (2026-12-20):** the main menu's top-right button
+  switches language (`GameSettings::codol_chinese`, saved as
+  `codol_language=zh|en`). The Chinese labels follow CoD Online's own menu
+  where it names the same thing (多人竞技, 武器改装, 人物, 我的游戏生涯,
+  游戏设定; its strings are GBK in `localized_code_post_gfx_mp`); Spec Ops,
+  Zombies, Play and Quit have no Chinese string there, so they are ours.
+  In Chinese every menu draws in CoD Online's own Hei font:
+  `assets::codol_font` reads `scaleform/fonts_ingame.gfx` (a zlib raw file
+  in `code_post_gfx_mp`), takes the `FZLanTingHei-R-GBK` DefineFont3
+  (21805 glyphs) and writes it out as a TrueType font in memory (about
+  0.3 s on a worker), which `font_choice` sets as the menu font. A picked
+  font now follows a widget's alignment (centre, right, middle, bottom).
+- **Hitch log (2026-12-20):** during a match any frame over 50 ms on the
+  main thread or 25 ms in the renderer logs `main hitch` / `render hitch`
+  (`render_gpu::diag::stage_marks`; `JMOD_STAGE_MARKS=1` logs on every
+  screen). A reported stall on a CoD Online gun's first use could not be
+  reproduced (give, fire, aim, reload, melee, grenade, parts; Sandbox and a
+  bot match): pipelines build on a pool, sounds are queued at match start
+  and textures upload before spawn. The log should name it next time.
 - **Check a map headless:** `cargo run --release -p assets --example codol_match -- <install> <map>`
   (or `--mw2-dir <mw2 zone.ff>` for the MW2 version), which prints the
   world/collision/spawn report and traces down from three spawns.

@@ -313,6 +313,12 @@ static CATALOG: Mutex<Option<Cached>> = Mutex::new(None);
 /// appears or is rebuilt. Starts the indexes in the background when they
 /// are missing or out of date.
 pub fn catalog() -> Arc<OutfitCatalog> {
+    // CoD Online dresses players only in its own soldiers (each map's), so
+    // no other game's outfit is offered and no soldier index is built.
+    if diag::edition::is_cod_online() {
+        static EMPTY: std::sync::OnceLock<Arc<OutfitCatalog>> = std::sync::OnceLock::new();
+        return Arc::clone(EMPTY.get_or_init(|| Arc::new(OutfitCatalog::default())));
+    }
     let index = crate::sandbox::skins::index();
     let other = crate::sandbox::skins::other_index();
     let addr = |index: &Option<Arc<crate::sandbox::skins::SkinIndex>>| {

@@ -52,6 +52,13 @@ const TABS: [Tab; 9] = [
     Tab::Maps,
 ];
 
+/// The tabs shown: CoD Online leaves out the other games' modes.
+fn shown_tabs() -> Vec<Tab> {
+    TABS.into_iter()
+        .filter(|tab| !(diag::edition::is_cod_online() && *tab == Tab::Modes))
+        .collect()
+}
+
 impl Tab {
     fn title(self) -> &'static str {
         match self {
@@ -444,7 +451,7 @@ pub(crate) fn spawn_spawn_menu(commands: &mut Commands, font: Handle<Font>) {
                             },
                         ))
                         .with_children(|tabs| {
-                            for tab in TABS {
+                            for tab in shown_tabs() {
                                 tabs.spawn((
                                     Button,
                                     Click::Tab(tab),
@@ -771,15 +778,16 @@ pub(crate) fn pad_spawn_menu(
         }
         return;
     }
-    let tab_index = TABS.iter().position(|tab| *tab == menu.tab).unwrap_or(0);
+    let shown = shown_tabs();
+    let tab_index = shown.iter().position(|tab| *tab == menu.tab).unwrap_or(0);
     let mut moved_list = false;
     if !menu.skin_picker && pressed & GAMEPAD_LEFT_SHOULDER != 0 {
-        let tab = TABS[(tab_index + TABS.len() - 1) % TABS.len()];
+        let tab = shown[(tab_index + shown.len() - 1) % shown.len()];
         activate(&mut menu, &Click::Tab(tab), &sources, &mut queue);
         moved_list = true;
     }
     if !menu.skin_picker && pressed & GAMEPAD_RIGHT_SHOULDER != 0 {
-        let tab = TABS[(tab_index + 1) % TABS.len()];
+        let tab = shown[(tab_index + 1) % shown.len()];
         activate(&mut menu, &Click::Tab(tab), &sources, &mut queue);
         moved_list = true;
     }
@@ -1288,7 +1296,10 @@ fn categories(tab: Tab) -> &'static [&'static str] {
         Tab::Props => &PROP_CATEGORIES,
         Tab::Vehicles => &VEHICLE_CATEGORIES,
         Tab::Weapons => &WEAPON_CATEGORIES,
+        // CoD Online wears only its own soldiers: those on the map.
+        Tab::Skins if diag::edition::is_cod_online() => &CODOL_SKIN_CATEGORIES,
         Tab::Skins => &SKIN_CATEGORIES,
+        Tab::Maps if diag::edition::is_cod_online() => &CODOL_MAP_CATEGORIES,
         Tab::Maps => &MAP_CATEGORIES,
         Tab::Npcs | Tab::Entities | Tab::Modes | Tab::Utilities => &[],
     }
@@ -1298,6 +1309,9 @@ fn categories(tab: Tab) -> &'static [&'static str] {
 const MAP_CATEGORIES: [&str; 11] = [
     "All", "Sandbox", "MW2", "Campaign", "MW3", "BO1", "BO2", "COD4", "WaW", "NX1", "Other",
 ];
+
+/// The MAPS tab's groups in CoD Online, which lists only its own maps.
+const CODOL_MAP_CATEGORIES: [&str; 3] = ["All", "Multiplayer", "Zombies"];
 
 /// The MAPS group a listed map belongs to.
 fn map_group(map: &str) -> &'static str {
@@ -1311,6 +1325,8 @@ fn map_group(map: &str) -> &'static str {
         "iw3" => "COD4",
         "t4" => "WaW",
         "nx1" => "NX1",
+        "codol" if zone.starts_with("zm_") => "Zombies",
+        "codol" => "Multiplayer",
         _ => "Other",
     }
 }
@@ -1349,8 +1365,11 @@ enum OutfitList {
 }
 
 /// The outfit list a SKINS category shows, or None for a Custom one.
+/// SKINS in CoD Online: no other game's outfits or other maps' soldiers.
+const CODOL_SKIN_CATEGORIES: [&str; 2] = ["Custom: This Map", "Custom: Heads"];
+
 fn outfit_list(category: usize) -> Option<OutfitList> {
-    Some(match SKIN_CATEGORIES.get(category).copied()? {
+    Some(match categories(Tab::Skins).get(category).copied()? {
         "Outfits" => OutfitList::All,
         "Soldiers" => OutfitList::Section(outfits::Section::Soldiers),
         "Characters" => OutfitList::Section(outfits::Section::Characters),
@@ -1419,7 +1438,7 @@ fn tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>, search: &str) 
     let words: Vec<String> = search.split_whitespace().map(str::to_lowercase).collect();
     // SKINS searches the outfit catalog (its names and aliases), not labels:
     // inside the category's list, or every outfit from a Custom one.
-    if tab == Tab::Skins {
+    if tab == Tab::Skins && !diag::edition::is_cod_online() {
         match (outfit_list(category), words.is_empty()) {
             (Some(list), _) => return outfit_tiles(refs, search, list),
             (None, false) => return outfit_tiles(refs, search, OutfitList::All),
@@ -1531,7 +1550,10 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
     } = *refs;
     let wanted = categories(tab).get(category).copied().unwrap_or("All");
     // `None`: every game.
-    let wanted_game = WEAPON_GAMES.get(game).copied().filter(|_| game != 0);
+    let wanted_game = WEAPON_GAMES
+        .get(game)
+        .copied()
+        .filter(|_| game != 0 && !diag::edition::is_cod_online());
     match tab {
         Tab::Props => props.map_or_else(Vec::new, |props| {
             props
@@ -1599,6 +1621,9 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
             if (wanted == "All" || wanted == "Special") && wanted_game.is_none() {
                 out.push(line("Physics Gun", "sandbox physgun"));
                 out.push(line("Empty Hands", "sandbox unarm"));
+            }
+            // Other games' toys stay out of CoD Online.
+            if (wanted == "All" || wanted == "Special") && wanted_game.is_none() && !diag::edition::is_cod_online() {
                 out.push(if skate_available {
                     line("Skateboard (on / off)", "skate")
                 } else {
@@ -1625,6 +1650,10 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
                             .is_some_and(|id| weapons.0.gun_xmodel_of(id).is_some())
                     })
                     .filter(|family| wanted == "All" || weapon_category(family.category) == wanted)
+                    // CoD Online offers only its own guns.
+                    .filter(|family| {
+                        !diag::edition::is_cod_online() || family.key.namespace == assets::AssetNamespace::Codol
+                    })
                     .filter(|family| {
                         wanted_game.is_none_or(|game| weapon_game(&family.key.short()) == Some(game))
                     })
@@ -1643,10 +1672,11 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
                                     .to_ascii_uppercase()
                             });
                         // The same gun from two games reads as a duplicate
-                        // without the game it comes from.
+                        // without the game it comes from (CoD Online lists
+                        // only its own).
                         let label = match weapon_game(&short) {
-                            Some(game) => format!("{label} ({game})"),
-                            None => label,
+                            Some(game) if !diag::edition::is_cod_online() => format!("{label} ({game})"),
+                            _ => label,
                         };
                         (label, short)
                     })
@@ -1796,7 +1826,8 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
         }
         Tab::Maps => {
             let mut out: Vec<Tile> = Vec::new();
-            if matches!(wanted, "All" | "Sandbox") {
+            // jmod's Sandbox layouts are built on other games' maps.
+            if matches!(wanted, "All" | "Sandbox") && !diag::edition::is_cod_online() {
                 out.extend(sandbox_maps.iter().map(|name| {
                     line(
                         &format!("SANDBOX: {}", name.replace('_', " ").to_ascii_uppercase()),
@@ -1809,11 +1840,12 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
             }
             let mut listed: Vec<&String> = maps
                 .iter()
+                .filter(|map| !diag::edition::is_cod_online() || map.starts_with("codol:"))
                 .filter(|map| wanted == "All" || map_group(map) == wanted)
                 .collect();
             // "All" keeps each game's maps together, in the groups' order.
             listed.sort_by_key(|map| {
-                MAP_CATEGORIES
+                categories(Tab::Maps)
                     .iter()
                     .position(|group| *group == map_group(map))
             });
@@ -2067,8 +2099,9 @@ pub(crate) fn draw_spawn_menu(
                 commands.entity(sidebar).add_child(child);
             }
         }
-        // Under the WEAPONS categories, the game the guns come from.
-        if menu.tab == Tab::Weapons {
+        // Under the WEAPONS categories, the game the guns come from (CoD
+        // Online lists only its own).
+        if menu.tab == Tab::Weapons && !diag::edition::is_cod_online() {
             let heading = commands
                 .spawn((
                     Text::new("GAME"),
@@ -3361,10 +3394,12 @@ pub(crate) fn publish_wardrobe(
     mode: Option<Res<sim::HostGameModeSelection>>,
     mut published: Local<Option<Vec<String>>>,
 ) {
+    // CoD Online borrows nothing: no other map's soldiers, no MW2 car.
     let sandbox = mode
         .map_or_else(sim::HostGameModeSelection::from_env, |mode| *mode)
         .kind()
-        == gamemode_iw4::GameModeKind::Sandbox;
+        == gamemode_iw4::GameModeKind::Sandbox
+        && !diag::edition::is_cod_online();
     let wanted = if sandbox { skin.wardrobe.clone() } else { Vec::new() };
     // One default car, borrowed only where the map has none of its own
     // (`skin.garage`, a pick from every map, is kept but not offered).

@@ -215,12 +215,19 @@ fn spawn_widget(
             top: Val::Px(top),
             width: Val::Px(width),
             height: Val::Px(height),
-            justify_content: if widget.style.text_align_mode == 6 {
-                JustifyContent::FlexEnd
-            } else {
-                JustifyContent::FlexStart
+            // A picked font follows the widget's alignment: x in the low
+            // bits (1 centre, 2 and 3 right), y in the next (8 middle, 12
+            // bottom). The retail atlas places its own text.
+            justify_content: match widget.style.text_align_mode & 3 {
+                1 => JustifyContent::Center,
+                2 | 3 => JustifyContent::FlexEnd,
+                _ => JustifyContent::FlexStart,
             },
-            align_items: AlignItems::FlexStart,
+            align_items: match widget.style.text_align_mode & 0xc {
+                8 => AlignItems::Center,
+                12 => AlignItems::FlexEnd,
+                _ => AlignItems::FlexStart,
+            },
             overflow: Overflow::visible(),
             border: if unsupported {
                 UiRect::all(Val::Px(2.0))
@@ -377,16 +384,27 @@ fn spawn_widget(
                     0.0,
                 );
             } else {
+                let mode = widget.style.text_align_mode;
+                let mut margin = match mode & 3 {
+                    1 => UiRect::DEFAULT,
+                    2 | 3 => UiRect::right(Val::Px((-widget.style.text_align_x * contain).max(0.0))),
+                    _ => UiRect::left(Val::Px(8.0)),
+                };
+                if mode & 0xc == 12 {
+                    margin.bottom = Val::Px((-widget.style.text_align_y * contain).max(0.0));
+                }
+                let justify = match mode & 3 {
+                    1 => Justify::Center,
+                    2 | 3 => Justify::Right,
+                    _ => Justify::Left,
+                };
                 let mut text = row.spawn((
                     Text::new(label),
                     game_text_font(font, font_px),
                     TextColor(color),
+                    TextLayout::justify(justify),
                     Node {
-                        margin: if widget.style.text_align_mode == 6 {
-                            UiRect::right(Val::Px((-widget.style.text_align_x * contain).max(0.0)))
-                        } else {
-                            UiRect::left(Val::Px(8.0))
-                        },
+                        margin,
                         ..default()
                     },
                     UI_PASS_FOCUS,

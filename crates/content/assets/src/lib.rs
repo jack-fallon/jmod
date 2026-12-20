@@ -33,6 +33,7 @@ mod createfx {
 }
 mod discover;
 pub mod game_fonts;
+pub mod codol_font;
 pub mod menu_theme_art;
 pub mod minecraft_map;
 pub mod minecraft_setup;

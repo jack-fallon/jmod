@@ -27,17 +27,32 @@ fn cell<'a>(menus: Option<&'a MenuCatalog>, table: &str, row: u32, col: i32) -> 
 }
 
 fn rows(menus: Option<&MenuCatalog>, table: &str) -> usize {
+    // CoD Online's own cards and emblems instead of MW2's tables.
+    if diag::edition::is_cod_online() {
+        match table {
+            TITLE_TABLE => return assets::menu_theme_art::CODOL_CARDS.len(),
+            ICON_TABLE => return assets::menu_theme_art::CODOL_EMBLEMS.len(),
+            _ => {}
+        }
+    }
     menus.and_then(|menus| menus.string_table(table)).map_or(0, |table| table.rows)
 }
 
 /// A calling card's background picture.
 pub(super) fn card_picture(menus: Option<&MenuCatalog>, row: u32) -> String {
+    if diag::edition::is_cod_online() {
+        return assets::menu_theme_art::codol_card(row).unwrap_or_default();
+    }
     cell(menus, TITLE_TABLE, row, 2).to_owned()
 }
 
 /// A calling card's title text, as MW2's card shows it. Plain cards (the
 /// flags and other pictures) have no title key and show no text.
 pub(super) fn card_title(menus: Option<&MenuCatalog>, loc: Option<&LocalizeCatalog>, row: u32) -> String {
+    // CoD Online's cards are pictures only.
+    if diag::edition::is_cod_online() {
+        return String::new();
+    }
     let key = cell(menus, TITLE_TABLE, row, 1).trim_start_matches('@');
     if key.is_empty() {
         return String::new();
@@ -54,18 +69,39 @@ fn card_title_label(id: &str, x: f32, y: f32, w: f32, h: f32, scale: f32, text: 
 }
 
 pub(super) fn emblem_picture(menus: Option<&MenuCatalog>, row: u32) -> String {
+    if diag::edition::is_cod_online() {
+        return assets::menu_theme_art::codol_emblem(row).unwrap_or_default();
+    }
     cell(menus, ICON_TABLE, row, 1).to_owned()
 }
 
 /// The rank icon a stored prestige shows: another game's badge from that
 /// game's files, else MW2's from `mp/rankIconTable.csv`.
 fn rank_icon(menus: Option<&MenuCatalog>, rank: i32, prestige: i32) -> String {
+    // CoD Online draws MW2's ranks and prestiges in its own art.
+    if diag::edition::is_cod_online() {
+        let mw2 = menus
+            .and_then(|menus| menus.string_table("mp/rankIconTable.csv"))
+            .map_or("", |table| table.lookup_col(&rank.to_string(), 1));
+        let level = prestige_parts(prestige).map_or(0, |(_, level)| level);
+        return assets::menu_theme_art::codol_rank_icon(mw2, level).unwrap_or_default();
+    }
     if let Some((namespace, image)) = foreign_prestige_badge(prestige) {
         return format!("{namespace}:material/{image}");
     }
     menus
         .and_then(|menus| menus.string_table("mp/rankIconTable.csv"))
         .map_or(String::new(), |table| table.lookup_col(&rank.to_string(), mw2_prestige(prestige) + 1).to_owned())
+}
+
+/// A CoD Online card's or emblem's name for its help line ("CAMO 01").
+fn codol_name(names: &[&str], row: u32) -> Option<String> {
+    if !diag::edition::is_cod_online() {
+        return None;
+    }
+    let name = names.get(row as usize)?;
+    let split = name.find(|c: char| c.is_ascii_digit()).unwrap_or(name.len());
+    Some(format!("{} {}", &name[..split], &name[split..]).trim().to_ascii_uppercase())
 }
 
 /// "COD4 PRESTIGE 3", or "PRESTIGE 3" for MW2's own.
@@ -181,7 +217,7 @@ pub(super) fn player_menu(host: Host<'_>) -> Screen {
         Some((0, level)) => format!("PRESTIGE: {level}"),
         Some((style, level)) => format!("PRESTIGE: {} {level}", PRESTIGE_STYLES[style].game),
     };
-    let mut prestige_row = control("player/prestige", 142.0, &prestige, PlayerOp::Prestige(1), "Choose a prestige badge from MW2, COD4, WaW, MW3 or BO1 (LEFT / RIGHT steps through the chosen game's).");
+    let mut prestige_row = control("player/prestige", 142.0, &prestige, PlayerOp::Prestige(1), if diag::edition::is_cod_online() { "Choose a prestige badge (LEFT / RIGHT to step)." } else { "Choose a prestige badge from MW2, COD4, WaW, MW3 or BO1 (LEFT / RIGHT steps through the chosen game's)." });
     prestige_row.on_activate = vec![ScreenCmd::PlaySound("mouse_click".into()), ScreenCmd::Open(PRESTIGES.into())];
     widgets.push(prestige_row);
     widgets.push(stepper("player/prestige_down", ROW_X + ROW_W + 8.0, 142.0, "<", PlayerOp::Prestige(-1)));
@@ -255,7 +291,7 @@ pub(super) fn card_picker(host: Host<'_>) -> Screen {
             vec![ScreenCmd::PlaySound("mouse_click".into()), ScreenCmd::Emit(intent(PlayerOp::PickCard(row)))],
         );
         let title = card_title(host.menus, host.loc, row);
-        pick.help = (!title.is_empty()).then_some(title);
+        pick.help = (!title.is_empty()).then_some(title).or_else(|| codol_name(&assets::menu_theme_art::CODOL_CARDS, row));
         widgets.push(pick);
         // Over the button, so its focus bar never hides the card.
         widgets.push(image(&format!("player_cards/{slot}/picture"), x, y, w, h, &card_picture(host.menus, row)));
@@ -292,7 +328,9 @@ pub(super) fn emblem_picker(host: Host<'_>) -> Screen {
             " ",
             vec![ScreenCmd::PlaySound("mouse_click".into()), ScreenCmd::Emit(intent(PlayerOp::PickEmblem(row)))],
         );
-        pick.help = Some(cell(host.menus, ICON_TABLE, row, 0).trim_start_matches("cardicon_").replace('_', " ").to_ascii_uppercase());
+        pick.help = codol_name(&assets::menu_theme_art::CODOL_EMBLEMS, row).or_else(|| {
+            Some(cell(host.menus, ICON_TABLE, row, 0).trim_start_matches("cardicon_").replace('_', " ").to_ascii_uppercase())
+        });
         widgets.push(pick);
         widgets.push(image(&format!("player_emblems/{slot}/picture"), x + 4.0, y + 4.0, size - 8.0, size - 8.0, &emblem_picture(host.menus, row)));
     }
@@ -315,9 +353,12 @@ pub(super) fn prestige_picker(host: Host<'_>) -> Screen {
     if let Some(none) = widgets.last_mut() {
         none.rect.w = 120.0;
     }
-    for (style, entry) in PRESTIGE_STYLES.iter().enumerate() {
+    // CoD Online has one set of badges.
+    let styles = if diag::edition::is_cod_online() { 1 } else { PRESTIGE_STYLES.len() };
+    for (style, entry) in PRESTIGE_STYLES.iter().enumerate().take(styles) {
         let y = 96.0 + style as f32 * (size + 18.0);
-        let mut game = label(&format!("player_prestige/{style}/game"), ROW_X, y + 12.0, 60.0, 18.0, 0.28, entry.game);
+        let caption = if diag::edition::is_cod_online() { "" } else { entry.game };
+        let mut game = label(&format!("player_prestige/{style}/game"), ROW_X, y + 12.0, 60.0, 18.0, 0.28, caption);
         game.style.fore_color = [1.0, 1.0, 1.0, 0.75];
         widgets.push(game);
         for level in 1..=entry.levels {
@@ -329,13 +370,18 @@ pub(super) fn prestige_picker(host: Host<'_>) -> Screen {
             }
             widgets.push(tinted_panel(&format!("{id}/bg"), x, y, size, size, [0.0, 0.0, 0.0, 0.45]));
             let mut pick = button(&id, x, y, size, size, " ", vec![ScreenCmd::PlaySound("mouse_click".into()), ScreenCmd::Emit(intent(PlayerOp::PickPrestige(stored)))]);
-            pick.help = Some(format!("{} prestige {level}", entry.game));
+            pick.help = Some(format!("{caption} prestige {level}").trim_start().to_owned());
             widgets.push(pick);
             // MW2's own badges by the same level the rank table draws.
             widgets.push(image(&format!("{id}/picture"), x + 2.0, y + 2.0, size - 4.0, size - 4.0, &rank_icon(host.menus, 69, stored)));
         }
     }
-    let mut note = label("player_prestige/note", ROW_X, 400.0, 600.0, 18.0, 0.22, "Shown on the scoreboard and over your head; MW2's kill cards show the MW2 badge of the same number.");
+    let note_text = if diag::edition::is_cod_online() {
+        "Shown on the scoreboard and over your head."
+    } else {
+        "Shown on the scoreboard and over your head; MW2's kill cards show the MW2 badge of the same number."
+    };
+    let mut note = label("player_prestige/note", ROW_X, 400.0, 600.0, 18.0, 0.22, note_text);
     note.style.fore_color = [1.0, 1.0, 1.0, 0.55];
     widgets.push(note);
     widgets.push(button("player_prestige/back", 40.0, 446.0, 160.0, 20.0, "BACK - ESC", vec![ScreenCmd::Back]));

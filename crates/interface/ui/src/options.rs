@@ -1051,6 +1051,9 @@ pub(crate) fn apply_option_intents(
                     (SettingKey::ShowKillfeed, SettingValue::Bool(value)) => {
                         replace(&mut settings.show_killfeed, *value)
                     }
+                    (SettingKey::CodolChinese, SettingValue::Bool(value)) => {
+                        replace(&mut settings.codol_chinese, *value)
+                    }
                     (SettingKey::HitMarkers, SettingValue::Bool(value)) => {
                         replace(&mut settings.hit_markers, *value)
                     }

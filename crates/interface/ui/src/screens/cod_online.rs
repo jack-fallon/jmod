@@ -8,6 +8,10 @@
 //! Multiplayer creates a local match on CoD Online's maps. Spec Ops and
 //! Zombies list their maps to explore in Sandbox (Spec Ops: the multiplayer
 //! maps its missions are played on): neither mode is played yet.
+//!
+//! The menu reads in English or in Chinese, CoD Online's own language (the
+//! button at the top right, `GameSettings::codol_chinese`); in Chinese every
+//! menu draws in CoD Online's Hei font (`assets::codol_font`).
 
 use super::*;
 use assets::menu_theme_art::{
@@ -42,6 +46,62 @@ pub(super) fn mode_picker_maps(screen: &str, maps: &[String]) -> Vec<String> {
 /// CoD Online's teal, from its selected navigation tab.
 const TEAL: [f32; 4] = [0.23, 0.45, 0.49, 1.0];
 
+/// The menu's text in English and in Chinese. The Chinese follows CoD
+/// Online's own menu where it names the same thing (多人竞技, 武器改装,
+/// 人物, 我的游戏生涯, 游戏设定).
+const TEXT: [(&str, &str, &str); 13] = [
+    ("class", "CLASS", "武器改装"),
+    ("character", "CHARACTER", "人物"),
+    ("career", "MY CAREER", "我的游戏生涯"),
+    ("options", "OPTIONS", "游戏设定"),
+    ("quit", "QUIT GAME", "退出游戏"),
+    ("play", "PLAY", "开始游戏"),
+    ("multiplayer", "MULTIPLAYER", "多人竞技"),
+    ("spec_ops", "SPEC OPS", "特别行动"),
+    ("zombies", "ZOMBIES", "僵尸模式"),
+    (
+        "multiplayer_note",
+        "Create a local match on CoD Online's maps",
+        "在使命召唤Online的地图上创建本地对战",
+    ),
+    (
+        "spec_ops_note",
+        "Explore the Spec Ops mission maps in Sandbox",
+        "在沙盒模式中探索特别行动的任务地图",
+    ),
+    (
+        "zombies_note",
+        "Explore the Zombies maps in Sandbox",
+        "在沙盒模式中探索僵尸模式地图",
+    ),
+    (
+        "no_maps",
+        "No CoD Online maps found",
+        "未找到使命召唤Online的地图",
+    ),
+];
+
+/// Whether the menu reads in Chinese.
+fn chinese(host: &Host<'_>) -> bool {
+    host.settings.is_some_and(|settings| settings.codol_chinese)
+}
+
+/// The menu's text for `key` in the chosen language.
+fn text(chinese: bool, key: &str) -> &'static str {
+    TEXT.iter()
+        .find(|(k, _, _)| *k == key)
+        .map_or("", |(_, english, zh)| if chinese { zh } else { english })
+}
+
+/// A mode picker's title in the chosen language.
+pub(super) fn picker_title(host: &Host<'_>, screen: &str) -> &'static str {
+    let chinese = chinese(host);
+    match screen {
+        "codol_spec_ops" => text(chinese, "spec_ops"),
+        _ => text(chinese, "zombies"),
+    }
+}
+
 fn open(name: &str) -> Vec<ScreenCmd> {
     vec![
         ScreenCmd::PlaySound("mouse_click".into()),
@@ -50,6 +110,7 @@ fn open(name: &str) -> Vec<ScreenCmd> {
 }
 
 pub(super) fn main_menu(host: Host<'_>) -> Screen {
+    let zh = chinese(&host);
     let mut widgets = retail_lobby_background("main");
     widgets.push(image(
         "main/logo",
@@ -63,11 +124,19 @@ pub(super) fn main_menu(host: Host<'_>) -> Screen {
     // The lobby's menu list: a dark strip with a teal edge, as in CoD
     // Online's lobby panel.
     let rows: [(&str, &str, Vec<ScreenCmd>); 5] = [
-        ("classes", "CLASS", open("class_setup")),
-        ("appearance", "CHARACTER", open(crate::appearance::SCREEN)),
-        ("player", "MY CAREER", open(crate::player_profile::SCREEN)),
-        ("options", "OPTIONS", open("options")),
-        ("quit", "QUIT GAME", open("quit_confirm")),
+        ("classes", text(zh, "class"), open("class_setup")),
+        (
+            "appearance",
+            text(zh, "character"),
+            open(crate::appearance::SCREEN),
+        ),
+        (
+            "player",
+            text(zh, "career"),
+            open(crate::player_profile::SCREEN),
+        ),
+        ("options", text(zh, "options"), open("options")),
+        ("quit", text(zh, "quit"), open("quit_confirm")),
     ];
     let row_h = 24.0;
     let top = 118.0;
@@ -106,9 +175,50 @@ pub(super) fn main_menu(host: Host<'_>) -> Screen {
         widgets.push(row);
     }
 
-    let mut title = label("main/title", 185.0, 34.0, 490.0, 30.0, 0.45, "PLAY");
+    let mut title = label(
+        "main/title",
+        185.0,
+        34.0,
+        490.0,
+        30.0,
+        0.45,
+        text(zh, "play"),
+    );
     title.style.font_enum = 9;
     widgets.push(title);
+
+    // The language: the button names the other one, in letters the menu's
+    // font of the moment can draw (the retail font has no Chinese).
+    let mut language = button(
+        "main/language",
+        595.0,
+        36.0,
+        80.0,
+        20.0,
+        if zh { "ENGLISH" } else { "CHINESE" },
+        vec![
+            ScreenCmd::PlaySound("mouse_click".into()),
+            ScreenCmd::Emit(UiIntent::SetSetting {
+                key: crate::SettingKey::CodolChinese,
+                value: crate::SettingValue::Bool(!zh),
+            }),
+        ],
+    );
+    language.style.font_enum = 3;
+    language.style.text_scale = 0.3;
+    language.style.text_align_mode = 5;
+    language.style.selection_outline = true;
+    language.on_focus = vec![ScreenCmd::PlaySound("mouse_over".into())];
+    language.focus_order = Some(8);
+    language.help = Some(
+        if zh {
+            "Show the menu in English."
+        } else {
+            "Show the menu in Chinese, CoD Online's own language."
+        }
+        .into(),
+    );
+    widgets.push(language);
     widgets.push(tinted_panel(
         "main/title_rule",
         185.0,
@@ -131,23 +241,23 @@ pub(super) fn main_menu(host: Host<'_>) -> Screen {
     let cards = [
         (
             "multiplayer",
-            "MULTIPLAYER",
+            text(zh, "multiplayer"),
             CODOL_CARD_MP,
-            "Create a local match on CoD Online's maps",
+            text(zh, "multiplayer_note"),
             create,
         ),
         (
             "spec_ops",
-            "SPEC OPS",
+            text(zh, "spec_ops"),
             CODOL_CARD_SPEC_OPS,
-            "Explore the Spec Ops mission maps in Sandbox",
+            text(zh, "spec_ops_note"),
             Some(open(MODE_PICKERS[0].0)),
         ),
         (
             "zombies",
-            "ZOMBIES",
+            text(zh, "zombies"),
             CODOL_CARD_ZOMBIES,
-            "Explore the Zombies maps in Sandbox",
+            text(zh, "zombies_note"),
             Some(open(MODE_PICKERS[1].0)),
         ),
     ];
@@ -203,7 +313,7 @@ pub(super) fn main_menu(host: Host<'_>) -> Screen {
             if available {
                 description
             } else {
-                "No CoD Online maps found"
+                text(zh, "no_maps")
             },
         );
         note.style.font_enum = 3;

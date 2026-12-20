@@ -585,6 +585,9 @@ pub struct GameSettings {
     pub hud_scale: f32,
     pub show_minimap: bool,
     pub show_killfeed: bool,
+    /// CoD Online's menus in Chinese (its original language) instead of
+    /// English.
+    pub codol_chinese: bool,
     /// Index into `CONTROLLER_PROMPTS`: which console's button names the HUD
     /// shows while you play with a controller.
     pub controller_prompts: u8,
@@ -671,6 +674,7 @@ impl Default for GameSettings {
             hud_scale: 1.0,
             show_minimap: true,
             show_killfeed: true,
+            codol_chinese: false,
             controller_prompts: 0,
             hud_style: 0,
             menu_theme: 0,

@@ -10,7 +10,8 @@
 //! CoD Online's menus are Scaleform movies whose pictures are ordinary
 //! images in its encrypted IWDs, named by hash: its logo, the play-mode
 //! cards and the Spec Ops map view's smoky backdrop, drawn by the CoD Online
-//! edition's own main menu.
+//! edition's own main menu, and its player card art by plain names: the
+//! calling cards, emblems, rank icons and prestige badges.
 
 use std::sync::Arc;
 
@@ -24,6 +25,68 @@ pub const CODOL_BACKDROP: &str = "ui_ae7099ee32aa7a0f";
 pub const CODOL_CARD_MP: &str = "ui_a3e467343da141c4";
 pub const CODOL_CARD_SPEC_OPS: &str = "ui_f9968c3ea78b9c7f";
 pub const CODOL_CARD_ZOMBIES: &str = "ui_02d11e5ce742a28b";
+
+/// CoD Online's calling-card backgrounds (`pcb_*_item_icon`), in its own
+/// order: the default first, then each set.
+pub const CODOL_CARDS: [&str; 35] = [
+    "default", "camo01", "camo02", "camo03", "camo04", "camo05", "camo06", "landscape01", "landscape02",
+    "landscape03", "landscape04", "landscape05", "landscape06", "chinese01", "chinese02", "chinese03", "chinese04",
+    "chinese05", "chinese06", "cartoon01", "cartoon02", "cartoon03", "cartoon04", "cartoon05", "cartoon06",
+    "cartoon07", "amorphous01", "amorphous02", "amorphous03", "amorphous04", "amorphous05", "amorphous06", "alpha1",
+    "alpha3", "cb",
+];
+
+/// CoD Online's emblems (`pci_*_item_icon`).
+pub const CODOL_EMBLEMS: [&str; 27] = [
+    "default", "emblems1", "emblems2", "emblems3", "emblems4", "emblems5", "emblems6", "emblems7", "emblems8",
+    "emblems9", "emblems10", "emblems11", "emblems12", "emblems13", "emblems14", "emblems15", "emblems16",
+    "emblems17", "emblems18", "emblems19", "emblems20", "emblems21", "emblems22", "tf141", "alpha1", "alpha3", "cb",
+];
+
+/// CoD Online's rank icons (`cardicon_rank_*`), by MW2's rank names: the
+/// same ranks in its own art.
+pub const CODOL_RANKS: [&str; 22] = [
+    "pvt1", "pfc1", "spc1", "cpl1", "sgt1", "ssgt1", "sgtfc1", "msgt1", "fsgt1", "sgtmaj1", "cmdsgtmaj1", "2ndlt1",
+    "1stlt1", "capt1", "maj1", "ltcol1", "col1", "bgen1", "majgen1", "ltgen1", "gen1", "comm",
+];
+
+/// CoD Online's prestige badges, `cardicon_prestige_1` to `_10`.
+pub const CODOL_PRESTIGES: i32 = 10;
+
+/// A CoD Online calling card's picture, by its place in [`CODOL_CARDS`].
+pub fn codol_card(index: u32) -> Option<String> {
+    let name = CODOL_CARDS.get(index as usize)?;
+    Some(material("codol", &format!("pcb_{name}_item_icon")))
+}
+
+/// A CoD Online emblem's picture, by its place in [`CODOL_EMBLEMS`].
+pub fn codol_emblem(index: u32) -> Option<String> {
+    let name = CODOL_EMBLEMS.get(index as usize)?;
+    Some(material("codol", &format!("pci_{name}_item_icon")))
+}
+
+/// CoD Online's icon for an MW2 rank icon name (`rank_pvt1`), or its
+/// prestige badge when `prestige` is 1 to 10.
+pub fn codol_rank_icon(mw2_icon: &str, prestige: i32) -> Option<String> {
+    if (1..=CODOL_PRESTIGES).contains(&prestige) {
+        return Some(material("codol", &format!("cardicon_prestige_{prestige}")));
+    }
+    let rank = mw2_icon.strip_prefix("rank_")?;
+    let rank = if rank.starts_with("comm") { "comm" } else { rank };
+    CODOL_RANKS
+        .contains(&rank)
+        .then(|| material("codol", &format!("cardicon_rank_{rank}")))
+}
+
+/// Every card, emblem, rank and prestige picture CoD Online's player card
+/// draws, by IWD image name.
+fn codol_card_art() -> Vec<String> {
+    let cards = CODOL_CARDS.iter().map(|name| format!("pcb_{name}_item_icon"));
+    let emblems = CODOL_EMBLEMS.iter().map(|name| format!("pci_{name}_item_icon"));
+    let ranks = CODOL_RANKS.iter().map(|name| format!("cardicon_rank_{name}"));
+    let prestiges = (1..=CODOL_PRESTIGES).map(|level| format!("cardicon_prestige_{level}"));
+    cards.chain(emblems).chain(ranks).chain(prestiges).collect()
+}
 
 /// The images each game's theme draws, by IWD image name.
 pub const THEME_IMAGES: [(&str, &[&str]); 6] = [
@@ -112,13 +175,15 @@ pub fn load(prefix: &str) -> (Vec<ZoneUiImage>, Vec<String>) {
     let Some(main) = main else {
         return (images, vec![format!("menu theme art: {prefix}: no main folder found")]);
     };
-    for name in *names {
+    // CoD Online's player card art comes with its theme.
+    let card_art = if prefix == "codol" { codol_card_art() } else { Vec::new() };
+    for name in names.iter().copied().chain(card_art.iter().map(String::as_str)) {
         match asset_material::decode_ui_image_from_main(&main, name) {
             Ok(Some((width, height, mut rgba))) => {
                 if GREYSCALE.contains(&prefix) {
                     greyscale(&mut rgba);
                 }
-                if FADE_BOTTOM.contains(&(prefix, *name)) {
+                if FADE_BOTTOM.contains(&(prefix, name)) {
                     fade_bottom(&mut rgba, width, height);
                 }
                 report.push(format!("menu theme art: {prefix} {name} {width}x{height}"));

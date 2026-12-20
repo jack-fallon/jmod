@@ -71,10 +71,11 @@ pub fn lookup(id: &str, host: Host<'_>) -> Option<Screen> {
         "main" if fw => Some(future_warfare::main_menu(host.menus)),
         "main" if diag::edition::is_cod_online() => Some(cod_online::main_menu(host)),
         id if cod_online::MODE_PICKERS.iter().any(|(screen, _)| *screen == id) => {
-            let (screen, title) = *cod_online::MODE_PICKERS
+            let (screen, _) = *cod_online::MODE_PICKERS
                 .iter()
                 .find(|(screen, _)| *screen == id)?;
             let maps = cod_online::mode_picker_maps(screen, host.maps);
+            let title = cod_online::picker_title(&host, screen);
             Some(sandbox_picker_of(maps, host.game_setup, screen, None, title))
         }
         "multiplayer" if fw => Some(future_warfare::multiplayer(host)),

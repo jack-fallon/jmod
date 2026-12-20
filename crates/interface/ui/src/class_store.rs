@@ -357,6 +357,8 @@ pub(crate) fn load_class_store(
     file.loaded = true;
     let look_name = if diag::edition::is_future_warfare() {
         "appearance-future-warfare.txt"
+    } else if diag::edition::is_cod_online() {
+        "appearance-cod-online.txt"
     } else {
         "appearance.txt"
     };

@@ -82,6 +82,9 @@ static ATLAS_EMBLEMS: RwLock<Vec<u32>> = RwLock::new(Vec::new());
 
 /// The emblem rows the picker offers, in table order.
 pub(crate) fn emblem_rows(total: usize) -> Vec<u32> {
+    if diag::edition::is_cod_online() {
+        return (0..total as u32).collect();
+    }
     let hidden = ATLAS_EMBLEMS.read().map(|rows| rows.clone()).unwrap_or_default();
     (0..total as u32).filter(|row| !hidden.contains(row)).collect()
 }
@@ -96,6 +99,10 @@ fn scan_emblem_atlases(
     mut revision: ResMut<crate::menu::ShellRevision>,
     mut scanned: Local<bool>,
 ) {
+    // CoD Online's emblems are single pictures.
+    if diag::edition::is_cod_online() {
+        return;
+    }
     let Some(menus) = menus else { return };
     if menus.is_changed() {
         *scanned = false;
@@ -217,7 +224,10 @@ fn load_profile(
     if identity.artifacts.as_os_str().is_empty() {
         return;
     }
-    let path = diag::home::profile_beside(&identity.artifacts).join("player.txt");
+    // CoD Online's cards and emblems are its own lists, numbered apart
+    // from MW2's tables, so its card is kept in its own file.
+    let name = if diag::edition::is_cod_online() { "player-cod-online.txt" } else { "player.txt" };
+    let path = diag::home::profile_beside(&identity.artifacts).join(name);
     let mut loaded = profile.clone();
     match std::fs::read_to_string(&path) {
         Ok(text) if decode(&text, &mut loaded) => {
@@ -260,6 +270,14 @@ fn save_profile(profile: Res<PlayerProfile>, mut file: ResMut<PlayerProfileFile>
 }
 
 fn table_rows(menus: Option<&assets::MenuCatalog>, table: &str) -> usize {
+    // CoD Online's own cards and emblems instead of MW2's tables.
+    if diag::edition::is_cod_online() {
+        match table {
+            TITLE_TABLE => return assets::menu_theme_art::CODOL_CARDS.len(),
+            ICON_TABLE => return assets::menu_theme_art::CODOL_EMBLEMS.len(),
+            _ => {}
+        }
+    }
     menus
         .and_then(|menus| menus.string_table(table))
         .map_or(0, |table| table.rows)
@@ -349,7 +367,8 @@ fn apply_player_intents(
                 profile.title = (seed % titles) as u32;
                 profile.icon = icons.get((mix(seed ^ 1) % icons.len().max(1) as u64) as usize).copied().unwrap_or(0);
                 profile.rank = (mix(seed ^ 2) % (PROFILE_MAX_RANK as u64 + 1)) as i32;
-                let styles = frame::profile::PRESTIGE_STYLES.len() as u64;
+                // CoD Online has one set of badges, drawn as MW2's numbers.
+                let styles = if diag::edition::is_cod_online() { 1 } else { frame::profile::PRESTIGE_STYLES.len() as u64 };
                 let style = (mix(seed ^ 4) % styles) as usize;
                 let levels = frame::profile::PRESTIGE_STYLES[style].levels as u64;
                 let level = (mix(seed ^ 3) % (levels + 1)) as i32;

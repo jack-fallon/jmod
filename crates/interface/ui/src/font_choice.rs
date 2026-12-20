@@ -242,6 +242,10 @@ pub(crate) fn start_font_scan(library: Res<FontLibrary>) {
     spawn_scan(Arc::clone(&library.entries), system_roots(), false);
 }
 
+/// What [`apply_font_choice`] remembers it applied for CoD Online's
+/// Chinese menus.
+const CODOL_CHINESE: &str = "codol:chinese";
+
 /// Load the chosen font into `GameUiFont`, keeping the built-in fallback to
 /// restore when the player goes back to Retail.
 pub(crate) fn apply_font_choice(
@@ -250,6 +254,7 @@ pub(crate) fn apply_font_choice(
     mut fonts: ResMut<Assets<Font>>,
     mut applied: Local<Option<String>>,
     mut builtin: Local<Option<Handle<Font>>>,
+    mut revision: Option<ResMut<crate::menu::ShellRevision>>,
 ) {
     let percent = frame::UI_FONT_SIZES
         .get(usize::from(settings.ui_font_size))
@@ -259,10 +264,30 @@ pub(crate) fn apply_font_choice(
     let Some(game_font) = game_font.as_deref_mut() else {
         return;
     };
-    if applied.as_deref() == Some(settings.ui_font.as_str()) {
+    let wanted = if diag::edition::is_cod_online() && settings.codol_chinese {
+        CODOL_CHINESE
+    } else {
+        settings.ui_font.as_str()
+    };
+    if applied.as_deref() == Some(wanted) {
         return;
     }
     let fallback = builtin.get_or_insert_with(|| game_font.0.clone()).clone();
+    // CoD Online in Chinese: its own Hei font, rebuilt from the install on a
+    // worker; the menus keep their font until it is ready.
+    if diag::edition::is_cod_online() && settings.codol_chinese {
+        let Some(bytes) = assets::codol_font::chinese_menu_font_ready() else {
+            return;
+        };
+        *applied = Some(CODOL_CHINESE.to_owned());
+        game_font.0 = fonts.add(Font::from_bytes(bytes.as_ref().clone()));
+        CUSTOM_FONT.store(true, Ordering::Relaxed);
+        // The menu on screen was drawn while the font was being made.
+        if let Some(revision) = revision.as_deref_mut() {
+            revision.0 = revision.0.wrapping_add(1);
+        }
+        return;
+    }
     *applied = Some(settings.ui_font.clone());
     if settings.ui_font.is_empty() || assets::game_fonts::is_game_font_key(&settings.ui_font) {
         game_font.0 = fallback;
