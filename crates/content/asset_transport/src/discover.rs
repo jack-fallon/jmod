@@ -1100,10 +1100,12 @@ pub fn list_mp_maps(root: &GamesRoot) -> Vec<String> {
         if !(is_ff && stem.starts_with("mp_") && !stem.ends_with("_load")) {
             continue;
         }
-        if UNLOADABLE_MP_MAPS.contains(&stem.as_str()) {
-            continue;
-        }
         if let Some(game) = zone_game_for_path(&path) {
+            // The CoD Online names in this list date from before its own
+            // loader: they load there.
+            if game != crate::ZoneGame::Codol && UNLOADABLE_MP_MAPS.contains(&stem.as_str()) {
+                continue;
+            }
             if game.prefix() == "iw4" && HIDDEN_IW4_MP_MAPS.contains(&stem.as_str()) {
                 continue;
             }

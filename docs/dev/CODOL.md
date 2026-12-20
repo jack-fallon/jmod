@@ -272,7 +272,9 @@ every CoD Online gun was silent.
   placeholder icon `icons/cod-online.png`). It finds the install beside MW2's
   folder or asks for it (games list key `codol`), offers Main menu or Map, and
   keeps its own settings in `jmod/CoD Online` like Future Warfare.
-- **Maps:** the menu lists 47 multiplayer maps. mp_rust and
+- **Maps:** the menu lists all 57 multiplayer maps (until 2026-12-19 it
+  hid 10, among them mp_bog_sh and mp_rust_long, through `discover.rs`
+  `UNLOADABLE_MP_MAPS`, a list meant for MW2 `zone/dlc` copies). mp_rust and
   mp_crash_tropical load through the app with collision, every surface's
   material, textures from the encrypted packs (IWi v9 is read as v8) and
   props: mp_rust 3513/3513 static models. The props are in the map zone;
