@@ -166,7 +166,8 @@ pub struct ClassLoadoutCatalog {
 
 /// The games the weapon pickers list, in order: MW2 first, then the rest in
 /// release order. Future Warfare's edition lists only its own guns, CoD
-/// Online's its own and MW2's.
+/// Online's its own guns and MW2's grenades and equipment
+/// (`picker_games_for`).
 pub fn picker_games() -> &'static [assets::AssetNamespace] {
     use assets::AssetNamespace as N;
     if diag::edition::is_future_warfare() {
@@ -176,6 +177,26 @@ pub fn picker_games() -> &'static [assets::AssetNamespace] {
     } else {
         &[N::Iw4, N::Iw3, N::T4, N::T5, N::Iw5, N::T6]
     }
+}
+
+/// The games one row's picker lists. CoD Online's edition offers only its
+/// own guns; its grenades and equipment are MW2's, as every other game's
+/// are (other games' offhand items do not work in a match yet).
+pub fn picker_games_for(row: ClassEditRow) -> &'static [assets::AssetNamespace] {
+    use assets::AssetNamespace as N;
+    if !diag::edition::is_cod_online() {
+        return picker_games();
+    }
+    match row {
+        ClassEditRow::Primary | ClassEditRow::Secondary => &[N::Codol],
+        _ => &[N::Iw4],
+    }
+}
+
+/// Whether this edition offers `key` as a primary or secondary gun: CoD
+/// Online's offers only its own.
+pub fn gun_offered(key: &str) -> bool {
+    !diag::edition::is_cod_online() || key.starts_with("codol:")
 }
 
 pub fn game_title(namespace: assets::AssetNamespace) -> &'static str {
@@ -417,6 +438,8 @@ impl ClassLoadoutCatalog {
         // anything else become MW2's (`mw2_lethal`, `mw2_tactical`).
         catalog.lethal.retain(|offer| offhand_offered(&offer.key));
         catalog.tactical.retain(|offer| offhand_offered(&offer.key));
+        catalog.primary.retain(|offer| gun_offered(&offer.key));
+        catalog.secondary.retain(|offer| gun_offered(&offer.key));
         catalog.excluded = families.excluded().to_vec();
         catalog.resolver = CatalogResolver(Some(registry));
         catalog
@@ -610,7 +633,7 @@ impl ClassLoadoutCatalog {
     /// The picker's first level: every game, greyed with a reason when it
     /// has nothing for this slot.
     pub fn games_for(&self, row: ClassEditRow) -> Vec<PickerGame> {
-        picker_games()
+        picker_games_for(row)
             .iter()
             .map(|&namespace| {
                 let count = self.offers_in(row, namespace).count();

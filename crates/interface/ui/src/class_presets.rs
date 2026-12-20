@@ -22,6 +22,8 @@ pub struct ClassPreset {
 pub fn default_presets() -> &'static [ClassPreset] {
     if diag::edition::is_future_warfare() {
         &NX1_DEFAULTS
+    } else if diag::edition::is_cod_online() {
+        &CODOL_DEFAULTS
     } else {
         &DEFAULTS
     }
@@ -158,6 +160,122 @@ const DEFAULTS: [ClassPreset; 5] = [
 const fn perk(reference: &'static str) -> PerkPreset {
     PerkPreset { reference }
 }
+
+/// CoD Online's defaults: MW2's classes with CoD Online's own guns (its
+/// grenades and equipment are MW2's). The assault rifle carries its red dot;
+/// the other guns start without parts.
+const CODOL_DEFAULTS: [ClassPreset; 5] = [
+    ClassPreset {
+        name: "assault",
+        primary: "codol:weapon/ak47_mp",
+        primary_attachments: &["red_ak"],
+        secondary: "codol:weapon/usp_mp",
+        secondary_attachments: &[],
+        lethal: "iw4:weapon/semtex_mp",
+        tactical: "iw4:weapon/flash_grenade_mp",
+        equipment: "iw4:weapon/claymore_mp",
+
+        perks: &[
+            PerkPreset {
+                reference: "specialty_fastreload",
+            },
+            PerkPreset {
+                reference: "specialty_bulletdamage",
+            },
+            PerkPreset {
+                reference: "specialty_bulletaccuracy",
+            },
+        ],
+        deathstreak: "specialty_copycat",
+    },
+    ClassPreset {
+        name: "specops",
+        primary: "codol:weapon/ump45_mp",
+        primary_attachments: &[],
+        secondary: "codol:weapon/usp_mp",
+        secondary_attachments: &[],
+        lethal: "iw4:weapon/throwingknife_mp",
+        tactical: "iw4:weapon/smoke_grenade_mp",
+        equipment: "iw4:weapon/claymore_mp",
+
+        perks: &[
+            PerkPreset {
+                reference: "specialty_marathon",
+            },
+            PerkPreset {
+                reference: "specialty_lightweight",
+            },
+            PerkPreset {
+                reference: "specialty_heartbreaker",
+            },
+        ],
+        deathstreak: "specialty_finalstand",
+    },
+    ClassPreset {
+        name: "demolitions",
+        primary: "codol:weapon/spas12_mp",
+        primary_attachments: &[],
+        secondary: "codol:weapon/deserteagle_mp",
+        secondary_attachments: &[],
+        lethal: "iw4:weapon/semtex_mp",
+        tactical: "iw4:weapon/flash_grenade_mp",
+        equipment: "iw4:weapon/c4_mp",
+
+        perks: &[
+            PerkPreset {
+                reference: "specialty_scavenger",
+            },
+            PerkPreset {
+                reference: "specialty_explosivedamage",
+            },
+        ],
+        deathstreak: "specialty_combathigh",
+    },
+    ClassPreset {
+        name: "sniper",
+        primary: "codol:weapon/cheytac_mp",
+        primary_attachments: &[],
+        secondary: "codol:weapon/usp_mp",
+        secondary_attachments: &[],
+        lethal: "iw4:weapon/throwingknife_mp",
+
+        tactical: "iw4:weapon/smoke_grenade_mp",
+        equipment: "iw4:weapon/claymore_mp",
+
+        perks: &[
+            PerkPreset {
+                reference: "specialty_bling",
+            },
+            PerkPreset {
+                reference: "specialty_coldblooded",
+            },
+            PerkPreset {
+                reference: "specialty_localjammer",
+            },
+        ],
+        deathstreak: "specialty_copycat",
+    },
+    ClassPreset {
+        name: "famas_burst",
+        primary: "codol:weapon/famas_mp",
+        primary_attachments: &[],
+        secondary: "codol:weapon/beretta_mp",
+        secondary_attachments: &[],
+        lethal: "iw4:weapon/semtex_mp",
+        tactical: "iw4:weapon/concussion_grenade_mp",
+        equipment: "iw4:weapon/claymore_mp",
+
+        perks: &[
+            PerkPreset {
+                reference: "specialty_scavenger",
+            },
+            PerkPreset {
+                reference: "specialty_bulletdamage",
+            },
+        ],
+        deathstreak: "specialty_copycat",
+    },
+];
 
 // First five columns of NX1's multiplayer class table. Use the supported
 // grenades and placed equipment, and Hardline in the unfinished Overkill slot.

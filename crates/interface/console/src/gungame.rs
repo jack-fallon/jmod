@@ -99,6 +99,10 @@ pub(crate) fn weapon_choices(
             }
         })
         .collect();
+    // CoD Online's edition draws its ladders from its own guns only.
+    if diag::edition::is_cod_online() {
+        out.retain(|choice| choice.key.starts_with("codol:"));
+    }
     out.sort_by(|a, b| a.label.cmp(&b.label));
     out.dedup_by(|a, b| a.key == b.key);
     out
@@ -261,6 +265,22 @@ fn presets_report(choices: &[Choice], count: usize) -> String {
 /// The ladder Game Setup's choices give, as weapon keys.
 pub(crate) fn ladder_keys(setup: &ui::GunGameSetup, choices: &[Choice], seed: u64) -> Vec<String> {
     let count = usize::from(setup.count).clamp(1, MAX_GUNS);
+    // CoD Online's edition has no MW2 ladder or other games' lists: those
+    // orders take its own guns in the built-in shape, and an own list keeps
+    // only its CoD Online guns.
+    if diag::edition::is_cod_online() {
+        let own: Vec<String> = match setup.order {
+            GunOrder::Custom => setup.keys.iter().filter(|key| key.starts_with("codol:")).take(count).cloned().collect(),
+            _ => Vec::new(),
+        };
+        match setup.order {
+            GunOrder::Custom if !own.is_empty() => return own,
+            GunOrder::Classic | GunOrder::Game(_) | GunOrder::Custom => {
+                return built_ladder(GunOrder::Classic, false, choices, count, None);
+            }
+            _ => {}
+        }
+    }
     match setup.order {
         GunOrder::Custom if !setup.keys.is_empty() => setup.keys.iter().take(count).cloned().collect(),
         GunOrder::Classic | GunOrder::Custom => {

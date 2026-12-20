@@ -203,12 +203,22 @@ fn gun_rows(weapons: &WeaponRegistry) -> Vec<GunRow> {
         // Bots keep to multiplayer guns, not campaign, zombies or Special
         // Ops ones.
         .filter(|family| assets::extra_weapon_group(family.key.namespace, &family.key.base).is_none())
+        // CoD Online's edition arms its bots with its own guns only.
+        .filter(|family| {
+            !diag::edition::is_cod_online() || family.key.namespace == AssetNamespace::Codol
+        })
         .filter_map(|family| {
             let id = family.base?;
             Some(GunRow {
                 id,
                 name: weapons.name_of(id).to_owned(),
-                item_group: family.item_group.clone(),
+                // CoD Online's guns name no item group: Create a Class's, from
+                // the gun's category.
+                item_group: if family.key.namespace == AssetNamespace::Codol {
+                    family.cac_item_group()
+                } else {
+                    family.item_group.clone()
+                },
                 slot: family.slot,
             })
         })

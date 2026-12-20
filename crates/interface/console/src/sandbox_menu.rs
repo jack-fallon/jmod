@@ -1263,6 +1263,7 @@ pub(crate) fn weapon_game(short: &str) -> Option<&'static str> {
         "t5" => (N::T5, "BO1"),
         "t6" => (N::T6, "BO2"),
         "nx1" => return Some("NX1"),
+        "codol" => return Some("CoDOL"),
         _ => return None,
     };
     Some(assets::extra_weapon_group(ns, name).unwrap_or(game))

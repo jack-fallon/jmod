@@ -404,6 +404,18 @@ every CoD Online gun was silent.
   - `cargo run --release -p assets --example codol_ui_dump -- <out>
     <install>/main <zone.ff>...` writes a zone's images as PNGs (from the
     IWDs when the zone holds no pixels) and its map entities.
+- **Only CoD Online's guns (2026-12-20):** the edition's Create-a-Class
+  gun pickers list only CoD Online's guns (`class_setup::picker_games_for`,
+  `gun_offered`); grenades and equipment stay MW2's, as in every edition
+  (other games' offhand items do not work in a match yet). It keeps its own
+  classes in `classes-cod-online.txt`, starting from MW2's five classes
+  with CoD Online guns (`class_presets::CODOL_DEFAULTS`); a saved class
+  holding another game's gun gets the slot's default. Bots draw from CoD
+  Online's guns only (14 primaries, 7 secondaries; their groups come from
+  the gun's category, as CoD Online's guns name no item group). Gun Game's
+  Classic and per-game orders, and an own list with no CoD Online gun,
+  build its ladder from CoD Online's guns in the usual shape (pistols
+  first, a launcher last); Random draws from them too.
 - **Check a map headless:** `cargo run --release -p assets --example codol_match -- <install> <map>`
   (or `--mw2-dir <mw2 zone.ff>` for the MW2 version), which prints the
   world/collision/spawn report and traces down from three spawns.

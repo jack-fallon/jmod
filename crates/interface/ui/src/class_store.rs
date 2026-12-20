@@ -267,12 +267,18 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
         // development weapons: `assets::not_a_loadout_choice`) becomes the
         // slot's default gun, without attachments.
         let default = ClassSlotState::default_for(slots.len());
-        let (primary, primary_attachments) = if dropped_weapon(primary) {
+        // CoD Online's edition offers only its own guns: another game's
+        // becomes the slot's default too.
+        let (primary, primary_attachments) = if dropped_weapon(primary)
+            || !crate::class_setup::gun_offered(primary)
+        {
             (default.primary.clone(), default.primary_attachments.clone())
         } else {
             ((*primary).to_owned(), kept_attachments(primary, primary_attachments))
         };
-        let (secondary, secondary_attachments) = if dropped_weapon(secondary) {
+        let (secondary, secondary_attachments) = if dropped_weapon(secondary)
+            || !crate::class_setup::gun_offered(secondary)
+        {
             (default.secondary.clone(), default.secondary_attachments.clone())
         } else {
             ((*secondary).to_owned(), kept_attachments(secondary, secondary_attachments))
@@ -338,9 +344,12 @@ pub(crate) fn load_class_store(
         return;
     }
     // Each edition keeps its own classes: jmod's may hold other games' guns
-    // that Future Warfare never loads, and Future Warfare's hold NX1's.
+    // that Future Warfare never loads, Future Warfare's hold NX1's and CoD
+    // Online's its own.
     let name = if diag::edition::is_future_warfare() {
         "classes-future-warfare.txt"
+    } else if diag::edition::is_cod_online() {
+        "classes-cod-online.txt"
     } else {
         "classes.txt"
     };
