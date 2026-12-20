@@ -6,18 +6,36 @@
 //!
 //! BO2 ships no IWDs: its menu images are read from its `ui_mp` zone and
 //! the image packages (ipaks) beside it.
+//!
+//! CoD Online's menus are Scaleform movies whose pictures are ordinary
+//! images in its encrypted IWDs, named by hash: its logo, the play-mode
+//! cards and the Spec Ops map view's smoky backdrop, drawn by the CoD Online
+//! edition's own main menu.
 
 use std::sync::Arc;
 
 use asset_game::ZoneUiImage;
 
+/// CoD Online's logo: CALL OF DUTY over its Chinese title and ONLINE.
+pub const CODOL_LOGO: &str = "ui_dc1363581191f8a0";
+/// Its blue smoky backdrop (the Spec Ops map view's).
+pub const CODOL_BACKDROP: &str = "ui_ae7099ee32aa7a0f";
+/// Its play-mode cards: Multiplayer, Spec Ops and Zombies.
+pub const CODOL_CARD_MP: &str = "ui_a3e467343da141c4";
+pub const CODOL_CARD_SPEC_OPS: &str = "ui_f9968c3ea78b9c7f";
+pub const CODOL_CARD_ZOMBIES: &str = "ui_02d11e5ce742a28b";
+
 /// The images each game's theme draws, by IWD image name.
-pub const THEME_IMAGES: [(&str, &[&str]); 5] = [
+pub const THEME_IMAGES: [(&str, &[&str]); 6] = [
     ("iw3", &["bg_back", "bg_fogscroll", "bg_front"]),
     ("t4", &["bg_back", "bg_fogscroll", "bg_front"]),
     ("iw5", &["background_image"]),
     ("t5", &["menu_background_press_start", "bg_fogscrollthin"]),
     ("t6", &["lui_bkg", "menu_mp_soldiers", "bg_fogscrollthin"]),
+    (
+        "codol",
+        &[CODOL_BACKDROP, CODOL_LOGO, CODOL_CARD_MP, CODOL_CARD_SPEC_OPS, CODOL_CARD_ZOMBIES],
+    ),
 ];
 
 /// Games whose theme art is drawn in greyscale: WaW's title screen is

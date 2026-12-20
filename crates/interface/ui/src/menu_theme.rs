@@ -16,6 +16,9 @@
 //! - Black Ops II: its MP menu's soldiers (`menu_mp_soldiers`, read from
 //!   `ui_mp` and its image packages) on the dark LUI backdrop, near-black
 //!   smoke, orange glow and selection.
+//!
+//! The CoD Online edition always draws its own look, not a picked theme:
+//! its smoky blue backdrop in teal smoke, with its teal selection.
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -130,6 +133,22 @@ const LOOKS: [Look; 7] = [
     },
 ];
 
+/// CoD Online's look: its blue backdrop under teal smoke, and the teal of
+/// its selected navigation tab.
+const COD_ONLINE: Look = Look {
+    smoke: [0.45, 0.72, 0.8, 0.35],
+    glow: [0.35, 0.8, 0.9, 0.0],
+    layers: &[Layer {
+        game: "codol",
+        image: assets::menu_theme_art::CODOL_BACKDROP,
+        alpha: 1.0,
+        scroll: None,
+        contain: false,
+    }],
+    clouds_over: true,
+    selection: [0.23, 0.45, 0.49, 0.85],
+};
+
 /// The current `frame::MENU_THEMES` index.
 pub(crate) fn current() -> u8 {
     THEME.load(Ordering::Relaxed)
@@ -137,6 +156,9 @@ pub(crate) fn current() -> u8 {
 
 /// The current theme's look.
 pub(crate) fn look() -> &'static Look {
+    if diag::edition::is_cod_online() {
+        return &COD_ONLINE;
+    }
     LOOKS.get(usize::from(current())).unwrap_or(&LOOKS[0])
 }
 

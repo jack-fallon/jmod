@@ -341,7 +341,8 @@ every CoD Online gun was silent.
   placeholder icon `icons/cod-online.png`). It finds the install beside MW2's
   folder or asks for it (games list key `codol`), offers Main menu or Map, and
   keeps its own settings in `jmod/CoD Online` like Future Warfare.
-- **Maps:** the menu lists all 57 multiplayer maps (until 2026-12-19 it
+- **Maps:** the menu lists all 57 multiplayer maps, and since 2026-12-20
+  the 6 Zombies maps (until 2026-12-19 it
   hid 10, among them mp_bog_sh and mp_rust_long, through `discover.rs`
   `UNLOADABLE_MP_MAPS`, a list meant for MW2 `zone/dlc` copies). mp_rust and
   mp_crash_tropical load through the app with collision, every surface's
@@ -372,6 +373,37 @@ every CoD Online gun was silent.
   mp_abandon_sh to mp_radiation_sh were checked and all load.
   Every MP map is listed; `codol::UNREADABLE_MP_MAPS` (empty, kept in step
   with the launcher) can hide one that stops early.
+- **Main menu (2026-12-20):** CoD Online's menus are Scaleform (Flash,
+  ActionScript 3) movies kept as zlib raw files in its UI zones: the lobby
+  is `scaleform/default/codo.gfx` (newer copy in `patch_ui_mp`), the
+  login `codologin.gfx`, the HUD and in-game menus `codohud.gfx` and
+  `codoingame.gfx` in `patch_common_mp`. Its screens are code-built from
+  named sprites (`lobbyMenuPanel`, `playModeMPBtn`, `loginView`...) and
+  talk to the online service, so they are not run. The edition draws its
+  own main menu instead (`ui::screens::cod_online`), after the play-mode
+  screen: the logo, a side list (Class, Character, My Career, Options, Quit
+  Game, CoD Online's English labels) and the Multiplayer, Spec Ops and
+  Zombies cards. Its pictures are ordinary images in the encrypted IWDs,
+  named by hash (`menu_theme_art::CODOL_*`), and load like the other
+  games' theme art. `menu_theme` gives the edition a fixed teal look (the
+  selected tab's colour, 59 114 124).
+  - Multiplayer creates a local match (the default map is the first
+    `codol:mp_` one when no MW2 map is listed).
+  - Spec Ops lists the four MP maps its missions play on, in Sandbox: the
+    `coop_` zones hold no world, only a mission's additions to
+    mp_crash_tropical, mp_estate_tropical, mp_fav_tropical or
+    mp_killhouse_sh.
+  - Zombies lists the six `zm_` maps, now in the edition's map list
+    (`discover.rs`); each loads with world, collision and 4 spawns.
+  - The lobby's 3D backdrop is a map of its own, `ui_viewer_vlobby_mp`
+    (`codol:ui_viewer_vlobby_mp` loads in Sandbox). Its `script_origin`s
+    name the cameras: `player_camera_center`, `_urb`, `_des`, `_arc`,
+    `_woo`, `_zm`, with `player_pos_*` for the character and `s<n>_place<n>`
+    for squad poses. jmod's menu runs with no map loaded, so it is not
+    drawn behind the menu yet.
+  - `cargo run --release -p assets --example codol_ui_dump -- <out>
+    <install>/main <zone.ff>...` writes a zone's images as PNGs (from the
+    IWDs when the zone holds no pixels) and its map entities.
 - **Check a map headless:** `cargo run --release -p assets --example codol_match -- <install> <map>`
   (or `--mw2-dir <mw2 zone.ff>` for the MW2 version), which prints the
   world/collision/spawn report and traces down from three spawns.
@@ -391,7 +423,10 @@ every CoD Online gun was silent.
    (`JMOD_AUDIO_TRACE=1` shows `codol:weap_ak47_fire_plr`).
 6. **mp_rust:** CoD Online's own Rust is `mp_rust_long`; the 165-asset
    `mp_rust.ff` shows MW2's Rust.
-5. **Menu look:** today it is jmod's menu with CoD Online's map list.
+5. **Menus:** the main menu has CoD Online's look (see "Main menu").
+   Open: the 3D lobby room behind it, map pictures in the pickers (they
+   show "no picture"), Spec Ops missions and Zombies rules, the other
+   screens (lobby, class, options) in its style.
 
 ## Sources and licence
 

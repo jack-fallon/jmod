@@ -10,6 +10,7 @@ use crate::model::{
 };
 use crate::options::{BindingView, OptionsControlGroup, OptionsDepth, OptionsState, OptionsTab};
 
+mod cod_online;
 mod future_warfare;
 mod jmod;
 mod player;
@@ -68,6 +69,14 @@ pub fn lookup(id: &str, host: Host<'_>) -> Option<Screen> {
         // Future Warfare has its own main menu and local-match setup; jmod's
         // main menu is MW2's, rewritten in resolve_open.
         "main" if fw => Some(future_warfare::main_menu(host.menus)),
+        "main" if diag::edition::is_cod_online() => Some(cod_online::main_menu(host)),
+        id if cod_online::MODE_PICKERS.iter().any(|(screen, _)| *screen == id) => {
+            let (screen, title) = *cod_online::MODE_PICKERS
+                .iter()
+                .find(|(screen, _)| *screen == id)?;
+            let maps = cod_online::mode_picker_maps(screen, host.maps);
+            Some(sandbox_picker_of(maps, host.game_setup, screen, None, title))
+        }
         "multiplayer" if fw => Some(future_warfare::multiplayer(host)),
         "ingame_options" => Some(ingame_options(host.match_info)),
         "ingame_class" => Some(ingame_class(host)),
@@ -1573,7 +1582,17 @@ fn sandbox_picker(
     screen: &str,
     default_tab: Option<usize>,
 ) -> Screen {
-    let maps = sandbox_menu_maps(menu_maps);
+    sandbox_picker_of(sandbox_menu_maps(menu_maps), setup, screen, default_tab, "SANDBOX")
+}
+
+/// The Sandbox picker over `maps`, titled `title`.
+fn sandbox_picker_of(
+    maps: Vec<String>,
+    setup: Option<&GameSetupDraft>,
+    screen: &str,
+    default_tab: Option<usize>,
+    title: &str,
+) -> Screen {
     let pick = setup
         .and_then(|setup| setup.sandbox_pick.as_deref())
         .filter(|pick| maps.iter().any(|map| map == pick))
@@ -1587,7 +1606,7 @@ fn sandbox_picker(
     };
     let mut widgets = jmod::map_picker(
         screen,
-        "SANDBOX",
+        title,
         &maps,
         setup.and_then(|setup| setup.map_tab).or(default_tab),
         setup.map_or(0, |setup| setup.map_page),

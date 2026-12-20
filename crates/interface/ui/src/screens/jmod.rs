@@ -1688,8 +1688,10 @@ pub(super) fn selected_game_map<'a>(maps: &'a [String], setup: Option<&'a GameSe
             .find(|map| map.as_str() == selected)
             .map(String::as_str);
     }
+    // CoD Online lists only its own maps: its first multiplayer map.
     maps.iter()
         .find(|map| map.starts_with("iw4:"))
+        .or_else(|| maps.iter().find(|map| map.starts_with("codol:mp_")))
         .map(String::as_str)
 }
 

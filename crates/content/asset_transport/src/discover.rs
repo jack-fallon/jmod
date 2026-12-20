@@ -1097,10 +1097,16 @@ pub fn list_mp_maps(root: &GamesRoot) -> Vec<String> {
         let is_ff = path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("ff"));
-        if !(is_ff && stem.starts_with("mp_") && !stem.ends_with("_load")) {
+        // CoD Online's Zombies maps (`zm_`) are maps of their own; its Spec
+        // Ops zones (`coop_`) only add to an `mp_` map's.
+        let zombies = stem.starts_with("zm_");
+        if !(is_ff && (stem.starts_with("mp_") || zombies) && !stem.ends_with("_load")) {
             continue;
         }
         if let Some(game) = zone_game_for_path(&path) {
+            if zombies && game != crate::ZoneGame::Codol {
+                continue;
+            }
             // The CoD Online names in this list date from before its own
             // loader: they load there.
             if game != crate::ZoneGame::Codol && UNLOADABLE_MP_MAPS.contains(&stem.as_str()) {
