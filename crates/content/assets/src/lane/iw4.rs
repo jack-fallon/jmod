@@ -254,7 +254,10 @@ impl ZoneLane for Iw4Lane {
         let codol_props = (map_xmodels.codol_streamed, map_xmodels.codol_donated);
         let failed_props = std::mem::take(&mut map_xmodels.failed_names);
         let phys_presets = std::mem::take(&mut sink.phys_presets);
-        let bodies = std::mem::take(&mut sink.bodies);
+        let mut bodies = std::mem::take(&mut sink.bodies);
+        if let Some(donor) = sink.map_xmodels.codol_donor.clone().or_else(|| map_xmodels.codol_donor.clone()) {
+            report.push(donor.dress_soldiers(path, &mut bodies, &materials));
+        }
         let fpv_meshes = std::mem::take(&mut sink.fpv_meshes);
         let map_xanims = std::mem::take(&mut sink.xanims);
         report.push(format!(
@@ -1426,6 +1429,8 @@ fn codol_common_donor(
     let started = std::time::Instant::now();
     let mut seed = crate::MaterialCatalog::default();
     let mut models: Option<crate::lane::MapXModelCatalog> = None;
+    let mut parts = None;
+    let mut part_tables = Vec::new();
     for zone in ["code_post_gfx_mp", "common_mp", "common_gametype_mp"] {
         let path = dir.join(format!("{zone}.ff"));
         let image = match crate::zone::open_zone_shared(&path) {
@@ -1450,6 +1455,11 @@ fn codol_common_donor(
         catalog.codol_models = asset_transport::CodolModelFiles::for_zone(&path);
         catalog.skip_gun_parts = true;
         sink.models = Some(catalog);
+        // Its characters' parts are in `common_gametype_mp`.
+        if zone == "common_gametype_mp" {
+            sink.codol_parts = asset_transport::CodolModelFiles::for_zone(&path)
+                .map(crate::codol_characters::PartCapture::new);
+        }
         let walk = load_zone(&mut stream, &mut sink);
         if let Some(stage) = sink.stage.take() {
             stage.finish_from(&walk);
@@ -1459,8 +1469,18 @@ fn codol_common_donor(
             report.push(format!("codol props: {zone} read until: {error}"));
         }
         models = sink.models.take();
+        if let Some(captured) = sink.codol_parts.take() {
+            parts = Some(captured);
+            part_tables = std::mem::take(&mut sink.stats_tables)
+                .into_values()
+                .filter(|table| table.name.to_ascii_lowercase().starts_with("mp/cocharitems/"))
+                .collect();
+        }
         seed = sink.materials;
     }
+    let characters = parts
+        .map(|parts| crate::codol_characters::build(&parts, &part_tables, &seed, report))
+        .unwrap_or_default();
     let mut models = models.unwrap_or_default();
     if !models.failed_names.is_empty() {
         report.push(format!(
@@ -1469,8 +1489,8 @@ fn codol_common_donor(
             std::mem::take(&mut models.failed_names).join(", ")
         ));
     }
-    let donor = (!models.captured_meshes().is_empty())
-        .then(|| Arc::new(crate::lane::CodolDonorModels::new(seed, models)));
+    let donor = (!models.captured_meshes().is_empty() || !characters.is_empty())
+        .then(|| Arc::new(crate::lane::CodolDonorModels::new(seed, models, characters)));
     report.push(format!(
         "codol props: CoD Online's common zones lend {} models ({:.0}ms)",
         donor.as_ref().map_or(0, |d| d.len()),

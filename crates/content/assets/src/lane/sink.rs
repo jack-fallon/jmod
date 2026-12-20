@@ -1505,6 +1505,8 @@ pub(crate) struct MaterialPopulationSink {
     /// Also captures the zone's models as map props (CoD Online's
     /// `common_mp`, which lends maps the props they name by reference).
     pub models: Option<super::helpers::MapXModelCatalog>,
+    /// Also captures CoD Online's character parts (its `common_gametype_mp`).
+    pub codol_parts: Option<crate::codol_characters::PartCapture>,
     strings: ScriptStrings,
     phys_presets: crate::PhysPresetCatalog,
     xmodel_surface_names: HashMap<Ptr, Ptr>,
@@ -1594,6 +1596,11 @@ impl AssetLinkSink for MaterialPopulationSink {
                 &self.strings,
                 &self.phys_presets,
             );
+        }
+        if ty == AssetType::XModel
+            && let Some(parts) = self.codol_parts.as_mut()
+        {
+            parts.capture(stream, &self.materials, &self.strings);
         }
         Ok(())
     }

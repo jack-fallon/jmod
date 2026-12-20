@@ -288,6 +288,19 @@ pub fn capture_untyped_skel(
     capture_model_skel_iw4(stream, strings, geometry, name, materials, None)
 }
 
+/// [`capture_untyped_skel`], with LODs whose surfaces live in `shared`
+/// (CoD Online's character parts, read from its model packs).
+pub fn capture_untyped_skel_shared(
+    stream: &ZoneStream<'_>,
+    strings: &ScriptStrings,
+    geometry: XModelGeometry,
+    materials: Option<&MaterialCatalog>,
+    shared: &SharedXModelSurfaces,
+) -> Option<ModelSkel> {
+    let name = geometry.name.and_then(|p| stream.cstr(p).ok())?.to_owned();
+    capture_model_skel_iw4(stream, strings, geometry, name, materials, Some(shared))
+}
+
 fn capture_model_skel_iw4(
     stream: &ZoneStream<'_>,
     strings: &ScriptStrings,

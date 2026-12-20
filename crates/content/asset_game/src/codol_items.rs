@@ -286,6 +286,7 @@ pub fn is_codol_part_built(gun_model: &str) -> bool {
 pub fn is_codol_item_table(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     lower.starts_with("mp/coweapitems")
+        || lower.starts_with("mp/cocharitems/")
         || lower.starts_with(BODY_TABLE_PREFIX)
         || lower == ATTACHMENT_TABLE
 }

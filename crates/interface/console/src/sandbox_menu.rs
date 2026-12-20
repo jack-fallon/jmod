@@ -1385,6 +1385,9 @@ const VEHICLE_CATEGORIES: [&str; 1] = ["This Map"];
 
 /// `mp_body_tf141_desert_assault_a` → `TF141 DESERT ASSAULT A`.
 fn skin_label(name: &str) -> String {
+    if let Some(label) = assets::codol_characters::character_label(name) {
+        return label;
+    }
     let short = name
         .rsplit_once("mp_body_")
         .map(|(_, rest)| rest)

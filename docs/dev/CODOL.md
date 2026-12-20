@@ -426,16 +426,48 @@ every CoD Online gun was silent.
     (`hud::playercard::codol_card`; not checked in a match yet). The
     profile is `player-cod-online.txt`, the look `appearance-cod-online.txt`.
   - Outfits: no other game's soldiers are offered (`outfit_catalog` is
-    empty in the edition), so players wear the map's own CoD Online
-    soldiers. CoD Online's own characters are modular part models (head,
-    vest, gloves...: `mp/cocharitems/*.csv`) kept as loose models in the
-    encrypted IWDs; jmod does not read those yet.
+    empty in the edition); players wear CoD Online's characters (below).
   - Sandbox: weapons lists CoD Online's guns with no game filter (Physics
     Gun and Empty Hands stay; the skate, Faith, swing and portal toys go),
     maps lists CoD Online's (All, Multiplayer, Zombies), the Modes tab and
     other maps' outfits are gone, and a Sandbox load borrows nothing.
   - The HUD's weapon icons come from CoD Online's IWDs (`namespace_trees`
     now discovers the `codol` tree).
+- **Characters (2026-12-20):** CoD Online has no whole soldier models. A
+  character is built from parts, one per slot: `hea_` head, `fja_`
+  jacket, `fpa_` trousers, `han_` gloves, `boo_` boots, and the optional
+  `ves_` vest, `bar_` rig, `heg_` headgear, `eye_`, `elp_`/`knp_` pads.
+  Each part is a model in `common_gametype_mp` whose surfaces are in the
+  model packs, skinned only to the bones it uses (its other bones' nearest
+  present ancestor stands in as parent, often `tag_origin`).
+  `mp/cocharitems/<slot>.csv` rows read `item,model,<gender> <side> <env>,
+  <model>[,<first-person model>]`: gender `m`/`f`/`s` (shared), side `tf`
+  (Task Force) / `sc` (Shadow Company) / `zm` / `ss` (shared), environment
+  `arc`/`des`/`urb`/`woo`/`sss` (any).
+  - `assets::codol_characters` captures all 536 parts during the prop
+    donor's walk of `common_gametype_mp` (once per install), joins their
+    bones into one hierarchy (a bone's true parent is the candidate all
+    its other candidates descend from: it resolves to MW2's player
+    skeleton plus CoD Online's `back_low`/`back_mid` spine helpers) and
+    merges each character's parts into one body model: bones by name, bind
+    pose from the first part that has the bone, local poses worked out from
+    the bind pose (they match the parts' own to 0.009 rad / 0.006 units),
+    every part's surfaces LOD by LOD with their vertex bones and part bits
+    remapped. The face keeps its bind pose (`face_from_anims` off).
+  - Per environment and side it takes the first fitting row of jacket,
+    trousers, head, gloves, boots, vest, rig (an assault one) and headgear:
+    8 characters named `mp_body_complete_codol_<side>_m_<env>` (Sandbox
+    shows "Task Force (Woodland)"). A CoD Online map gets its environment
+    from its name (`map_environment`: CoD Online keeps it in map scripts
+    jmod does not run), and its team kits are the two characters for it
+    (`CodolDonorModels::dress_soldiers`); their materials join the map's
+    catalog with the props'.
+  - Checked: a team match on mp_crash_tropical shows Task Force teammates
+    and a Shadow Company enemy, posed and animated; Sandbox lists both.
+  - Open: everyone on a side looks the same (CoD Online's rig follows the
+    weapon class, which needs its guns to report one); no female or zombie
+    characters; first-person sleeves and gloves (`_vmchar`) are not used;
+    the Character screen offers nothing in the edition.
 - **Chinese or English (2026-12-20):** the main menu's top-right button
   switches language (`GameSettings::codol_chinese`, saved as
   `codol_language=zh|en`). The Chinese labels follow CoD Online's own menu

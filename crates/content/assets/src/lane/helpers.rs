@@ -65,10 +65,17 @@ fn is_codol_gun_part(name: &str) -> bool {
 pub(crate) struct CodolDonorModels {
     pub materials: MaterialCatalog,
     meshes: HashMap<String, (ModelMesh, [Vec<Option<crate::MaterialKey>>; 4])>,
+    /// CoD Online's characters, merged from their parts
+    /// ([`crate::codol_characters`]).
+    characters: Vec<crate::codol_characters::Character>,
 }
 
 impl CodolDonorModels {
-    pub(crate) fn new(materials: MaterialCatalog, catalog: MapXModelCatalog) -> Self {
+    pub(crate) fn new(
+        materials: MaterialCatalog,
+        catalog: MapXModelCatalog,
+        characters: Vec<crate::codol_characters::Character>,
+    ) -> Self {
         let mut meshes = HashMap::new();
         for mesh in catalog.meshes {
             let keys: [Vec<Option<crate::MaterialKey>>; 4] = std::array::from_fn(|lod| {
@@ -86,16 +93,65 @@ impl CodolDonorModels {
             let name = mesh.name.trim_start_matches(',').to_owned();
             meshes.entry(name).or_insert((mesh, keys));
         }
-        // Only the materials these props use join a map's catalog.
+        // Only the materials these props and characters use join a map's
+        // catalog.
         let mut wanted = std::collections::HashSet::new();
         for (_, keys) in meshes.values() {
             for key in keys.iter().flat_map(|lod| lod.iter().flatten()) {
                 wanted.insert(key.name.clone());
             }
         }
+        for character in &characters {
+            wanted.extend(character.keys.iter().flatten().map(|key| key.name.clone()));
+        }
         let mut materials = materials;
         materials.retain_materials(|material| wanted.contains(material.name.as_str()));
-        Self { materials, meshes }
+        Self { materials, meshes, characters }
+    }
+
+    /// Dresses a CoD Online map's teams in CoD Online's characters for the
+    /// map's environment: each joins `bodies`, its surfaces bound to
+    /// `materials` (the map's catalog, which holds the donor's), and the
+    /// teams' kits are set to them.
+    pub(crate) fn dress_soldiers(
+        &self,
+        map: &std::path::Path,
+        bodies: &mut crate::BodyMeshBuild,
+        materials: &MaterialCatalog,
+    ) -> String {
+        let stem = map.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let environment = crate::codol_characters::map_environment(stem);
+        let mut kits = asset_model::SoldierKits::default();
+        for character in self.characters.iter().filter(|c| c.environment == environment) {
+            let mut skel = character.skel.clone();
+            for (slot, key) in skel.surface_materials.iter_mut().zip(&character.keys) {
+                *slot = key
+                    .as_ref()
+                    .and_then(|key| materials.material_index_by_key(key))
+                    .map(|index| asset_model::WalkLocalMaterialIndex::from_walk(index.order()));
+            }
+            bodies.insert_captured(skel, Some(materials));
+            let kit = asset_model::SoldierKit {
+                body: character.name.clone(),
+                head: None,
+                arms: None,
+                nx1_arms: None,
+            };
+            if character.axis {
+                kits.axis = Some(kit);
+            } else {
+                kits.allies = Some(kit);
+            }
+        }
+        let line = format!(
+            "codol characters: {stem} ({environment}) allies={} axis={}",
+            kits.allies.as_ref().map_or("none", |kit| kit.body.as_str()),
+            kits.axis.as_ref().map_or("none", |kit| kit.body.as_str()),
+        );
+        if kits.allies.is_some() || kits.axis.is_some() {
+            bodies.set_kits(kits);
+        }
+        line
     }
 
     pub(crate) fn len(&self) -> usize {
