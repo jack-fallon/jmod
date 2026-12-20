@@ -311,8 +311,11 @@ pub enum CodolAttachValue<'a> {
     Add(f64),
     /// `[*] x`: the field is multiplied by `x`.
     Scale(f64),
-    /// An operation jmod does not apply: `[%]` and `[r]` (a pattern
-    /// rewrite of the gun's own names), or text it cannot read.
+    /// `[r] from to`: the field's current name with `from` replaced by
+    /// `to` (`<w>` in either stands for the gun, as in
+    /// `[r] <w> <w>_gl`: `viewmodel_m4_idle` becomes `viewmodel_m4_gl_idle`).
+    Rewrite(&'a str, &'a str),
+    /// An operation jmod does not apply (`[%]`), or text it cannot read.
     Other,
 }
 
@@ -333,6 +336,12 @@ impl CodolAttachEffect {
             "=" => number().map_or(CodolAttachValue::Other, CodolAttachValue::Set),
             "+" => number().map_or(CodolAttachValue::Other, CodolAttachValue::Add),
             "*" => number().map_or(CodolAttachValue::Other, CodolAttachValue::Scale),
+            "r" => match rest.split_once(char::is_whitespace) {
+                Some((from, to)) if !from.is_empty() && !to.trim().is_empty() => {
+                    CodolAttachValue::Rewrite(from, to.trim())
+                }
+                _ => CodolAttachValue::Other,
+            },
             "" | "a" | "fs" => match number() {
                 Some(n) if op.is_empty() => CodolAttachValue::Set(n),
                 _ if rest.is_empty() => return None,
@@ -573,7 +582,10 @@ mod tests {
             read("weap_m4silenced_fire_plr"),
             Some("Name(\"weap_m4silenced_fire_plr\")".into())
         );
-        assert_eq!(read("[r] <w> <w>_tactical"), Some("Other".into()));
+        assert_eq!(
+            read("[r] <w> <w>_tactical"),
+            Some("Rewrite(\"<w>\", \"<w>_tactical\")".into())
+        );
         assert_eq!(read("[%] -0.900"), Some("Other".into()));
         assert_eq!(read(""), None);
     }

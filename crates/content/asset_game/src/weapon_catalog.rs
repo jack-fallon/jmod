@@ -6491,6 +6491,10 @@ pub struct CodolPreparationCensus {
     /// left out (fields jmod does not keep, operations it does not apply).
     pub effects_applied: usize,
     pub effects_skipped: usize,
+    /// Configurations given an under-barrel weapon (grenade launcher,
+    /// shotgun), and those whose under-barrel weapon is not loaded.
+    pub alternates: usize,
+    pub alternates_missing: usize,
 }
 
 /// Applies a CoD Online attachment record to configuration `row`: its
@@ -6499,6 +6503,7 @@ pub struct CodolPreparationCensus {
 /// changes were applied and how many were left out.
 fn apply_codol_attachment(
     row: &mut WeaponRow,
+    gun: &str,
     effects: &[crate::CodolAttachEffect],
 ) -> (usize, usize) {
     use crate::CodolAttachValue as V;
@@ -6510,6 +6515,8 @@ fn apply_codol_attachment(
         /// Milliseconds, written in seconds by CoD Online.
         Ms(&'a mut i32),
     }
+    // `<w>` in a record's names stands for the gun.
+    let named = |text: &str| text.replace("<w>", gun).to_ascii_lowercase();
     let (mut applied, mut skipped) = (0, 0);
     for effect in effects {
         let Some(value) = effect.parsed() else {
@@ -6520,22 +6527,39 @@ fn apply_codol_attachment(
             continue;
         };
         let done = match (field, value) {
-            (F::Anim { list, slot }, V::Name(name)) => {
+            (F::Anim { list, slot }, V::Name(_) | V::Rewrite(..)) => {
                 let list = match list {
                     0 => &mut row.sz_xanims,
                     1 => &mut row.sz_xanims_right,
                     _ => &mut row.sz_xanims_left,
                 };
-                match list.get_mut(slot) {
-                    Some(anim) => {
-                        *anim = Some(name.to_ascii_lowercase());
+                match (list.get_mut(slot), value) {
+                    (Some(anim), V::Name(name)) => {
+                        *anim = Some(named(name));
                         true
                     }
-                    None => false,
+                    // A rename of the gun's own animation: applies when the
+                    // animation names the part being replaced.
+                    (Some(anim), V::Rewrite(from, to)) => {
+                        let (from, to) = (named(from), named(to));
+                        match anim.as_deref().map(str::to_ascii_lowercase) {
+                            Some(current) if current.contains(&from) => {
+                                *anim = Some(current.replacen(&from, &to, 1));
+                                true
+                            }
+                            _ => false,
+                        }
+                    }
+                    _ => false,
                 }
             }
+            // The under-barrel weapon (`gl_<w>_mp`, `<w>_shotgun_attach_mp`).
+            (F::Complete(0x3c), V::Name(name)) => {
+                row.alternate_weapon = Some(named(name));
+                true
+            }
             (F::Def(off), V::Name(name)) => {
-                let name = Some(name.to_owned());
+                let name = Some(named(name));
                 let sounds = &mut row.sounds;
                 match off {
                     // Muzzle flashes, first person and world.
@@ -6576,6 +6600,7 @@ fn apply_codol_attachment(
                     F::Complete(0x14) => Some(Num::Float(&mut facts.ads_zoom_fov)),
                     F::Complete(0x20) => Some(Num::Int(&mut facts.clip_size)),
                     F::Complete(0x30) => Some(Num::Float(&mut facts.penetrate_multiplier)),
+                    F::Complete(0x44) => Some(Num::Ms(&mut facts.alternate_raise_time_ms)),
                     F::Def(off) => match off {
                         0x21c => Some(Num::Int(&mut facts.max_ammo)),
                         0x220 => Some(Num::Int(&mut facts.shots_per_fire)),
@@ -7017,7 +7042,8 @@ impl WeaponBuild {
                 else {
                     continue;
                 };
-                let (applied, skipped) = apply_codol_attachment(&mut row, effects);
+                let (applied, skipped) =
+                    apply_codol_attachment(&mut row, &family.key.base, effects);
                 census.effects_applied += applied;
                 census.effects_skipped += skipped;
             }
@@ -7031,6 +7057,7 @@ impl WeaponBuild {
             ));
         }
         census.prepared = prepared.len();
+        let first_configuration = self.registry.rows.len();
         for (base_id, selection, row) in prepared {
             self.registry
                 .configurations
@@ -7044,6 +7071,51 @@ impl WeaponBuild {
                 .resize(self.registry.rows.len(), CombatFxSlots::default());
             self.combat_slots.push(slots);
             self.registry.rows.push(row);
+        }
+        // Under-barrel weapons: a configuration whose part names one (CoD
+        // Online's `gl_ak47_mp`, `m4_shotgun_attach_mp`) gets its own copy,
+        // wearing the configuration's body and parts, with ammunition of its
+        // own, as MW3's alternates are made.
+        let last_configuration = self.registry.rows.len();
+        for parent in first_configuration..last_configuration {
+            let Some(alt_name) = self.registry.rows[parent].alternate_weapon.take() else {
+                continue;
+            };
+            let Some(&alt_id) = self
+                .registry
+                .by_namespaced
+                .get(&(ns, normalize_weapon_name(&alt_name)))
+            else {
+                census.alternates_missing += 1;
+                continue;
+            };
+            let primary = &self.registry.rows[parent];
+            let mut alternate = self.registry.rows[alt_id as usize].clone();
+            alternate.name = format!("{}#{}", primary.name, alternate.name);
+            alternate.gun_xmodel = primary.gun_xmodel.clone();
+            alternate.world_model = primary.world_model.clone();
+            alternate.hide_tags = primary.hide_tags.clone();
+            alternate.attachment_view_models = primary.attachment_view_models.clone();
+            alternate.attachment_world_models = primary.attachment_world_models.clone();
+            alternate.prepared_attachments = primary.prepared_attachments.clone();
+            // Alternate mode: switching from it goes back to the gun.
+            alternate.facts.inventory_type = 3;
+            alternate.facts.ammo_index = (parent as i32) | 0x1000000;
+            alternate.facts.clip_index = (parent as i32) | 0x1000000;
+            alternate.alternate_weapon = None;
+            alternate.alternate_index = 0;
+            let index = self.registry.rows.len() as u32;
+            self.registry.rows[parent].alternate_index = index;
+            let slots = self
+                .combat_slots
+                .get(alt_id as usize)
+                .copied()
+                .unwrap_or_default();
+            self.combat_slots
+                .resize(self.registry.rows.len(), CombatFxSlots::default());
+            self.combat_slots.push(slots);
+            self.registry.rows.push(alternate);
+            census.alternates += 1;
         }
         self.registry.rebuild_name_maps();
         self.registry.revision = mint_weapon_revision();

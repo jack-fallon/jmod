@@ -223,12 +223,31 @@ chosen part:
 - zoom, magazine, max ammo, damage, penetration, hip and ADS spread, move
   speed and handling times (seconds in the record, milliseconds in jmod).
 
+`<w>` in a record's names stands for the gun (`gl_<w>_mp` is
+`gl_ak47_mp`), and `[r] from to` renames the gun's current animation
+(`[r] <w> <w>_gl`: `viewmodel_m4_idle` becomes `viewmodel_m4_gl_idle`),
+applied only when the animation holds `from`.
+
+**Under-barrel weapons (2026-12-20).** A launcher or shotgun part's
+record names the alternate weapon (MW2's Complete 0x3c: `gl_ak47_mp`,
+`gl_m4_mp`, `m4_shotgun_attach_mp`, `shotgun_attach_mp`). Each
+configuration naming one gets its own copy (`<config>#<alternate>`),
+wearing the configuration's body and parts, in alternate mode (inventory
+type 3) with ammunition of its own, as MW3's alternates are made; action
+slot 3 switches to it and back. 170 configurations have one, all loaded.
+Checked on `mp_rust_long`: `ak47+gre_gp25` and `m4+for_greswatm203` fire
+a grenade; `m4+sho_mksb` fires the Masterkey
+(`weap_shotgunattach_fire_plr`, 8 shells).
+
+Create-a-Class offers one part per first-person model, so of parts that
+share one (the M4's `gre_m203he` and `for_greswatm203`) only the first in
+the table is offered, with its own record.
+
 Left out (counted in the report line `CoD Online parts: ... attachment
-records: N changes applied, M left out`): `[r]` (a rewrite of the gun's
-own animation names, e.g. `<w>` to `<w>_tactical`), `[%]`, sway and view
-kick, damage ranges, the `tag_up` sight bone (field 0x3c, CoD Online
-only), booleans (kind 6), and under-barrel launchers and shotguns (the
-alternate weapon, Complete 0x3c), which do not fire yet.
+records: N changes applied, M left out; K under-barrel weapons`): `[%]`,
+sway and view kick, damage ranges, the `tag_up` sight bone (field 0x3c,
+CoD Online only), booleans (kind 6), the D-pad icon and `[r]` on fields
+other than animations (the heartbeat sensor's weapon).
 
 Checked in game on `mp_rust_long` (2026-12-20): `ak47+red_ak` and
 `m4+red_normal` aim through the red dot (plain `ak47` through its iron
@@ -363,8 +382,8 @@ every CoD Online gun was silent.
 3. **Guns:** CoD Online's weapons load, equip and draw, built from their
    parts, and Create-a-Class offers their parts as attachments (see "Gun
    parts and attachments"); a part's attachment record now applies (see
-   "What parts do"). Open: `[r]` animation rewrites (tactical knife,
-   grips), under-barrel launchers and shotguns, sway/kick/damage ranges;
+   "What parts do"), under-barrel launchers and shotguns included. Open:
+   sway/kick/damage ranges, the heartbeat sensor;
    world (third-person) parts, world guns and the RPG's rocket are
    unchecked; one-piece guns borrowed MW2's hide lists, which
    are now used only with `JMOD_CODOL_ONE_PIECE_GUNS=1`.
