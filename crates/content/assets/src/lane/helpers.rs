@@ -68,14 +68,16 @@ pub(crate) struct CodolDonorModels {
     /// CoD Online's characters, merged from their parts
     /// ([`crate::codol_characters`]).
     characters: Vec<crate::codol_characters::Character>,
+    arms: Vec<crate::codol_characters::Arms>,
 }
 
 impl CodolDonorModels {
     pub(crate) fn new(
         materials: MaterialCatalog,
         catalog: MapXModelCatalog,
-        characters: Vec<crate::codol_characters::Character>,
+        built: crate::codol_characters::Built,
     ) -> Self {
+        let crate::codol_characters::Built { characters, arms } = built;
         let mut meshes = HashMap::new();
         for mesh in catalog.meshes {
             let keys: [Vec<Option<crate::MaterialKey>>; 4] = std::array::from_fn(|lod| {
@@ -104,9 +106,12 @@ impl CodolDonorModels {
         for character in &characters {
             wanted.extend(character.keys.iter().flatten().map(|key| key.name.clone()));
         }
+        for arm in &arms {
+            wanted.extend(arm.keys.iter().flatten().map(|key| key.name.clone()));
+        }
         let mut materials = materials;
         materials.retain_materials(|material| wanted.contains(material.name.as_str()));
-        Self { materials, meshes, characters }
+        Self { materials, meshes, characters, arms }
     }
 
     /// Dresses a CoD Online map's teams in CoD Online's characters for the
@@ -117,25 +122,37 @@ impl CodolDonorModels {
         &self,
         map: &std::path::Path,
         bodies: &mut crate::BodyMeshBuild,
+        fpv: &mut crate::FpvMeshBuild,
         materials: &MaterialCatalog,
     ) -> String {
+        let bind = |skel: &mut asset_model::ModelSkel, keys: &[Option<crate::MaterialKey>]| {
+            for (slot, key) in skel.surface_materials.iter_mut().zip(keys) {
+                *slot = key
+                    .as_ref()
+                    .and_then(|key| materials.material_index_by_key(key))
+                    .map(|index| asset_model::WalkLocalMaterialIndex::from_walk(index.order()));
+            }
+        };
         let stem = map.file_stem().and_then(|s| s.to_str()).unwrap_or("");
         let environment = crate::codol_characters::map_environment(stem);
         let mut kits = asset_model::SoldierKits::default();
         let mut classes = 0;
         for character in self.characters.iter().filter(|c| c.environment == environment) {
             let mut skel = character.skel.clone();
-            for (slot, key) in skel.surface_materials.iter_mut().zip(&character.keys) {
-                *slot = key
-                    .as_ref()
-                    .and_then(|key| materials.material_index_by_key(key))
-                    .map(|index| asset_model::WalkLocalMaterialIndex::from_walk(index.order()));
-            }
+            bind(&mut skel, &character.keys);
             bodies.insert_captured(skel, Some(materials));
+            if let Some(name) = &character.arms
+                && fpv.index_by_name(asset_core::AssetNamespace::Codol, name).is_none()
+                && let Some(arm) = self.arms.iter().find(|arm| &arm.name == name)
+            {
+                let mut skel = arm.skel.clone();
+                bind(&mut skel, &arm.keys);
+                fpv.insert_in(asset_core::AssetNamespace::Codol, skel, Some(materials));
+            }
             let kit = asset_model::SoldierKit {
                 body: character.name.clone(),
                 head: None,
-                arms: None,
+                arms: character.arms.clone(),
                 nx1_arms: None,
             };
             match character.class {
@@ -148,9 +165,11 @@ impl CodolDonorModels {
             }
         }
         let line = format!(
-            "codol characters: {stem} ({environment}) allies={} axis={}, {classes} class kits",
+            "codol characters: {stem} ({environment}) allies={} axis={}, {classes} class kits, arms {}/{}",
             kits.allies.as_ref().map_or("none", |kit| kit.body.as_str()),
             kits.axis.as_ref().map_or("none", |kit| kit.body.as_str()),
+            kits.allies.as_ref().and_then(|kit| kit.arms.as_deref()).unwrap_or("none"),
+            kits.axis.as_ref().and_then(|kit| kit.arms.as_deref()).unwrap_or("none"),
         );
         if kits.allies.is_some() || kits.axis.is_some() {
             bodies.set_kits(kits);

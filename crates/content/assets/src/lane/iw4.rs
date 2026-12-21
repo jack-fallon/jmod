@@ -255,10 +255,10 @@ impl ZoneLane for Iw4Lane {
         let failed_props = std::mem::take(&mut map_xmodels.failed_names);
         let phys_presets = std::mem::take(&mut sink.phys_presets);
         let mut bodies = std::mem::take(&mut sink.bodies);
+        let mut fpv_meshes = std::mem::take(&mut sink.fpv_meshes);
         if let Some(donor) = sink.map_xmodels.codol_donor.clone().or_else(|| map_xmodels.codol_donor.clone()) {
-            report.push(donor.dress_soldiers(path, &mut bodies, &materials));
+            report.push(donor.dress_soldiers(path, &mut bodies, &mut fpv_meshes, &materials));
         }
-        let fpv_meshes = std::mem::take(&mut sink.fpv_meshes);
         let map_xanims = std::mem::take(&mut sink.xanims);
         report.push(format!(
             "map XAnim catalog: {} clips captured ({} gaps)",
@@ -1489,7 +1489,7 @@ fn codol_common_donor(
             std::mem::take(&mut models.failed_names).join(", ")
         ));
     }
-    let donor = (!models.captured_meshes().is_empty() || !characters.is_empty())
+    let donor = (!models.captured_meshes().is_empty() || !characters.characters.is_empty())
         .then(|| Arc::new(crate::lane::CodolDonorModels::new(seed, models, characters)));
     report.push(format!(
         "codol props: CoD Online's common zones lend {} models ({:.0}ms)",

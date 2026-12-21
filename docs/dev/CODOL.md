@@ -472,9 +472,18 @@ every CoD Online gun was silent.
     so `WeaponRegistry::kit_class_of` reads their own weapon class
     (riot shields by name). Checked: bots in a war match wore the LMG,
     shotgun, sniper and SMG variants for their guns.
+  - First-person arms: the jacket and glove rows' fifth column names
+    their first-person models (`fja_…_vmchar_<skin>_…` sleeves with bare
+    hands in a skin tone, `han_…_vmchar_…` gloves over them), 125 in
+    `common_gametype_mp`, captured in the same walk. Each side and
+    environment's sleeves and gloves merge into
+    `viewhands_codol_<side>_m_<env>`, joining the map's first-person
+    models as every kit's `arms`. Their tags sit up to 16.6 units from
+    their bind pose, so a merged model keeps each part's stored local pose
+    where the part has the bone under the same parent and works out only
+    the rest from the bind pose.
   - Open: no female or zombie
-    characters; first-person sleeves and gloves (`_vmchar`) are not used;
-    the Character screen offers nothing in the edition.
+    characters; the Character screen offers nothing in the edition.
 - **Chinese or English (2026-12-20):** the main menu's top-right button
   switches language (`GameSettings::codol_chinese`, saved as
   `codol_language=zh|en`). The Chinese labels follow CoD Online's own menu

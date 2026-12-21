@@ -40,7 +40,16 @@ pub(crate) struct PartCapture {
     files: Arc<asset_transport::CodolModelFiles>,
     shared: SharedXModelSurfaces,
     pub parts: HashMap<String, ModelSkel>,
+    /// First-person sleeves (`fja_…_vmchar_…`) and gloves
+    /// (`han_…_vmchar_…`).
+    pub arms: HashMap<String, ModelSkel>,
     pub failed: Vec<String>,
+}
+
+/// Whether `name` is a first-person sleeve or glove model.
+pub fn is_arms_part(name: &str) -> bool {
+    let name = name.trim_start_matches(',');
+    name.contains("_vmchar") && (name.starts_with("fja_") || name.starts_with("han_"))
 }
 
 impl PartCapture {
@@ -49,6 +58,7 @@ impl PartCapture {
             files,
             shared: SharedXModelSurfaces::default(),
             parts: HashMap::new(),
+            arms: HashMap::new(),
             failed: Vec::new(),
         }
     }
@@ -65,7 +75,8 @@ impl PartCapture {
         let Some(name) = geometry.name.and_then(|p| stream.cstr(p).ok()) else {
             return;
         };
-        if !is_part_model(name) {
+        let arms = is_arms_part(name);
+        if !arms && !is_part_model(name) {
             return;
         }
         let name = name.trim_start_matches(',').to_owned();
@@ -93,6 +104,9 @@ impl PartCapture {
             Some(materials),
             &self.shared,
         ) {
+            Some(skel) if arms => {
+                self.arms.insert(name, skel);
+            }
             Some(skel) => {
                 self.parts.insert(name, skel);
             }
@@ -280,9 +294,9 @@ pub(crate) fn compose(
         let (q, t) = (quat_of(&bones[child]), Vec3::from_array(bones[child].trans));
         let local_q = pq.inverse() * q;
         let local_t = pq.inverse() * (t - pt);
-        quats.push(quat16(local_q));
-        trans.push(local_t.to_array());
-        // Against a part that has the same bone under the same parent.
+        // A part with the same bone under the same parent keeps its own
+        // stored pose (first-person arms' tags differ from their bind).
+        let mut stored = None;
         for part in &chosen {
             let Some(at) = part.bone_names.iter().position(|n| n == bone) else {
                 continue;
@@ -312,7 +326,18 @@ pub(crate) fn compose(
             check.translation = check
                 .translation
                 .max((Vec3::from_array(*stored_t) - local_t).length());
+            stored = Some((*stored_q, *stored_t));
             break;
+        }
+        match stored {
+            Some((q, t)) => {
+                quats.push(q);
+                trans.push(t);
+            }
+            None => {
+                quats.push(quat16(local_q));
+                trans.push(local_t.to_array());
+            }
         }
     }
 
@@ -528,8 +553,60 @@ pub(crate) struct Character {
     pub environment: &'static str,
     /// The weapon class it dresses for; `None` for the side's own kit.
     pub class: Option<asset_model::KitClass>,
+    /// Its first-person arms ([`Arms`]), when they were built.
+    pub arms: Option<String>,
     pub skel: ModelSkel,
     pub keys: Vec<Option<crate::MaterialKey>>,
+}
+
+/// A side's first-person arms for an environment: its jacket's sleeves
+/// (bare hands in the character's skin tone) with its gloves over them.
+pub(crate) struct Arms {
+    pub name: String,
+    pub skel: ModelSkel,
+    pub keys: Vec<Option<crate::MaterialKey>>,
+}
+
+/// What [`build`] makes.
+#[derive(Default)]
+pub(crate) struct Built {
+    pub characters: Vec<Character>,
+    pub arms: Vec<Arms>,
+}
+
+/// The first-person arms' name: `viewhands_` makes them arms.
+pub fn arms_name(side: &str, environment: &str) -> String {
+    format!("viewhands_codol_{side}_m_{environment}")
+}
+
+/// The material keys of `skel`'s surfaces, from `materials`' rows.
+fn keys_of(
+    skel: &ModelSkel,
+    materials: &crate::MaterialCatalog,
+) -> Vec<Option<crate::MaterialKey>> {
+    skel.surface_materials
+        .iter()
+        .map(|local| {
+            let row = materials.materials.get(local.as_ref()?.get())?;
+            Some(crate::MaterialKey {
+                namespace: row.namespace,
+                name: row.name.as_str().to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// The first-person model a part's table row names (its fifth column),
+/// when captured.
+fn first_person_of(
+    table: &crate::CapturedStringTable,
+    model: &str,
+    arms: &HashMap<String, ModelSkel>,
+) -> Option<String> {
+    (0..table.rows as i32)
+        .find(|&row| table.cell(row, 3) == model)
+        .map(|row| table.cell(row, 4).trim_start_matches(',').to_owned())
+        .filter(|vm| arms.contains_key(vm))
 }
 
 /// The body name a character goes by: `mp_body_complete_` makes it a
@@ -634,8 +711,13 @@ pub(crate) fn build(
     tables: &[crate::CapturedStringTable],
     materials: &crate::MaterialCatalog,
     report: &mut Vec<String>,
-) -> Vec<Character> {
+) -> Built {
     let hierarchy = Hierarchy::new(&parts.parts);
+    let arms_hierarchy = Hierarchy::new(&parts.arms);
+    let mut built_arms = Vec::new();
+    // The arms' tags sit away from their bind pose, so they keep their
+    // stored poses and are checked apart from the bodies.
+    let mut arms_check = ComposeCheck::default();
     let table = |slot: &str| {
         tables.iter().find(|t| {
             t.name
@@ -653,6 +735,40 @@ pub(crate) fn build(
                     pick(table(slot)?, side, environment, &parts.parts, prefer)
                 })
                 .collect();
+            // First-person arms: the jacket's sleeves, then the gloves'.
+            let worn_arms: Vec<String> = ["fja", "han"]
+                .iter()
+                .filter_map(|slot| {
+                    let part = chosen.iter().find(|p| p.starts_with(&format!("{slot}_")))?;
+                    first_person_of(table(slot)?, part, &parts.arms)
+                })
+                .collect();
+            let arms = worn_arms
+                .first()
+                .filter(|p| p.starts_with("fja_"))
+                .and_then(|_| {
+                    let name = arms_name(side, environment);
+                    let names: Vec<&str> = worn_arms.iter().map(String::as_str).collect();
+                    match compose(&name, &names, &parts.arms, &arms_hierarchy, &mut arms_check) {
+                        Ok(skel) => {
+                            report.push(format!(
+                                "codol characters: {name} = {}",
+                                worn_arms.join(" + ")
+                            ));
+                            let keys = keys_of(&skel, materials);
+                            built_arms.push(Arms {
+                                name: name.clone(),
+                                skel,
+                                keys,
+                            });
+                            Some(name)
+                        }
+                        Err(error) => {
+                            report.push(format!("codol characters: {error}"));
+                            None
+                        }
+                    }
+                });
             // The side's own kit wears the assault rig; each class swaps in
             // its sibling rig when the packs have it.
             let rig = chosen
@@ -677,17 +793,7 @@ pub(crate) fn build(
                 let names: Vec<&str> = worn.iter().map(String::as_str).collect();
                 match compose(&name, &names, &parts.parts, &hierarchy, &mut check) {
                     Ok(skel) => {
-                        let keys = skel
-                            .surface_materials
-                            .iter()
-                            .map(|local| {
-                                let row = materials.materials.get(local.as_ref()?.get())?;
-                                Some(crate::MaterialKey {
-                                    namespace: row.namespace,
-                                    name: row.name.as_str().to_owned(),
-                                })
-                            })
-                            .collect();
+                        let keys = keys_of(&skel, materials);
                         if class.is_none() {
                             report.push(format!(
                                 "codol characters: {name} = {} ({} bones)",
@@ -700,6 +806,7 @@ pub(crate) fn build(
                             axis,
                             environment,
                             class,
+                            arms: arms.clone(),
                             skel,
                             keys,
                         });
@@ -710,14 +817,20 @@ pub(crate) fn build(
         }
     }
     report.push(format!(
-        "codol characters: {} parts ({} failed), {} characters; local pose check: rotation {:.4} rad, translation {:.3}",
+        "codol characters: {} parts, {} arm parts ({} failed), {} characters, {} arms; body pose check: rotation {:.4} rad, translation {:.3} (arms differ from bind by {:.1})",
         parts.parts.len(),
+        parts.arms.len(),
         parts.failed.len(),
         out.len(),
+        built_arms.len(),
         check.rotation,
-        check.translation
+        check.translation,
+        arms_check.translation
     ));
-    out
+    Built {
+        characters: out,
+        arms: built_arms,
+    }
 }
 
 #[cfg(test)]
@@ -730,6 +843,10 @@ mod tests {
         assert!(is_part_model(",fja_bdurolled_tf_m_wht_00"));
         assert!(!is_part_model("fja_bdurolled_tf_m_vmchar_wht_10"));
         assert!(!is_part_model("wea_ak47_ak47_vmgun"));
+        assert!(is_arms_part("fja_bdurolled_tf_m_vmchar_wht_10"));
+        assert!(is_arms_part("han_tactical_ss_s_vmchar_12"));
+        assert!(!is_arms_part("hea_eve_ss_f_yel_00"));
+        assert!(asset_model::is_arms_model(&arms_name("tf", "woo")));
     }
 
     #[test]
