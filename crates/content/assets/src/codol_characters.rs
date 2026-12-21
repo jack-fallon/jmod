@@ -922,6 +922,59 @@ pub fn menu_wardrobe_ready() -> bool {
     false
 }
 
+/// The materials the wardrobe's parts use, with their images, for the
+/// Character screen's preview.
+static MENU_MATERIALS: std::sync::Mutex<Option<Arc<crate::MaterialCatalog>>> =
+    std::sync::Mutex::new(None);
+
+pub(crate) fn set_menu_materials(materials: Arc<crate::MaterialCatalog>) {
+    *MENU_MATERIALS.lock().unwrap_or_else(|e| e.into_inner()) = Some(materials);
+}
+
+/// The environment the Character screen shows looks in.
+pub const PREVIEW_ENVIRONMENT: &str = "urb";
+
+/// The body of the look `key` (`codol:tf:...`), as a map in
+/// [`PREVIEW_ENVIRONMENT`] would build it, with its material keys and the
+/// materials they name. Waits (up to two minutes) for the menu's read of
+/// the wardrobe, starting it if need be.
+pub(crate) fn look_preview_body(
+    key: &str,
+) -> Result<
+    (
+        ModelSkel,
+        Vec<Option<crate::MaterialKey>>,
+        Arc<crate::MaterialCatalog>,
+    ),
+    String,
+> {
+    let look = Look::parse(key).ok_or("not a CoD Online look")?;
+    let started = std::time::Instant::now();
+    let (wardrobe, materials) = loop {
+        if menu_wardrobe_ready() {
+            let wardrobe = MENU_WARDROBE
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
+            let materials = MENU_MATERIALS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
+            if let (Some(wardrobe), Some(materials)) = (wardrobe, materials) {
+                break (wardrobe, materials);
+            }
+        }
+        if started.elapsed() > std::time::Duration::from_secs(120) {
+            return Err("CoD Online's wardrobe was not read".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    let rows = wardrobe.outfit(&look.side, PREVIEW_ENVIRONMENT, &look.items);
+    let mut check = ComposeCheck::default();
+    let (skel, keys) = wardrobe.body("codol_look_preview", &rows, &mut check)?;
+    Ok((skel, keys, materials))
+}
+
 /// The items `side` (`tf` or `sc`) may choose for `slot`, once CoD Online's
 /// parts have been read; `None` before.
 pub fn menu_items(slot: &str, side: &str) -> Option<Vec<String>> {

@@ -49,7 +49,7 @@ const TEAL: [f32; 4] = [0.23, 0.45, 0.49, 1.0];
 /// The menu's text in English and in Chinese. The Chinese follows CoD
 /// Online's own menu where it names the same thing (多人竞技, 武器改装,
 /// 人物, 我的游戏生涯, 游戏设定).
-const TEXT: [(&str, &str, &str); 30] = [
+const TEXT: [(&str, &str, &str); 33] = [
     ("class", "CLASS", "武器改装"),
     ("character", "CHARACTER", "人物"),
     ("career", "MY CAREER", "我的游戏生涯"),
@@ -95,6 +95,9 @@ const TEXT: [(&str, &str, &str); 30] = [
         "Changes show from the next map",
         "更改将在下一张地图生效",
     ),
+    ("turn", "RIGHT-DRAG OR Q / E TO TURN", "按住右键拖动或按 Q / E 旋转"),
+    ("spin_on", "SPIN: ON", "自动旋转：开"),
+    ("spin_off", "SPIN: OFF", "自动旋转：关"),
     ("hea", "HEAD", "头部"),
     ("heg", "HEADGEAR", "头饰"),
     ("eye", "EYEWEAR", "眼镜"),
@@ -549,6 +552,49 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
         reset.style.text_align_x = 8.0;
         widgets.push(reset);
     }
+    // The look, turning, right of the list.
+    widgets.push(tinted_panel(
+        "appearance/preview_bg",
+        420.0,
+        56.0,
+        327.0,
+        382.0,
+        [0.0, 0.0, 0.0, 0.4],
+    ));
+    widgets.push(image(
+        "appearance/preview",
+        448.0,
+        60.0,
+        crate::look_preview::WIDTH as f32 * 0.9,
+        crate::look_preview::HEIGHT as f32 * 0.9,
+        crate::look_preview::LOOK_PREVIEW_STEM,
+    ));
+    let mut hint = label(
+        "appearance/preview_hint",
+        430.0,
+        418.0,
+        200.0,
+        16.0,
+        0.22,
+        text(zh, "turn"),
+    );
+    hint.style.fore_color = [1.0, 1.0, 1.0, 0.55];
+    widgets.push(hint);
+    widgets.push(look_control(
+        "appearance/spin",
+        640.0,
+        414.0,
+        100.0,
+        text(
+            zh,
+            if scratch.look_still {
+                "spin_off"
+            } else {
+                "spin_on"
+            },
+        ),
+        UiIntent::CacAppearanceSpin,
+    ));
     let mut note = label(
         "appearance/note",
         X + 12.0,

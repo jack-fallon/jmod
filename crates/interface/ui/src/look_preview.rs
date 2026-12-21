@@ -53,6 +53,17 @@ fn wanted_key(
         .or(focus)
         .unwrap_or_default();
     let index = |prefix: &str| id.strip_prefix(prefix).and_then(|n| n.parse::<usize>().ok());
+    // CoD Online: the side's look, its team soldier when it has none (FFA
+    // wears Task Force's items).
+    if diag::edition::is_cod_online() {
+        let side = index("appearance/side/").or(edit.side).unwrap_or(0).min(2);
+        let team = if side == 1 { "sc" } else { "tf" };
+        let look = current(side);
+        return match assets::codol_characters::Look::parse(&look) {
+            Some(parsed) if parsed.side == team => look,
+            _ => format!("codol:{team}:"),
+        };
+    }
     if let Some(side) = index("appearance/side/") {
         return current(side);
     }

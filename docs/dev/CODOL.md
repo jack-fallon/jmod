@@ -511,12 +511,17 @@ every CoD Online gun was silent.
       heads, 25 headgear, 18 jackets... for Task Force; a ghost-jacket,
       no-headgear look was worn in Sandbox in third person, with its arms
       in first person.
+    - Preview (2026-12-20): the screen shows the side's look (or its team
+      soldier) turning, through `outfit_preview` like MW2's screen: a
+      `codol:` key is built by `codol_characters::look_preview_body` from
+      the menu's wardrobe in an urban environment, and its colour maps are
+      decoded from CoD Online's archives for that look alone. SPIN: ON/OFF
+      is the same saved setting as MW2's.
     - The default soldiers' rig now follows the vest's family too
       (Shadow Company: IOTV), a class without that family's rig wearing
       the base one (`bar_baseshield`).
   - Open: no female or zombie
-    characters; a look picked mid-match waits for the next map; no turning
-    preview on the Character screen offers nothing in the edition.
+    characters; a look picked mid-match waits for the next map; looks are men's only.
 - **Chinese or English (2026-12-20):** the main menu's top-right button
   switches language (`GameSettings::codol_chinese`, saved as
   `codol_language=zh|en`). The Chinese labels follow CoD Online's own menu

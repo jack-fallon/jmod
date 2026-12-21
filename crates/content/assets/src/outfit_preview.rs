@@ -101,6 +101,9 @@ pub fn request(key: &str) -> PreviewState {
 }
 
 fn load(key: &str) -> Result<PreviewMesh, String> {
+    if key.starts_with("codol:") {
+        return load_codol_look(key);
+    }
     let catalog = crate::outfit_catalog::catalog();
     let outfit = catalog.by_key(key).ok_or("not an installed outfit")?;
     let root = crate::games_root_from_env().map_err(|error| error.to_string())?;
@@ -111,15 +114,7 @@ fn load(key: &str) -> Result<PreviewMesh, String> {
         wanted.iter().any(|w| w == name)
     })?;
     let materials = &donor.materials;
-    let mut mesh = PreviewMesh {
-        positions: Vec::new(),
-        normals: Vec::new(),
-        uvs: Vec::new(),
-        surfaces: Vec::new(),
-        textures: Vec::new(),
-        min: [f32::MAX; 3],
-        max: [f32::MIN; 3],
-    };
+    let mut mesh = PreviewMesh::empty();
     let mut texture_of: HashMap<usize, Option<usize>> = HashMap::new();
     let body_skel = donor
         .bodies
@@ -136,61 +131,120 @@ fn load(key: &str) -> Result<PreviewMesh, String> {
         // A head is authored about its own origin: put it where the body
         // has the bone they share (the head's, else the neck's).
         let place = if name == &outfit.body { bevy::math::Mat4::IDENTITY } else { head_on_body(skel, &body_skel) };
-        let base = mesh.positions.len() as u32;
-        mesh.positions.extend(skel.positions.iter().map(|p| place.transform_point3(bevy::math::Vec3::from_array(*p)).to_array()));
-        mesh.normals.extend(skel.normals.iter().map(|n| place.transform_vector3(bevy::math::Vec3::from_array(*n)).to_array()));
-        mesh.uvs.extend_from_slice(&skel.uvs);
-        for position in &mesh.positions[base as usize..] {
-            for axis in 0..3 {
-                mesh.min[axis] = mesh.min[axis].min(position[axis]);
-                mesh.max[axis] = mesh.max[axis].max(position[axis]);
-            }
-        }
-        // The model holds every LOD; draw only the nearest.
-        let lod0 = skel.surfaces_for_lod(0);
-        for (surface, &(start, count)) in skel.surface_index_ranges.iter().enumerate() {
-            if !lod0.contains(&surface) {
-                continue;
-            }
-            let range = start.min(skel.indices.len())..(start + count).min(skel.indices.len());
-            let tris: Vec<[u32; 3]> = skel.indices[range]
-                .chunks_exact(3)
-                .map(|tri| [base + tri[0], base + tri[1], base + tri[2]])
-                .collect();
-            let material = entry
-                .material_keys
-                .get(surface)
-                .and_then(Option::as_ref)
-                .and_then(|key| materials.materials.iter().position(|m| m.name.as_str() == key.name.as_str()));
-            let texture = match material {
-                Some(index) => *texture_of.entry(index).or_insert_with(|| {
-                    let material = &materials.materials[index];
-                    // MW3 multiplayer materials bind a thermal (`_flir`)
-                    // color map beside the real one.
-                    let colors = || {
-                        material
-                            .textures
-                            .iter()
-                            .filter(|texture| texture.semantic == crate::TS_COLOR_MAP)
-                            .filter_map(|texture| materials.images.get(texture.image?))
-                            .filter(|image| image.width > 0 && image.decoded.is_some())
-                    };
-                    // Black Ops II skin binds a rim mask (`_m`, `rim_mask`)
-                    // as a colour map ahead of its real one.
-                    let mask = |name: &str| name.ends_with("_flir") || name.ends_with("_m") || name.contains("mask");
-                    let image = colors()
-                        .find(|image| !mask(image.name.as_str()))
-                        .or_else(|| colors().next())
-                        .and_then(|image| image.decoded.as_ref())?;
-                    let (width, height, rgba) = asset_material::decoded_image_top_level_rgba8(image).ok()?;
-                    mesh.textures.push(shrink(width, height, rgba));
-                    Some(mesh.textures.len() - 1)
-                }),
-                None => None,
-            };
-            mesh.surfaces.push((tris, texture));
+        push_model(&mut mesh, &mut texture_of, skel, place, &entry.material_keys, materials);
+    }
+    if mesh.positions.is_empty() {
+        return Err("no geometry".into());
+    }
+    Ok(mesh)
+}
+
+impl PreviewMesh {
+    fn empty() -> Self {
+        Self {
+            positions: Vec::new(),
+            normals: Vec::new(),
+            uvs: Vec::new(),
+            surfaces: Vec::new(),
+            textures: Vec::new(),
+            min: [f32::MAX; 3],
+            max: [f32::MIN; 3],
         }
     }
+}
+
+/// Adds `skel`'s nearest LOD, moved by `place`, to `mesh`: each surface
+/// samples the colour map of its material in `keys`, found by name in
+/// `materials` (decoded once per material, through `texture_of`).
+fn push_model(
+    mesh: &mut PreviewMesh,
+    texture_of: &mut HashMap<usize, Option<usize>>,
+    skel: &asset_model::ModelSkel,
+    place: bevy::math::Mat4,
+    keys: &[Option<crate::MaterialKey>],
+    materials: &crate::MaterialCatalog,
+) {
+    let base = mesh.positions.len() as u32;
+    mesh.positions.extend(skel.positions.iter().map(|p| place.transform_point3(bevy::math::Vec3::from_array(*p)).to_array()));
+    mesh.normals.extend(skel.normals.iter().map(|n| place.transform_vector3(bevy::math::Vec3::from_array(*n)).to_array()));
+    mesh.uvs.extend_from_slice(&skel.uvs);
+    for position in &mesh.positions[base as usize..] {
+        for axis in 0..3 {
+            mesh.min[axis] = mesh.min[axis].min(position[axis]);
+            mesh.max[axis] = mesh.max[axis].max(position[axis]);
+        }
+    }
+    // The model holds every LOD; draw only the nearest.
+    let lod0 = skel.surfaces_for_lod(0);
+    for (surface, &(start, count)) in skel.surface_index_ranges.iter().enumerate() {
+        if !lod0.contains(&surface) {
+            continue;
+        }
+        let range = start.min(skel.indices.len())..(start + count).min(skel.indices.len());
+        let tris: Vec<[u32; 3]> = skel.indices[range]
+            .chunks_exact(3)
+            .map(|tri| [base + tri[0], base + tri[1], base + tri[2]])
+            .collect();
+        let material = keys
+            .get(surface)
+            .and_then(Option::as_ref)
+            .and_then(|key| materials.materials.iter().position(|m| m.name.as_str() == key.name.as_str()));
+        let texture = match material {
+            Some(index) => *texture_of.entry(index).or_insert_with(|| {
+                let material = &materials.materials[index];
+                // MW3 multiplayer materials bind a thermal (`_flir`)
+                // color map beside the real one.
+                let colors = || {
+                    material
+                        .textures
+                        .iter()
+                        .filter(|texture| texture.semantic == crate::TS_COLOR_MAP)
+                        .filter_map(|texture| materials.images.get(texture.image?))
+                        .filter(|image| image.width > 0 && image.decoded.is_some())
+                };
+                // Black Ops II skin binds a rim mask (`_m`, `rim_mask`)
+                // as a colour map ahead of its real one.
+                let mask = |name: &str| name.ends_with("_flir") || name.ends_with("_m") || name.contains("mask");
+                let image = colors()
+                    .find(|image| !mask(image.name.as_str()))
+                    .or_else(|| colors().next())
+                    .and_then(|image| image.decoded.as_ref())?;
+                let (width, height, rgba) = asset_material::decoded_image_top_level_rgba8(image).ok()?;
+                mesh.textures.push(shrink(width, height, rgba));
+                Some(mesh.textures.len() - 1)
+            }),
+            None => None,
+        };
+        mesh.surfaces.push((tris, texture));
+    }
+}
+
+/// A CoD Online look (`codol:tf:fja_ghost,...`), built from its parts as a
+/// map would build it, waiting for the menu's read of the wardrobe.
+fn load_codol_look(key: &str) -> Result<PreviewMesh, String> {
+    let (skel, keys, all) = crate::codol_characters::look_preview_body(key)?;
+    // Its colour maps are in CoD Online's image archives, decoded only for
+    // what a map's looks use: decode this look's here.
+    let names: std::collections::HashSet<&str> = keys.iter().flatten().map(|key| key.name.as_str()).collect();
+    let mut materials = (*all).clone();
+    materials.retain_materials(|material| names.contains(material.name.as_str()));
+    let root = crate::games_root_from_env().map_err(|error| error.to_string())?;
+    let zone = crate::find_zone_file(&root, "codol:common_gametype_mp").map_err(|error| format!("{error:?}"))?;
+    let progress = crate::LoadProgress::default();
+    let stage = progress.begin_scoped(crate::StageId::Images, "look preview", None);
+    let wanted: Vec<crate::MaterialKey> = keys.iter().flatten().cloned().collect();
+    if let Err(error) = crate::material_images::decode_color_or_2d_for_keys(
+        &zone.path,
+        &mut materials,
+        wanted,
+        &stage,
+        crate::session_load::load_pool(),
+    ) {
+        diag::warn!(World, "outfit preview: {key}: images — {error}");
+    }
+    let mut mesh = PreviewMesh::empty();
+    let mut texture_of = HashMap::new();
+    push_model(&mut mesh, &mut texture_of, &skel, bevy::math::Mat4::IDENTITY, &keys, &materials);
     if mesh.positions.is_empty() {
         return Err("no geometry".into());
     }

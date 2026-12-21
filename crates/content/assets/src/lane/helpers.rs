@@ -72,7 +72,7 @@ pub(crate) struct CodolDonorModels {
     /// What players' own looks are built from, and the materials its parts
     /// use (a map takes only those its looks need).
     wardrobe: Option<std::sync::Arc<crate::codol_characters::Wardrobe>>,
-    wardrobe_materials: MaterialCatalog,
+    wardrobe_materials: std::sync::Arc<MaterialCatalog>,
 }
 
 impl CodolDonorModels {
@@ -87,12 +87,15 @@ impl CodolDonorModels {
             wardrobe,
         } = built;
         // Every material the wardrobe's parts use, for looks to draw on.
-        let wardrobe_materials = wardrobe.as_ref().map_or_else(MaterialCatalog::default, |wardrobe| {
+        let wardrobe_materials = std::sync::Arc::new(wardrobe.as_ref().map_or_else(MaterialCatalog::default, |wardrobe| {
             let names = wardrobe.all_material_names();
             let mut all = materials.clone();
             all.retain_materials(|material| names.contains(material.name.as_str()));
             all
-        });
+        }));
+        if wardrobe.is_some() {
+            crate::codol_characters::set_menu_materials(std::sync::Arc::clone(&wardrobe_materials));
+        }
         let mut meshes = HashMap::new();
         for mesh in catalog.meshes {
             let keys: [Vec<Option<crate::MaterialKey>>; 4] = std::array::from_fn(|lod| {
@@ -146,7 +149,7 @@ impl CodolDonorModels {
         if names.is_empty() {
             return None;
         }
-        let mut out = self.wardrobe_materials.clone();
+        let mut out = (*self.wardrobe_materials).clone();
         out.retain_materials(|material| names.contains(material.name.as_str()));
         Some(out)
     }
