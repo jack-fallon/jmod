@@ -49,7 +49,7 @@ const TEAL: [f32; 4] = [0.23, 0.45, 0.49, 1.0];
 /// The menu's text in English and in Chinese. The Chinese follows CoD
 /// Online's own menu where it names the same thing (多人竞技, 武器改装,
 /// 人物, 我的游戏生涯, 游戏设定).
-const TEXT: [(&str, &str, &str); 33] = [
+const TEXT: [(&str, &str, &str); 39] = [
     ("class", "CLASS", "武器改装"),
     ("character", "CHARACTER", "人物"),
     ("career", "MY CAREER", "我的游戏生涯"),
@@ -96,6 +96,12 @@ const TEXT: [(&str, &str, &str); 33] = [
         "更改将在下一张地图生效",
     ),
     ("turn", "RIGHT-DRAG OR Q / E TO TURN", "按住右键拖动或按 Q / E 旋转"),
+    ("favourite", "FAVOURITE", "收藏"),
+    ("favourites", "FAVOURITES", "收藏的外观"),
+    ("no_favourites", "None yet: pick a look, then FAVOURITE", "暂无：选好外观后点击收藏"),
+    ("yes", "YES", "是"),
+    ("no", "NO", "否"),
+    ("without", "NO ", "无"),
     ("spin_on", "SPIN: ON", "自动旋转：开"),
     ("spin_off", "SPIN: OFF", "自动旋转：关"),
     ("hea", "HEAD", "头部"),
@@ -370,6 +376,32 @@ pub(super) fn main_menu(host: Host<'_>) -> Screen {
 /// Sandbox), each slot stepped through the items its side may wear
 /// (`assets::codol_characters`). A slot left on DEFAULT wears what the
 /// side's soldier wears on the map.
+/// A look's chosen items in a few words (`GHOST · NO HEADGEAR`), short
+/// enough for one row.
+fn look_summary(zh: bool, key: &str) -> String {
+    use assets::codol_characters::{LOOK_SLOTS, Look, NONE, item_caption};
+    let Some(look) = Look::parse(key) else {
+        return key.to_owned();
+    };
+    let words: Vec<String> = LOOK_SLOTS
+        .iter()
+        .filter_map(|(slot, _)| {
+            let item = look.item(slot)?;
+            Some(if item.ends_with(&format!("_{NONE}")) {
+                format!("{}{}", text(zh, "without"), text(zh, slot))
+            } else {
+                item_caption(item)
+            })
+        })
+        .collect();
+    let summary = words.join(" · ");
+    if summary.chars().count() > 30 {
+        summary.chars().take(29).collect::<String>() + "…"
+    } else {
+        summary
+    }
+}
+
 pub(super) fn look_menu(host: Host<'_>) -> Screen {
     use assets::codol_characters::{LOOK_SLOTS, Look, NONE, OPTIONAL, item_caption, menu_items};
     let zh = chinese(&host);
@@ -438,7 +470,7 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
         X,
         90.0,
         520.0,
-        300.0,
+        310.0,
         [0.0, 0.0, 0.0, 0.45],
     ));
     if !assets::codol_characters::menu_wardrobe_ready() {
@@ -551,6 +583,120 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
         reset.style.text_scale = 0.28;
         reset.style.text_align_x = 8.0;
         widgets.push(reset);
+
+        // Favourites: keep the look worn here, and step through those kept
+        // for this side (FFA's are Task Force's).
+        let favourites: Vec<String> = assets::outfit_catalog::favourites()
+            .into_iter()
+            .filter(|key| Look::parse(key).is_some_and(|kept| kept.side == side))
+            .collect();
+        let y = 98.0 + LOOK_SLOTS.len() as f32 * 26.0 + 8.0;
+        let state = if look.is_none() {
+            "-"
+        } else if favourites.iter().any(|kept| kept == current) {
+            text(zh, "yes")
+        } else {
+            text(zh, "no")
+        };
+        let mut keep = button(
+            "appearance/favourite",
+            X + 290.0,
+            y,
+            220.0,
+            20.0,
+            &format!("{}: {state}", text(zh, "favourite")),
+            vec![
+                ScreenCmd::PlaySound("mouse_click".into()),
+                ScreenCmd::Emit(UiIntent::CacAppearanceFavourite),
+            ],
+        );
+        keep.style.font_enum = 3;
+        keep.style.text_scale = 0.28;
+        keep.style.text_align_x = 8.0;
+        keep.help = Some("Keep this look in FAVOURITES, or let it go.".into());
+        widgets.push(keep);
+        let y = y + 26.0;
+        let mut name = label(
+            "appearance/favourites/name",
+            X + 12.0,
+            y + 2.0,
+            130.0,
+            20.0,
+            0.28,
+            text(zh, "favourites"),
+        );
+        name.style.fore_color = [1.0, 1.0, 1.0, 0.6];
+        widgets.push(name);
+        if favourites.is_empty() {
+            let mut none = label(
+                "appearance/favourites/none",
+                X + 190.0,
+                y + 2.0,
+                320.0,
+                20.0,
+                0.24,
+                text(zh, "no_favourites"),
+            );
+            none.style.fore_color = [1.0, 1.0, 1.0, 0.45];
+            widgets.push(none);
+        } else {
+            let at = favourites.iter().position(|kept| kept == current);
+            let pick = |delta: isize| {
+                let len = favourites.len() as isize;
+                let next = match at {
+                    Some(at) => (at as isize + delta).rem_euclid(len),
+                    None if delta < 0 => len - 1,
+                    None => 0,
+                };
+                vec![
+                    ScreenCmd::PlaySound("mouse_click".into()),
+                    ScreenCmd::Emit(UiIntent::CacAppearancePick(
+                        favourites[next as usize].clone(),
+                    )),
+                ]
+            };
+            widgets.push(button(
+                "appearance/favourites/prev",
+                X + 150.0,
+                y,
+                28.0,
+                22.0,
+                "<",
+                pick(-1),
+            ));
+            let caption = match at {
+                Some(at) => format!(
+                    "{}  ({}/{})",
+                    look_summary(zh, &favourites[at]),
+                    at + 1,
+                    favourites.len()
+                ),
+                None => format!("-  ({})", favourites.len()),
+            };
+            let mut value = button(
+                "appearance/favourites/value",
+                X + 182.0,
+                y,
+                240.0,
+                22.0,
+                &caption,
+                pick(1),
+            );
+            value.style.font_enum = 3;
+            value.style.text_scale = 0.24;
+            value.style.text_align_x = 8.0;
+            value.style.background = "popup_button_selection_bar_short".into();
+            widgets.push(value);
+            widgets.push(button(
+                "appearance/favourites/next",
+                X + 426.0,
+                y,
+                28.0,
+                22.0,
+                ">",
+                pick(1),
+            ));
+        }
     }
     // The look, turning, right of the list.
     widgets.push(tinted_panel(
@@ -598,7 +744,7 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
     let mut note = label(
         "appearance/note",
         X + 12.0,
-        396.0,
+        406.0,
         480.0,
         16.0,
         0.22,
