@@ -109,6 +109,9 @@ fn set(args: &[String], scratch: &mut ui::ClassSetupScratch, catalog: &assets::o
     let query = args[1..].join(" ");
     let key = if query.eq_ignore_ascii_case("default") {
         String::new()
+    } else if assets::codol_characters::Look::parse(&query).is_some() {
+        // A CoD Online look, `codol:<tf|sc>:<item>,...`.
+        query.clone()
     } else if let Some(outfit) = catalog.by_key(&query).filter(|outfit| side.permits(outfit.faction)) {
         outfit.key.clone()
     } else {

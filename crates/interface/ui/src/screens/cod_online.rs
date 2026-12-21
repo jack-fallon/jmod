@@ -49,7 +49,7 @@ const TEAL: [f32; 4] = [0.23, 0.45, 0.49, 1.0];
 /// The menu's text in English and in Chinese. The Chinese follows CoD
 /// Online's own menu where it names the same thing (多人竞技, 武器改装,
 /// 人物, 我的游戏生涯, 游戏设定).
-const TEXT: [(&str, &str, &str); 13] = [
+const TEXT: [(&str, &str, &str); 30] = [
     ("class", "CLASS", "武器改装"),
     ("character", "CHARACTER", "人物"),
     ("career", "MY CAREER", "我的游戏生涯"),
@@ -79,6 +79,31 @@ const TEXT: [(&str, &str, &str); 13] = [
         "No CoD Online maps found",
         "未找到使命召唤Online的地图",
     ),
+    ("task_force", "TASK FORCE", "特遣部队"),
+    ("shadow_company", "SHADOW COMPANY", "影子部队"),
+    ("ffa", "FFA / SANDBOX", "个人战 / 沙盒"),
+    ("default", "DEFAULT", "默认"),
+    ("team_soldier", "THE MAP'S TEAM SOLDIER", "地图默认人物"),
+    ("reset", "RESET TO TEAM SOLDIER", "恢复默认人物"),
+    (
+        "reading",
+        "READING COD ONLINE'S WARDROBE...",
+        "正在读取人物服装...",
+    ),
+    (
+        "next_map",
+        "Changes show from the next map",
+        "更改将在下一张地图生效",
+    ),
+    ("hea", "HEAD", "头部"),
+    ("heg", "HEADGEAR", "头饰"),
+    ("eye", "EYEWEAR", "眼镜"),
+    ("fja", "JACKET", "上衣"),
+    ("ves", "VEST", "防弹衣"),
+    ("bar", "RIG", "挂具"),
+    ("han", "GLOVES", "手套"),
+    ("fpa", "TROUSERS", "裤子"),
+    ("boo", "BOOTS", "靴子"),
 ];
 
 /// Whether the menu reads in Chinese.
@@ -334,5 +359,232 @@ pub(super) fn main_menu(host: Host<'_>) -> Screen {
         focus_overrides: Vec::new(),
         on_open: Vec::new(),
         on_back: open("quit_confirm"),
+    }
+}
+
+/// The Character screen: CoD Online's own wardrobe, a look per side (Task
+/// Force on Allies, Shadow Company on Axis, and one for free-for-all and
+/// Sandbox), each slot stepped through the items its side may wear
+/// (`assets::codol_characters`). A slot left on DEFAULT wears what the
+/// side's soldier wears on the map.
+pub(super) fn look_menu(host: Host<'_>) -> Screen {
+    use assets::codol_characters::{LOOK_SLOTS, Look, NONE, OPTIONAL, item_caption, menu_items};
+    let zh = chinese(&host);
+    let fallback_scratch;
+    let scratch = match host.classes {
+        Some(scratch) => scratch,
+        None => {
+            fallback_scratch = ClassSetupScratch::default();
+            &fallback_scratch
+        }
+    };
+    let side_index = scratch
+        .appearance
+        .as_ref()
+        .and_then(|edit| edit.side)
+        .unwrap_or(0)
+        .min(2);
+    let side = if side_index == 1 { "sc" } else { "tf" };
+    let current = scratch.look[side_index].as_str();
+    let look = Look::parse(current).filter(|look| look.side == side);
+
+    let mut widgets = retail_lobby_background("appearance");
+    widgets.push(retail_title(
+        "appearance/title",
+        -47.0,
+        28.0,
+        240.0,
+        text(zh, "character"),
+    ));
+    const X: f32 = -107.0;
+    for (index, key) in ["task_force", "shadow_company", "ffa"]
+        .into_iter()
+        .enumerate()
+    {
+        let x = X + index as f32 * 172.0;
+        if index == side_index {
+            widgets.push(tinted_panel(
+                &format!("appearance/side/{index}/on"),
+                x,
+                56.0,
+                168.0,
+                24.0,
+                [TEAL[0], TEAL[1], TEAL[2], 0.6],
+            ));
+        }
+        let mut tab = button(
+            &format!("appearance/side/{index}"),
+            x,
+            58.0,
+            168.0,
+            20.0,
+            text(zh, key),
+            vec![
+                ScreenCmd::PlaySound("mouse_click".into()),
+                ScreenCmd::Emit(UiIntent::CacAppearanceSide(index as u8)),
+            ],
+        );
+        tab.style.font_enum = 3;
+        tab.style.text_scale = 0.32;
+        tab.style.text_align_x = 8.0;
+        tab.style.background = "menu_button_selection_bar".into();
+        widgets.push(tab);
+    }
+    widgets.push(tinted_panel(
+        "appearance/list_bg",
+        X,
+        90.0,
+        520.0,
+        300.0,
+        [0.0, 0.0, 0.0, 0.45],
+    ));
+    if !assets::codol_characters::menu_wardrobe_ready() {
+        widgets.push(label(
+            "appearance/reading",
+            X + 12.0,
+            100.0,
+            480.0,
+            20.0,
+            0.28,
+            text(zh, "reading"),
+        ));
+    } else {
+        let base = look.clone().unwrap_or_else(|| Look {
+            side: side.to_owned(),
+            items: Vec::new(),
+        });
+        for (row, (slot, _)) in LOOK_SLOTS.iter().enumerate() {
+            let y = 98.0 + row as f32 * 26.0;
+            // DEFAULT, NONE for a slot that may be empty, then the items.
+            let mut choices: Vec<Option<String>> = vec![None];
+            if OPTIONAL.contains(slot) {
+                choices.push(Some(format!("{slot}_{NONE}")));
+            }
+            choices.extend(
+                menu_items(slot, side)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(Some),
+            );
+            let at = choices
+                .iter()
+                .position(|choice| choice.as_deref() == base.item(slot))
+                .unwrap_or(0);
+            let step = |delta: isize| {
+                let len = choices.len() as isize;
+                let next = &choices[(at as isize + delta).rem_euclid(len) as usize];
+                let picked = base.with(slot, next.as_deref());
+                let key = if picked.items.is_empty() {
+                    String::new()
+                } else {
+                    picked.key()
+                };
+                vec![
+                    ScreenCmd::PlaySound("mouse_click".into()),
+                    ScreenCmd::Emit(UiIntent::CacAppearancePick(key)),
+                ]
+            };
+            let mut name = label(
+                &format!("appearance/slot/{slot}"),
+                X + 12.0,
+                y + 2.0,
+                130.0,
+                20.0,
+                0.28,
+                text(zh, slot),
+            );
+            name.style.fore_color = [1.0, 1.0, 1.0, 0.6];
+            widgets.push(name);
+            widgets.push(button(
+                &format!("appearance/slot/{slot}/prev"),
+                X + 150.0,
+                y,
+                28.0,
+                22.0,
+                "<",
+                step(-1),
+            ));
+            let caption = match &choices[at] {
+                None => text(zh, "default").to_owned(),
+                Some(item) => item_caption(item),
+            };
+            let mut value = button(
+                &format!("appearance/slot/{slot}/value"),
+                X + 182.0,
+                y,
+                240.0,
+                22.0,
+                &format!("{caption}  ({}/{})", at + 1, choices.len()),
+                step(1),
+            );
+            value.style.font_enum = 3;
+            value.style.text_scale = 0.28;
+            value.style.text_align_x = 8.0;
+            value.style.background = "popup_button_selection_bar_short".into();
+            widgets.push(value);
+            widgets.push(button(
+                &format!("appearance/slot/{slot}/next"),
+                X + 426.0,
+                y,
+                28.0,
+                22.0,
+                ">",
+                step(1),
+            ));
+        }
+        let mut reset = button(
+            "appearance/reset",
+            X + 12.0,
+            98.0 + LOOK_SLOTS.len() as f32 * 26.0 + 8.0,
+            260.0,
+            20.0,
+            text(zh, "reset"),
+            vec![
+                ScreenCmd::PlaySound("mouse_click".into()),
+                ScreenCmd::Emit(UiIntent::CacAppearancePick(String::new())),
+            ],
+        );
+        reset.style.font_enum = 3;
+        reset.style.text_scale = 0.28;
+        reset.style.text_align_x = 8.0;
+        widgets.push(reset);
+    }
+    let mut note = label(
+        "appearance/note",
+        X + 12.0,
+        396.0,
+        480.0,
+        16.0,
+        0.22,
+        &if look.is_none() {
+            format!("{} · {}", text(zh, "team_soldier"), text(zh, "next_map"))
+        } else {
+            text(zh, "next_map").to_owned()
+        },
+    );
+    note.style.fore_color = [1.0, 1.0, 1.0, 0.55];
+    widgets.push(note);
+    widgets.push(button(
+        "appearance/back",
+        40.0,
+        446.0,
+        160.0,
+        20.0,
+        "BACK - ESC",
+        vec![ScreenCmd::Back],
+    ));
+    for widget in &mut widgets {
+        widget.style.canvas = crate::model::Canvas::Wide;
+    }
+    Screen {
+        id: crate::appearance::SCREEN.into(),
+        layer: UiLayer::Shell,
+        modality: Modality::Opaque,
+        background: None,
+        bed: None,
+        widgets,
+        focus_overrides: Vec::new(),
+        on_open: Vec::new(),
+        on_back: vec![ScreenCmd::Back],
     }
 }

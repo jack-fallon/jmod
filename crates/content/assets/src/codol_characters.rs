@@ -567,46 +567,9 @@ pub(crate) struct Arms {
     pub keys: Vec<Option<crate::MaterialKey>>,
 }
 
-/// What [`build`] makes.
-#[derive(Default)]
-pub(crate) struct Built {
-    pub characters: Vec<Character>,
-    pub arms: Vec<Arms>,
-}
-
 /// The first-person arms' name: `viewhands_` makes them arms.
 pub fn arms_name(side: &str, environment: &str) -> String {
     format!("viewhands_codol_{side}_m_{environment}")
-}
-
-/// The material keys of `skel`'s surfaces, from `materials`' rows.
-fn keys_of(
-    skel: &ModelSkel,
-    materials: &crate::MaterialCatalog,
-) -> Vec<Option<crate::MaterialKey>> {
-    skel.surface_materials
-        .iter()
-        .map(|local| {
-            let row = materials.materials.get(local.as_ref()?.get())?;
-            Some(crate::MaterialKey {
-                namespace: row.namespace,
-                name: row.name.as_str().to_owned(),
-            })
-        })
-        .collect()
-}
-
-/// The first-person model a part's table row names (its fifth column),
-/// when captured.
-fn first_person_of(
-    table: &crate::CapturedStringTable,
-    model: &str,
-    arms: &HashMap<String, ModelSkel>,
-) -> Option<String> {
-    (0..table.rows as i32)
-        .find(|&row| table.cell(row, 3) == model)
-        .map(|row| table.cell(row, 4).trim_start_matches(',').to_owned())
-        .filter(|vm| arms.contains_key(vm))
 }
 
 /// The body name a character goes by: `mp_body_complete_` makes it a
@@ -620,6 +583,9 @@ pub fn character_name(side: &str, environment: &str) -> String {
 /// for any other model.
 pub fn character_label(name: &str) -> Option<String> {
     let rest = name.strip_prefix("mp_body_complete_codol_")?;
+    if rest.starts_with("look_") {
+        return Some("MY LOOK".to_owned());
+    }
     let mut tags = rest.split('_');
     let side = match tags.next()? {
         "tf" => "TASK FORCE",
@@ -675,129 +641,575 @@ pub fn map_environment(map: &str) -> &'static str {
     }
 }
 
-/// The part model `slot`'s table offers for a side and environment: the
-/// first row that fits (gender `m` or shared, the side or shared, the
-/// environment or any) and was captured.
-fn pick(
-    table: &crate::CapturedStringTable,
-    side: &str,
-    environment: &str,
-    parts: &HashMap<String, ModelSkel>,
-    prefer: Option<&str>,
-) -> Option<String> {
-    let rows: Vec<(String, String)> = (0..table.rows as i32)
-        .filter_map(|row| {
-            let item = table.cell(row, 0);
-            let mut tags = table.cell(row, 2).split_whitespace();
-            let (gender, row_side, row_env) = (tags.next()?, tags.next()?, tags.next()?);
-            let model = table.cell(row, 3);
-            (matches!(gender, "m" | "s")
-                && (row_side == side || row_side == "ss")
-                && (row_env == environment || row_env == "sss")
-                && parts.contains_key(model))
-            .then(|| (item.to_owned(), model.to_owned()))
+/// A row of a part table: the item, who may wear it, and its models.
+#[derive(Clone, Debug)]
+struct Row {
+    item: String,
+    gender: String,
+    side: String,
+    environment: String,
+    model: String,
+    /// The first-person model (sleeves and gloves only).
+    view: String,
+}
+
+impl Row {
+    /// Whether a man of `side` may wear it, on `environment` when given.
+    fn fits(&self, side: &str, environment: Option<&str>) -> bool {
+        matches!(self.gender.as_str(), "m" | "s")
+            && (self.side == side || self.side == "ss")
+            && environment.is_none_or(|env| self.environment == env || self.environment == "sss")
+    }
+}
+
+/// The slots a look may leave empty, and the choice that does.
+pub const OPTIONAL: [&str; 4] = ["heg", "ves", "eye", "bar"];
+pub const NONE: &str = "none";
+
+/// Everything a character can be put together from: the part tables and
+/// the captured parts, kept so a player's own look can be built on any map.
+pub(crate) struct Wardrobe {
+    rows: HashMap<String, Vec<Row>>,
+    parts: HashMap<String, ModelSkel>,
+    arms: HashMap<String, ModelSkel>,
+    hierarchy: Hierarchy,
+    arms_hierarchy: Hierarchy,
+    /// The material of each material index the parts' surfaces use.
+    keys: HashMap<usize, crate::MaterialKey>,
+}
+
+impl Wardrobe {
+    fn new(
+        parts: PartCapture,
+        tables: &[crate::CapturedStringTable],
+        materials: &crate::MaterialCatalog,
+    ) -> Self {
+        let mut rows = HashMap::new();
+        for slot in SLOTS {
+            let Some(table) = tables.iter().find(|t| {
+                t.name
+                    .eq_ignore_ascii_case(&format!("mp/cocharitems/{slot}.csv"))
+            }) else {
+                continue;
+            };
+            let list: Vec<Row> = (0..table.rows as i32)
+                .filter_map(|row| {
+                    let mut tags = table.cell(row, 2).split_whitespace();
+                    Some(Row {
+                        item: table.cell(row, 0).to_owned(),
+                        gender: tags.next()?.to_owned(),
+                        side: tags.next()?.to_owned(),
+                        environment: tags.next()?.to_owned(),
+                        model: table.cell(row, 3).trim_start_matches(',').to_owned(),
+                        view: table.cell(row, 4).trim_start_matches(',').to_owned(),
+                    })
+                })
+                .filter(|row| parts.parts.contains_key(&row.model))
+                .collect();
+            rows.insert(slot.to_owned(), list);
+        }
+        let mut keys = HashMap::new();
+        for skel in parts.parts.values().chain(parts.arms.values()) {
+            for local in skel.surface_materials.iter().flatten() {
+                let index = local.get();
+                if let Some(row) = materials.materials.get(index) {
+                    keys.entry(index).or_insert_with(|| crate::MaterialKey {
+                        namespace: row.namespace,
+                        name: row.name.as_str().to_owned(),
+                    });
+                }
+            }
+        }
+        Self {
+            hierarchy: Hierarchy::new(&parts.parts),
+            arms_hierarchy: Hierarchy::new(&parts.arms),
+            rows,
+            parts: parts.parts,
+            arms: parts.arms,
+            keys,
+        }
+    }
+
+    fn rows(&self, slot: &str) -> &[Row] {
+        self.rows.get(slot).map_or(&[], Vec::as_slice)
+    }
+
+    /// The items `side` may choose for `slot`, in the table's order
+    /// (zombie items left out).
+    pub fn items(&self, slot: &str, side: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for row in self.rows(slot) {
+            if row.fits(side, None)
+                && !row.item.starts_with(&format!("{slot}_zm"))
+                && !out.contains(&row.item)
+            {
+                out.push(row.item.clone());
+            }
+        }
+        out
+    }
+
+    /// The row worn in `slot`: the chosen item (for the environment, or any
+    /// it has), else the first that fits, `prefer` first.
+    fn part(
+        &self,
+        slot: &str,
+        side: &str,
+        environment: &str,
+        choice: Option<&str>,
+        prefer: &dyn Fn(&Row) -> bool,
+    ) -> Option<&Row> {
+        let fitting = || {
+            self.rows(slot)
+                .iter()
+                .filter(|row| row.fits(side, Some(environment)))
+        };
+        if let Some(item) = choice {
+            if let Some(row) = fitting().find(|row| row.item == item).or_else(|| {
+                self.rows(slot)
+                    .iter()
+                    .find(|row| row.item == item && row.fits(side, None))
+            }) {
+                return Some(row);
+            }
+        }
+        fitting()
+            .find(|row| prefer(row))
+            .or_else(|| fitting().next())
+    }
+
+    /// The parts a man of `side` wears on `environment`, with `choices`
+    /// (items, or `<slot>_none` to leave an optional slot empty) over the
+    /// first that fit. The rig follows the vest's family, an assault one.
+    fn outfit(&self, side: &str, environment: &str, choices: &[String]) -> Vec<&Row> {
+        let chosen = |slot: &str| {
+            choices
+                .iter()
+                .find(|choice| choice.split_once('_').is_some_and(|(s, _)| s == slot))
+                .map(String::as_str)
+        };
+        let mut out: Vec<&Row> = Vec::new();
+        let mut slots: Vec<&str> = WORN.to_vec();
+        if chosen("eye").is_some() {
+            slots.push("eye");
+        }
+        for slot in slots {
+            let choice = chosen(slot);
+            if choice == Some(&format!("{slot}_{NONE}")) {
+                continue;
+            }
+            let vest = out
+                .iter()
+                .find(|row| row.item.starts_with("ves_"))
+                .map(|row| row.item[4..].to_owned());
+            if slot == "bar" && vest.is_none() && chosen("ves").is_some() {
+                // No vest, no rig over it.
+                continue;
+            }
+            let prefer = |row: &Row| {
+                slot == "bar"
+                    && row.item.contains(RIG)
+                    && vest
+                        .as_deref()
+                        .is_none_or(|family| row.item.contains(family))
+            };
+            if let Some(row) = self.part(slot, side, environment, choice, &prefer) {
+                out.push(row);
+            }
+        }
+        // A rig of the vest's own family, else any assault rig.
+        if !out.iter().any(|row| row.item.starts_with("bar_"))
+            && chosen("bar").is_none()
+            && out.iter().any(|row| row.item.starts_with("ves_"))
+            && let Some(row) = self.part("bar", side, environment, None, &|row| {
+                row.item.contains(RIG)
+            })
+        {
+            out.push(row);
+        }
+        out
+    }
+
+    /// The first-person parts for `worn`: the jacket's sleeves, then the
+    /// gloves'.
+    fn arms_of(&self, worn: &[&Row]) -> Vec<String> {
+        ["fja_", "han_"]
+            .iter()
+            .filter_map(|prefix| {
+                let row = worn.iter().find(|row| row.item.starts_with(prefix))?;
+                self.arms.contains_key(&row.view).then(|| row.view.clone())
+            })
+            .collect()
+    }
+
+    fn keys(&self, skel: &ModelSkel) -> Vec<Option<crate::MaterialKey>> {
+        skel.surface_materials
+            .iter()
+            .map(|local| self.keys.get(&local.as_ref()?.get()).cloned())
+            .collect()
+    }
+
+    /// The material names the parts in `models` use.
+    fn material_names(&self, models: &[String]) -> std::collections::HashSet<String> {
+        models
+            .iter()
+            .filter_map(|model| self.parts.get(model).or_else(|| self.arms.get(model)))
+            .flat_map(|skel| self.keys(skel))
+            .flatten()
+            .map(|key| key.name)
+            .collect()
+    }
+
+    /// Every material name any part uses.
+    pub(crate) fn all_material_names(&self) -> std::collections::HashSet<String> {
+        self.keys.values().map(|key| key.name.clone()).collect()
+    }
+
+    /// A body named `name` from `rows`' parts, with its material keys.
+    fn body(
+        &self,
+        name: &str,
+        rows: &[&Row],
+        check: &mut ComposeCheck,
+    ) -> Result<(ModelSkel, Vec<Option<crate::MaterialKey>>), String> {
+        let names: Vec<&str> = rows.iter().map(|row| row.model.as_str()).collect();
+        let skel = compose(name, &names, &self.parts, &self.hierarchy, check)?;
+        let keys = self.keys(&skel);
+        Ok((skel, keys))
+    }
+
+    /// First-person arms named `name` for `rows`, when the jacket has
+    /// sleeves.
+    fn arms_for(
+        &self,
+        name: &str,
+        rows: &[&Row],
+        check: &mut ComposeCheck,
+    ) -> Option<Result<(ModelSkel, Vec<Option<crate::MaterialKey>>), String>> {
+        let worn = self.arms_of(rows);
+        worn.first().filter(|part| part.starts_with("fja_"))?;
+        let names: Vec<&str> = worn.iter().map(String::as_str).collect();
+        Some(
+            compose(name, &names, &self.arms, &self.arms_hierarchy, check).map(|skel| {
+                let keys = self.keys(&skel);
+                (skel, keys)
+            }),
+        )
+    }
+}
+
+/// The wardrobe the menu lists, once a walk has read it.
+static MENU_WARDROBE: std::sync::Mutex<Option<Arc<Wardrobe>>> = std::sync::Mutex::new(None);
+
+/// Whether the Character screen can list the wardrobe; the first call
+/// starts reading CoD Online's common zones on a worker.
+pub fn menu_wardrobe_ready() -> bool {
+    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if MENU_WARDROBE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_some()
+    {
+        return true;
+    }
+    if !STARTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        std::thread::Builder::new()
+            .name("codol wardrobe".into())
+            .spawn(crate::lane::iw4::codol_prewarm_donor)
+            .map_err(|error| diag::warn!(World, "codol wardrobe: no thread — {error}"))
+            .ok();
+    }
+    false
+}
+
+/// The items `side` (`tf` or `sc`) may choose for `slot`, once CoD Online's
+/// parts have been read; `None` before.
+pub fn menu_items(slot: &str, side: &str) -> Option<Vec<String>> {
+    let wardrobe = MENU_WARDROBE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()?;
+    Some(wardrobe.items(slot, side))
+}
+
+/// The slots the Character screen offers, in its order, with their names.
+pub const LOOK_SLOTS: [(&str, &str); 9] = [
+    ("hea", "HEAD"),
+    ("heg", "HEADGEAR"),
+    ("eye", "EYEWEAR"),
+    ("fja", "JACKET"),
+    ("ves", "VEST"),
+    ("bar", "RIG"),
+    ("han", "GLOVES"),
+    ("fpa", "TROUSERS"),
+    ("boo", "BOOTS"),
+];
+
+/// An item's name as the menu shows it: `fja_bdurolled` → `BDUROLLED`.
+pub fn item_caption(item: &str) -> String {
+    let rest = item.split_once('_').map_or(item, |(_, rest)| rest);
+    if rest == NONE {
+        return "NONE".to_owned();
+    }
+    rest.replace('_', " ").to_ascii_uppercase()
+}
+
+/// A player's own look: a side (`tf`, `sc`) and the items chosen over its
+/// defaults, as the outfit key `codol:<side>:<item>,<item>`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Look {
+    pub side: String,
+    pub items: Vec<String>,
+}
+
+impl Look {
+    pub fn parse(key: &str) -> Option<Self> {
+        let rest = key.strip_prefix("codol:")?;
+        let (side, items) = rest.split_once(':').unwrap_or((rest, ""));
+        matches!(side, "tf" | "sc").then(|| Self {
+            side: side.to_owned(),
+            items: items
+                .split(',')
+                .filter(|item| !item.is_empty())
+                .map(str::to_owned)
+                .collect(),
         })
-        .collect();
-    prefer
-        .and_then(|word| rows.iter().find(|(item, _)| item.contains(word)))
-        .or(rows.first())
-        .map(|(_, model)| model.clone())
+    }
+
+    pub fn key(&self) -> String {
+        format!("codol:{}:{}", self.side, self.items.join(","))
+    }
+
+    /// The item chosen for `slot`, if any.
+    pub fn item(&self, slot: &str) -> Option<&str> {
+        self.items
+            .iter()
+            .find(|item| item.split_once('_').is_some_and(|(s, _)| s == slot))
+            .map(String::as_str)
+    }
+
+    /// This look with `item` in `slot` (`None` back to the default).
+    pub fn with(&self, slot: &str, item: Option<&str>) -> Self {
+        let mut out = self.clone();
+        out.items
+            .retain(|chosen| chosen.split_once('_').is_none_or(|(s, _)| s != slot));
+        if let Some(item) = item {
+            out.items.push(item.to_owned());
+            out.items.sort_by_key(|item| {
+                LOOK_SLOTS
+                    .iter()
+                    .position(|(slot, _)| item.starts_with(&format!("{slot}_")))
+            });
+        }
+        out
+    }
+}
+
+/// Looks seen this run (newest first), by outfit ID: the loader builds them.
+static LOOKS: std::sync::Mutex<Vec<(u32, Look)>> = std::sync::Mutex::new(Vec::new());
+/// The local player's looks for Allies and Axis: their first-person arms.
+static LOCAL_LOOKS: std::sync::Mutex<[Option<u32>; 2]> = std::sync::Mutex::new([None, None]);
+/// The most looks one map builds.
+const MAX_LOOKS: usize = 12;
+
+/// Makes `key` a look the host accepts and the next load builds; its outfit
+/// ID, or `None` when it is not a CoD Online look.
+pub fn register_look(key: &str) -> Option<u32> {
+    let look = Look::parse(key)?;
+    let id = outfits::key_id(key)?;
+    let faction = if look.side == "sc" {
+        outfits::Faction::Axis
+    } else {
+        outfits::Faction::Allies
+    };
+    outfits::permit_extra(id, faction);
+    let mut looks = LOOKS.lock().unwrap_or_else(|e| e.into_inner());
+    if looks.first().is_none_or(|(first, _)| *first != id) {
+        looks.retain(|(seen, _)| *seen != id);
+        looks.insert(0, (id, look));
+        looks.truncate(MAX_LOOKS);
+    }
+    Some(id)
+}
+
+/// The looks this player wears on Allies and on Axis, for first person.
+pub fn set_local_looks(allies: Option<u32>, axis: Option<u32>) {
+    *LOCAL_LOOKS.lock().unwrap_or_else(|e| e.into_inner()) = [allies, axis];
+}
+
+fn looks() -> Vec<(u32, Look)> {
+    LOOKS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// A built look's body and arms names.
+pub fn look_body_name(id: u32) -> String {
+    format!("mp_body_complete_codol_look_{id:08x}")
+}
+
+fn look_arms_name(id: u32) -> String {
+    format!("viewhands_codol_look_{id:08x}")
+}
+
+/// A model with its material keys, ready to bind to a map's catalog.
+pub(crate) type Keyed = (ModelSkel, Vec<Option<crate::MaterialKey>>);
+
+/// The looks registered so far, built for `environment`: (outfit ID,
+/// side is axis, body, arms).
+pub(crate) fn build_looks(
+    wardrobe: &Wardrobe,
+    environment: &str,
+    report: &mut Vec<String>,
+) -> Vec<(u32, bool, Keyed, Option<Keyed>)> {
+    let mut check = ComposeCheck::default();
+    let mut out = Vec::new();
+    for (id, look) in looks() {
+        let rows = wardrobe.outfit(&look.side, environment, &look.items);
+        let body = match wardrobe.body(&look_body_name(id), &rows, &mut check) {
+            Ok(body) => body,
+            Err(error) => {
+                report.push(format!("codol looks: {error}"));
+                continue;
+            }
+        };
+        let arms = wardrobe
+            .arms_for(&look_arms_name(id), &rows, &mut check)
+            .and_then(Result::ok);
+        report.push(format!(
+            "codol looks: {} = {}",
+            look.key(),
+            rows.iter()
+                .map(|row| row.model.as_str())
+                .collect::<Vec<_>>()
+                .join(" + ")
+        ));
+        out.push((id, look.side == "sc", body, arms));
+    }
+    out
+}
+
+/// The materials the registered looks would use on `environment`.
+pub(crate) fn look_material_names(
+    wardrobe: &Wardrobe,
+    environment: &str,
+) -> std::collections::HashSet<String> {
+    let mut names = std::collections::HashSet::new();
+    for (_, look) in looks() {
+        let rows = wardrobe.outfit(&look.side, environment, &look.items);
+        let mut models: Vec<String> = rows.iter().map(|row| row.model.clone()).collect();
+        models.extend(wardrobe.arms_of(&rows));
+        names.extend(wardrobe.material_names(&models));
+    }
+    names
+}
+
+/// The local player's look for each side (`[allies, axis]`), when built.
+pub(crate) fn local_looks() -> [Option<u32>; 2] {
+    *LOCAL_LOOKS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// What [`build`] makes.
+pub(crate) struct Built {
+    pub characters: Vec<Character>,
+    pub arms: Vec<Arms>,
+    pub wardrobe: Option<Arc<Wardrobe>>,
+}
+
+impl Default for Built {
+    fn default() -> Self {
+        Self {
+            characters: Vec::new(),
+            arms: Vec::new(),
+            wardrobe: None,
+        }
+    }
 }
 
 /// Every side's character for every environment, merged from `parts` by
-/// the `mp/cocharitems/` tables.
+/// the `mp/cocharitems/` tables, and the wardrobe they came from.
 pub(crate) fn build(
-    parts: &PartCapture,
+    parts: PartCapture,
     tables: &[crate::CapturedStringTable],
     materials: &crate::MaterialCatalog,
     report: &mut Vec<String>,
 ) -> Built {
-    let hierarchy = Hierarchy::new(&parts.parts);
-    let arms_hierarchy = Hierarchy::new(&parts.arms);
+    let (part_count, arm_count, failed) = (parts.parts.len(), parts.arms.len(), parts.failed.len());
+    let wardrobe = Arc::new(Wardrobe::new(parts, tables, materials));
+    *MENU_WARDROBE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&wardrobe));
     let mut built_arms = Vec::new();
     // The arms' tags sit away from their bind pose, so they keep their
     // stored poses and are checked apart from the bodies.
     let mut arms_check = ComposeCheck::default();
-    let table = |slot: &str| {
-        tables.iter().find(|t| {
-            t.name
-                .eq_ignore_ascii_case(&format!("mp/cocharitems/{slot}.csv"))
-        })
-    };
     let mut out = Vec::new();
     let mut check = ComposeCheck::default();
     for environment in ENVIRONMENTS {
         for (side, axis) in SIDES {
-            let chosen: Vec<String> = WORN
-                .iter()
-                .filter_map(|slot| {
-                    let prefer = (*slot == "bar").then_some(RIG);
-                    pick(table(slot)?, side, environment, &parts.parts, prefer)
-                })
-                .collect();
-            // First-person arms: the jacket's sleeves, then the gloves'.
-            let worn_arms: Vec<String> = ["fja", "han"]
-                .iter()
-                .filter_map(|slot| {
-                    let part = chosen.iter().find(|p| p.starts_with(&format!("{slot}_")))?;
-                    first_person_of(table(slot)?, part, &parts.arms)
-                })
-                .collect();
-            let arms = worn_arms
-                .first()
-                .filter(|p| p.starts_with("fja_"))
-                .and_then(|_| {
-                    let name = arms_name(side, environment);
-                    let names: Vec<&str> = worn_arms.iter().map(String::as_str).collect();
-                    match compose(&name, &names, &parts.arms, &arms_hierarchy, &mut arms_check) {
-                        Ok(skel) => {
-                            report.push(format!(
-                                "codol characters: {name} = {}",
-                                worn_arms.join(" + ")
-                            ));
-                            let keys = keys_of(&skel, materials);
-                            built_arms.push(Arms {
-                                name: name.clone(),
-                                skel,
-                                keys,
-                            });
-                            Some(name)
-                        }
-                        Err(error) => {
-                            report.push(format!("codol characters: {error}"));
-                            None
-                        }
+            let rows = wardrobe.outfit(side, environment, &[]);
+            let arms =
+                match wardrobe.arms_for(&arms_name(side, environment), &rows, &mut arms_check) {
+                    Some(Ok((skel, keys))) => {
+                        let name = arms_name(side, environment);
+                        report.push(format!(
+                            "codol characters: {name} = {}",
+                            wardrobe.arms_of(&rows).join(" + ")
+                        ));
+                        built_arms.push(Arms {
+                            name: name.clone(),
+                            skel,
+                            keys,
+                        });
+                        Some(name)
                     }
-                });
+                    Some(Err(error)) => {
+                        report.push(format!("codol characters: {error}"));
+                        None
+                    }
+                    None => None,
+                };
             // The side's own kit wears the assault rig; each class swaps in
             // its sibling rig when the packs have it.
-            let rig = chosen
+            let rig = rows
                 .iter()
-                .position(|part| part.starts_with("bar_") && part.contains(RIG));
-            let mut variants = vec![(None, character_name(side, environment), chosen.clone())];
-            for (word, class) in CLASS_RIGS {
-                let Some(at) = rig else { break };
-                let swapped = chosen[at].replacen(RIG, word, 1);
-                if !parts.parts.contains_key(&swapped) {
-                    continue;
-                }
-                let mut worn = chosen.clone();
-                worn[at] = swapped;
+                .position(|row| row.item.starts_with("bar_") && row.model.contains(RIG));
+            let mut variants: Vec<(Option<asset_model::KitClass>, String, Vec<&Row>)> =
+                vec![(None, character_name(side, environment), rows.clone())];
+            let swaps: Vec<(asset_model::KitClass, &str, Row)> = CLASS_RIGS
+                .iter()
+                .filter_map(|(word, class)| {
+                    let at = rig?;
+                    let model = rows[at].model.replacen(RIG, word, 1);
+                    if wardrobe.parts.contains_key(&model) {
+                        let mut row = rows[at].clone();
+                        row.model = model;
+                        return Some((*class, *word, row));
+                    }
+                    // A vest family without this class's rig: the base one.
+                    let base = wardrobe.part("bar", side, environment, None, &|row| {
+                        row.item.contains(word) && row.item.starts_with("bar_base")
+                    })?;
+                    base.item
+                        .contains(word)
+                        .then(|| (*class, *word, base.clone()))
+                })
+                .collect();
+            for (class, word, row) in &swaps {
+                let mut worn = rows.clone();
+                worn[rig.unwrap_or_default()] = row;
                 variants.push((
-                    Some(class),
+                    Some(*class),
                     format!("{}_{word}", character_name(side, environment)),
                     worn,
                 ));
             }
             for (class, name, worn) in variants {
-                let names: Vec<&str> = worn.iter().map(String::as_str).collect();
-                match compose(&name, &names, &parts.parts, &hierarchy, &mut check) {
-                    Ok(skel) => {
-                        let keys = keys_of(&skel, materials);
+                match wardrobe.body(&name, &worn, &mut check) {
+                    Ok((skel, keys)) => {
                         if class.is_none() {
                             report.push(format!(
                                 "codol characters: {name} = {} ({} bones)",
-                                worn.join(" + "),
+                                worn.iter()
+                                    .map(|row| row.model.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join(" + "),
                                 skel.bones.len(),
                             ));
                         }
@@ -817,10 +1229,7 @@ pub(crate) fn build(
         }
     }
     report.push(format!(
-        "codol characters: {} parts, {} arm parts ({} failed), {} characters, {} arms; body pose check: rotation {:.4} rad, translation {:.3} (arms differ from bind by {:.1})",
-        parts.parts.len(),
-        parts.arms.len(),
-        parts.failed.len(),
+        "codol characters: {part_count} parts, {arm_count} arm parts ({failed} failed), {} characters, {} arms; body pose check: rotation {:.4} rad, translation {:.3} (arms differ from bind by {:.1})",
         out.len(),
         built_arms.len(),
         check.rotation,
@@ -830,6 +1239,7 @@ pub(crate) fn build(
     Built {
         characters: out,
         arms: built_arms,
+        wardrobe: Some(wardrobe),
     }
 }
 
@@ -862,6 +1272,27 @@ mod tests {
         assert_eq!(
             character_label(&format!("{name}_lmg")).as_deref(),
             Some("SHADOW COMPANY (WOODLAND, LMG)")
+        );
+    }
+
+    #[test]
+    fn looks_round_trip_as_outfit_keys() {
+        let look = Look::parse("codol:tf:")
+            .unwrap()
+            .with("fja", Some("fja_ghost"))
+            .with("hea", Some("hea_socomb"));
+        assert_eq!(look.key(), "codol:tf:hea_socomb,fja_ghost");
+        assert_eq!(Look::parse(&look.key()), Some(look.clone()));
+        assert_eq!(look.item("fja"), Some("fja_ghost"));
+        assert_eq!(look.with("fja", None).item("fja"), None);
+        assert!(Look::parse("codol:zm:fja_x").is_none());
+        let id = register_look(&look.key()).unwrap();
+        assert!(outfits::is_known(id));
+        assert!(outfits::host_permits(id, true, false));
+        assert!(!outfits::host_permits(id, true, true));
+        assert_eq!(
+            character_label(&look_body_name(id)).as_deref(),
+            Some("MY LOOK")
         );
     }
 

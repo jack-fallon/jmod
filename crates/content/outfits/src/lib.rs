@@ -106,7 +106,40 @@ pub fn split_key(key: &str) -> Option<(&str, &str)> {
 }
 
 pub fn key_id(key: &str) -> Option<u32> {
+    if let Some(look) = key.strip_prefix("codol:") {
+        return (!look.is_empty()).then(|| outfit_id("codol", look));
+    }
     split_key(key).map(|(game, model)| outfit_id(game, model))
+}
+
+/// Outfits that are not in the audit: CoD Online's looks, put together from
+/// its character parts (`codol:<side>:<item>,...`), each with the faction
+/// it may be worn on. Registered in-process by whoever reads the key.
+fn extra_outfits() -> &'static std::sync::Mutex<HashMap<u32, Faction>> {
+    static EXTRA: OnceLock<std::sync::Mutex<HashMap<u32, Faction>>> = OnceLock::new();
+    EXTRA.get_or_init(Default::default)
+}
+
+/// Makes outfit `id` wearable on `faction`'s side though no audit record
+/// names it.
+pub fn permit_extra(id: u32, faction: Faction) {
+    extra_outfits()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(id, faction);
+}
+
+fn extra_faction(id: u32) -> Option<Faction> {
+    extra_outfits()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&id)
+        .copied()
+}
+
+/// Whether `id` names an outfit at all: an audit record or an extra one.
+pub fn is_known(id: u32) -> bool {
+    record_by_id(id).is_some() || extra_faction(id).is_some()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,6 +246,9 @@ pub fn record(game: &str, model: &str) -> Option<&'static Record> {
 /// The host's rule for an outfit request: a known, wearable, non-excluded
 /// body whose faction suits the player's actual side.
 pub fn host_permits(id: u32, team_mode: bool, axis: bool) -> bool {
+    if let Some(faction) = extra_faction(id) {
+        return Side::for_match(team_mode, axis).permits(faction);
+    }
     record_by_id(id).is_some_and(|record| {
         record.kind == Kind::Body && Side::for_match(team_mode, axis).permits(record.faction)
     })

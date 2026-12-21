@@ -1444,7 +1444,7 @@ fn apply_actions(world: &mut FrameWorld, tick: Tick, actions: &[(ClientId, Clien
             }
             ClientAction::SetAppearance { outfit, .. } => {
                 world.appearances.retain(|(holder, _)| holder != id);
-                if outfit != 0 && outfits::record_by_id(outfit).is_some() {
+                if outfit != 0 && outfits::is_known(outfit) {
                     world.appearances.push((*id, outfit));
                 }
             }

@@ -115,8 +115,12 @@ impl ZoneLane for Iw4Lane {
         if image.game == crate::ZoneGame::Codol
             && let Some(donor) = codol_common_donor(path, progress, &mut report)
         {
-            // The donor props' materials join the map's catalog first.
+            // The donor props' materials join the map's catalog first, and
+            // those players' own looks need.
             material_seed.absorb_asset_population(donor.materials.clone());
+            if let Some(looks) = donor.look_materials(path) {
+                material_seed.absorb_asset_population(looks);
+            }
         }
         let seeded_techsets = material_seed.technique_set_facts().to_vec();
         sink.seed_materials(material_seed);
@@ -257,7 +261,8 @@ impl ZoneLane for Iw4Lane {
         let mut bodies = std::mem::take(&mut sink.bodies);
         let mut fpv_meshes = std::mem::take(&mut sink.fpv_meshes);
         if let Some(donor) = sink.map_xmodels.codol_donor.clone().or_else(|| map_xmodels.codol_donor.clone()) {
-            report.push(donor.dress_soldiers(path, &mut bodies, &mut fpv_meshes, &materials));
+            let line = donor.dress_soldiers(path, &mut bodies, &mut fpv_meshes, &materials, &mut report);
+            report.push(line);
         }
         let map_xanims = std::mem::take(&mut sink.xanims);
         report.push(format!(
@@ -1408,6 +1413,22 @@ impl ZoneLane for Iw4Lane {
     }
 }
 
+/// Walks CoD Online's common zones on a worker, so the Character screen can
+/// list its wardrobe and the first match need not wait for them.
+pub(crate) fn codol_prewarm_donor() {
+    let Ok(root) = crate::games_root_from_env() else {
+        return;
+    };
+    let Ok(found) = asset_transport::find_zone_file(&root, "codol:common_gametype_mp") else {
+        return;
+    };
+    let mut report = Vec::new();
+    let _ = codol_common_donor(&found.path, &LoadProgress::default(), &mut report);
+    for line in report.iter().filter(|line| line.contains("codol characters: 536") || line.contains("lend")) {
+        diag::info!(World, "codol prewarm: {line}");
+    }
+}
+
 /// CoD Online's `common_mp` beside a map, walked once per process for its
 /// materials and models: maps name many props (`,com_bottle1`) that only it
 /// holds; `code_post_gfx_mp` (first, so its shaders link) and
@@ -1479,7 +1500,7 @@ fn codol_common_donor(
         seed = sink.materials;
     }
     let characters = parts
-        .map(|parts| crate::codol_characters::build(&parts, &part_tables, &seed, report))
+        .map(|parts| crate::codol_characters::build(parts, &part_tables, &seed, report))
         .unwrap_or_default();
     let mut models = models.unwrap_or_default();
     if !models.failed_names.is_empty() {

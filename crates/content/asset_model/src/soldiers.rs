@@ -421,6 +421,16 @@ pub fn cod4_sleeves_break(name: &str) -> bool {
 }
 
 pub fn arms_for_body(body: &str, arms: &[&str]) -> Option<String> {
+    // CoD Online's merged characters and looks have arms of their own name
+    // (`mp_body_complete_codol_tf_m_woo_smg` → `viewhands_codol_tf_m_woo`).
+    if let Some(rest) = body.strip_prefix("mp_body_complete_codol_") {
+        return arms
+            .iter()
+            .filter_map(|name| name.strip_prefix("viewhands_codol_").map(|own| (name, own)))
+            .filter(|(_, own)| rest.starts_with(own))
+            .max_by_key(|(_, own)| own.len())
+            .map(|(name, _)| (*name).to_owned());
+    }
     choose_arms(body, arms, classify(body)).or_else(|| stand_in_arms(body, arms))
 }
 

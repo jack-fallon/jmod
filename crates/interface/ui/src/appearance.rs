@@ -391,6 +391,8 @@ pub(crate) fn edit_appearance_search(
 /// (0 for the native soldier).
 fn wanted_outfit(store: &SessionClassStore, team_mode: bool, axis: bool) -> u32 {
     let key = &store.look[side_index(Side::for_match(team_mode, axis))];
+    // CoD Online's looks are made known to the host and the loader here.
+    let _ = assets::codol_characters::register_look(key);
     outfits::key_id(key)
         .filter(|id| outfits::host_permits(*id, team_mode, axis))
         .unwrap_or(0)
@@ -434,12 +436,30 @@ pub(crate) fn sync_appearance(
         return;
     };
     *asked = Some((wanted, std::time::Instant::now()));
+    diag::info!(Ui, "appearance: asking the host for outfit {wanted:08x} (wearing {worn:08x})");
     let action = sim::ClientAction::SetAppearance {
         request_id: seq.allocate(),
         outfit: wanted,
     };
     if let Err(error) = inbox.push(local.0, action) {
         diag::info!(Ui, "appearance: not queued — {error}");
+    }
+}
+
+/// CoD Online: starts reading its wardrobe as the menu comes up, and
+/// redraws the menus once, when the Character screen can list it.
+pub(crate) fn refresh_when_codol_wardrobe_ready(
+    mut done: Local<bool>,
+    mut revision: Option<ResMut<crate::menu::ShellRevision>>,
+) {
+    if *done || !diag::edition::is_cod_online() {
+        return;
+    }
+    if assets::codol_characters::menu_wardrobe_ready() {
+        *done = true;
+        if let Some(revision) = revision.as_deref_mut() {
+            revision.0 = revision.0.wrapping_add(1);
+        }
     }
 }
 
@@ -456,6 +476,16 @@ pub(crate) fn publish_appearance_wardrobe(
     mut published: Local<Option<Vec<String>>>,
     mut bot_picks: Local<Option<(u32, Vec<u32>)>>,
 ) {
+    // CoD Online: this player's looks are built by the next load, the
+    // side's own look giving first person its arms (FFA's when it has none).
+    if diag::edition::is_cod_online() {
+        let ids: Vec<Option<u32>> = store
+            .look
+            .iter()
+            .map(|key| assets::codol_characters::register_look(key))
+            .collect();
+        assets::codol_characters::set_local_looks(ids[0].or(ids[2]), ids[1].or(ids[2]));
+    }
     if let Some(snap) = presented.snapshot() {
         for (holder, outfit) in &snap.meta.appearances {
             if *holder != local.0 && !seen.contains(outfit) {

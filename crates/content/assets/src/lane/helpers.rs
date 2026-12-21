@@ -69,6 +69,10 @@ pub(crate) struct CodolDonorModels {
     /// ([`crate::codol_characters`]).
     characters: Vec<crate::codol_characters::Character>,
     arms: Vec<crate::codol_characters::Arms>,
+    /// What players' own looks are built from, and the materials its parts
+    /// use (a map takes only those its looks need).
+    wardrobe: Option<std::sync::Arc<crate::codol_characters::Wardrobe>>,
+    wardrobe_materials: MaterialCatalog,
 }
 
 impl CodolDonorModels {
@@ -77,7 +81,18 @@ impl CodolDonorModels {
         catalog: MapXModelCatalog,
         built: crate::codol_characters::Built,
     ) -> Self {
-        let crate::codol_characters::Built { characters, arms } = built;
+        let crate::codol_characters::Built {
+            characters,
+            arms,
+            wardrobe,
+        } = built;
+        // Every material the wardrobe's parts use, for looks to draw on.
+        let wardrobe_materials = wardrobe.as_ref().map_or_else(MaterialCatalog::default, |wardrobe| {
+            let names = wardrobe.all_material_names();
+            let mut all = materials.clone();
+            all.retain_materials(|material| names.contains(material.name.as_str()));
+            all
+        });
         let mut meshes = HashMap::new();
         for mesh in catalog.meshes {
             let keys: [Vec<Option<crate::MaterialKey>>; 4] = std::array::from_fn(|lod| {
@@ -111,7 +126,29 @@ impl CodolDonorModels {
         }
         let mut materials = materials;
         materials.retain_materials(|material| wanted.contains(material.name.as_str()));
-        Self { materials, meshes, characters, arms }
+        Self {
+            materials,
+            meshes,
+            characters,
+            arms,
+            wardrobe,
+            wardrobe_materials,
+        }
+    }
+
+    /// The materials the looks registered so far need on `map`, apart from
+    /// those the donor's own models bring.
+    pub(crate) fn look_materials(&self, map: &std::path::Path) -> Option<MaterialCatalog> {
+        let wardrobe = self.wardrobe.as_ref()?;
+        let stem = map.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let environment = crate::codol_characters::map_environment(stem);
+        let names = crate::codol_characters::look_material_names(wardrobe, environment);
+        if names.is_empty() {
+            return None;
+        }
+        let mut out = self.wardrobe_materials.clone();
+        out.retain_materials(|material| names.contains(material.name.as_str()));
+        Some(out)
     }
 
     /// Dresses a CoD Online map's teams in CoD Online's characters for the
@@ -124,6 +161,7 @@ impl CodolDonorModels {
         bodies: &mut crate::BodyMeshBuild,
         fpv: &mut crate::FpvMeshBuild,
         materials: &MaterialCatalog,
+        report: &mut Vec<String>,
     ) -> String {
         let bind = |skel: &mut asset_model::ModelSkel, keys: &[Option<crate::MaterialKey>]| {
             for (slot, key) in skel.surface_materials.iter_mut().zip(keys) {
@@ -164,8 +202,41 @@ impl CodolDonorModels {
                 None => kits.allies = Some(kit),
             }
         }
+        // Players' own looks: a kit each by outfit ID, and the local
+        // player's arms for each side.
+        let mut looks = 0;
+        if let Some(wardrobe) = &self.wardrobe {
+            let local = crate::codol_characters::local_looks();
+            for (id, axis, (mut body, body_keys), arms) in
+                crate::codol_characters::build_looks(wardrobe, environment, report)
+            {
+                bind(&mut body, &body_keys);
+                let body_name = body.name.clone();
+                bodies.insert_captured(body, Some(materials));
+                let arms = arms.map(|(mut skel, keys)| {
+                    bind(&mut skel, &keys);
+                    let name = skel.name.clone();
+                    fpv.insert_in(asset_core::AssetNamespace::Codol, skel, Some(materials));
+                    name
+                });
+                let kit = asset_model::SoldierKit {
+                    body: body_name,
+                    head: None,
+                    arms,
+                    nx1_arms: None,
+                };
+                for (side, worn) in local.iter().enumerate() {
+                    if *worn == Some(id) {
+                        bodies.set_hands_kit(side == 1, kit.clone());
+                    }
+                }
+                let _ = axis;
+                bodies.set_outfit_kit(id, kit);
+                looks += 1;
+            }
+        }
         let line = format!(
-            "codol characters: {stem} ({environment}) allies={} axis={}, {classes} class kits, arms {}/{}",
+            "codol characters: {stem} ({environment}) {looks} looks, allies={} axis={}, {classes} class kits, arms {}/{}",
             kits.allies.as_ref().map_or("none", |kit| kit.body.as_str()),
             kits.axis.as_ref().map_or("none", |kit| kit.body.as_str()),
             kits.allies.as_ref().and_then(|kit| kit.arms.as_deref()).unwrap_or("none"),

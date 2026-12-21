@@ -8510,7 +8510,10 @@ impl WeaponBuild {
                 continue;
             }
             row.fpv_hands = std::array::from_fn(|side| {
-                let kit = worn.as_ref().or_else(|| bodies.kits().kit(side == 1));
+                let kit = worn
+                    .as_ref()
+                    .or_else(|| bodies.hands_kit(side == 1))
+                    .or_else(|| bodies.kits().kit(side == 1));
                 let resolve = |kit| {
                     asset_model::FpvHands::resolve(fpv, map_ns, kit, hand_name, row.namespace.content())
                 };

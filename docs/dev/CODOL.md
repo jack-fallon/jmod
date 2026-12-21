@@ -482,8 +482,41 @@ every CoD Online gun was silent.
     their bind pose, so a merged model keeps each part's stored local pose
     where the part has the bone under the same parent and works out only
     the rest from the bind pose.
+  - Character screen (2026-12-20): in the edition the Appearance screen is
+    `screens/cod_online.rs::look_menu`: a look per side (Task Force on
+    Allies, Shadow Company on Axis, one for FFA and Sandbox), a row per
+    slot (head, headgear, eyewear, jacket, vest, rig, gloves, trousers,
+    boots) stepping through DEFAULT, NONE where a slot may be empty, and
+    the items the side's men may wear (zombie items left out). Names are
+    the item names tidied (`fja_ghost` → GHOST): their `SF_UI_*` names
+    live in Scaleform text jmod does not read.
+    - A look is the outfit key `codol:<tf|sc>:<item>,...` (only the slots
+      changed from the default), saved in `appearance-cod-online.txt`.
+      `codol_characters::register_look` makes its ID known to the host
+      (`outfits::permit_extra`, on the key's side) and to the loader.
+    - The wardrobe (tables and every captured part, `Wardrobe`) is kept by
+      the donor. The menu starts the donor walk on a worker
+      (`menu_wardrobe_ready`, redrawing once it is read), which also spares
+      the first match that walk. Each CoD Online map builds the registered
+      looks for its environment (`build_looks`): rows for the chosen items
+      (any environment's row when the map's has none), the rest as the
+      defaults, the rig following the vest's family. Their materials join
+      the map's catalog before the walk (`look_materials`).
+    - Each look's kit is `BodyMeshCatalog::outfit_kit(id)`; the renderer
+      wears it for that outfit, and an outfit without an audit record and
+      no built kit wears the class or team kit (never MW2's fallback).
+      The local player's look for each side also gives first person its
+      arms (`hands_kit`).
+    - A change shows from the next map load. Checked: the screen lists 13
+      heads, 25 headgear, 18 jackets... for Task Force; a ghost-jacket,
+      no-headgear look was worn in Sandbox in third person, with its arms
+      in first person.
+    - The default soldiers' rig now follows the vest's family too
+      (Shadow Company: IOTV), a class without that family's rig wearing
+      the base one (`bar_baseshield`).
   - Open: no female or zombie
-    characters; the Character screen offers nothing in the edition.
+    characters; a look picked mid-match waits for the next map; no turning
+    preview on the Character screen offers nothing in the edition.
 - **Chinese or English (2026-12-20):** the main menu's top-right button
   switches language (`GameSettings::codol_chinese`, saved as
   `codol_language=zh|en`). The Chinese labels follow CoD Online's own menu

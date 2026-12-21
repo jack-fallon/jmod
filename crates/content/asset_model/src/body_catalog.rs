@@ -118,6 +118,12 @@ pub struct BodyMeshCatalog {
     kits_cache: std::sync::OnceLock<SoldierKits>,
     team_kits: Option<SoldierKits>,
     class_kits: HashMap<(bool, KitClass), SoldierKit>,
+    /// Kits for outfits the map built itself (CoD Online's looks), by
+    /// outfit ID.
+    outfit_kits: HashMap<u32, SoldierKit>,
+    /// The kit whose arms this player's first person wears on each side
+    /// (`[allies, axis]`), when it is not the team's.
+    hands_kits: [Option<SoldierKit>; 2],
 }
 
 #[derive(Clone, Debug, Default)]
@@ -245,6 +251,16 @@ impl BodyMeshBuild {
         self.catalog.set_class_kit(axis, class, kit);
     }
 
+    /// The kit whose arms this player's first person wears on a side.
+    pub fn set_hands_kit(&mut self, axis: bool, kit: SoldierKit) {
+        self.catalog.hands_kits[usize::from(axis)] = Some(kit);
+    }
+
+    /// The kit worn for outfit `id`, built by the map itself.
+    pub fn set_outfit_kit(&mut self, id: u32, kit: SoldierKit) {
+        self.catalog.outfit_kits.insert(id, kit);
+    }
+
     pub fn resolve_materials(&mut self, materials: &MaterialDefinitions) {
         for entry in self.catalog.entries.values_mut() {
             entry.resolve_materials(materials);
@@ -367,6 +383,17 @@ impl BodyMeshCatalog {
     /// Gives a team a different kit for players whose primary is `class`.
     pub fn set_class_kit(&mut self, axis: bool, class: KitClass, kit: SoldierKit) {
         self.class_kits.insert((axis, class), kit);
+    }
+
+    /// The kit whose arms this player's first person wears on a side
+    /// ([`BodyMeshBuild::set_hands_kit`]).
+    pub fn hands_kit(&self, axis: bool) -> Option<&SoldierKit> {
+        self.hands_kits[usize::from(axis)].as_ref()
+    }
+
+    /// The kit the map built for outfit `id` ([`BodyMeshBuild::set_outfit_kit`]).
+    pub fn outfit_kit(&self, id: u32) -> Option<&SoldierKit> {
+        self.outfit_kits.get(&id)
     }
 
     pub fn has_class_kits(&self) -> bool {

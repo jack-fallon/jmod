@@ -127,6 +127,9 @@ pub fn lookup(id: &str, host: Host<'_>) -> Option<Screen> {
             host.bridge,
         )),
         "class_setup" => Some(class_setup(host)),
+        crate::appearance::SCREEN if diag::edition::is_cod_online() => {
+            Some(cod_online::look_menu(host))
+        }
         crate::appearance::SCREEN if !fw => Some(appearance_menu(host)),
         "options" | "options_multi" => Some(options(host)),
         _ => None,

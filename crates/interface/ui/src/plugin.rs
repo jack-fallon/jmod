@@ -25,6 +25,7 @@ impl Plugin for UiPlugin {
         .init_resource::<crate::FontLibrary>()
         .add_systems(Startup, crate::font_choice::start_font_scan)
         .add_systems(Update, crate::font_choice::apply_font_choice)
+        .add_systems(Update, crate::appearance::refresh_when_codol_wardrobe_ready)
         .add_systems(Startup, spawn_loading_screen)
         .add_systems(
             Update,
