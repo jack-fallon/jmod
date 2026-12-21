@@ -517,9 +517,9 @@ every CoD Online gun was silent.
       the menu's wardrobe in an urban environment, and its colour maps are
       decoded from CoD Online's archives for that look alone. SPIN: ON/OFF
       is the same saved setting as MW2's.
-    - Favourites: FAVOURITE: YES/NO keeps the look worn on that side in
+    - Favourites: FAVORITE: YES/NO keeps the look worn on that side in
       jmod's favourites list (`outfit_catalog::toggle_favourite`, the same
-      file), and a FAVOURITES row steps through the side's kept looks,
+      file), and a FAVORITES row steps through the side's kept looks,
       named by their items (`NO HEADGEAR · GHOST`).
     - The default soldiers' rig now follows the vest's family too
       (Shadow Company: IOTV), a class without that family's rig wearing

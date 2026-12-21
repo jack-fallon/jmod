@@ -795,8 +795,8 @@ Zombies zones. A body is borrowed from the smallest zone that also has a head fo
 
 The SKINS groups after Outfits are the catalog's sections: Soldiers, Characters, Zombies,
 Civilians. Every outfit list has a GAME filter (L3 on a pad; `spawnmenu skingame bo2`).
-Favourites live in the Appearance menu, not Sandbox: its FAVOURITE button toggles the worn outfit
-and TYPE: FAVOURITES lists them (`outfit_catalog::{favourites, toggle_favourite}`, kept in
+Favourites live in the Appearance menu, not Sandbox: its FAVORITE button toggles the worn outfit
+and TYPE: FAVORITES lists them (`outfit_catalog::{favourites, toggle_favourite}`, kept in
 `Settings/Sandbox/favourites.txt`).
 
 Another game's worn body is published as `game:body`, and the donor walk brings its first-person

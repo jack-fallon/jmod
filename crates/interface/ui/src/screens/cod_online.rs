@@ -96,9 +96,9 @@ const TEXT: [(&str, &str, &str); 39] = [
         "更改将在下一张地图生效",
     ),
     ("turn", "RIGHT-DRAG OR Q / E TO TURN", "按住右键拖动或按 Q / E 旋转"),
-    ("favourite", "FAVOURITE", "收藏"),
-    ("favourites", "FAVOURITES", "收藏的外观"),
-    ("no_favourites", "None yet: pick a look, then FAVOURITE", "暂无：选好外观后点击收藏"),
+    ("favourite", "FAVORITE", "收藏"),
+    ("favourites", "FAVORITES", "收藏的外观"),
+    ("no_favourites", "None yet: pick a look, then FAVORITE", "暂无：选好外观后点击收藏"),
     ("yes", "YES", "是"),
     ("no", "NO", "否"),
     ("without", "NO ", "无"),
@@ -613,7 +613,7 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
         keep.style.font_enum = 3;
         keep.style.text_scale = 0.28;
         keep.style.text_align_x = 8.0;
-        keep.help = Some("Keep this look in FAVOURITES, or let it go.".into());
+        keep.help = Some("Keep this look in FAVORITES, or let it go.".into());
         widgets.push(keep);
         let y = y + 26.0;
         let mut name = label(

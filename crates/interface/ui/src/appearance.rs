@@ -42,7 +42,7 @@ fn side_index(side: Side) -> usize {
 }
 
 /// What the TYPE filter steps through; the last is the player's favourites.
-pub const KINDS: [&str; 7] = ["ALL", "MP", "CAMPAIGN", "CHARACTERS", "CIVILIANS", "ZOMBIES", "FAVOURITES"];
+pub const KINDS: [&str; 7] = ["ALL", "MP", "CAMPAIGN", "CHARACTERS", "CIVILIANS", "ZOMBIES", "FAVORITES"];
 const FAVOURITES_KIND: usize = KINDS.len() - 1;
 
 /// Whether an outfit is of [`KINDS`]`[kind]`.

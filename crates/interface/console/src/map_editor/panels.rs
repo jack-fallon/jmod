@@ -2150,7 +2150,7 @@ fn asset_browser(ui: &mut Ui, editor: &mut Editor, catalog: Option<&SandboxPropC
                     }
                 };
                 row(ui, "", format!("All ({})", base.len()));
-                row(ui, FAVOURITES, format!("★ Favourites ({favourites})"));
+                row(ui, FAVOURITES, format!("★ Favorites ({favourites})"));
                 row(ui, RECENT, format!("🕘 Recent ({recent})"));
                 row(ui, PREFABS, format!("📦 Prefabs ({prefab_count})"));
                 row(ui, LIBRARY, format!("🌐 Other maps ({library_count})"));
@@ -2268,7 +2268,7 @@ fn asset_browser(ui: &mut Ui, editor: &mut Editor, catalog: Option<&SandboxPropC
                         }
                         let size = [0, 1, 2].map(|a| (d.maxs[a] - d.mins[a]).round());
                         r.on_hover_text(format!(
-                            "{}\n{} · {:.0}×{:.0}×{:.0}\nRight-click: ★ favourite",
+                            "{}\n{} · {:.0}×{:.0}×{:.0}\nRight-click: ★ favorite",
                             d.name,
                             crate::sandbox_menu::prop_category(&d.name),
                             size[0],
@@ -2279,7 +2279,7 @@ fn asset_browser(ui: &mut Ui, editor: &mut Editor, catalog: Option<&SandboxPropC
                 });
                 if items.is_empty() {
                     ui.label(egui::RichText::new(match category.as_str() {
-                        FAVOURITES => "No favourites yet: right-click a prop to star it.",
+                        FAVOURITES => "No favorites yet: right-click a prop to star it.",
                         RECENT => "Nothing placed yet.",
                         _ => "No props match.",
                     }).weak());

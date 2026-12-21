@@ -5253,7 +5253,7 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
     let current = scratch.look[side_index].as_str();
     let catalog = assets::outfit_catalog::catalog();
     let favourites = assets::outfit_catalog::favourites();
-    let favourite_note = |key: &str| if favourites.iter().any(|kept| kept == key) { " · FAVOURITE" } else { "" };
+    let favourite_note = |key: &str| if favourites.iter().any(|kept| kept == key) { " · FAVORITE" } else { "" };
 
     let mut widgets = retail_lobby_background("appearance");
     widgets.push(retail_title(
@@ -5508,7 +5508,7 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
                     None => "NO OUTFITS INSTALLED".to_owned(),
                 }
             } else if edit.kind == KINDS.len() - 1 && edit.query.is_empty() {
-                "NO FAVOURITES YET: WEAR ONE, THEN FAVOURITE".to_owned()
+                "NO FAVORITES YET: WEAR ONE, THEN FAVORITE".to_owned()
             } else {
                 "NO OUTFITS MATCH".to_owned()
             };
@@ -5587,15 +5587,15 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
         418.0,
         180.0,
         if current.is_empty() {
-            "FAVOURITE: -"
+            "FAVORITE: -"
         } else if favourites.iter().any(|kept| kept == current) {
-            "FAVOURITE: YES"
+            "FAVORITE: YES"
         } else {
-            "FAVOURITE: NO"
+            "FAVORITE: NO"
         },
         UiIntent::CacAppearanceFavourite,
     );
-    favourite.help = Some("Keep the outfit worn here in TYPE: FAVOURITES, or let it go.".into());
+    favourite.help = Some("Keep the outfit worn here in TYPE: FAVORITES, or let it go.".into());
     widgets.push(favourite);
     widgets.push(look_control(
         "appearance/spin",
