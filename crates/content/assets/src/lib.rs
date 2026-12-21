@@ -330,6 +330,7 @@ pub use map_script_sound::{
     game_nested_string_assignment, game_string_assignment,
 };
 pub use match_load::{
+    remember_requested_zone, requested_zone_name,
     MapLoadApproval, MatchLoadAbort, MatchLoadAccepted, MatchLoadBusy, MatchLoadDispatch,
     MatchLoadRequest, PreparedMatchReady, PreparedMatchSound,
 };

@@ -465,6 +465,7 @@ fn run_map(
         .ok()
         .map(|z| z.zone_name.clone())
         .unwrap_or_else(|| requested_stem.to_owned());
+    assets::remember_requested_zone(&zone, zone_arg.trim());
     let zone_ff = found
         .as_ref()
         .map(|z| z.path.clone())

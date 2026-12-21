@@ -60,7 +60,7 @@ pub(crate) fn route_session_commands(
             "map_restart" => {
                 let zone = identity
                     .as_ref()
-                    .map(|identity| identity.zone.clone())
+                    .map(|identity| assets::requested_zone_name(&identity.zone))
                     .filter(|zone| has_world.0 && !zone.is_empty());
                 match (cmd.args.is_empty(), zone) {
                     (false, _) => {

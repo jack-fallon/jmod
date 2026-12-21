@@ -288,6 +288,7 @@ fn approve_map_load(
             .as_ref()
             .map(|zone| zone.zone_name.clone())
             .unwrap_or_else(|_| request.zone.clone());
+        remember_requested_zone(&zone, &request.zone);
         let zone_ff = found.map(|zone| zone.path);
         let common_mp = match &zone_ff {
             Ok(path) => crate::find_runtime_common_mp(&games, path).map(|zone| zone.path),
@@ -319,6 +320,31 @@ fn approve_map_load(
             progress,
         });
     }
+}
+
+/// The name each loaded zone was asked for by (`mp_crash_tropical` ←
+/// `codol:mp_crash_tropical`): a load goes on under the zone's bare name,
+/// which for another game's map can name MW2's map instead.
+static REQUESTED_ZONES: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// Records that `zone` was loaded by asking for `requested`.
+pub fn remember_requested_zone(zone: &str, requested: &str) {
+    let mut names = REQUESTED_ZONES.lock().unwrap_or_else(|e| e.into_inner());
+    names.retain(|(bare, _)| bare != zone);
+    if requested != zone {
+        names.push((zone.to_owned(), requested.to_owned()));
+    }
+}
+
+/// The name to ask for `zone` again by: the one its load was requested by,
+/// such as `codol:mp_crash_tropical` for `mp_crash_tropical`.
+pub fn requested_zone_name(zone: &str) -> String {
+    REQUESTED_ZONES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|(bare, _)| bare == zone)
+        .map_or_else(|| zone.to_owned(), |(_, requested)| requested.clone())
 }
 
 fn poll_match_load(
