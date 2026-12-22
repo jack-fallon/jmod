@@ -49,7 +49,7 @@ const TEAL: [f32; 4] = [0.23, 0.45, 0.49, 1.0];
 /// The menu's text in English and in Chinese. The Chinese follows CoD
 /// Online's own menu where it names the same thing (多人竞技, 武器改装,
 /// 人物, 我的游戏生涯, 游戏设定).
-const TEXT: [(&str, &str, &str); 39] = [
+const TEXT: [(&str, &str, &str); 42] = [
     ("class", "CLASS", "武器改装"),
     ("character", "CHARACTER", "人物"),
     ("career", "MY CAREER", "我的游戏生涯"),
@@ -91,9 +91,9 @@ const TEXT: [(&str, &str, &str); 39] = [
         "正在读取人物服装...",
     ),
     (
-        "next_map",
-        "Changes show from the next map",
-        "更改将在下一张地图生效",
+        "in_match",
+        "In a match, changes show within a few seconds",
+        "对战中更改后几秒内生效",
     ),
     ("turn", "RIGHT-DRAG OR Q / E TO TURN", "按住右键拖动或按 Q / E 旋转"),
     ("favourite", "FAVORITE", "收藏"),
@@ -104,6 +104,9 @@ const TEXT: [(&str, &str, &str); 39] = [
     ("without", "NO ", "无"),
     ("spin_on", "SPIN: ON", "自动旋转：开"),
     ("spin_off", "SPIN: OFF", "自动旋转：关"),
+    ("gen", "SOLDIER", "性别"),
+    ("man", "MAN", "男"),
+    ("woman", "WOMAN", "女"),
     ("hea", "HEAD", "头部"),
     ("heg", "HEADGEAR", "头饰"),
     ("eye", "EYEWEAR", "眼镜"),
@@ -383,16 +386,17 @@ fn look_summary(zh: bool, key: &str) -> String {
     let Some(look) = Look::parse(key) else {
         return key.to_owned();
     };
-    let words: Vec<String> = LOOK_SLOTS
-        .iter()
-        .filter_map(|(slot, _)| {
+    let woman = look.is_woman().then(|| text(zh, "woman").to_owned());
+    let words: Vec<String> = woman
+        .into_iter()
+        .chain(LOOK_SLOTS.iter().filter_map(|(slot, _)| {
             let item = look.item(slot)?;
             Some(if item.ends_with(&format!("_{NONE}")) {
                 format!("{}{}", text(zh, "without"), text(zh, slot))
             } else {
                 item_caption(item)
             })
-        })
+        }))
         .collect();
     let summary = words.join(" · ");
     if summary.chars().count() > 30 {
@@ -432,6 +436,8 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
         text(zh, "character"),
     ));
     const X: f32 = -107.0;
+    const ROWS_Y: f32 = 96.0;
+    const ROW_H: f32 = 24.0;
     for (index, key) in ["task_force", "shadow_company", "ffa"]
         .into_iter()
         .enumerate()
@@ -488,15 +494,64 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
             side: side.to_owned(),
             items: Vec::new(),
         });
+        // Who wears it: a man or a woman, who have their own items.
+        let mut name = label(
+            "appearance/slot/gen",
+            X + 12.0,
+            ROWS_Y + 2.0,
+            130.0,
+            20.0,
+            0.28,
+            text(zh, "gen"),
+        );
+        name.style.fore_color = [1.0, 1.0, 1.0, 0.6];
+        widgets.push(name);
+        for (index, (key, woman)) in [("man", false), ("woman", true)].into_iter().enumerate() {
+            let x = X + 150.0 + index as f32 * 154.0;
+            if base.is_woman() == woman {
+                widgets.push(tinted_panel(
+                    &format!("appearance/slot/gen/{key}/on"),
+                    x,
+                    ROWS_Y,
+                    150.0,
+                    20.0,
+                    [TEAL[0], TEAL[1], TEAL[2], 0.6],
+                ));
+            }
+            let picked = base.worn_by(woman, |look, slot, item| {
+                menu_items(slot, look).is_some_and(|items| items.iter().any(|kept| kept == item))
+            });
+            let mut choice = button(
+                &format!("appearance/slot/gen/{key}"),
+                x,
+                ROWS_Y,
+                150.0,
+                20.0,
+                text(zh, key),
+                vec![
+                    ScreenCmd::PlaySound("mouse_click".into()),
+                    ScreenCmd::Emit(UiIntent::CacAppearancePick(if picked.items.is_empty() {
+                        String::new()
+                    } else {
+                        picked.key()
+                    })),
+                ],
+            );
+            choice.style.font_enum = 3;
+            choice.style.text_scale = 0.28;
+            choice.style.text_align_x = 8.0;
+            choice.style.background = "popup_button_selection_bar_short".into();
+            widgets.push(choice);
+        }
         for (row, (slot, _)) in LOOK_SLOTS.iter().enumerate() {
-            let y = 98.0 + row as f32 * 26.0;
+            let y = ROWS_Y + (row + 1) as f32 * ROW_H;
             // DEFAULT, NONE for a slot that may be empty, then the items.
             let mut choices: Vec<Option<String>> = vec![None];
             if OPTIONAL.contains(slot) {
                 choices.push(Some(format!("{slot}_{NONE}")));
             }
             choices.extend(
-                menu_items(slot, side)
+                menu_items(slot, &base)
                     .unwrap_or_default()
                     .into_iter()
                     .map(Some),
@@ -570,7 +625,7 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
         let mut reset = button(
             "appearance/reset",
             X + 12.0,
-            98.0 + LOOK_SLOTS.len() as f32 * 26.0 + 8.0,
+            ROWS_Y + (LOOK_SLOTS.len() + 1) as f32 * ROW_H + 6.0,
             260.0,
             20.0,
             text(zh, "reset"),
@@ -590,7 +645,7 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
             .into_iter()
             .filter(|key| Look::parse(key).is_some_and(|kept| kept.side == side))
             .collect();
-        let y = 98.0 + LOOK_SLOTS.len() as f32 * 26.0 + 8.0;
+        let y = ROWS_Y + (LOOK_SLOTS.len() + 1) as f32 * ROW_H + 6.0;
         let state = if look.is_none() {
             "-"
         } else if favourites.iter().any(|kept| kept == current) {
@@ -615,7 +670,7 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
         keep.style.text_align_x = 8.0;
         keep.help = Some("Keep this look in FAVORITES, or let it go.".into());
         widgets.push(keep);
-        let y = y + 26.0;
+        let y = y + ROW_H;
         let mut name = label(
             "appearance/favourites/name",
             X + 12.0,
@@ -749,9 +804,9 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
         16.0,
         0.22,
         &if look.is_none() {
-            format!("{} · {}", text(zh, "team_soldier"), text(zh, "next_map"))
+            format!("{} · {}", text(zh, "team_soldier"), text(zh, "in_match"))
         } else {
-            text(zh, "next_map").to_owned()
+            text(zh, "in_match").to_owned()
         },
     );
     note.style.fore_color = [1.0, 1.0, 1.0, 0.55];
@@ -778,5 +833,334 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
         focus_overrides: Vec::new(),
         on_open: Vec::new(),
         on_back: vec![ScreenCmd::Back],
+    }
+}
+
+/// The map picker's tabs in this edition: CoD Online's multiplayer maps,
+/// its Zombies maps, then the player's own Sandbox maps, those with maps.
+pub(super) fn map_tabs(counts: &[usize]) -> Vec<usize> {
+    [
+        SandboxCategory::CodOnline,
+        SandboxCategory::Zombies,
+        SandboxCategory::Sandbox,
+    ]
+    .into_iter()
+    .filter_map(|wanted| MAP_TABS.iter().position(|(tab, _, _)| *tab == wanted))
+    .filter(|&index| counts[index] > 0)
+    .collect()
+}
+
+/// The shared menus' text in Chinese, by their English (any case) or their
+/// localize key. A caption `NAME: VALUE` is looked up in two parts.
+const SHARED_TEXT: [(&str, &str); 92] = [
+    ("@MENU_START_GAME_CAPS", "开始游戏"),
+    ("@MENU_GAME_SETUP_CAPS", "游戏设置"),
+    ("@MENU_CREATE_A_CLASS_CAPS", "武器改装"),
+    ("@MENU_CHOOSE_MAP_CAP", "选择地图"),
+    ("@MENU_VOTE_TO_SKIP_CAPS", "投票跳过"),
+    ("CHOOSE MAP", "选择地图"),
+    ("CHARACTER", "人物"),
+    ("BACK", "返回"),
+    ("BACK - ESC", "返回 - ESC"),
+    ("BACK · ESC", "返回 · ESC"),
+    ("PRIVATE LOBBY", "私人房间"),
+    ("PUBLIC LOBBY", "公开房间"),
+    ("CREATE A CLASS", "武器改装"),
+    ("CHOOSE CLASS", "选择职业"),
+    ("CHANGE SKIN", "更换外观"),
+    ("CHANGE TEAM", "更换阵营"),
+    ("MUTE PLAYERS", "屏蔽玩家"),
+    ("LEAVE GAME", "离开游戏"),
+    ("LEAVE GAME?", "离开游戏？"),
+    ("QUIT?", "退出游戏？"),
+    ("YES", "是"),
+    ("NO", "否"),
+    ("ON", "开"),
+    ("OFF", "关"),
+    ("OPTIONS", "游戏设定"),
+    ("VIDEO", "视频"),
+    ("AUDIO", "音频"),
+    ("KEYBOARD", "键盘"),
+    ("MOUSE", "鼠标"),
+    ("CONTROLLER", "手柄"),
+    ("GAME", "游戏"),
+    ("HUD", "界面"),
+    ("CROSSHAIR", "准星"),
+    ("RESOLUTION", "分辨率"),
+    ("FULL SCREEN", "全屏"),
+    ("VSYNC", "垂直同步"),
+    ("RENDER SCALE", "渲染比例"),
+    ("FIELD OF VIEW", "视野"),
+    ("GRAPHICS QUALITY", "画面质量"),
+    ("GAME MODE", "游戏模式"),
+    ("CHOOSE GAME MODE", "选择游戏模式"),
+    ("FREE FOR ALL", "个人战"),
+    ("FREE-FOR-ALL", "个人战"),
+    ("TEAM DEATHMATCH", "团队竞技"),
+    ("SEARCH AND DESTROY", "爆破模式"),
+    ("DOMINATION", "占领模式"),
+    ("DEMOLITION", "拆弹模式"),
+    ("SABOTAGE", "破坏模式"),
+    ("GUN GAME", "枪械游戏"),
+    ("SANDBOX", "沙盒"),
+    ("BOTS", "电脑玩家"),
+    ("BOT DIFFICULTY", "电脑难度"),
+    ("RECRUIT", "新兵"),
+    ("REGULAR", "普通"),
+    ("HARDENED", "困难"),
+    ("VETERAN", "老兵"),
+    ("BOT MODELS", "电脑外观"),
+    ("MORE BOT OPTIONS", "更多电脑选项"),
+    ("BOT OPTIONS", "电脑选项"),
+    ("BOT TEAMS", "电脑阵营"),
+    ("YOUR TEAM", "你的阵营"),
+    ("AUTO", "自动"),
+    ("BALANCED", "平衡"),
+    ("ALL ENEMIES", "全部为敌"),
+    ("ALL FRIENDLY", "全部为友"),
+    ("SCORE LIMIT", "分数上限"),
+    ("TIME LIMIT", "时间上限"),
+    ("DEFAULT", "默认"),
+    ("CUSTOM", "自定义"),
+    ("UNLIMITED", "无限"),
+    ("MULTIPLAYER", "多人竞技"),
+    ("ZOMBIES", "僵尸模式"),
+    ("NO PICTURE", "无图片"),
+    ("PICK A MAP", "选择一张地图"),
+    ("< PREV", "< 上一页"),
+    ("NEXT >", "下一页 >"),
+    ("PLAY", "开始游戏"),
+    ("RENAME", "重命名"),
+    ("COPY CLASS", "复制职业"),
+    ("PASTE CLASS", "粘贴职业"),
+    ("RESET TO DEFAULT", "恢复默认"),
+    ("PLAYER", "我的游戏生涯"),
+    ("NAME", "名称"),
+    ("CLAN TAG", "战队标签"),
+    ("LEVEL", "等级"),
+    ("PRESTIGE", "转生"),
+    ("NONE", "无"),
+    ("CALLING CARD", "名片"),
+    ("EMBLEM", "徽章"),
+    ("RANDOM CARD", "随机名片"),
+    ("AS OTHER PLAYERS SEE YOU", "其他玩家看到的你"),
+    ("CHANGE NOW (RESPAWN)", "立即更换（重生）"),
+];
+
+fn shared_chinese(english: &str) -> Option<String> {
+    let find = |part: &str| {
+        SHARED_TEXT
+            .iter()
+            .find(|(en, _)| en.eq_ignore_ascii_case(part))
+            .map(|(_, zh)| (*zh).to_owned())
+    };
+    if let Some(found) = find(english) {
+        return Some(found);
+    }
+    if let Some(players) = english.strip_suffix(" PLAYERS") {
+        return Some(format!("{players} 名玩家"));
+    }
+    if let Some((group, maps)) = english
+        .strip_suffix(" MAPS")
+        .and_then(|rest| rest.split_once("  -  "))
+    {
+        return Some(format!("{}  -  {maps} 张地图", find(group)?));
+    }
+    let (name, value) = english.split_once(": ")?;
+    let value = find(value).unwrap_or_else(|| value.to_owned());
+    Some(format!("{}: {value}", find(name)?))
+}
+
+/// The left column's text edge, and the column itself.
+const COLUMN_TEXT: f32 = 11.0;
+const COLUMN_X: f32 = -107.0;
+const COLUMN_W: f32 = 280.0;
+/// Behind popups: near black, with CoD Online's blue in it.
+const PLATE: [f32; 4] = [0.02, 0.05, 0.065, 0.97];
+
+/// Gives a menu jmod's editions share CoD Online's look: the main menu's
+/// dark column with a teal edge, captions reading from the left, a teal rule
+/// under the title and dark popups. Only looks and places change, so every
+/// row still does what it does in jmod.
+pub(super) fn dress(screen: &mut Screen, host: &Host<'_>) {
+    if screen.id == "main" {
+        return;
+    }
+    let id = screen.id.clone();
+    let column = matches!(
+        id.as_str(),
+        "game_lobby" | "class_setup" | "options" | "options_multi" | "ingame_options" | "ingame_class"
+    );
+    let popup = screen
+        .widgets
+        .iter()
+        .find(|widget| {
+            widget.id == format!("{id}/plate") || (widget.id == format!("{id}/panel") && !widget.focusable)
+        })
+        .map(|widget| widget.rect);
+    // Pickers keep their middle column; the rest start at the left column.
+    let picker = screen
+        .widgets
+        .iter()
+        .any(|widget| widget.id == format!("{id}/title") && widget.rect.x == 40.0);
+    let left = if picker { 40.0 } else { COLUMN_X + COLUMN_TEXT };
+
+    let mut rule = None;
+    for widget in &mut screen.widgets {
+        let align_left = |widget: &mut Widget, inset: f32| {
+            widget.style.text_align_mode &= !3;
+            widget.style.text_align_x = inset;
+        };
+        let right_aligned = widget.style.text_align_mode & 3 == 2;
+        let name = widget.id.rsplit('/').next().unwrap_or_default().to_owned();
+        if name == "plate" && widget.id == format!("{id}/plate") || name == "panel" && popup.is_some() {
+            widget.style.fore_color = PLATE;
+        } else if name == "title_band" {
+            widget.style.fore_color = [TEAL[0], TEAL[1], TEAL[2], 0.6];
+        } else if name == "band" {
+            // The class pickers' band across the screen.
+            widget.style.fore_color = PLATE;
+        } else if name == "left_fade" {
+            widget.style.fore_color[3] = 0.0;
+        } else if name == "menu_rule" {
+            widget.style.fore_color[3] = 0.0;
+        } else if widget.style.font_enum == 9 && right_aligned && name != "member_count" && !widget.focusable {
+            // Titles.
+            if let Some(popup) = popup {
+                widget.rect.x = popup.x;
+                widget.rect.w = popup.w;
+                align_left(widget, 12.0);
+            } else {
+                align_left(widget, 0.0);
+                if widget.rect.x < 200.0 {
+                    widget.rect.x = left;
+                    widget.rect.w = 400.0;
+                    rule = Some(widget.rect.y + 24.0);
+                }
+            }
+        } else if matches!(
+            widget.style.background.as_str(),
+            "menu_button_selection_bar" | "popup_button_selection_bar"
+        ) && right_aligned
+        {
+            // Rows.
+            if let Some(popup) = popup {
+                widget.rect.x = popup.x + 4.0;
+                widget.rect.w = popup.w - 8.0;
+                align_left(widget, 12.0);
+            } else if widget.rect.x >= 300.0 {
+                widget.style.text_align_x = -8.0;
+            } else if column {
+                widget.rect.x = COLUMN_X;
+                widget.rect.w = COLUMN_W;
+                align_left(widget, COLUMN_TEXT);
+            } else {
+                align_left(widget, 8.0);
+                if name == "back" {
+                    widget.rect.x = left;
+                    widget.rect.w = 120.0;
+                }
+            }
+        } else if widget.style.background == "popup_button_selection_bar_short" && widget.rect.x == LIST_X
+            || widget.id.contains("/crumb/")
+        {
+            // The class pickers' rows, under the column's.
+            widget.style.text_align_x = COLUMN_TEXT;
+        } else if name == "back" && popup.is_none() {
+            widget.rect.x = left;
+            align_left(widget, 0.0);
+        } else if column && widget.rect.x > -90.0 && widget.rect.x + widget.rect.w <= 215.0 && name != "team" {
+            // The column's notes, pictures and captions.
+            widget.rect.x = left;
+            align_left(widget, if right_aligned { 6.0 } else { widget.style.text_align_x });
+            if widget.rect.w >= 148.0 {
+                widget.rect.w = COLUMN_W - 2.0 * COLUMN_TEXT;
+            }
+        }
+        match widget.id.as_str() {
+            "game_lobby/context_help" => widget.style.text_align_x = 0.0,
+            "game_lobby/map_preview" => widget.rect.h = 145.0,
+            "game_lobby/mode_strip" | "game_lobby/mode" => widget.rect.y = 369.0,
+            "game_lobby/vote_status" => widget.rect.y = 222.0,
+            "game_lobby/appearance" => {
+                widget.style.text_key = text(false, "character").into();
+            }
+            _ => {}
+        }
+        // The picked map's gold plate and name.
+        if picker && widget.style.fore_color == [0.95, 0.75, 0.2, 0.9] {
+            widget.style.fore_color = [0.4, 0.78, 0.84, 1.0];
+        } else if picker && widget.style.fore_color == [1.0, 0.85, 0.4, 1.0] {
+            widget.style.fore_color = [0.6, 0.93, 1.0, 1.0];
+        }
+    }
+
+    // What sits under everything but the backdrop.
+    let first = screen
+        .widgets
+        .iter()
+        .position(|widget| {
+            !["/background", "/background_shade", "/dim"].iter().any(|end| widget.id.ends_with(end))
+                && !["/theme_art_", "/cloud_", "/glow_"].iter().any(|part| widget.id.contains(part))
+        })
+        .unwrap_or(screen.widgets.len());
+    let mut under = Vec::new();
+    if column {
+        under.push(tinted_panel(&format!("{id}/column"), COLUMN_X, 0.0, COLUMN_W, 480.0, [0.0, 0.0, 0.0, 0.45]));
+        under.push(tinted_panel(&format!("{id}/column_edge"), COLUMN_X, 0.0, 3.0, 480.0, TEAL));
+    }
+    if id == "quit_confirm" {
+        under.push(tinted_panel(&format!("{id}/plate"), 150.0, 176.0, 340.0, 98.0, PLATE));
+        under.push(tinted_panel(&format!("{id}/edge"), 150.0, 176.0, 3.0, 98.0, TEAL));
+    }
+    if let Some(y) = rule {
+        let width = if column {
+            COLUMN_W - 2.0 * COLUMN_TEXT
+        } else if picker {
+            560.0
+        } else {
+            832.0
+        };
+        under.push(tinted_panel(&format!("{id}/title_rule"), left, y, width, 2.0, TEAL));
+    }
+    if id == "game_lobby" {
+        under.push(tinted_panel(&format!("{id}/players_rule"), 432.0, 60.0, 252.0, 2.0, TEAL));
+    }
+    let wide = screen.widgets.last().map(|widget| widget.style.canvas);
+    for widget in &mut under {
+        widget.style.canvas = wide.unwrap_or_default();
+    }
+    screen.widgets.splice(first..first, under);
+    if let Some(popup) = popup {
+        let mut edge = tinted_panel(&format!("{id}/edge"), popup.x, popup.y, 3.0, popup.h, TEAL);
+        edge.rect.horz_align = popup.horz_align;
+        edge.rect.vert_align = popup.vert_align;
+        screen.widgets.push(edge);
+    }
+
+    if chinese(host) {
+        for widget in &mut screen.widgets {
+            if widget.id.contains("/member/") || widget.id.ends_with("/footer_name") {
+                continue;
+            }
+            if let Some(zh) = shared_chinese(&widget.style.text_key) {
+                widget.style.text_key = zh;
+            }
+            match &mut widget.content {
+                Content::Cycler { label, value, .. } => {
+                    for part in [label, value] {
+                        if let Some(zh) = shared_chinese(part) {
+                            *part = zh;
+                        }
+                    }
+                }
+                Content::Slider { label, .. } => {
+                    if let Some(zh) = shared_chinese(label) {
+                        *label = zh;
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 }

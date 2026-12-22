@@ -415,7 +415,7 @@ fn cod4_has_zone_named(cod4_main: &Path, zone_ff: &Path) -> bool {
 
 fn requested_color_map_slots(catalog: &MaterialDefinitions) -> Vec<ImageRequest> {
     let mut requested = vec![None; catalog.images.len()];
-    for material in &catalog.materials {
+    for material in catalog.materials.iter().filter(|material| !material.deferred) {
         let alpha_test = catalog
             .agreed_alpha_test_cutoff(material)
             .is_some_and(|cutoff| cutoff.is_some());
@@ -1579,6 +1579,8 @@ pub fn decode_map_preview(
     for stem in [
         format!("loadscreen_{map_name}"),
         format!("preview_{map_name}"),
+        // CoD Online names some pictures after another map.
+        asset_transport::codol::map_picture(map_name),
     ] {
         match index.decode(&stem).map(expand_top_level) {
             Some(Ok(image)) => return Ok(Some(image)),

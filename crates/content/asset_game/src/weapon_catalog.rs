@@ -6958,12 +6958,25 @@ impl WeaponRegistry {
         bodies: &asset_model::BodyMeshCatalog,
         xanims: &crate::XAnimCatalog,
     ) -> FpvAssemblyCensus {
+        self.reresolve_fpv_hands_worn(fpv, bodies, xanims, None, None)
+    }
+
+    /// [`Self::reresolve_fpv_hands`] with the arms of a worn Sandbox body
+    /// (see [`WeaponBuild::resolve_fpv_hands_worn`]).
+    pub fn reresolve_fpv_hands_worn(
+        &mut self,
+        fpv: &crate::FpvMeshCatalog,
+        bodies: &asset_model::BodyMeshCatalog,
+        xanims: &crate::XAnimCatalog,
+        worn: Option<&str>,
+        worn_ns: Option<crate::AssetNamespace>,
+    ) -> FpvAssemblyCensus {
         let mut build = WeaponBuild {
             registry: std::mem::take(self),
             combat_slots: Vec::new(),
             family_tables: Vec::new(),
         };
-        build.resolve_fpv_hands(fpv, bodies);
+        build.resolve_fpv_hands_worn(fpv, bodies, worn, worn_ns);
         let census = build.resolve_fpv_assemblies(fpv, xanims);
         *self = build.registry;
         census

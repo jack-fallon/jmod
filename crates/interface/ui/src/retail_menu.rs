@@ -107,8 +107,11 @@ pub(crate) fn spawn_retail_shell(
                 "MPUI_{}",
                 identity.zone.trim_start_matches("mp_").to_uppercase()
             );
+            let codol = diag::edition::is_cod_online()
+                .then(|| assets::level_title(&format!("codol:{}", identity.zone.trim_start_matches("codol:"))))
+                .flatten();
             match_info.map = assets::sandbox::layout::sandbox_map_name(&identity.zone)
-                .map_or_else(|| loc.text(&key).unwrap_or(&identity.zone).to_owned(), |name| {
+                .map_or_else(|| codol.as_deref().or_else(|| loc.text(&key)).unwrap_or(&identity.zone).to_owned(), |name| {
                     name.replace('_', " ").to_uppercase()
                 });
             let icons = paint.team_settings.as_deref().map(|icons| icons.0.clone());

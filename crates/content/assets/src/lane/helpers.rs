@@ -139,18 +139,17 @@ impl CodolDonorModels {
         }
     }
 
-    /// The materials the looks registered so far need on `map`, apart from
-    /// those the donor's own models bring.
+    /// The wardrobe's materials for `map`: those the looks registered so far
+    /// need, and the rest deferred, for looks put on during the match.
     pub(crate) fn look_materials(&self, map: &std::path::Path) -> Option<MaterialCatalog> {
         let wardrobe = self.wardrobe.as_ref()?;
         let stem = map.file_stem().and_then(|s| s.to_str()).unwrap_or("");
         let environment = crate::codol_characters::map_environment(stem);
         let names = crate::codol_characters::look_material_names(wardrobe, environment);
-        if names.is_empty() {
-            return None;
-        }
         let mut out = (*self.wardrobe_materials).clone();
-        out.retain_materials(|material| names.contains(material.name.as_str()));
+        for material in &mut out.materials {
+            material.deferred = !names.contains(material.name.as_str());
+        }
         Some(out)
     }
 

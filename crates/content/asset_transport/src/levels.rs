@@ -168,8 +168,11 @@ fn base_candidates(stem: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-/// `MW3: SURVIVAL - DOME`, `BO1: MOON`.
+/// `MW3: SURVIVAL - DOME`, `BO1: MOON`; every CoD Online map has a title.
 pub fn level_title(key: &str) -> Option<String> {
+    if let Some(zone) = key.strip_prefix("codol:") {
+        return Some(crate::codol::map_title(zone));
+    }
     level_kind(key)?;
     let (game, stem) = key.split_once(':')?;
     let label = game_label(game);
@@ -191,6 +194,9 @@ pub fn level_title(key: &str) -> Option<String> {
 /// material key; a Spec Ops mission shows its level's. Most campaign levels
 /// open with a movie instead and have none.
 pub fn level_picture(key: &str) -> Option<String> {
+    if let Some(zone) = key.strip_prefix("codol:") {
+        return Some(format!("codol:material/{}", crate::codol::map_picture(zone)));
+    }
     level_kind(key)?;
     let (game, stem) = key.split_once(':')?;
     let image = match (game, stem) {
@@ -317,6 +323,21 @@ pub fn mission_entity_text(zone: &[u8]) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cod_online_maps_have_titles_and_pictures() {
+        assert_eq!(level_title("codol:mp_backlot_sh").as_deref(), Some("BACKLOT"));
+        assert_eq!(level_title("codol:mp_terminal_cls").as_deref(), Some("TERMINAL"));
+        assert_eq!(level_title("codol:zm_theater_sh").as_deref(), Some("KINO DER TOTEN"));
+        assert_eq!(
+            level_picture("codol:mp_rust_long").as_deref(),
+            Some("codol:material/loadscreen_mp_rust")
+        );
+        assert_eq!(
+            level_picture("codol:mp_dome").as_deref(),
+            Some("codol:material/loadscreen_mp_dome")
+        );
+    }
 
     #[test]
     fn levels_are_named_by_kind_and_title() {

@@ -1358,6 +1358,7 @@ fn native_material_seed(
         textures: Vec::new(),
         constants: Vec::new(),
         zone: asset_core::ZoneOwner::from_zone_path(path),
+        deferred: false,
     });
     Ok(seed)
 }

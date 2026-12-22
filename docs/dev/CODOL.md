@@ -543,8 +543,19 @@ every CoD Online gun was silent.
     - The default soldiers' rig now follows the vest's family too
       (Shadow Company: IOTV), a class without that family's rig wearing
       the base one (`bar_baseshield`).
-  - Open: no female or zombie
-    characters; a look picked mid-match waits for the next map; looks are men's only.
+  - Women (2026-12-22): the SOLDIER row picks MAN or WOMAN. A woman's look
+    starts with the pseudo item `gen_f` (`codol:tf:gen_f,hea_eve,...`) and
+    is built from the parts tagged `f`, first-person arms included.
+  - New looks during a match (2026-12-22): a map load joins the whole
+    wardrobe's materials to the map, those no look uses marked `deferred`
+    (their images are not decoded). When a pick has stood for a moment,
+    `prepare/scene/look_change.rs` has a worker build the body and arms
+    (`assets::codol_looks`), bind them to the installed materials and decode
+    their images, then swaps them in; the log says `look change: ...` with
+    the number of unbound materials, which should be 0. Prepared team kits
+    carry over (`PreparedRemoteKits::carry_to`). The held gun is hidden
+    while its hands are prepared again (about half a second).
+  - Open: no zombie characters.
 - **Chinese or English (2026-12-20):** the main menu's top-right button
   switches language (`GameSettings::codol_chinese`, saved as
   `codol_language=zh|en`). The Chinese labels follow CoD Online's own menu
@@ -575,18 +586,19 @@ every CoD Online gun was silent.
    parts, and Create-a-Class offers their parts as attachments (see "Gun
    parts and attachments"); a part's attachment record now applies (see
    "What parts do"), under-barrel launchers and shotguns included. Open:
-   sway/kick/damage ranges, the heartbeat sensor;
-   world (third-person) parts, world guns and the RPG's rocket are
-   unchecked; one-piece guns borrowed MW2's hide lists, which
+   sway/kick/damage ranges; one-piece guns borrowed MW2's hide lists, which
    are now used only with `JMOD_CODOL_ONE_PIECE_GUNS=1`.
 4. **Sounds:** map sounds play; gun sounds play CoD Online's own aliases
    (`JMOD_AUDIO_TRACE=1` shows `codol:weap_ak47_fire_plr`).
 6. **mp_rust:** CoD Online's own Rust is `mp_rust_long`; the 165-asset
    `mp_rust.ff` shows MW2's Rust.
 5. **Menus:** the main menu has CoD Online's look (see "Main menu").
-   Open: the 3D lobby room behind it, map pictures in the pickers (they
-   show "no picture"), Spec Ops missions and Zombies rules, the other
-   screens (lobby, class, options) in its style.
+   The pickers show CoD Online's own loading pictures and map names
+   (`asset_transport::codol::{map_title, map_picture}`), and the shared
+   screens (lobby, map picker, game setup, class, options, pause) take its
+   look and Chinese text from `screens/cod_online.rs::dress`. Open: Spec
+   Ops missions and Zombies rules; a few maps (`zm_theater_sh`, most
+   `coop_*`) have no picture. The lobby stays 2D.
 
 ## Sources and licence
 

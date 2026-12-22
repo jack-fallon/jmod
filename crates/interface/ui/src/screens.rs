@@ -64,6 +64,14 @@ impl<'a> Host<'a> {
 }
 
 pub fn lookup(id: &str, host: Host<'_>) -> Option<Screen> {
+    let mut screen = lookup_plain(id, host)?;
+    if diag::edition::is_cod_online() {
+        cod_online::dress(&mut screen, &host);
+    }
+    Some(screen)
+}
+
+fn lookup_plain(id: &str, host: Host<'_>) -> Option<Screen> {
     let fw = diag::edition::is_future_warfare();
     match id {
         // Future Warfare has its own main menu and local-match setup; jmod's
@@ -1424,6 +1432,8 @@ pub(crate) enum SandboxCategory {
     Nx1,
     /// NX1's campaign levels, without their level scripts.
     Nx1Campaign,
+    /// CoD Online's multiplayer maps (its own edition only).
+    CodOnline,
     Other,
 }
 
@@ -1461,7 +1471,7 @@ const SANDBOX_CATEGORIES: [(SandboxCategory, &str, &str); 13] = [
 
 /// The map picker's tabs, in order: label, and whether the tab shows greyed
 /// when it has no maps (a game that is not installed) rather than hidden.
-pub(crate) const MAP_TABS: [(SandboxCategory, &str, bool); 13] = [
+pub(crate) const MAP_TABS: [(SandboxCategory, &str, bool); 14] = [
     (SandboxCategory::Sandbox, "SANDBOX", false),
     (SandboxCategory::Multiplayer, "MW2", true),
     (SandboxCategory::Cod4, "COD4", true),
@@ -1475,6 +1485,7 @@ pub(crate) const MAP_TABS: [(SandboxCategory, &str, bool); 13] = [
     (SandboxCategory::SpecOps, "SPEC OPS", false),
     (SandboxCategory::Nx1, "NX1", false),
     (SandboxCategory::Nx1Campaign, "NX1 SP", false),
+    (SandboxCategory::CodOnline, "MULTIPLAYER", false),
     (SandboxCategory::Other, "OTHER", false),
 ];
 
@@ -1504,6 +1515,8 @@ fn sandbox_category_of_map(map: &str) -> SandboxCategory {
     }
     match map.split_once(':') {
         Some(("sandbox", _)) => SandboxCategory::Sandbox,
+        Some(("codol", zone)) if zone.starts_with("zm_") => SandboxCategory::Zombies,
+        Some(("codol", _)) => SandboxCategory::CodOnline,
         Some(("iw4", zone)) if IW4_BASE_MAPS.contains(&zone) || IW4_DLC_MAPS.contains(&zone) => {
             SandboxCategory::Multiplayer
         }

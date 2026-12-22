@@ -22,6 +22,67 @@ pub const MAIN_DIR: &str = "main";
 /// to the end); mac-launcher/launcher.m keeps the same list.
 pub const UNREADABLE_MP_MAPS: &[&str] = &[];
 
+/// Maps whose zone name isn't their title. The `_sh`, `_cls` endings mark
+/// CoD Online's own versions and are dropped from the rest.
+const MAP_TITLES: [(&str, &str); 22] = [
+    ("mp_abandon_sh", "CARNIVAL"),
+    ("mp_abandon_sh_mk", "CARNIVAL (MK)"),
+    ("mp_cargoship_sh", "WET WORK"),
+    ("mp_crash_tropical", "TROPICAL CRASH"),
+    ("mp_cross_fire", "CROSSFIRE"),
+    ("mp_estate_tropical", "TROPICAL ESTATE"),
+    ("mp_fav_tropical", "TROPICAL FAVELA"),
+    ("mp_firingrange", "FIRING RANGE"),
+    ("mp_italy_sh", "PIAZZA"),
+    ("mp_mogadishu_sh", "BAKAARA"),
+    ("mp_nightshift_sh", "SKIDROW"),
+    ("mp_nuked", "NUKETOWN"),
+    ("mp_qadeem_sh", "OASIS"),
+    ("mp_rust_long", "RUST (LONG)"),
+    ("mp_sd_jardin", "JARDIN"),
+    ("mp_shipment_long", "SHIPMENT (LONG)"),
+    ("mp_subbase_sh", "SUB BASE"),
+    ("zm_asylum_sh", "VERRUCKT"),
+    ("zm_factory_sh", "DER RIESE"),
+    ("zm_prototype_sh", "NACHT DER UNTOTEN"),
+    ("zm_sumpf_sh", "SHI NO NUMA"),
+    ("zm_theater_sh", "KINO DER TOTEN"),
+];
+
+/// Maps whose loading picture is named after another map, as their
+/// `<map>_load` zones have it.
+const MAP_PICTURES: [(&str, &str); 7] = [
+    ("mp_cross_fire", "mp_crossfire"),
+    ("mp_district", "mp_district_hh"),
+    ("mp_killhouse_sh", "mp_killhouse"),
+    ("mp_rust_long", "mp_rust"),
+    ("mp_sd_jardin", "mp_jardin"),
+    ("mp_shipment_long", "mp_shipment"),
+    ("mp_showdown", "mp_showdown_hh"),
+];
+
+/// A map's title in capitals (`mp_backlot_sh`: BACKLOT).
+pub fn map_title(zone: &str) -> String {
+    if let Some((_, title)) = MAP_TITLES.iter().find(|(name, _)| *name == zone) {
+        return (*title).to_owned();
+    }
+    zone.trim_start_matches("mp_")
+        .trim_start_matches("zm_")
+        .trim_end_matches("_sh")
+        .trim_end_matches("_cls")
+        .replace('_', " ")
+        .to_ascii_uppercase()
+}
+
+/// The image a map's loading screen shows, in the install's packs.
+pub fn map_picture(zone: &str) -> String {
+    let name = MAP_PICTURES
+        .iter()
+        .find(|(name, _)| *name == zone)
+        .map_or(zone, |(_, picture)| picture);
+    format!("loadscreen_{name}")
+}
+
 /// The keys of one install's client.
 pub struct CodolKeys {
     pub zone: fastfile_codol::ZoneKey,

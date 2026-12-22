@@ -148,7 +148,7 @@ impl PreparedXModelWalkCensus {
 }
 
 #[derive(Clone, Debug, Default, Resource)]
-pub struct PreparedXAnims(pub XAnimCatalog);
+pub struct PreparedXAnims(pub std::sync::Arc<XAnimCatalog>);
 
 #[derive(Clone, Debug, Default, Resource)]
 pub struct PreparedDestructibleDeath(pub Vec<DestructibleDeathRow>);

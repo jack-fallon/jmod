@@ -276,6 +276,20 @@ impl std::ops::Deref for FpvMeshBuild {
 }
 
 impl FpvMeshBuild {
+    /// `catalog` open to additions again (a look put on during a match):
+    /// the models it holds keep their places.
+    pub fn reopen(catalog: FpvMeshCatalog) -> Self {
+        Self {
+            catalog,
+            ..Self::default()
+        }
+    }
+
+    /// Adds a finished entry.
+    pub fn insert_bound(&mut self, entry: FpvMeshEntry) {
+        self.retain(entry.key(), entry);
+    }
+
     pub fn publish(self) -> FpvMeshCatalog {
         static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let mut catalog = self.catalog;

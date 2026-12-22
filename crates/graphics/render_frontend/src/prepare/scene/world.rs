@@ -1115,6 +1115,11 @@ pub fn world_scene_from_draw(
         &global_materials,
         &world_materials,
     );
+    // CoD Online: where a look put on during the match finds its materials.
+    assets::codol_looks::note_installed(
+        runtime_material_catalog.generation_id.0,
+        &global_materials,
+    );
     let asset_ref = assets::AssetRefDumpCensus::from_catalog(&global_materials);
 
     let exact_material_images = global_materials
@@ -1170,6 +1175,7 @@ pub fn world_scene_from_draw(
         let slots: BTreeSet<usize> = global_materials
             .materials
             .iter()
+            .filter(|material| !material.deferred)
             .flat_map(|material| material.textures.iter())
             .filter_map(|texture| texture.image)
             .collect();
@@ -1213,6 +1219,7 @@ pub fn world_scene_from_draw(
         let mut bound: BTreeSet<usize> = global_materials
             .materials
             .iter()
+            .filter(|material| !material.deferred)
             .flat_map(|material| material.textures.iter())
             .filter_map(|texture| texture.image)
             .collect();

@@ -3,6 +3,7 @@ pub mod cell_frustum_cmds;
 pub mod cull;
 pub mod frustum;
 pub mod gfx_scene;
+pub(crate) mod look_change;
 pub mod model_lighting_atlas;
 pub mod model_lighting_cache;
 pub mod quality;

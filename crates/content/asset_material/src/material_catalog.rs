@@ -429,6 +429,10 @@ pub struct AuthoredMaterial {
     pub constants: Vec<MaterialConstant>,
 
     pub zone: crate::asset_graph::ZoneOwner,
+
+    /// Nothing on the map uses it yet: a load leaves the images only such
+    /// materials name undecoded, and they are filled in when something does.
+    pub deferred: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -708,9 +712,12 @@ impl MaterialCatalog {
         let canonical = incoming.name.clone();
         if let Some(index) = self.linkable_material_index(&incoming) {
             self.link_reused_materials = self.link_reused_materials.saturating_add(1);
+            // Used by the map after all: its images are decoded.
+            let deferred = self.materials[index].deferred && incoming.deferred;
             if AssetRef::incoming_owns_slot(&self.materials[index].name, &canonical) {
                 self.materials[index] = incoming;
             }
+            self.materials[index].deferred = deferred;
             index
         } else {
             let index = self.materials.len();
@@ -734,6 +741,7 @@ impl MaterialCatalog {
             && self.materials[index].name.is_real()
         {
             self.link_reused_materials = self.link_reused_materials.saturating_add(1);
+            self.materials[index].deferred &= incoming.deferred;
             index
         } else {
             self.link_material(incoming)
@@ -1737,6 +1745,7 @@ impl MaterialCatalog {
             textures,
             constants,
             zone: self.capture_zone,
+            deferred: false,
         }))
     }
 
@@ -2755,6 +2764,7 @@ impl MaterialCatalog {
                 textures,
                 constants,
                 zone: self.capture_zone,
+                deferred: false,
             }),
         )
     }
@@ -3081,6 +3091,7 @@ impl MaterialCatalog {
             textures,
             constants,
             zone: self.capture_zone,
+            deferred: false,
         }))
     }
 
@@ -3979,6 +3990,7 @@ impl MaterialCatalog {
             textures,
             constants,
             zone: self.capture_zone,
+            deferred: false,
         }))
     }
 
