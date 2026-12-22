@@ -92,7 +92,7 @@ fn lookup_plain(id: &str, host: Host<'_>) -> Option<Screen> {
         crate::player_profile::SCREEN => Some(player::player_menu(host)),
         crate::player_profile::CARDS => Some(player::card_picker(host)),
         crate::player_profile::EMBLEMS => Some(player::emblem_picker(host)),
-        crate::player_profile::PRESTIGES => Some(player::prestige_picker(host)),
+        crate::player_profile::PRESTIGES if !diag::edition::is_cod_online() => Some(player::prestige_picker(host)),
         "leave_game" => Some(leave_game()),
         "quit_confirm" => Some(quit_confirm()),
         CLASS_CHANGE_CONFIRM => Some(class_change_confirm()),

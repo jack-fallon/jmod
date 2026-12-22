@@ -50,9 +50,6 @@ pub const CODOL_RANKS: [&str; 22] = [
     "1stlt1", "capt1", "maj1", "ltcol1", "col1", "bgen1", "majgen1", "ltgen1", "gen1", "comm",
 ];
 
-/// CoD Online's prestige badges, `cardicon_prestige_1` to `_10`.
-pub const CODOL_PRESTIGES: i32 = 10;
-
 /// A CoD Online calling card's picture, by its place in [`CODOL_CARDS`].
 pub fn codol_card(index: u32) -> Option<String> {
     let name = CODOL_CARDS.get(index as usize)?;
@@ -65,12 +62,9 @@ pub fn codol_emblem(index: u32) -> Option<String> {
     Some(material("codol", &format!("pci_{name}_item_icon")))
 }
 
-/// CoD Online's icon for an MW2 rank icon name (`rank_pvt1`), or its
-/// prestige badge when `prestige` is 1 to 10.
-pub fn codol_rank_icon(mw2_icon: &str, prestige: i32) -> Option<String> {
-    if (1..=CODOL_PRESTIGES).contains(&prestige) {
-        return Some(material("codol", &format!("cardicon_prestige_{prestige}")));
-    }
+/// CoD Online's icon for an MW2 rank icon name (`rank_pvt1`). It has no
+/// prestige; the `cardicon_prestige_*` pictures in its files are leftovers.
+pub fn codol_rank_icon(mw2_icon: &str) -> Option<String> {
     let rank = mw2_icon.strip_prefix("rank_")?;
     let rank = if rank.starts_with("comm") { "comm" } else { rank };
     CODOL_RANKS
@@ -78,14 +72,13 @@ pub fn codol_rank_icon(mw2_icon: &str, prestige: i32) -> Option<String> {
         .then(|| material("codol", &format!("cardicon_rank_{rank}")))
 }
 
-/// Every card, emblem, rank and prestige picture CoD Online's player card
+/// Every card, emblem and rank picture CoD Online's player card
 /// draws, by IWD image name.
 fn codol_card_art() -> Vec<String> {
     let cards = CODOL_CARDS.iter().map(|name| format!("pcb_{name}_item_icon"));
     let emblems = CODOL_EMBLEMS.iter().map(|name| format!("pci_{name}_item_icon"));
     let ranks = CODOL_RANKS.iter().map(|name| format!("cardicon_rank_{name}"));
-    let prestiges = (1..=CODOL_PRESTIGES).map(|level| format!("cardicon_prestige_{level}"));
-    cards.chain(emblems).chain(ranks).chain(prestiges).collect()
+    cards.chain(emblems).chain(ranks).collect()
 }
 
 /// The images each game's theme draws, by IWD image name.

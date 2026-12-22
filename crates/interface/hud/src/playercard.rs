@@ -402,13 +402,12 @@ fn codol_card(catalog: &MenuCatalog, cache: &PlayerCardCache, slot: i32, cmds: &
         .string_table("mp/rankIconTable.csv")
         .map(|table| table.lookup_col(&data.rank.to_string(), 1).to_owned())
         .unwrap_or_default();
-    let level = frame::profile::prestige_parts(stored).map_or(0, |(_, level)| level);
     // The swaps name images by their IWD names, without the theme prefix.
     let iwd_name = |material: Option<String>| material.map(|name| name.trim_start_matches("theme_ui/codol/").to_owned());
     let swaps = [
         (mw2_card, iwd_name(art::CODOL_CARDS.get(data.title as usize).map(|n| format!("pcb_{n}_item_icon")))),
         (mw2_emblem, iwd_name(art::CODOL_EMBLEMS.get(data.icon as usize).map(|n| format!("pci_{n}_item_icon")))),
-        (mw2_rank, iwd_name(art::codol_rank_icon(&plain_rank, level))),
+        (mw2_rank, iwd_name(art::codol_rank_icon(&plain_rank))),
     ];
     let title_key = mw2_title_key.trim_start_matches('@');
     cmds.retain(|cmd| {

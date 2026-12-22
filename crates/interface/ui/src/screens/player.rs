@@ -78,13 +78,12 @@ pub(super) fn emblem_picture(menus: Option<&MenuCatalog>, row: u32) -> String {
 /// The rank icon a stored prestige shows: another game's badge from that
 /// game's files, else MW2's from `mp/rankIconTable.csv`.
 fn rank_icon(menus: Option<&MenuCatalog>, rank: i32, prestige: i32) -> String {
-    // CoD Online draws MW2's ranks and prestiges in its own art.
+    // CoD Online draws MW2's ranks in its own art.
     if diag::edition::is_cod_online() {
         let mw2 = menus
             .and_then(|menus| menus.string_table("mp/rankIconTable.csv"))
             .map_or("", |table| table.lookup_col(&rank.to_string(), 1));
-        let level = prestige_parts(prestige).map_or(0, |(_, level)| level);
-        return assets::menu_theme_art::codol_rank_icon(mw2, level).unwrap_or_default();
+        return assets::menu_theme_art::codol_rank_icon(mw2).unwrap_or_default();
     }
     if let Some((namespace, image)) = foreign_prestige_badge(prestige) {
         return format!("{namespace}:material/{image}");
@@ -192,9 +191,12 @@ pub(super) fn player_card(
 pub(super) fn player_menu(host: Host<'_>) -> Screen {
     let view = crate::player_profile::view();
     let profile = &view.profile;
+    // CoD Online has no prestige: the rows after it move up into its place.
+    let has_prestige = !diag::edition::is_cod_online();
+    let up = if has_prestige { 0.0 } else { 24.0 };
     let mut widgets = retail_lobby_background("player");
     widgets.push(retail_title("player/title", -47.0, 28.0, 240.0, "PLAYER"));
-    widgets.push(tinted_panel("player/list_bg", ROW_X, 62.0, ROW_W + 72.0, 200.0, [0.0, 0.0, 0.0, 0.4]));
+    widgets.push(tinted_panel("player/list_bg", ROW_X, 62.0, ROW_W + 72.0, 200.0 - up, [0.0, 0.0, 0.0, 0.4]));
 
     let typing = |field: Field| view.typing.as_ref().filter(|(f, _)| *f == field).map(|(_, text)| text.clone());
     let mut name = control("player/name", 70.0, &format!("NAME: {}", view.name), PlayerOp::Edit(Field::Name), "Your name in every match (15 characters). ENTER to keep it.");
@@ -212,28 +214,30 @@ pub(super) fn player_menu(host: Host<'_>) -> Screen {
     widgets.push(control("player/level", 118.0, &format!("LEVEL: {}", profile.rank + 1), PlayerOp::Rank(1), "Your level, 1 to 70 (LEFT / RIGHT to step)."));
     widgets.push(stepper("player/level_down", ROW_X + ROW_W + 8.0, 118.0, "<", PlayerOp::Rank(-1)));
     widgets.push(stepper("player/level_up", ROW_X + ROW_W + 40.0, 118.0, ">", PlayerOp::Rank(1)));
-    let prestige = match prestige_parts(profile.prestige) {
-        None => "PRESTIGE: NONE".to_owned(),
-        Some((0, level)) => format!("PRESTIGE: {level}"),
-        Some((style, level)) => format!("PRESTIGE: {} {level}", PRESTIGE_STYLES[style].game),
-    };
-    let mut prestige_row = control("player/prestige", 142.0, &prestige, PlayerOp::Prestige(1), if diag::edition::is_cod_online() { "Choose a prestige badge (LEFT / RIGHT to step)." } else { "Choose a prestige badge from MW2, COD4, WaW, MW3 or BO1 (LEFT / RIGHT steps through the chosen game's)." });
-    prestige_row.on_activate = vec![ScreenCmd::PlaySound("mouse_click".into()), ScreenCmd::Open(PRESTIGES.into())];
-    widgets.push(prestige_row);
-    widgets.push(stepper("player/prestige_down", ROW_X + ROW_W + 8.0, 142.0, "<", PlayerOp::Prestige(-1)));
-    widgets.push(stepper("player/prestige_up", ROW_X + ROW_W + 40.0, 142.0, ">", PlayerOp::Prestige(1)));
+    if has_prestige {
+        let prestige = match prestige_parts(profile.prestige) {
+            None => "PRESTIGE: NONE".to_owned(),
+            Some((0, level)) => format!("PRESTIGE: {level}"),
+            Some((style, level)) => format!("PRESTIGE: {} {level}", PRESTIGE_STYLES[style].game),
+        };
+        let mut prestige_row = control("player/prestige", 142.0, &prestige, PlayerOp::Prestige(1), "Choose a prestige badge from MW2, COD4, WaW, MW3 or BO1 (LEFT / RIGHT steps through the chosen game's).");
+        prestige_row.on_activate = vec![ScreenCmd::PlaySound("mouse_click".into()), ScreenCmd::Open(PRESTIGES.into())];
+        widgets.push(prestige_row);
+        widgets.push(stepper("player/prestige_down", ROW_X + ROW_W + 8.0, 142.0, "<", PlayerOp::Prestige(-1)));
+        widgets.push(stepper("player/prestige_up", ROW_X + ROW_W + 40.0, 142.0, ">", PlayerOp::Prestige(1)));
+    }
 
     let card_caption = match card_title(host.menus, host.loc, profile.title) {
         title if title.is_empty() => "CALLING CARD".to_owned(),
         title => format!("CALLING CARD: {}", title.to_ascii_uppercase()),
     };
-    let mut card = control("player/card", 166.0, &card_caption, PlayerOp::Page(0), "Choose the title and background of your calling card.");
+    let mut card = control("player/card", 166.0 - up, &card_caption, PlayerOp::Page(0), "Choose the title and background of your calling card.");
     card.on_activate = vec![ScreenCmd::PlaySound("mouse_click".into()), ScreenCmd::Open(CARDS.into())];
     widgets.push(card);
-    let mut emblem = control("player/emblem", 190.0, "EMBLEM", PlayerOp::Page(0), "Choose the emblem on your calling card.");
+    let mut emblem = control("player/emblem", 190.0 - up, "EMBLEM", PlayerOp::Page(0), "Choose the emblem on your calling card.");
     emblem.on_activate = vec![ScreenCmd::PlaySound("mouse_click".into()), ScreenCmd::Open(EMBLEMS.into())];
     widgets.push(emblem);
-    widgets.push(control("player/random", 230.0, "RANDOM CARD", PlayerOp::Randomize, "A random calling card, emblem, level and prestige."));
+    widgets.push(control("player/random", 230.0 - up, "RANDOM CARD", PlayerOp::Randomize, if has_prestige { "A random calling card, emblem, level and prestige." } else { "A random calling card, emblem and level." }));
 
     let mut heading = label("player/preview_heading", CARD_X, CARD_Y - 24.0, 300.0, 18.0, 0.26, "AS OTHER PLAYERS SEE YOU");
     heading.style.fore_color = [1.0, 1.0, 1.0, 0.6];
@@ -353,11 +357,9 @@ pub(super) fn prestige_picker(host: Host<'_>) -> Screen {
     if let Some(none) = widgets.last_mut() {
         none.rect.w = 120.0;
     }
-    // CoD Online has one set of badges.
-    let styles = if diag::edition::is_cod_online() { 1 } else { PRESTIGE_STYLES.len() };
-    for (style, entry) in PRESTIGE_STYLES.iter().enumerate().take(styles) {
+    for (style, entry) in PRESTIGE_STYLES.iter().enumerate() {
         let y = 96.0 + style as f32 * (size + 18.0);
-        let caption = if diag::edition::is_cod_online() { "" } else { entry.game };
+        let caption = entry.game;
         let mut game = label(&format!("player_prestige/{style}/game"), ROW_X, y + 12.0, 60.0, 18.0, 0.28, caption);
         game.style.fore_color = [1.0, 1.0, 1.0, 0.75];
         widgets.push(game);
@@ -370,17 +372,13 @@ pub(super) fn prestige_picker(host: Host<'_>) -> Screen {
             }
             widgets.push(tinted_panel(&format!("{id}/bg"), x, y, size, size, [0.0, 0.0, 0.0, 0.45]));
             let mut pick = button(&id, x, y, size, size, " ", vec![ScreenCmd::PlaySound("mouse_click".into()), ScreenCmd::Emit(intent(PlayerOp::PickPrestige(stored)))]);
-            pick.help = Some(format!("{caption} prestige {level}").trim_start().to_owned());
+            pick.help = Some(format!("{caption} prestige {level}"));
             widgets.push(pick);
             // MW2's own badges by the same level the rank table draws.
             widgets.push(image(&format!("{id}/picture"), x + 2.0, y + 2.0, size - 4.0, size - 4.0, &rank_icon(host.menus, 69, stored)));
         }
     }
-    let note_text = if diag::edition::is_cod_online() {
-        "Shown on the scoreboard and over your head."
-    } else {
-        "Shown on the scoreboard and over your head; MW2's kill cards show the MW2 badge of the same number."
-    };
+    let note_text = "Shown on the scoreboard and over your head; MW2's kill cards show the MW2 badge of the same number.";
     let mut note = label("player_prestige/note", ROW_X, 400.0, 600.0, 18.0, 0.22, note_text);
     note.style.fore_color = [1.0, 1.0, 1.0, 0.55];
     widgets.push(note);

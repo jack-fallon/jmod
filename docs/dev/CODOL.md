@@ -450,8 +450,7 @@ every CoD Online gun was silent.
   first, a launcher last); Random draws from them too.
 - **Only CoD Online's things everywhere (2026-12-20):**
   - Player card: the calling cards (35 `pcb_*_item_icon`), emblems (27
-    `pci_*_item_icon`), rank icons (`cardicon_rank_*`) and the 10 prestige
-    badges (`cardicon_prestige_N`) are CoD Online's own, read from the IWDs
+    `pci_*_item_icon`), and rank icons (`cardicon_rank_*`) are CoD Online's own, read from the IWDs
     (`menu_theme_art::CODOL_*`, `codol_card`, `codol_emblem`,
     `codol_rank_icon`). CoD Online has no card title table, so cards carry
     no title. The kill card in a match swaps MW2's pictures the same way
@@ -617,7 +616,8 @@ every CoD Online gun was silent.
   files and borrow an older model. Lock-on launchers (Stinger, Javelin) are
   left out of every list until jmod has lock-on (`codol_needs_lock_on`).
 - **Prestige:** CoD Online has none. Its ten `cardicon_prestige_N` pictures
-  are leftovers (seven of MW2's size, three newer medals).
+  are leftovers (seven of MW2's size, three newer medals), so this edition
+  has no Prestige row and its bots wear no badges.
 - **Check a map headless:** `cargo run --release -p assets --example codol_match -- <install> <map>`
   (or `--mw2-dir <mw2 zone.ff>` for the MW2 version), which prints the
   world/collision/spawn report and traces down from three spawns.
