@@ -28,6 +28,8 @@ pub struct MatchLoadRequest {
     pub zone: String,
     pub zone_ff: Result<PathBuf, String>,
     pub common_mp: Result<PathBuf, String>,
+    /// The Spec Ops mission zone layered on `zone_ff`: its player starts.
+    pub mission: Option<PathBuf>,
     pub progress: LoadProgress,
 }
 
@@ -128,6 +130,7 @@ fn start_match_load(
         })
         .cloned();
     let common_mp = request.common_mp.clone();
+    let mission = request.mission.clone();
     let progress = request.progress.clone();
     let request_id = request.request_id;
     let load_key = request.load_key;
@@ -223,6 +226,20 @@ fn start_match_load(
             MatchLoadOutcome::Ready(prepared) => prepared,
             MatchLoadOutcome::Canceled => return Ok(None),
         };
+        let mut attach_map = attach_map;
+        if let Some(mission) = &mission {
+            // A mission without starts of its own keeps the level's.
+            let starts = mission_starts(mission, attach_map.clip.as_deref());
+            if !starts.is_empty() {
+                attach_map.prepared_map.spawns = starts;
+            }
+        } else if let Some((origin, yaw)) =
+            asset_transport::chosen_level_start(&requested_zone_name(&zone))
+            && let Some(clip) = attach_map.clip.as_deref()
+            && let Some(starts) = asset_world::chosen_start(clip, origin, yaw)
+        {
+            attach_map.prepared_map.spawns = starts;
+        }
         let prepared = match (sandbox_name, map) {
             (Some(name), Some(map)) => sandbox::build_map(attach_map, name, map),
             (_, edits) => {
@@ -283,7 +300,10 @@ fn approve_map_load(
             continue;
         }
         let games = crate::GamesRoot(identity.games_root.clone());
-        let found = crate::find_zone_file(&games, &request.zone);
+        // A Spec Ops mission adds entities to another level's zone: that
+        // level loads, under its own name, with the mission's starts.
+        let (level, mission) = asset_transport::level_and_mission(&games, &request.zone);
+        let found = crate::find_zone_file(&games, &level);
         let zone = found
             .as_ref()
             .map(|zone| zone.zone_name.clone())
@@ -317,9 +337,29 @@ fn approve_map_load(
             zone,
             zone_ff,
             common_mp,
+            mission,
             progress,
         });
     }
+}
+
+/// The player starts the Spec Ops mission in `zone_ff` places on its level.
+pub(crate) fn mission_starts(
+    zone_ff: &std::path::Path,
+    clip: Option<&asset_world::ClipCollision>,
+) -> Vec<asset_world::SpawnPoint> {
+    let starts = crate::zone::open_zone_shared(zone_ff)
+        .map_err(|error| error.to_string())
+        .and_then(|image| {
+            let text = asset_transport::mission_entity_text(&image.bytes).ok_or("no entity text")?;
+            Ok(asset_world::level_start_spawns(text, clip))
+        })
+        .unwrap_or_else(|error| {
+            diag::warn!(World, "spec ops mission {}: {error}", zone_ff.display());
+            Vec::new()
+        });
+    diag::info!(World, "spec ops mission {}: {} starts of its own", zone_ff.display(), starts.len());
+    starts
 }
 
 /// The name each loaded zone was asked for by (`mp_crash_tropical` ←

@@ -598,7 +598,7 @@ pub fn produce_top_pair_command_context(
     produce_leftover_iw5_code_consts(sources, view_origin);
     let Some(frame_fog) = fog else {
         produce_no_fog(sources);
-        super::t5_fog::produce_t6_none(sources);
+        super::t5_fog::produce_none(sources);
         return Ok(());
     };
     super::t5_fog::produce(sources, frame_fog, view_origin.z, fog_enabled);
@@ -844,6 +844,12 @@ pub fn produce_leftover_t5_wind_shader_constants(sources: &mut RuntimeCodeSource
 }
 
 pub fn produce_leftover_t5_custom_wind_constants(sources: &mut RuntimeCodeSources) {
+    for index in assets::T5_CODE_AT_REST {
+        sources.set_constant_rows(
+            assets::LEFTOVER_T5_CODE_BASE + index,
+            &[float4_bits([0.0, 0.0, 0.0, 0.0])],
+        );
+    }
     sources.set_constant_rows(
         CODE_LEFTOVER_T5_CUSTOMWIND_CENTER,
         &[float4_bits([0.0, 0.0, 0.0, 0.0])],

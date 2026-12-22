@@ -2169,6 +2169,18 @@ impl DrawRefusalCensus {
         if !self.on {
             return;
         }
+        if std::env::var_os("JMOD_REFUSAL_LOG").is_some()
+            && let GpuSubmitRefusal::TextureBind(texture) = cause
+        {
+            static SEEN: std::sync::Mutex<BTreeSet<String>> = std::sync::Mutex::new(BTreeSet::new());
+            let texture = format!("{texture:?}");
+            if let Ok(mut seen) = SEEN.lock()
+                && seen.len() < 64
+                && seen.insert(texture.clone())
+            {
+                diag::info!(World, "draw refusal: texture {texture}");
+            }
+        }
         *self
             .submit
             .entry((

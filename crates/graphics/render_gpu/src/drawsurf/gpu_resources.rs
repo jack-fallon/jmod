@@ -13,7 +13,7 @@ use d3d9_state::{
 };
 use render_frame::{SurfaceLightmapId, SurfaceReflectionProbeId, SurfaceSamplerInputs};
 use render_material::{
-    ExecutablePassView, MaterialGenerationId, RuntimeImageId, SamplerSource,
+    ExecutablePassView, MaterialGenerationId, RuntimeImageId, SamplerBinding, SamplerSource,
     SamplerTextureDimension,
 };
 
@@ -1247,6 +1247,24 @@ impl RuntimeProgramPortGpuExt for AdmittedExactPort {
                             UploadedTextureIdentity::ReflectionProbe(id),
                         )
                     }
+                    // A surface baked without a lightmap (MW3's campaign seas)
+                    // is fully lit by the sun, in neutral ambient light.
+                    SamplerSource::SurfacePrimaryLightmap if surface.primary_lightmap.is_none() => {
+                        builtin_lightmap(uploaded, images, "$white", binding).ok_or(
+                            TextureBindRefusal::SurfacePrimaryLightmapMissing {
+                                register: binding.register,
+                            },
+                        )?
+                    }
+                    SamplerSource::SurfaceSecondaryLightmap | SamplerSource::SurfaceSecondaryBLightmap
+                        if surface.secondary_lightmap.is_none() =>
+                    {
+                        builtin_lightmap(uploaded, images, "$gray", binding).ok_or(
+                            TextureBindRefusal::SurfaceSecondaryLightmapMissing {
+                                register: binding.register,
+                            },
+                        )?
+                    }
                     SamplerSource::SurfacePrimaryLightmap => {
                         let id = surface.primary_lightmap.ok_or(
                             TextureBindRefusal::SurfacePrimaryLightmapMissing {
@@ -1304,6 +1322,19 @@ impl RuntimeProgramPortGpuExt for AdmittedExactPort {
             })
             .collect()
     }
+}
+
+/// A built-in flat image standing in for a lightmap page.
+fn builtin_lightmap(
+    uploaded: &RuntimeUploadedImageRegistry,
+    images: &RuntimeImageHandles,
+    name: &str,
+    binding: &SamplerBinding,
+) -> Option<(TextureView, u8, UploadedTextureIdentity)> {
+    let index = images.material_names.iter().position(|image| image.ends_with(name))?;
+    let id = RuntimeImageId(index as u32);
+    let view = take_uploaded_material(uploaded, id, binding.register, binding.dimension).ok()?;
+    Some((view, 0x62, UploadedTextureIdentity::Material(id)))
 }
 
 fn packed_material_texture(

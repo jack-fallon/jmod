@@ -1,0 +1,352 @@
+//! The campaign, zombies and Spec Ops levels of every supported game, by the
+//! names players know them by. Sandbox loads them as worlds to walk around
+//! in: their level scripts never run.
+
+use crate::discover::{GamesRoot, find_zone_file_version, game_files, split_zone_key, zone_version};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LevelKind {
+    Campaign,
+    Zombies,
+    SpecOps,
+}
+
+use LevelKind::{Campaign, SpecOps, Zombies};
+
+/// Game prefix, zone, kind and title, in the order they are listed.
+// WaW's Black Cats (`pby_fly`) is left out: it is open sea under a plane that
+// only its script builds, with no floor to stand on.
+const LEVELS: &[(&str, &str, LevelKind, &str)] = &[
+    ("iw3", "killhouse", Campaign, "F.N.G."),
+    ("iw3", "cargoship", Campaign, "CREW EXPENDABLE"),
+    ("iw3", "coup", Campaign, "THE COUP"),
+    ("iw3", "blackout", Campaign, "BLACKOUT"),
+    ("iw3", "armada", Campaign, "CHARLIE DON'T SURF"),
+    ("iw3", "bog_a", Campaign, "THE BOG"),
+    ("iw3", "hunted", Campaign, "HUNTED"),
+    ("iw3", "ac130", Campaign, "DEATH FROM ABOVE"),
+    ("iw3", "bog_b", Campaign, "WAR PIG"),
+    ("iw3", "airlift", Campaign, "SHOCK AND AWE"),
+    ("iw3", "aftermath", Campaign, "AFTERMATH"),
+    ("iw3", "village_assault", Campaign, "SAFEHOUSE"),
+    ("iw3", "scoutsniper", Campaign, "ALL GHILLIED UP"),
+    ("iw3", "sniperescape", Campaign, "ONE SHOT, ONE KILL"),
+    ("iw3", "village_defend", Campaign, "HEAT"),
+    ("iw3", "ambush", Campaign, "THE SINS OF THE FATHER"),
+    ("iw3", "icbm", Campaign, "ULTIMATUM"),
+    ("iw3", "launchfacility_a", Campaign, "ALL IN"),
+    ("iw3", "launchfacility_b", Campaign, "NO FIGHTING IN THE WAR ROOM"),
+    ("iw3", "jeepride", Campaign, "GAME OVER"),
+    ("iw3", "airplane", Campaign, "MILE HIGH CLUB"),
+    ("t4", "mak", Campaign, "SEMPER FI"),
+    ("t4", "pel1", Campaign, "LITTLE RESISTANCE"),
+    ("t4", "pel2", Campaign, "HARD LANDING"),
+    ("t4", "sniper", Campaign, "VENDETTA"),
+    ("t4", "see1", Campaign, "THEIR LAND, THEIR BLOOD"),
+    ("t4", "pel1a", Campaign, "BURN 'EM OUT"),
+    ("t4", "pel1b", Campaign, "RELENTLESS"),
+    ("t4", "see2", Campaign, "BLOOD AND IRON"),
+    ("t4", "ber1", Campaign, "RING OF STEEL"),
+    ("t4", "ber2", Campaign, "EVICTION"),
+    ("t4", "oki2", Campaign, "BLOWTORCH & CORKSCREW"),
+    ("t4", "oki3", Campaign, "BREAKING POINT"),
+    ("t4", "ber3", Campaign, "HEART OF THE REICH"),
+    ("t4", "ber3b", Campaign, "DOWNFALL"),
+    ("iw4", "trainer", Campaign, "S.S.D.D."),
+    ("iw4", "roadkill", Campaign, "TEAM PLAYER"),
+    ("iw4", "cliffhanger", Campaign, "CLIFFHANGER"),
+    ("iw4", "airport", Campaign, "NO RUSSIAN"),
+    ("iw4", "favela", Campaign, "TAKEDOWN"),
+    ("iw4", "invasion", Campaign, "WOLVERINES!"),
+    ("iw4", "favela_escape", Campaign, "THE HORNET'S NEST"),
+    ("iw4", "arcadia", Campaign, "EXODUS"),
+    ("iw4", "oilrig", Campaign, "THE ONLY EASY DAY"),
+    ("iw4", "gulag", Campaign, "THE GULAG"),
+    ("iw4", "dcburning", Campaign, "OF THEIR OWN ACCORD"),
+    ("iw4", "contingency", Campaign, "CONTINGENCY"),
+    ("iw4", "dcemp", Campaign, "SECOND SUN"),
+    ("iw4", "dc_whitehouse", Campaign, "WHISKEY HOTEL"),
+    ("iw4", "estate", Campaign, "LOOSE ENDS"),
+    ("iw4", "boneyard", Campaign, "ENEMY OF MY ENEMY"),
+    ("iw4", "af_caves", Campaign, "JUST LIKE OLD TIMES"),
+    ("iw4", "af_chase", Campaign, "ENDGAME"),
+    ("iw4", "ending", Campaign, "MUSEUM"),
+    ("iw4", "so_ghillies", SpecOps, "CHERNOBYL"),
+    ("iw4", "so_bridge", SpecOps, "BRIDGE"),
+    ("iw4", "co_hunted", SpecOps, "HUNTED"),
+    ("t5", "vorkuta", Campaign, "VORKUTA"),
+    ("t5", "cuba", Campaign, "OPERATION 40"),
+    ("t5", "pentagon", Campaign, "U.S.D.D."),
+    ("t5", "flashpoint", Campaign, "EXECUTIVE ORDER"),
+    ("t5", "khe_sanh", Campaign, "S.O.G."),
+    ("t5", "hue_city", Campaign, "THE DEFECTOR"),
+    ("t5", "kowloon", Campaign, "NUMBERS"),
+    ("t5", "fullahead", Campaign, "PROJECT NOVA"),
+    ("t5", "creek_1", Campaign, "VICTOR CHARLIE"),
+    ("t5", "river", Campaign, "CRASH SITE"),
+    ("t5", "wmd_sr71", Campaign, "WMD: BLACKBIRD"),
+    ("t5", "wmd", Campaign, "WMD"),
+    ("t5", "pow", Campaign, "PAYBACK"),
+    ("t5", "rebirth", Campaign, "REBIRTH"),
+    ("t5", "int_escape", Campaign, "REVELATIONS"),
+    ("t5", "underwaterbase", Campaign, "REDEMPTION"),
+    ("iw5", "intro", Campaign, "PERSONA NON GRATA"),
+    ("iw5", "ny_manhattan", Campaign, "BLACK TUESDAY"),
+    ("iw5", "ny_harbor", Campaign, "HUNTER KILLER"),
+    ("iw5", "hijack", Campaign, "TURBULENCE"),
+    ("iw5", "warlord", Campaign, "BACK ON THE GRID"),
+    ("iw5", "london", Campaign, "MIND THE GAP"),
+    ("iw5", "innocent", Campaign, "DAVIS FAMILY VACATION"),
+    ("iw5", "hamburg", Campaign, "GOALPOST"),
+    ("iw5", "payback", Campaign, "RETURN TO SENDER"),
+    ("iw5", "paris_a", Campaign, "BAG AND DRAG"),
+    ("iw5", "paris_b", Campaign, "BAG AND DRAG: CATACOMBS"),
+    ("iw5", "paris_ac130", Campaign, "IRON LADY"),
+    ("iw5", "prague", Campaign, "EYE OF THE STORM"),
+    ("iw5", "prague_escape", Campaign, "BLOOD BROTHERS"),
+    ("iw5", "castle", Campaign, "STRONGHOLD"),
+    ("iw5", "berlin", Campaign, "SCORCHED EARTH"),
+    ("iw5", "rescue_2", Campaign, "DOWN THE RABBIT HOLE"),
+    ("iw5", "dubai", Campaign, "DUST TO DUST"),
+    ("iw5", "so_deltacamp", SpecOps, "DELTA CAMP"),
+    ("iw5", "dam_specops", SpecOps, "DAM"),
+    ("iw5", "dubai_specops", SpecOps, "DUBAI"),
+    ("t4", "nazi_zombie_prototype", Zombies, "NACHT DER UNTOTEN"),
+    ("t4", "nazi_zombie_asylum", Zombies, "VERRUCKT"),
+    ("t4", "nazi_zombie_sumpf", Zombies, "SHI NO NUMA"),
+    ("t4", "nazi_zombie_factory", Zombies, "DER RIESE"),
+    ("t5", "zombie_theater", Zombies, "KINO DER TOTEN"),
+    ("t5", "zombie_pentagon", Zombies, "FIVE"),
+    ("t5", "zombietron", Zombies, "DEAD OPS ARCADE"),
+    ("t5", "zombie_cosmodrome", Zombies, "ASCENSION"),
+    ("t5", "zombie_coast", Zombies, "CALL OF THE DEAD"),
+    ("t5", "zombie_temple", Zombies, "SHANGRI-LA"),
+    ("t5", "zombie_moon", Zombies, "MOON"),
+    ("t5", "zombie_cod5_prototype", Zombies, "NACHT DER UNTOTEN"),
+    ("t5", "zombie_cod5_asylum", Zombies, "VERRUCKT"),
+    ("t5", "zombie_cod5_sumpf", Zombies, "SHI NO NUMA"),
+    ("t5", "zombie_cod5_factory", Zombies, "DER RIESE"),
+];
+
+/// The game a level's key names, as a short label.
+fn game_label(game: &str) -> &'static str {
+    match game {
+        "iw3" => "COD4",
+        "t4" => "WAW",
+        "iw4" => "MW2",
+        "t5" => "BO1",
+        "iw5" => "MW3",
+        _ => "",
+    }
+}
+
+/// The level a map key (`t5:zombie_moon`, `iw5:so_rescue_hijack`) names;
+/// `None` for multiplayer maps and unknown zones.
+pub fn level_kind(key: &str) -> Option<LevelKind> {
+    let (game, stem) = key.split_once(':')?;
+    let known = LEVELS.iter().find(|(g, s, _, _)| *g == game && *s == stem);
+    known.map(|(_, _, kind, _)| *kind).or_else(|| {
+        (matches!(game, "iw4" | "iw5") && stem.starts_with("so_")).then_some(SpecOps)
+    })
+}
+
+fn known_title(game: &str, stem: &str) -> Option<&'static str> {
+    LEVELS
+        .iter()
+        .find(|(g, s, _, _)| *g == game && *s == stem)
+        .map(|(_, _, _, title)| *title)
+}
+
+/// The zones a Spec Ops mission name could be layered on, longest first:
+/// `so_killspree_paris_a` gives `killspree_paris_a`, `paris_a`, `a`.
+fn base_candidates(stem: &str) -> impl Iterator<Item = &str> {
+    let rest = stem.strip_prefix("so_").unwrap_or("");
+    std::iter::successors((!rest.is_empty()).then_some(rest), |rest| {
+        rest.split_once('_').map(|(_, tail)| tail)
+    })
+}
+
+/// `MW3: SURVIVAL - DOME`, `BO1: MOON`.
+pub fn level_title(key: &str) -> Option<String> {
+    level_kind(key)?;
+    let (game, stem) = key.split_once(':')?;
+    let label = game_label(game);
+    if let Some(title) = known_title(game, stem) {
+        return Some(format!("{label}: {title}"));
+    }
+    let plain = |text: &str| text.trim_start_matches("mp_").replace('_', " ").to_ascii_uppercase();
+    let base = base_candidates(stem)
+        .find(|base| base.starts_with("mp_") || known_title(game, base).is_some());
+    let Some(base) = base else {
+        return Some(format!("{label}: {}", plain(stem.trim_start_matches("so_"))));
+    };
+    let mission = stem.trim_start_matches("so_").trim_end_matches(base);
+    let base_title = known_title(game, base).map_or_else(|| plain(base), str::to_owned);
+    Some(format!("{label}: {} - {base_title}", plain(mission.trim_end_matches('_'))))
+}
+
+/// The loading-screen picture a level's own game ships for it, as a UI
+/// material key; a Spec Ops mission shows its level's. Most campaign levels
+/// open with a movie instead and have none.
+pub fn level_picture(key: &str) -> Option<String> {
+    level_kind(key)?;
+    let (game, stem) = key.split_once(':')?;
+    let image = match (game, stem) {
+        ("t4", "mak") => "loadscreen_sp_makin".to_owned(),
+        ("t4", "nazi_zombie_prototype") => "loadscreen_zombie1".to_owned(),
+        ("t4", zone) => match zone.strip_prefix("nazi_") {
+            Some(zombies) => format!("loadscreen_{zombies}"),
+            None => format!("loadscreen_sp_{zone}"),
+        },
+        ("t5", "zombietron") => "loadscreen_zombie_deadops".to_owned(),
+        ("t5", zone) => format!("loadscreen_{}", zone.replace("_cod5_", "_")),
+        ("iw4" | "iw5", zone) if known_title(game, zone).is_none() => {
+            let base = base_candidates(zone)
+                .find(|base| base.starts_with("mp_") || known_title(game, base).is_some())?;
+            format!("preview_{base}")
+        }
+        (_, zone) => format!("loadscreen_{zone}"),
+    };
+    Some(format!("{game}:material/{image}"))
+}
+
+/// Where a level puts the player down when its own starts are of no use and
+/// nothing in it says so: origin and yaw. Scorched Earth opens on a strip of
+/// distant scenery with its own soldiers, ending at a drop; its street is
+/// where the `so_ied_berlin` mission starts.
+pub fn chosen_level_start(key: &str) -> Option<([f32; 3], f32)> {
+    match key {
+        "iw5:berlin" => Some(([-640.0, 3632.0, 1.0], 15.0)),
+        _ => None,
+    }
+}
+
+/// A Spec Ops mission that adds only entities to another level: that level's
+/// key and the mission's own zone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Mission {
+    base: String,
+    zone_ff: PathBuf,
+}
+
+/// What `iw5:so_rescue_hijack` is layered on, or `None` when `key` is a level
+/// of its own (`iw4:so_ghillies`) or no Spec Ops zone at all.
+fn mission(root: &GamesRoot, key: &str) -> Option<Mission> {
+    let (Some(game), stem) = split_zone_key(key) else {
+        return None;
+    };
+    if level_kind(key) != Some(SpecOps) || known_title(game.prefix(), stem).is_some() {
+        return None;
+    }
+    let version = zone_version(game);
+    let zone_ff = find_zone_file_version(root, stem, version).ok()?.path;
+    let base = base_candidates(stem)
+        .find(|base| find_zone_file_version(root, base, version).is_ok())?;
+    Some(Mission {
+        base: format!("{}:{base}", game.prefix()),
+        zone_ff,
+    })
+}
+
+/// The zone `key` loads as, and the Spec Ops mission zone layered on it.
+pub fn level_and_mission(root: &GamesRoot, key: &str) -> (String, Option<PathBuf>) {
+    match mission(root, key) {
+        Some(mission) => (mission.base, Some(mission.zone_ff)),
+        None => (key.to_owned(), None),
+    }
+}
+
+/// Every installed campaign, zombies and Spec Ops level, as map keys.
+pub fn list_levels(root: &GamesRoot) -> Vec<String> {
+    // CoD Online offers its own maps only.
+    if diag::edition::is_cod_online() {
+        return Vec::new();
+    }
+    let mut installed: BTreeMap<&'static str, BTreeSet<String>> = BTreeMap::new();
+    for path in game_files(&root.0).flatten() {
+        if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("ff")) {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()).map(str::to_ascii_lowercase)
+        else {
+            continue;
+        };
+        let mission = stem.starts_with("so_") && !stem.ends_with("_load");
+        if !mission
+            && !LEVELS.iter().any(|(_, level, _, _)| *level == stem)
+        {
+            continue;
+        }
+        if let Some(game) = crate::zone_game_for_path(&path) {
+            installed.entry(game.prefix()).or_default().insert(stem);
+        }
+    }
+    let has = |game: &str, stem: &str| installed.get(game).is_some_and(|zones| zones.contains(stem));
+    let mut levels: Vec<String> = LEVELS
+        .iter()
+        .filter(|(game, stem, _, _)| has(game, stem))
+        .map(|(game, stem, _, _)| format!("{game}:{stem}"))
+        .collect();
+    for game in ["iw4", "iw5"] {
+        for stem in installed.get(game).into_iter().flatten() {
+            // Survival plays on the multiplayer maps, which are listed already.
+            if stem.starts_with("so_")
+                && !stem.starts_with("so_survival_")
+                && known_title(game, stem).is_none()
+                && base_candidates(stem).any(|base| has(game, base))
+            {
+                levels.push(format!("{game}:{stem}"));
+            }
+        }
+    }
+    levels
+}
+
+/// The entity text a mission's inflated zone carries.
+pub fn mission_entity_text(zone: &[u8]) -> Option<&str> {
+    const WORLDSPAWN: &[u8] = b"\"worldspawn\"";
+    let at = zone.windows(WORLDSPAWN.len()).position(|bytes| bytes == WORLDSPAWN)?;
+    let text = |byte: &u8| matches!(byte, b'\n' | b'\r' | b'\t' | 0x20..=0x7e);
+    let start = zone[..at].iter().rposition(|byte| !text(byte)).map_or(0, |i| i + 1);
+    let end = zone[at..].iter().position(|byte| !text(byte)).map_or(zone.len(), |i| at + i);
+    std::str::from_utf8(&zone[start..end]).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn levels_are_named_by_kind_and_title() {
+        assert_eq!(level_kind("t5:zombie_moon"), Some(Zombies));
+        assert_eq!(level_kind("iw3:scoutsniper"), Some(Campaign));
+        assert_eq!(level_kind("iw5:so_rescue_hijack"), Some(SpecOps));
+        assert_eq!(level_kind("iw5:mp_dome"), None);
+        assert_eq!(level_kind("iw4:mp_favela"), None);
+        assert_eq!(level_title("iw3:scoutsniper").as_deref(), Some("COD4: ALL GHILLIED UP"));
+        assert_eq!(
+            level_title("iw5:so_survival_mp_dome").as_deref(),
+            Some("MW3: SURVIVAL - DOME")
+        );
+        assert_eq!(
+            level_title("iw5:so_killspree_paris_a").as_deref(),
+            Some("MW3: KILLSPREE - BAG AND DRAG")
+        );
+        assert_eq!(
+            level_title("iw4:so_crossing_so_bridge").as_deref(),
+            Some("MW2: CROSSING - BRIDGE")
+        );
+    }
+
+    #[test]
+    fn a_missions_text_is_cut_out_of_its_zone() {
+        let zone = b"\x01\x02\xff{\n\"classname\" \"worldspawn\"\n}\n{\n1668 \"x\"\n}\n\0\xffrest";
+        assert_eq!(
+            mission_entity_text(zone),
+            Some("{\n\"classname\" \"worldspawn\"\n}\n{\n1668 \"x\"\n}\n")
+        );
+        assert_eq!(mission_entity_text(b"nothing"), None);
+    }
+}

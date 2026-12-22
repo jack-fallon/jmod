@@ -3,6 +3,7 @@ pub mod codol;
 pub mod discover;
 pub mod ipak;
 pub mod iwd;
+mod levels;
 pub mod load_jobs;
 pub mod namespace_trees;
 pub mod nx1;
@@ -30,6 +31,7 @@ pub use iwd::{
     CodolModelFiles, IwdFile, IwdIndex, IwdSoundIndex, cached_iwd_dirs, game_main_for_zone, game_mains_by_root, game_mains_under,
     inflate_zlib, iwd_entry_reads, iwd_read_cost, read_iwd_named, read_text,
 };
+pub use levels::{LevelKind, chosen_level_start, level_and_mission, level_kind, level_picture, level_title, list_levels, mission_entity_text};
 pub use load_jobs::{CacheResult, Job, JobKind};
 pub use namespace_trees::{NamespaceSoundIwd, NamespaceTree, NamespaceTrees};
 pub use nx1::{

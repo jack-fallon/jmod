@@ -420,7 +420,7 @@ impl ZoneLane for Iw4Lane {
             stage.fail();
             report.push("no GfxWorld reached — nothing to draw".into());
             push_mapents_key_census(&mut report, &stream);
-            let dm_spawns = dm_spawn_points(&stream);
+            let dm_spawns = dm_spawn_points(&stream, clip.as_ref());
             drop(stream);
             let arena_bytes = memory.total_bytes();
             drop(memory);
@@ -648,7 +648,7 @@ impl ZoneLane for Iw4Lane {
                 let intermission_view = intermission_view(&stream);
                 let minimap_corners = minimap_corners(&stream);
                 let north_yaw = worldspawn_north_yaw(&stream);
-                let dm_spawns = dm_spawn_points(&stream);
+                let dm_spawns = dm_spawn_points(&stream, clip.as_ref());
                 push_mapents_key_census(&mut report, &stream);
                 drop(stream);
                 let arena_bytes = memory.total_bytes();
@@ -865,7 +865,7 @@ impl ZoneLane for Iw4Lane {
             }
             Err(e) => {
                 report.push(format!("world mesh: {e}"));
-                let dm_spawns = dm_spawn_points(&stream);
+                let dm_spawns = dm_spawn_points(&stream, clip.as_ref());
                 push_mapents_key_census(&mut report, &stream);
                 drop(stream);
                 let arena_bytes = memory.total_bytes();

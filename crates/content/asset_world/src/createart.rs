@@ -351,7 +351,11 @@ fn resolve_scalar(token: &str, assigns: &HashMap<String, f32>) -> Option<f32> {
 
 pub fn parse_set_vol_fog(source: &str) -> Option<ExpFog> {
     let stripped = strip_gsc_comments(source);
-    let assigns = parse_gsc_scalar_assigns(&stripped);
+    // A campaign level sets one fog after another through the same names
+    // (`start_dist = …`): the first call reads what stands before it.
+    let first = stripped.to_ascii_lowercase().find("setvolfog")?;
+    let mut assigns = parse_gsc_scalar_assigns(&stripped);
+    assigns.extend(parse_gsc_scalar_assigns(&stripped[..first]));
     let args = first_call_args(&stripped, "setVolFog")?;
     let scalar = |i: usize| args.get(i).and_then(|s| resolve_scalar(s, &assigns));
     if !matches!(args.len(), 8 | 18) {

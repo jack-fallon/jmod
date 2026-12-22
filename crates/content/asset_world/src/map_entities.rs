@@ -398,23 +398,23 @@ const MP_SPAWN_CLASSNAMES: &[&str] = &[
     "mp_ctf_spawn_axis_start",
 ];
 
-pub fn dm_spawn_points(s: &ZoneStream<'_>) -> Vec<SpawnPoint> {
-    match entity_string(s) {
-        Some(text) => dm_spawn_points_from_text(text),
-        None => Vec::new(),
-    }
+pub fn dm_spawn_points(s: &ZoneStream<'_>, clip: Option<&crate::ClipCollision>) -> Vec<SpawnPoint> {
+    entity_string(s).map_or_else(Vec::new, |text| dm_spawn_points_from_text(text, clip))
 }
 
 /// Spawn points from a map's entity text, standing in other spawns when it
 /// has none of the MP ones.
-pub fn dm_spawn_points_from_text(text: &str) -> Vec<SpawnPoint> {
+pub fn dm_spawn_points_from_text(
+    text: &str,
+    clip: Option<&crate::ClipCollision>,
+) -> Vec<SpawnPoint> {
     let spawns = parse_spawn_points(text, MP_SPAWN_CLASSNAMES);
     if !spawns.is_empty() {
         return spawns;
     }
     let custom = custom_mp_spawns(text);
     if custom.is_empty() {
-        stand_in_spawns(&parse_spawn_points(text, &["info_player_start"]))
+        level_start_spawns(text, clip)
     } else {
         stand_in_spawns(&custom)
     }
@@ -436,6 +436,185 @@ fn custom_mp_spawns(text: &str) -> Vec<SpawnPoint> {
 /// in for every spawn kind a mode looks for.
 pub fn player_start_spawns(text: &str) -> Vec<SpawnPoint> {
     stand_in_spawns(&parse_spawn_points(text, &["info_player_start"]))
+}
+
+/// The player hull a level start is tried with, and what stops it: what
+/// stops a player in Sandbox, which cuts player clip away.
+const START_HULL: ([f32; 3], [f32; 3]) = ([-15.0, -15.0, 0.0], [15.0, 15.0, 70.0]);
+const START_MASK: u32 = crate::MASK_PLAYER_SOLID & !0x1_0000;
+/// How far under a start its floor may be.
+const START_DROP: f32 = 256.0;
+/// A start with fewer open directions than this is a box, a vehicle or a wall.
+const START_OPEN_DIRECTIONS: usize = 2;
+const START_OPEN_DISTANCE: f32 = 96.0;
+/// Ground is tried in squares this wide, up to `START_ROOMY` of them. An
+/// authored start on less is a holding spot (Berlin's is a strip of its
+/// distant scenery) the level's script moves the player out of.
+const START_SQUARE: f32 = 64.0;
+pub const START_ROOMY: usize = 400;
+/// A start with none of a level's soldiers this near, when it has at least
+/// `START_CAST` of them, waits out in the distant scenery for a flight or a
+/// boat ride (Goalpost, Shock and Awe).
+const START_REMOTE: f32 = 5000.0;
+const START_CAST: usize = 20;
+/// How many stand-ins to look for when no authored start can be used.
+const START_STAND_INS: usize = 4;
+
+/// Where a campaign, zombies or Spec Ops level puts its player: the zombies
+/// maps' `initial_spawn_points`, then the player starts. A start can hang in
+/// a vehicle, a holding box or the void until the level's script moves the
+/// player, which Sandbox never runs; when `clip` shows none of them has a
+/// floor with room to walk, the nearest places the level stands its own
+/// people take over.
+pub fn level_start_spawns(text: &str, clip: Option<&crate::ClipCollision>) -> Vec<SpawnPoint> {
+    let point = |entity: &RawEntity<'_>| {
+        Some(SpawnPoint {
+            classname: entity.classname.unwrap_or("").to_owned(),
+            origin: entity.origin?,
+            angles: entity.angles.unwrap_or([0.0; 3]),
+            script_linkto: String::new(),
+            script_destructable_area: String::new(),
+        })
+    };
+    let mut zombies = Vec::new();
+    let mut players = Vec::new();
+    let mut people = Vec::new();
+    for entity in parse_entities(text) {
+        let classname = entity.classname.unwrap_or("");
+        let targetname = entity.targetname.unwrap_or("");
+        let group = if targetname == "initial_spawn_points" {
+            &mut zombies
+        } else if has_ascii_prefix(classname, "info_player_start") {
+            &mut players
+        } else if has_ascii_prefix(classname, "actor_")
+            || (has_ascii_prefix(classname, "script_")
+                && (has_ascii_prefix(targetname, "start_")
+                    || targetname.contains("player_respawn_point")))
+        {
+            &mut people
+        } else {
+            continue;
+        };
+        group.extend(point(&entity));
+    }
+    let Some(clip) = clip else {
+        zombies.extend(players);
+        return stand_in_spawns(&zombies);
+    };
+    // A zombies map's first room is small on purpose.
+    let first_room: Vec<_> = zombies.iter().filter_map(|start| walkable_start(clip, start)).collect();
+    if !first_room.is_empty() {
+        return stand_in_spawns(&first_room);
+    }
+    zombies.extend(players);
+    let starts = zombies;
+    let good: Vec<_> = starts.iter().filter_map(|start| walkable_start(clip, start)).collect();
+    let is_roomy = |start: &SpawnPoint| walk_area(clip, start.origin, START_ROOMY) >= START_ROOMY;
+    let distance = |a: &SpawnPoint, b: &SpawnPoint| {
+        (0..3).map(|axis| (a.origin[axis] - b.origin[axis]).powi(2)).sum::<f32>().sqrt()
+    };
+    let cast: Vec<_> = people.iter().filter(|p| has_ascii_prefix(&p.classname, "actor_")).collect();
+    let is_remote = |start: &SpawnPoint| {
+        cast.len() >= START_CAST && cast.iter().all(|actor| distance(actor, start) > START_REMOTE)
+    };
+    let roomy: Vec<_> =
+        good.iter().filter(|start| !is_remote(start) && is_roomy(start)).cloned().collect();
+    if !roomy.is_empty() {
+        return stand_in_spawns(&roomy);
+    }
+    if let Some(first) = starts.first() {
+        people.sort_by(|a, b| distance(a, first).total_cmp(&distance(b, first)));
+    }
+    let stand_ins: Vec<_> = people
+        .iter()
+        .filter_map(|person| walkable_start(clip, person))
+        .filter(is_roomy)
+        .take(START_STAND_INS)
+        .collect();
+    let best = [stand_ins, good, starts].into_iter().find(|spots| !spots.is_empty());
+    stand_in_spawns(&best.unwrap_or_default())
+}
+
+/// The player starts of a level whose own are of no use, at a spot chosen by
+/// hand; `None` when `origin` has no floor to stand on.
+pub fn chosen_start(clip: &crate::ClipCollision, origin: [f32; 3], yaw: f32) -> Option<Vec<SpawnPoint>> {
+    let start = SpawnPoint {
+        classname: String::new(),
+        origin,
+        angles: [0.0, yaw, 0.0],
+        script_linkto: String::new(),
+        script_destructable_area: String::new(),
+    };
+    walkable_start(clip, &start).map(|start| stand_in_spawns(&[start]))
+}
+
+/// How many `START_SQUARE` squares a player can walk to from `origin`, up to
+/// `limit`: over steps and down drops of a storey, never off an edge.
+pub fn walk_area(clip: &crate::ClipCollision, origin: [f32; 3], limit: usize) -> usize {
+    const STEP: f32 = 18.0;
+    const DROP: f32 = 128.0;
+    let sweep = |from: [f32; 3], to: [f32; 3]| {
+        clip.sweep_box(from, to, START_HULL.0, START_HULL.1, START_MASK)
+    };
+    let mut seen = std::collections::HashSet::from([(0i32, 0i32)]);
+    let mut open = std::collections::VecDeque::from([((0i32, 0i32), origin[2])]);
+    let mut squares = 0;
+    while let Some(((x, y), z)) = open.pop_front() {
+        squares += 1;
+        if squares >= limit {
+            break;
+        }
+        let at = |(x, y): (i32, i32), z: f32| {
+            [origin[0] + x as f32 * START_SQUARE, origin[1] + y as f32 * START_SQUARE, z]
+        };
+        for next in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+            if seen.contains(&next) {
+                continue;
+            }
+            let raised = at(next, z + STEP);
+            let across = sweep(at((x, y), z + STEP), raised);
+            if across.startsolid || across.fraction < 1.0 {
+                continue;
+            }
+            let down = sweep(raised, at(next, z - DROP));
+            if down.startsolid || down.fraction >= 1.0 || down.normal[2] < 0.7 {
+                continue;
+            }
+            seen.insert(next);
+            open.push_back((next, down.endpos[2] + 1.0));
+        }
+    }
+    squares
+}
+
+/// `start` set down on its floor, when there is one and room to walk off it.
+fn walkable_start(clip: &crate::ClipCollision, start: &SpawnPoint) -> Option<SpawnPoint> {
+    let sweep = |from: [f32; 3], to: [f32; 3]| {
+        clip.sweep_box(from, to, START_HULL.0, START_HULL.1, START_MASK)
+    };
+    let [x, y, z] = start.origin;
+    let floor = [24.0, 4.0]
+        .into_iter()
+        .map(|lift| sweep([x, y, z + lift], [x, y, z - START_DROP]))
+        .find(|hit| !hit.startsolid && hit.fraction < 1.0 && hit.normal[2] >= 0.7)?
+        .endpos;
+    let step = [floor[0], floor[1], floor[2] + 18.0];
+    let open = (0..8)
+        .filter(|turn| {
+            let (sin, cos) = (*turn as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+            let to = [
+                step[0] + cos * START_OPEN_DISTANCE,
+                step[1] + sin * START_OPEN_DISTANCE,
+                step[2],
+            ];
+            let hit = sweep(step, to);
+            !hit.startsolid && hit.fraction >= 1.0
+        })
+        .count();
+    (open >= START_OPEN_DIRECTIONS).then(|| SpawnPoint {
+        origin: [floor[0], floor[1], floor[2] + 1.0],
+        ..start.clone()
+    })
 }
 
 /// A map with none of the MP spawns a mode looks for (a single-player or
@@ -501,11 +680,19 @@ pub fn intermission_view_t5(s: &fastfile_t5::ZoneStream<'_>) -> Option<Intermiss
     parse_intermission_view(text)
 }
 
-pub fn dm_spawn_points_t5(s: &fastfile_t5::ZoneStream<'_>) -> Vec<SpawnPoint> {
+pub fn dm_spawn_points_t5(
+    s: &fastfile_t5::ZoneStream<'_>,
+    clip: Option<&crate::ClipCollision>,
+) -> Vec<SpawnPoint> {
     let Some(text) = entity_string_t5(s) else {
         return Vec::new();
     };
-    dm_spawn_points_treyarch(text)
+    let spawns = dm_spawn_points_treyarch(text);
+    if spawns.is_empty() {
+        level_start_spawns(text, clip)
+    } else {
+        spawns
+    }
 }
 
 /// Treyarch's spawn classnames (T5 and T6 entity strings): `mp_dem_*` for
@@ -532,11 +719,19 @@ pub fn script_model_placements_t5(s: &fastfile_t5::ZoneStream<'_>) -> Vec<Script
     script_model_placements_from_entity_text(text)
 }
 
-pub fn dm_spawn_points_iw5(s: &fastfile_iw5::ZoneStream<'_>) -> Vec<SpawnPoint> {
+pub fn dm_spawn_points_iw5(
+    s: &fastfile_iw5::ZoneStream<'_>,
+    clip: Option<&crate::ClipCollision>,
+) -> Vec<SpawnPoint> {
     let Some(text) = entity_string_iw5(s) else {
         return Vec::new();
     };
-    parse_spawn_points(text, MP_SPAWN_CLASSNAMES)
+    let spawns = parse_spawn_points(text, MP_SPAWN_CLASSNAMES);
+    if spawns.is_empty() {
+        level_start_spawns(text, clip)
+    } else {
+        spawns
+    }
 }
 
 pub fn intermission_view_iw5(s: &fastfile_iw5::ZoneStream<'_>) -> Option<IntermissionView> {

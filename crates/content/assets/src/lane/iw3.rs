@@ -1279,21 +1279,21 @@ fn give_waw_water_a_wave_map(materials: &mut crate::MaterialCatalog) {
     let image = materials.water_image();
     for i in needs {
         let material = &mut materials.materials[i];
-        // Dynamic water keeps `waterColor` at pure red, a parameter of its own
-        // shader rather than a colour; its surface colour is another constant.
-        // MW2's shader reads `waterColor`, so the lagoon drew red.
+        // Dynamic (ocean) water keeps masks for its own shader in `waterColor`
+        // and `waterGroundColor` (reds and greens); its surface colour is
+        // `waterSkyColor`. MW2's shader reads the first two as colours, so
+        // Makin's and the Black Cats' sea drew red.
+        const OCEAN_BUMP_HASH: u32 = 0x2d1a_2bf4;
         const WATER_COLOR_HASH: u32 = 0xb82a_51e8;
-        const DYNAMIC_SURFACE_COLOR_HASH: u32 = 0x7a6e_eae9;
-        let surface = material
-            .constants
-            .iter()
-            .find(|c| c.name_hash == DYNAMIC_SURFACE_COLOR_HASH)
-            .map(|c| c.literal);
-        if let (Some(surface), Some(water)) =
-            (surface, material.constants.iter_mut().find(|c| c.name_hash == WATER_COLOR_HASH))
-            && water.literal[..3] == [1.0, 0.0, 0.0]
-        {
-            water.literal = [surface[0], surface[1], surface[2], water.literal[3]];
+        const WATER_GROUND_COLOR_HASH: u32 = 0x9f73_4e4d;
+        const WATER_SKY_COLOR_HASH: u32 = 0x7a6e_eae9;
+        let constant = |hash| material.constants.iter().find(|c| c.name_hash == hash).map(|c| c.literal);
+        if let (Some(_), Some(sky)) = (constant(OCEAN_BUMP_HASH), constant(WATER_SKY_COLOR_HASH)) {
+            for c in &mut material.constants {
+                if matches!(c.name_hash, WATER_COLOR_HASH | WATER_GROUND_COLOR_HASH) {
+                    c.literal = [sky[0], sky[1], sky[2], c.literal[3]];
+                }
+            }
         }
         let sampler_state = material.textures.first().map_or(0, |t| t.sampler_state);
         material.textures.push(asset_material::MaterialTextureBinding {
@@ -1648,7 +1648,7 @@ impl ZoneLane for Iw3Lane {
             .as_ref()
             .and_then(|ents| entity_text(&stream, ents));
         let spawns = text
-            .map(asset_world::dm_spawn_points_from_text)
+            .map(|text| asset_world::dm_spawn_points_from_text(text, collision.as_ref()))
             .unwrap_or_default();
         let intermission_view = text.and_then(asset_world::parse_intermission_view);
         report.push(format!("ffa spawns: {}", spawns.len()));

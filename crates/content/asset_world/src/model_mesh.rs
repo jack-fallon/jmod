@@ -808,6 +808,10 @@ pub fn build_t5_static_model_instances(
     const AXIS_OFF: usize = PLACEMENT_OFF + 12;
     const SCALE_OFF: usize = PLACEMENT_OFF + 0x30;
     const MODEL_OFF: usize = 0x38;
+    const NO_MODEL: fastfile_t5::Ptr = fastfile_t5::Ptr {
+        block: u8::MAX,
+        offset: u32::MAX,
+    };
     let mut out = Vec::with_capacity(world.smodel_count);
     for index in 0..world.smodel_count {
         let inst = draw_insts.at(index * DRAW_INST);
@@ -824,9 +828,10 @@ pub fn build_t5_static_model_instances(
             .map_err(|_| ModelMeshError::MissingStaticModelInstances)?
         {
             fastfile_t5::ZonePtr::Offset(p) => p,
-            _ => {
-                continue;
-            }
+            // Some campaign and zombies maps author an instance with no
+            // model. It keeps its slot (instances are found by index) and
+            // names nothing, so only it is left out.
+            _ => NO_MODEL,
         };
         out.push(StaticModelInstance {
             model_slot: Ptr {

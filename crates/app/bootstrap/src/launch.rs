@@ -456,7 +456,8 @@ fn run_map(
     role: Role,
     playback: Option<ReplayPlayback>,
 ) {
-    let found = find_zone_file(&games, &zone_arg);
+    let (level, mission) = assets::level_and_mission(&games, &zone_arg.trim().to_ascii_lowercase());
+    let found = find_zone_file(&games, if mission.is_some() { &level } else { &zone_arg });
     let zone_alias = found.as_ref().ok().and_then(|z| z.alias_note.clone());
     let zone_arg_lc = zone_arg.trim().to_ascii_lowercase();
     let (parsed_game, requested_stem) = assets::split_zone_key(&zone_arg_lc);
@@ -582,6 +583,7 @@ fn run_map(
             zone: zone.clone(),
             zone_ff,
             common_mp,
+            mission,
             progress: progress.clone(),
         })
         .insert_resource(LoadingScreen::new(

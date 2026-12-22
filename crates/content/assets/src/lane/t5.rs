@@ -42,6 +42,28 @@ impl T5Lane {
     ];
 }
 
+/// `zone/English/en_zombie_theater.ff` for `zone/Common/zombie_theater.ff`.
+fn localized_zone(path: &Path) -> Option<std::path::PathBuf> {
+    let name = path.file_name()?.to_str()?.to_ascii_lowercase();
+    let own_folder = path.parent()?;
+    let folders = std::fs::read_dir(own_folder.parent()?).ok()?;
+    folders
+        .flatten()
+        .map(|folder| folder.path())
+        // Beside the map itself, `mp_kowloon` is another map, not a language.
+        .filter(|folder| folder != own_folder)
+        .filter_map(|folder| std::fs::read_dir(folder).ok())
+        .flat_map(|files| files.flatten())
+        .map(|file| file.path())
+        .find(|file| {
+            file.file_name()
+                .and_then(|n| n.to_str())
+                .map(str::to_ascii_lowercase)
+                .and_then(|n| n.split_once('_').map(|(tag, rest)| tag.len() == 2 && rest == name))
+                .unwrap_or(false)
+        })
+}
+
 impl ZoneLane for T5Lane {
     fn game(&self) -> ZoneGame {
         Self::GAME
@@ -88,6 +110,19 @@ impl ZoneLane for T5Lane {
             fastfile_t5::XFILE_BLOCK_TEMP,
             fastfile_t5::XFILE_BLOCK_VIRTUAL,
         ));
+        // The language's own copy of a map holds the materials that differ by
+        // release (Kino's flags); the map has only their names.
+        let mut material_seed = material_seed;
+        if let Some(local) = localized_zone(path) {
+            match crate::zone::open_zone(&local) {
+                Ok(zone) => {
+                    let found = self.load_material_population(&local, &zone, progress, material_seed);
+                    material_seed = found.materials;
+                    report.extend(found.report);
+                }
+                Err(error) => report.push(format!("localized zone {}: {error}", local.display())),
+            }
+        }
         let mut memory = T5ZoneMemory::for_header(&header);
         let mut stream = match memory.stream(&image.bytes) {
             Ok(s) => {
@@ -150,8 +185,15 @@ impl ZoneLane for T5Lane {
                 geometry.tri_count
             ));
             match build_t5_clip_collision(&stream, geometry).and_then(|mut clip| {
-                sink.map_xmodels
+                let skipped = sink
+                    .map_xmodels
                     .attach_t5_clip_models(&stream, geometry, &mut clip)?;
+                if skipped > 0 {
+                    report.push(format!(
+                        "t5 clip models: {skipped} of {} have no model here",
+                        geometry.static_model_count
+                    ));
+                }
                 Ok(clip)
             }) {
                 Ok(clip) => {
@@ -259,7 +301,7 @@ impl ZoneLane for T5Lane {
         let Some(geometry) = stream.gfx_world() else {
             stage.fail();
             report.push("no GfxWorld retained — nothing to draw".into());
-            let dm_spawns = dm_spawn_points_t5(&stream);
+            let dm_spawns = dm_spawn_points_t5(&stream, clip.as_ref());
             let mut loaded = LoadedWorld {
                 sound: map_sound,
                 world: PreparedWorld {
@@ -354,7 +396,7 @@ impl ZoneLane for T5Lane {
                 let intermission_view = intermission_view_t5(&stream);
                 let minimap_corners = minimap_corners_t5(&stream);
                 let north_yaw = crate::worldspawn_north_yaw_t5(&stream);
-                let dm_spawns = dm_spawn_points_t5(&stream);
+                let dm_spawns = dm_spawn_points_t5(&stream, clip.as_ref());
                 report.push(format!(
                     "ffa spawns: {} mp_dm_spawn* ({} start)",
                     dm_spawns.len(),
@@ -606,7 +648,7 @@ impl ZoneLane for T5Lane {
             }
             Err(e) => {
                 report.push(format!("T5 world mesh: {e}"));
-                let dm_spawns = dm_spawn_points_t5(&stream);
+                let dm_spawns = dm_spawn_points_t5(&stream, clip.as_ref());
                 let mut loaded = LoadedWorld {
                     sound: map_sound,
                     world: PreparedWorld {

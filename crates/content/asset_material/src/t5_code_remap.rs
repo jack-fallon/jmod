@@ -659,6 +659,11 @@ pub const T5_CODE_CUSTOMWIND_CENTER: u16 = 0xc0;
 
 pub const T5_CODE_CUSTOMWIND_SPRING: u16 = 0xc1;
 
+/// Values the game's scripts drive (burning, dissolving, trampled grass) that
+/// nothing drives here, so they hold their resting value of zero: grass parms
+/// and forces, charred amount, dissolve colour.
+pub const T5_CODE_AT_REST: [u16; 5] = [0x51, 0x52, 0x53, 0x76, 0xb3];
+
 pub const T5_CUSTOM_SAMPLER_DEST: [u16; 4] = [15, 12, 13, 14];
 
 pub const IW4_CUSTOM_SAMPLER_DEST: [u16; 3] = [1, 2, 3];
@@ -718,6 +723,7 @@ pub fn leftover_t5_code_bank(t5: u16) -> Option<u16> {
         | T5_CODE_VARIANT_WIND_SPRING_0..=T5_CODE_VARIANT_WIND_SPRING_15 => {
             Some(LEFTOVER_T5_CODE_BASE.checked_add(t5)?)
         }
+        _ if T5_CODE_AT_REST.contains(&t5) => Some(LEFTOVER_T5_CODE_BASE.checked_add(t5)?),
         _ => None,
     }
 }

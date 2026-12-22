@@ -205,12 +205,11 @@ impl Sources<'_> {
                     assets::list_mp_maps(&assets::GamesRoot(identity.games_root.clone()))
                 }),
             };
-            // Campaign and Spec Ops maps follow, with no enemies or objectives:
-            // Sandbox runs none of their scripts.
+            // Campaign, zombies and Spec Ops levels follow, with no enemies or
+            // objectives: Sandbox runs none of their scripts.
             if let Some(identity) = self.identity.as_deref() {
-                let mut sp = assets::list_sp_maps(&assets::GamesRoot(identity.games_root.clone()));
-                sp.sort_by_key(|map| (!map.ends_with("so_ghillies"), sp_map_name(map).is_none()));
-                menu.maps.extend(sp);
+                let root = assets::GamesRoot(identity.games_root.clone());
+                menu.maps.extend(assets::list_levels(&root));
             }
         }
         if menu.sandbox_maps.is_empty() {
@@ -1306,8 +1305,9 @@ fn categories(tab: Tab) -> &'static [&'static str] {
 }
 
 /// The MAPS tab's groups: every map, then one group per game.
-const MAP_CATEGORIES: [&str; 11] = [
-    "All", "Sandbox", "MW2", "Campaign", "MW3", "BO1", "BO2", "COD4", "WaW", "NX1", "Other",
+const MAP_CATEGORIES: [&str; 13] = [
+    "All", "Sandbox", "MW2", "Campaign", "Zombies", "Spec Ops", "MW3", "BO1", "BO2", "COD4", "WaW",
+    "NX1", "Other",
 ];
 
 /// The MAPS tab's groups in CoD Online, which lists only its own maps.
@@ -1315,9 +1315,15 @@ const CODOL_MAP_CATEGORIES: [&str; 3] = ["All", "Multiplayer", "Zombies"];
 
 /// The MAPS group a listed map belongs to.
 fn map_group(map: &str) -> &'static str {
+    match assets::level_kind(map) {
+        Some(assets::LevelKind::Campaign) => return "Campaign",
+        Some(assets::LevelKind::Zombies) => return "Zombies",
+        Some(assets::LevelKind::SpecOps) => return "Spec Ops",
+        None => {}
+    }
     let (game, zone) = map.split_once(':').unwrap_or(("iw4", map));
     match game {
-        "iw4" if sp_map_name(map).is_some() || !zone.starts_with("mp_") => "Campaign",
+        "iw4" if !zone.starts_with("mp_") => "Campaign",
         "iw4" => "MW2",
         "iw5" => "MW3",
         "t5" => "BO1",
@@ -1406,13 +1412,9 @@ fn line(label: &str, command: &str) -> Tile {
     }
 }
 
-fn sp_map_name(map: &str) -> Option<&'static str> {
-    assets::sp_map_title(map.split_once(':').map_or(map, |(_, zone)| zone))
-}
-
 fn map_label(map: &str) -> String {
-    if let Some(name) = sp_map_name(map) {
-        return format!("SP: {name}");
+    if let Some(title) = assets::level_title(map) {
+        return title;
     }
     let (game, zone) = map.split_once(':').unwrap_or(("iw4", map));
     if game == "nx1" {

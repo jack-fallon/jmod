@@ -280,7 +280,7 @@ impl ZoneLane for Iw5Lane {
             stage.fail();
             report.push("no GfxWorld retained — nothing to draw".into());
             report.push("bodies: empty (no GfxWorld; XModel bone capture not reached)".into());
-            let dm_spawns = dm_spawn_points_iw5(&stream);
+            let dm_spawns = dm_spawn_points_iw5(&stream, clip.as_ref());
             return Self::finish_loaded(
                 path,
                 LoadedWorld {
@@ -367,7 +367,7 @@ impl ZoneLane for Iw5Lane {
                 let intermission_view = intermission_view_iw5(&stream);
                 let minimap_corners = minimap_corners_iw5(&stream);
                 let north_yaw = crate::worldspawn_north_yaw_iw5(&stream);
-                let dm_spawns = dm_spawn_points_iw5(&stream);
+                let dm_spawns = dm_spawn_points_iw5(&stream, clip.as_ref());
                 report.push(format!(
                     "ffa spawns: {} mp_dm_spawn* ({} start)",
                     dm_spawns.len(),
@@ -658,7 +658,7 @@ impl ZoneLane for Iw5Lane {
             }
             Err(e) => {
                 report.push(format!("world draw: {e}"));
-                let dm_spawns = dm_spawn_points_iw5(&stream);
+                let dm_spawns = dm_spawn_points_iw5(&stream, clip.as_ref());
                 Self::finish_loaded(
                     path,
                     LoadedWorld {

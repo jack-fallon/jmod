@@ -256,7 +256,7 @@ fn read_zone_version(path: &Path) -> Result<u32, String> {
     Ok(u32::from_le_bytes(header[8..12].try_into().unwrap()))
 }
 
-fn game_files(root: &Path) -> impl Iterator<Item = Result<PathBuf, String>> {
+pub(crate) fn game_files(root: &Path) -> impl Iterator<Item = Result<PathBuf, String>> {
     files_under(search_roots(root), skipped_game_dirs())
 }
 
@@ -1209,7 +1209,7 @@ pub fn sp_map_title(zone: &str) -> Option<&'static str> {
         "airport" => "NO RUSSIAN",
         "trainer" => "S.S.D.D.",
         "roadkill" => "TEAM PLAYER",
-        "cliffhanger" => "CLIFFHANGER (STUCK)",
+        "cliffhanger" => "CLIFFHANGER",
         "af_caves" => "JUST LIKE OLD TIMES",
         "af_chase" => "ENDGAME",
         "arcadia" => "EXODUS",

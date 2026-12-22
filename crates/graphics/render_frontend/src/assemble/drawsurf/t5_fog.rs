@@ -112,8 +112,20 @@ pub(super) fn apply_t6_volumetric_color(
     }
 }
 
-/// T6 fog rows for a map without fog: zero density, no sun fog.
-pub(super) fn produce_t6_none(sources: &mut RuntimeCodeSources) {
+/// Fog rows for a map without fog: zero density, no sun fog. Black Ops
+/// campaign levels often set theirs from a level script, and without these
+/// rows every fogged Black Ops material was refused (drawn as a checker).
+pub(super) fn produce_none(sources: &mut RuntimeCodeSources) {
+    for (index, row) in [
+        (T5_CODE_FOG, [0.0; 4]),
+        (T5_CODE_FOG2, [0.0; 4]),
+        (T5_CODE_FOG_COLOR, [0.0; 4]),
+        (T5_CODE_SUN_FOG, [-1.0e7, 1.0e7, 0.0, 0.0]),
+        (T5_CODE_SUN_FOG_COLOR, [0.0; 4]),
+        (T5_CODE_SUN_FOG_DIR, [0.0; 4]),
+    ] {
+        sources.set_constant_rows(LEFTOVER_T5_CODE_BASE + index, &[row.map(f32::to_bits)]);
+    }
     put_t6(
         sources,
         [

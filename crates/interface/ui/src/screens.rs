@@ -191,13 +191,10 @@ fn game_map_label(map: &str) -> String {
         }
         Some(("nx1", zone)) => return zone.trim_start_matches("mp_").to_ascii_uppercase(),
         Some(("sandbox", name)) => return name.replace('_', " ").to_ascii_uppercase(),
-        Some(("sp", zone)) => {
-            return assets::sp_map_title(zone).map_or_else(
-                || zone.replace('_', " ").to_ascii_uppercase(),
-                str::to_owned,
-            );
-        }
         _ => {}
+    }
+    if let Some(title) = assets::level_title(map) {
+        return title;
     }
     map.split_once(':')
         .map_or(map, |(_, zone)| zone)
@@ -235,6 +232,9 @@ fn game_preview_stem(map: &str) -> String {
     }
     if map == "sandbox:vacant_after_hours" {
         return "iw4:material/preview_mp_vacant".into();
+    }
+    if let Some(picture) = assets::level_picture(map) {
+        return picture;
     }
     let Some((game, zone)) = map.split_once(':') else {
         return format!("preview_{map}");
@@ -751,7 +751,8 @@ pub(crate) fn launch_zone(map: &str) -> String {
 pub(crate) fn is_offered_map(map: &str) -> bool {
     match map.split_once(':') {
         Some(("iw4", zone)) => {
-            IW4_BASE_MAPS.contains(&zone)
+            assets::level_kind(map).is_some()
+                || IW4_BASE_MAPS.contains(&zone)
                 || IW4_DLC_MAPS.contains(&zone)
                 || iw4_usermaps().iter().any(|name| name == zone)
         }
@@ -784,6 +785,8 @@ fn game_map_pages(maps: &[String]) -> Vec<GameMapPage<'_>> {
     let mut iw4_other = Vec::new();
     let mut sandbox = Vec::new();
     let mut campaign = Vec::new();
+    let mut zombies = Vec::new();
+    let mut spec_ops = Vec::new();
     let mut nx1_campaign = Vec::new();
     let mut foreign = [
         ("iw3", "COD4 MAPS", Vec::new()),
@@ -795,6 +798,15 @@ fn game_map_pages(maps: &[String]) -> Vec<GameMapPage<'_>> {
         ("minecraft", "MINECRAFT MAPS", Vec::new()),
     ];
     for map in maps.iter().filter(|map| is_offered_map(map)) {
+        match assets::level_kind(map) {
+            Some(assets::LevelKind::Campaign) => campaign.push(map),
+            Some(assets::LevelKind::Zombies) => zombies.push(map),
+            Some(assets::LevelKind::SpecOps) => spec_ops.push(map),
+            None => {}
+        }
+        if assets::level_kind(map).is_some() {
+            continue;
+        }
         let Some((game, zone)) = map.split_once(':') else {
             continue;
         };
@@ -803,7 +815,6 @@ fn game_map_pages(maps: &[String]) -> Vec<GameMapPage<'_>> {
             "iw4" if IW4_DLC_MAPS.contains(&zone) => iw4_dlc.push(map),
             "iw4" => iw4_other.push(map),
             "sandbox" => sandbox.push(map),
-            "sp" => campaign.push(map),
             "nx1" if !zone.starts_with("mp_") => nx1_campaign.push(map),
             _ => {
                 if let Some((_, _, maps)) = foreign.iter_mut().find(|(name, _, _)| *name == game) {
@@ -817,7 +828,9 @@ fn game_map_pages(maps: &[String]) -> Vec<GameMapPage<'_>> {
     push_map_pages(&mut pages, "MW2 MAPS", iw4_base);
     push_map_pages(&mut pages, "MW2 DLC MAPS", iw4_dlc);
     push_map_pages(&mut pages, "MW2 USERMAPS", iw4_other);
-    push_map_pages(&mut pages, "CAMPAIGN & SPEC OPS", campaign);
+    push_map_pages(&mut pages, "CAMPAIGN", campaign);
+    push_map_pages(&mut pages, "ZOMBIES", zombies);
+    push_map_pages(&mut pages, "SPEC OPS", spec_ops);
     push_map_pages(&mut pages, "NX1 CAMPAIGN", nx1_campaign);
     for (_, label, maps) in foreign {
         push_map_pages(&mut pages, label, maps);
@@ -1353,9 +1366,9 @@ pub fn quit_confirm() -> Screen {
 }
 
 /// What SANDBOX on the main menu offers: the sandbox maps, then every map
-/// the menu lists, then the campaign and Spec Ops maps — all in Sandbox mode.
+/// the menu lists, then the campaign, zombies and Spec Ops levels — all in Sandbox mode.
 pub(crate) fn sandbox_menu_maps(menu_maps: &[String]) -> Vec<String> {
-    static CAMPAIGN: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    static LEVELS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     let mut names = assets::sandbox::layout::list_sandbox_maps();
     for (index, builtin) in assets::sandbox::layout::BUILTIN_MAPS.iter().enumerate() {
         if !names.iter().any(|name| name == builtin) {
@@ -1369,25 +1382,10 @@ pub(crate) fn sandbox_menu_maps(menu_maps: &[String]) -> Vec<String> {
             .filter(|map| !map.starts_with("minecraft:") && is_offered_map(map))
             .cloned(),
     );
-    let campaign = CAMPAIGN.get_or_init(|| {
-        let Ok(root) = assets::games_root_from_env() else {
-            return Vec::new();
-        };
-        let mut maps: Vec<String> = assets::list_sp_maps(&root)
-            .iter()
-            .filter_map(|map| map.split_once(':').map(|(_, zone)| format!("sp:{zone}")))
-            .collect();
-        maps.sort_by_key(|map| {
-            let zone = &map[3..];
-            (
-                zone != "so_ghillies",
-                assets::sp_map_title(zone).is_none(),
-                zone.to_owned(),
-            )
-        });
-        maps
+    let levels = LEVELS.get_or_init(|| {
+        assets::games_root_from_env().map_or_else(|_| Vec::new(), |root| assets::list_levels(&root))
     });
-    out.extend(campaign.iter().cloned());
+    out.extend(levels.iter().cloned());
     static NX1_CAMPAIGN: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     out.extend(
         NX1_CAMPAIGN
@@ -1402,7 +1400,6 @@ pub(crate) fn sandbox_menu_maps(menu_maps: &[String]) -> Vec<String> {
 fn sandbox_menu_zone(map: &str) -> String {
     match map.split_once(':') {
         Some(("sandbox", name)) => assets::sandbox::layout::sandbox_zone_for_map(name),
-        Some(("sp", zone)) => format!("iw4:{zone}"),
         _ => map.to_owned(),
     }
 }
@@ -1411,7 +1408,10 @@ fn sandbox_menu_zone(map: &str) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SandboxCategory {
     Sandbox,
+    /// Every game's campaign levels, zombies maps and Spec Ops missions.
     Campaign,
+    Zombies,
+    SpecOps,
     Multiplayer,
     /// MW3's own multiplayer maps (`iw5:`), when its files are in the games root.
     Mw3,
@@ -1427,7 +1427,7 @@ pub(crate) enum SandboxCategory {
     Other,
 }
 
-const SANDBOX_CATEGORIES: [(SandboxCategory, &str, &str); 11] = [
+const SANDBOX_CATEGORIES: [(SandboxCategory, &str, &str); 13] = [
     (
         SandboxCategory::Sandbox,
         "sandbox_list_sandbox",
@@ -1436,8 +1436,10 @@ const SANDBOX_CATEGORIES: [(SandboxCategory, &str, &str); 11] = [
     (
         SandboxCategory::Campaign,
         "sandbox_list_campaign",
-        "CAMPAIGN & SPEC OPS",
+        "CAMPAIGN",
     ),
+    (SandboxCategory::Zombies, "sandbox_list_zombies", "ZOMBIES"),
+    (SandboxCategory::SpecOps, "sandbox_list_spec_ops", "SPEC OPS"),
     (
         SandboxCategory::Multiplayer,
         "sandbox_list_mp",
@@ -1459,7 +1461,7 @@ const SANDBOX_CATEGORIES: [(SandboxCategory, &str, &str); 11] = [
 
 /// The map picker's tabs, in order: label, and whether the tab shows greyed
 /// when it has no maps (a game that is not installed) rather than hidden.
-pub(crate) const MAP_TABS: [(SandboxCategory, &str, bool); 11] = [
+pub(crate) const MAP_TABS: [(SandboxCategory, &str, bool); 13] = [
     (SandboxCategory::Sandbox, "SANDBOX", false),
     (SandboxCategory::Multiplayer, "MW2", true),
     (SandboxCategory::Cod4, "COD4", true),
@@ -1469,6 +1471,8 @@ pub(crate) const MAP_TABS: [(SandboxCategory, &str, bool); 11] = [
     // BO2 maps render badly for now: the tab and each tile say so.
     (SandboxCategory::Bo2, "BO2 (WIP)", true),
     (SandboxCategory::Campaign, "CAMPAIGN", false),
+    (SandboxCategory::Zombies, "ZOMBIES", false),
+    (SandboxCategory::SpecOps, "SPEC OPS", false),
     (SandboxCategory::Nx1, "NX1", false),
     (SandboxCategory::Nx1Campaign, "NX1 SP", false),
     (SandboxCategory::Other, "OTHER", false),
@@ -1492,9 +1496,14 @@ pub(crate) fn sandbox_category_of_screen(screen: &str) -> Option<SandboxCategory
 }
 
 fn sandbox_category_of_map(map: &str) -> SandboxCategory {
+    match assets::level_kind(map) {
+        Some(assets::LevelKind::Campaign) => return SandboxCategory::Campaign,
+        Some(assets::LevelKind::Zombies) => return SandboxCategory::Zombies,
+        Some(assets::LevelKind::SpecOps) => return SandboxCategory::SpecOps,
+        None => {}
+    }
     match map.split_once(':') {
         Some(("sandbox", _)) => SandboxCategory::Sandbox,
-        Some(("sp", _)) => SandboxCategory::Campaign,
         Some(("iw4", zone)) if IW4_BASE_MAPS.contains(&zone) || IW4_DLC_MAPS.contains(&zone) => {
             SandboxCategory::Multiplayer
         }
@@ -1556,7 +1565,7 @@ pub fn sandbox_categories(menu_maps: &[String]) -> Screen {
         let mut button = retail_button(
             &format!("sandbox_maps/{screen}"),
             48.0,
-            100.0 + index as f32 * 28.0,
+            96.0 + index as f32 * 24.0,
             &format!("{title}  ({count})"),
             vec![
                 ScreenCmd::PlaySound("mouse_click".into()),

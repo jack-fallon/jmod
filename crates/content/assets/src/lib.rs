@@ -83,6 +83,8 @@ mod localize {
 mod map_entities {
     pub use asset_world::*;
 }
+#[cfg(test)]
+mod map_probe;
 mod match_load;
 pub mod nx1_map;
 mod material_catalog {
@@ -367,7 +369,7 @@ pub use menu_catalog::{
     ITEM_TYPE_BUTTON, ITEM_TYPE_TEXT, MenuCatalog, MenuDef, MenuItem, MenuRect, MenuSetLocalVar,
     UI_MENU_ZONES, ZoneUiImage, load_menu_catalog, load_ui_menu_catalog, ui_games_root,
 };
-pub use asset_transport::{list_sp_maps, sp_map_title};
+pub use asset_transport::{LevelKind, level_and_mission, level_kind, level_picture, level_title, list_levels, list_sp_maps, sp_map_title};
 
 /// NX1 campaign levels for Sandbox, offered once the NX1 donor map is
 /// installed as well.
@@ -471,7 +473,7 @@ pub use sound_wma_t5::{
 };
 pub use t5_code_remap::{
     IW4_CUSTOM_SAMPLER_DEST, LEFTOVER_T5_CODE_BASE, T5_CODE_CUSTOMWIND_CENTER,
-    T5_CODE_CUSTOMWIND_SPRING, T5_CODE_EXTRA_CAM_PARAM, T5_CODE_EYEOFFSET, T5_CODE_FOG,
+    T5_CODE_AT_REST, T5_CODE_CUSTOMWIND_SPRING, T5_CODE_EXTRA_CAM_PARAM, T5_CODE_EYEOFFSET, T5_CODE_FOG,
     T5_CODE_FOG_COLOR, T5_CODE_FOG2, T5_CODE_GENERIC_PARAM0, T5_CODE_GENERIC_PARAM1,
     T5_CODE_GENERIC_PARAM4, T5_CODE_GENERIC_PARAM5, T5_CODE_GENERIC_PARAM6,
     T5_CODE_GRASS_WIND_FORCE0, T5_CODE_HDRCONTROL_0, T5_CODE_HDRCONTROL_1, T5_CODE_HERO_LIGHTING_B,

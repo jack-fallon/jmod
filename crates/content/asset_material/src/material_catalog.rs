@@ -477,7 +477,7 @@ pub struct MaterialDefinitions {
     leftover_iw5_arg_hits: BTreeMap<String, u32>,
 
     pub leftover_t5_arg_n: u32,
-    leftover_t5_arg_hits: BTreeMap<String, u32>,
+    pub leftover_t5_arg_hits: BTreeMap<String, u32>,
 
     pub link_reused_materials: usize,
     pub link_reused_images: usize,

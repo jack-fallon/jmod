@@ -128,7 +128,46 @@ pub(crate) fn run_menu_shots(
     if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "gungame") {
         machine.step = 300;
     }
+    // `JMOD_MENU_SHOT_TOUR=maps`: Sandbox's level tabs.
+    if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "maps") {
+        machine.step = 400;
+    }
+    const MAP_SHOTS: [(&str, usize, usize); 7] = [
+        ("50-campaign", 7, 0),
+        ("51-campaign-2", 7, 1),
+        ("52-zombies", 8, 0),
+        ("53-spec-ops", 9, 0),
+        ("54-spec-ops-2", 9, 1),
+        ("55-nx1-campaign", 11, 0),
+        ("56-waw", 3, 0),
+    ];
     match machine.step {
+        step @ 400..=413 => {
+            let (name, tab, page) = MAP_SHOTS[(step - 400) / 2];
+            if step % 2 == 0 {
+                stack.names = vec!["main".into(), "sandbox_maps".into()];
+                setup.map_tab = Some(tab);
+                setup.map_page = page;
+                focus.widget = None;
+                machine.wait = MENU_SHOT_SETTLE * 3;
+                machine.step += 1;
+            } else {
+                capture_menu(&mut commands, dir, name);
+                machine.wait = MENU_SHOT_WRITE;
+                machine.capture_pending = true;
+            }
+        }
+        414 => {
+            stack.names = vec!["main".into(), "sandbox_maps".into()];
+            machine.wait = MENU_SHOT_SETTLE;
+            machine.step = 415;
+        }
+        415 => {
+            capture_menu(&mut commands, dir, "57-sandbox-groups");
+            machine.wait = MENU_SHOT_WRITE;
+            machine.capture_pending = true;
+        }
+        416 => machine.step = 48,
         300 => {
             setup.selected_mode = sim::HostGameModeSelection::from_token("gun").unwrap_or(setup.selected_mode);
             setup.selected_map = Some("iw4:mp_rust".into());

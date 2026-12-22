@@ -1609,6 +1609,8 @@ fn retail_menu_name(name: &str) -> Option<&str> {
         | "sandbox_maps"
         | "sandbox_list_sandbox"
         | "sandbox_list_campaign"
+        | "sandbox_list_zombies"
+        | "sandbox_list_spec_ops"
         | "sandbox_list_mp"
         | "sandbox_list_mw3"
         | "sandbox_list_bo1"
