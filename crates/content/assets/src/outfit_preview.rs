@@ -209,7 +209,12 @@ fn push_model(
                     .find(|image| !mask(image.name.as_str()))
                     .or_else(|| colors().next())
                     .and_then(|image| image.decoded.as_ref())?;
-                let (width, height, rgba) = asset_material::decoded_image_top_level_rgba8(image).ok()?;
+                let (width, height, mut rgba) = asset_material::decoded_image_top_level_rgba8(image).ok()?;
+                // A solid material's alpha is no cut-out: CoD Online's
+                // rolled-sleeve jacket keeps other data there.
+                if material.technique_set.as_str().contains("_r0c0") {
+                    rgba.chunks_exact_mut(4).for_each(|texel| texel[3] = 255);
+                }
                 mesh.textures.push(shrink(width, height, rgba));
                 Some(mesh.textures.len() - 1)
             }),

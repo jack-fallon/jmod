@@ -852,7 +852,17 @@ pub(super) fn map_tabs(counts: &[usize]) -> Vec<usize> {
 
 /// The shared menus' text in Chinese, by their English (any case) or their
 /// localize key. A caption `NAME: VALUE` is looked up in two parts.
-const SHARED_TEXT: [(&str, &str); 92] = [
+const SHARED_TEXT: [(&str, &str); 102] = [
+    ("MAKE PUBLIC (MASTER NOT CONFIGURED)", "公开房间（未设置主服务器）"),
+    ("Shown on kill cards, the scoreboard and over your head.", "显示在击杀名片、计分板和头顶。"),
+    ("Start the match with these players.", "与当前玩家开始比赛。"),
+    ("The host is in a match: load into it.", "房主正在比赛中：加入比赛。"),
+    ("Create your own custom classes.", "创建自定义职业。"),
+    ("Game mode, bots, teams and limits.", "游戏模式、电脑玩家、阵营和上限。"),
+    ("Pick the map to play.", "选择要玩的地图。"),
+    ("Pick what you wear on each side.", "选择各阵营的服装。"),
+    ("Vote to skip the current map.", "投票跳过当前地图。"),
+    ("Leave this lobby.", "离开此房间。"),
     ("@MENU_START_GAME_CAPS", "开始游戏"),
     ("@MENU_GAME_SETUP_CAPS", "游戏设置"),
     ("@MENU_CREATE_A_CLASS_CAPS", "武器改装"),
@@ -957,6 +967,10 @@ fn shared_chinese(english: &str) -> Option<String> {
     if let Some(found) = find(english) {
         return Some(found);
     }
+    // The picked row in a list.
+    if let Some(picked) = english.strip_prefix("> ") {
+        return Some(format!("> {}", find(picked)?));
+    }
     if let Some(players) = english.strip_suffix(" PLAYERS") {
         return Some(format!("{players} 名玩家"));
     }
@@ -1005,8 +1019,15 @@ pub(super) fn dress(screen: &mut Screen, host: &Host<'_>) {
         .any(|widget| widget.id == format!("{id}/title") && widget.rect.x == 40.0);
     let left = if picker { 40.0 } else { COLUMN_X + COLUMN_TEXT };
 
+    // jmod's light fade behind the column and its rule make way for ours.
+    screen
+        .widgets
+        .retain(|widget| !["/left_fade", "/menu_rule"].iter().any(|end| widget.id.ends_with(end)));
+
     let mut rule = None;
     for widget in &mut screen.widgets {
+        // A row that can't be picked has no bar.
+        let bar = widget.style.background.ends_with("_selection_bar") && !widget.focusable;
         let align_left = |widget: &mut Widget, inset: f32| {
             widget.style.text_align_mode &= !3;
             widget.style.text_align_x = inset;
@@ -1020,10 +1041,6 @@ pub(super) fn dress(screen: &mut Screen, host: &Host<'_>) {
         } else if name == "band" {
             // The class pickers' band across the screen.
             widget.style.fore_color = PLATE;
-        } else if name == "left_fade" {
-            widget.style.fore_color[3] = 0.0;
-        } else if name == "menu_rule" {
-            widget.style.fore_color[3] = 0.0;
         } else if widget.style.font_enum == 9 && right_aligned && name != "member_count" && !widget.focusable {
             // Titles.
             if let Some(popup) = popup {
@@ -1059,6 +1076,7 @@ pub(super) fn dress(screen: &mut Screen, host: &Host<'_>) {
                 if name == "back" {
                     widget.rect.x = left;
                     widget.rect.w = 120.0;
+                    align_left(widget, 0.0);
                 }
             }
         } else if widget.style.background == "popup_button_selection_bar_short" && widget.rect.x == LIST_X
@@ -1077,7 +1095,22 @@ pub(super) fn dress(screen: &mut Screen, host: &Host<'_>) {
                 widget.rect.w = COLUMN_W - 2.0 * COLUMN_TEXT;
             }
         }
+        if bar {
+            widget.style.background.clear();
+        }
+        // The map count sits on the tabs' line, at the right.
+        if picker && name == "page" && widget.rect.y == 84.0 {
+            widget.rect = Rect640 { x: 300.0, y: 68.0, w: 300.0, ..widget.rect };
+            widget.style.text_align_mode = widget.style.text_align_mode & !3 | 2;
+        }
         match widget.id.as_str() {
+            "game_mode_select/list/plate" => {
+                widget.style.background.clear();
+                widget.content = Content::Panel;
+                widget.style.fore_color = [0.0, 0.0, 0.0, 0.45];
+            }
+            "player/preview_heading" => widget.rect.y = 55.0,
+            "appearance/reset" => widget.style.text_align_x = 0.0,
             "game_lobby/context_help" => widget.style.text_align_x = 0.0,
             "game_lobby/map_preview" => widget.rect.h = 145.0,
             "game_lobby/mode_strip" | "game_lobby/mode" => widget.rect.y = 369.0,
@@ -1145,6 +1178,9 @@ pub(super) fn dress(screen: &mut Screen, host: &Host<'_>) {
             }
             if let Some(zh) = shared_chinese(&widget.style.text_key) {
                 widget.style.text_key = zh;
+            }
+            if let Some(zh) = widget.help.as_deref().and_then(shared_chinese) {
+                widget.help = Some(zh);
             }
             match &mut widget.content {
                 Content::Cycler { label, value, .. } => {

@@ -388,6 +388,10 @@ fn spawn_widget(
                 let mut margin = match mode & 3 {
                     1 => UiRect::DEFAULT,
                     2 | 3 => UiRect::right(Val::Px((-widget.style.text_align_x * contain).max(0.0))),
+                    // CoD Online's rows line up under their titles.
+                    _ if diag::edition::is_cod_online() => {
+                        UiRect::left(Val::Px(8.0 + (widget.style.text_align_x * contain).max(0.0)))
+                    }
                     _ => UiRect::left(Val::Px(8.0)),
                 };
                 if mode & 0xc == 12 {
