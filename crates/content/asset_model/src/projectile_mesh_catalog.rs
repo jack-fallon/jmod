@@ -133,7 +133,14 @@ impl ProjectileMeshBuild {
         self.capture_ns = ns;
     }
 
-    pub fn capture_unclassified(&mut self, stream: &ZoneStream<'_>, materials: &MaterialCatalog) {
+    /// `shared` holds the surfaces of models that stream them from elsewhere
+    /// (CoD Online's model packs).
+    pub fn capture_unclassified(
+        &mut self,
+        stream: &ZoneStream<'_>,
+        materials: &MaterialCatalog,
+        shared: Option<&crate::SharedXModelSurfaces>,
+    ) {
         let Some(geometry) = stream.xmodel() else {
             return;
         };
@@ -146,8 +153,17 @@ impl ProjectileMeshBuild {
         if model_kind(name).is_some() {
             return;
         }
-        let Some(skel) = capture_untyped_skel(stream, &self.strings, geometry, Some(materials))
-        else {
+        let skel = match shared {
+            Some(shared) => crate::model_skel::capture_untyped_skel_shared(
+                stream,
+                &self.strings,
+                geometry,
+                Some(materials),
+                shared,
+            ),
+            None => capture_untyped_skel(stream, &self.strings, geometry, Some(materials)),
+        };
+        let Some(skel) = skel else {
             return;
         };
         self.insert_in(self.capture_ns, skel, Some(materials));

@@ -243,11 +243,30 @@ Create-a-Class offers one part per first-person model, so of parts that
 share one (the M4's `gre_m203he` and `for_greswatm203`) only the first in
 the table is offered, with its own record.
 
-Left out (counted in the report line `CoD Online parts: ... attachment
-records: N changes applied, M left out; K under-barrel weapons`): `[%]`,
-sway and view kick, damage ranges, the `tag_up` sight bone (field 0x3c,
-CoD Online only), booleans (kind 6), the D-pad icon and `[r]` on fields
-other than animations (the heartbeat sensor's weapon).
+Also applied (2026-12-22): damage range and lowest damage, idle movement,
+sway, gun and view kick, aim-in and aim-out times (0x950, 0x954: seconds,
+kept by jmod as a rate), damage by hit location, `[%] x` (grows by the
+fraction `x`), `[fr]` (as `[r]`), the suppressed flag (0xbda: the shot stays
+off enemy minimaps) and the heartbeat sensor (0xbed), whose screen jmod's
+MW2 motion tracker draws. Dual magazines (0xbc7, quick reload times 0x5cc,
+0x5d8, 0x5e0, 0x5e8, animation slots 9 and 11) fill jmod's quick reload,
+but no zone or pack holds the dual magazine models, so the parts are not
+offered and this is untested.
+
+Left out (listed by field in the report line `CoD Online parts without a
+world model: ... record changes left out: ...`): the `tag_up` sight bone
+(field 0x3c, CoD Online only), lasers (0xbf7), thermal sights (0xbe6), the
+variable zoom's second step (0x948), the D-pad icon and fire rumble.
+
+**Other players and the ground (2026-12-22).** World part models
+(`mag_default_ak47ncm_blk`) are world guns to `model_kind`; before, only
+`wea_` bodies were, and every other player's gun lacked its magazine, stock
+and optic. Projectile models (`projectile_rpg7`) stream their surfaces from
+the model packs as guns do: 183 of 187 weapons have theirs (26 before). The
+M14 EBR's world body lacks the bones for bipods, optics and side rails, so
+those parts show only in first person. Checked on `mp_rust_long`: M4, AK-47,
+USP and RPG in others' hands, `m4+sra_hbs` on the ground, its sensor
+screen, an RPG kill.
 
 Checked in game on `mp_rust_long` (2026-12-20): `ak47+red_ak` and
 `m4+red_normal` aim through the red dot (plain `ak47` through its iron

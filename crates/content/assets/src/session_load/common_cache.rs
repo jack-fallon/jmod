@@ -960,6 +960,22 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
             codol_prepared.alternates,
             codol_prepared.alternates_missing
         ));
+        common_report.push(format!(
+            "CoD Online parts without a world model: {}: {}; record changes left out: {}",
+            codol_prepared.world_missing.len(),
+            codol_prepared
+                .world_missing
+                .iter()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", "),
+            codol_prepared
+                .skipped_fields
+                .iter()
+                .map(|((field, value), n)| format!("{field:#x} {value} x{n}"))
+                .collect::<Vec<_>>()
+                .join("; ")
+        ));
     }
     common_report.push(format!(
         "T6 configurations: prepared={} refused={}",

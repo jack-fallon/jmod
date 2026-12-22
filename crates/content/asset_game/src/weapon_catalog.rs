@@ -172,6 +172,10 @@ pub struct WeaponBodyFacts {
 
     pub motion_tracker: bool,
 
+    /// Fires without showing on enemy minimaps (CoD Online's suppressors;
+    /// other games' are known by name).
+    pub silenced: bool,
+
     pub rifle_bullet: bool,
     pub inventory_type: i32,
     pub fire_type: i32,
@@ -1781,6 +1785,7 @@ impl WeaponCatalog {
                 penetrate_type: geometry.penetrate_type,
                 penetrate_multiplier: geometry.penetrate_multiplier,
                 motion_tracker: geometry.motion_tracker,
+                silenced: false,
                 rifle_bullet: geometry.rifle_bullet,
                 inventory_type: geometry.inventory_type,
                 fire_type: geometry.fire_type,
@@ -6495,17 +6500,22 @@ pub struct CodolPreparationCensus {
     /// shotgun), and those whose under-barrel weapon is not loaded.
     pub alternates: usize,
     pub alternates_missing: usize,
+    /// Parts drawn in first person whose world model is not loaded.
+    pub world_missing: std::collections::BTreeSet<String>,
+    /// The record changes left out: (field, value) -> times.
+    pub skipped_fields: std::collections::BTreeMap<(u32, String), usize>,
 }
 
 /// Applies a CoD Online attachment record to configuration `row`: its
 /// animations, fire sounds, muzzle flashes, scope overlay and the numbers
-/// jmod keeps (zoom, magazine, damage, spread, handling). Returns how many
-/// changes were applied and how many were left out.
+/// jmod keeps (zoom, magazine, damage and its range, spread, handling, idle
+/// movement, sway, kick). Returns how many changes were applied and which
+/// fields were left out.
 fn apply_codol_attachment(
     row: &mut WeaponRow,
     gun: &str,
     effects: &[crate::CodolAttachEffect],
-) -> (usize, usize) {
+) -> (usize, Vec<(u32, String)>) {
     use crate::CodolAttachValue as V;
     use fastfile_iw4::CodolWeaponField as F;
 
@@ -6514,16 +6524,77 @@ fn apply_codol_attachment(
         Int(&'a mut i32),
         /// Milliseconds, written in seconds by CoD Online.
         Ms(&'a mut i32),
+        /// A time in seconds that jmod keeps as its inverse, per
+        /// millisecond.
+        Rate(&'a mut f32),
     }
+    /// The magazines are taped in pairs (every other reload is a quick one).
+    const DUAL_MAG: usize = 0xbc7;
     // `<w>` in a record's names stands for the gun.
     let named = |text: &str| text.replace("<w>", gun).to_ascii_lowercase();
-    let (mut applied, mut skipped) = (0, 0);
+    let (mut applied, mut skipped) = (0, Vec::new());
+    let mut quick = row.facts.dual_mag.unwrap_or(weapon_iw4::DualMagTimes {
+        reload_ms: row.facts.reload_time_ms,
+        reload_empty_ms: row.facts.reload_empty_time_ms,
+        add_ms: row.facts.reload_add_time_ms,
+        empty_add_ms: row.facts.reload_add_time_ms,
+    });
+    let mut dual_mag = row.facts.dual_mag.is_some();
     for effect in effects {
         let Some(value) = effect.parsed() else {
             continue;
         };
+        // Fields only CoD Online has.
+        let own = match effect.field as usize {
+            DUAL_MAG => {
+                dual_mag = matches!(value, V::Set(x) if x != 0.0);
+                applied += 1;
+                continue;
+            }
+            0x5cc => Some(Num::Ms(&mut quick.reload_ms)),
+            0x5d8 => Some(Num::Ms(&mut quick.reload_empty_ms)),
+            0x5e0 => Some(Num::Ms(&mut quick.add_ms)),
+            0x5e4 => Some(Num::Ms(&mut row.facts.reload_empty_add_time_ms)),
+            0x5e8 => Some(Num::Ms(&mut quick.empty_add_ms)),
+            // Aiming in and out.
+            0x950 => Some(Num::Rate(&mut row.facts.ads_in_rate)),
+            0x954 => Some(Num::Rate(&mut row.facts.ads_out_rate)),
+            // Damage by hit location, kept inline.
+            at @ 0xa4c..=0xa98 => row
+                .facts
+                .location_damage_mult
+                .as_mut()
+                .map(|table| Num::Float(&mut table[(at - 0xa4c) / 4])),
+            _ => None,
+        };
+        let change = |target: Num<'_>| {
+            let apply = |old: f64| match value {
+                V::Set(x) => x,
+                V::Add(x) => old + x,
+                V::Scale(x) => old * x,
+                V::Grow(x) => old * (1.0 + x),
+                _ => old,
+            };
+            // A time of `old` milliseconds.
+            let time = |old: f64| (apply(old / 1000.0) * 1000.0).max(0.0);
+            match target {
+                Num::Float(v) => *v = apply(f64::from(*v)) as f32,
+                Num::Int(v) => *v = apply(f64::from(*v)).round() as i32,
+                Num::Ms(v) => *v = time(f64::from(*v)).round() as i32,
+                Num::Rate(v) if *v > 0.0 => {
+                    *v = (1.0 / time(1.0 / f64::from(*v)).max(1.0)) as f32;
+                }
+                Num::Rate(_) => {}
+            }
+        };
+        let number = matches!(value, V::Set(_) | V::Add(_) | V::Scale(_) | V::Grow(_));
+        if let Some(target) = own.filter(|_| number) {
+            change(target);
+            applied += 1;
+            continue;
+        }
         let Some(field) = fastfile_iw4::codol_weapon_field(effect.field as usize) else {
-            skipped += 1;
+            skipped.push((effect.field, effect.value.clone()));
             continue;
         };
         let done = match (field, value) {
@@ -6588,18 +6659,38 @@ fn apply_codol_attachment(
                     }
                     0x30c..=0x314 => {}
                     _ => {
-                        skipped += 1;
+                        skipped.push((effect.field, effect.value.clone()));
                         continue;
                     }
                 }
                 true
             }
-            (F::Complete(_) | F::Def(_), V::Set(_) | V::Add(_) | V::Scale(_)) => {
+            // Off enemy minimaps when it fires.
+            (F::Def(0x670), V::Set(x)) => {
+                row.facts.silenced = x != 0.0;
+                true
+            }
+            // The heartbeat sensor's screen.
+            (F::Def(0x682), V::Set(x)) => {
+                row.facts.motion_tracker = x != 0.0;
+                true
+            }
+            (F::Complete(_) | F::Def(_), _) if number => {
                 let facts = &mut row.facts;
                 let target = match field {
                     F::Complete(0x14) => Some(Num::Float(&mut facts.ads_zoom_fov)),
                     F::Complete(0x20) => Some(Num::Int(&mut facts.clip_size)),
                     F::Complete(0x30) => Some(Num::Float(&mut facts.penetrate_multiplier)),
+                    F::Complete(0x34) => {
+                        Some(Num::Float(&mut facts.kick.f_ads_view_kick_center_speed))
+                    }
+                    F::Complete(0x38) => {
+                        Some(Num::Float(&mut facts.kick.f_hip_view_kick_center_speed))
+                    }
+                    F::Complete(off @ (0x5c | 0x60)) => facts
+                        .ads_dof
+                        .as_mut()
+                        .map(|dof| Num::Float(&mut dof[(off - 0x5c) / 4])),
                     F::Complete(0x44) => Some(Num::Ms(&mut facts.alternate_raise_time_ms)),
                     F::Def(off) => match off {
                         0x21c => Some(Num::Int(&mut facts.max_ammo)),
@@ -6640,39 +6731,71 @@ fn apply_codol_attachment(
                         0x478 => Some(Num::Float(&mut facts.ads_crosshair_in_frac)),
                         0x47c => Some(Num::Float(&mut facts.ads_crosshair_out_frac)),
                         0x4c0 => Some(Num::Float(&mut facts.ads_spread)),
+                        0x598 => Some(Num::Int(&mut facts.min_damage)),
+                        0x330 => Some(Num::Float(&mut facts.ads_bob_factor_at_0x330)),
+                        0x334 => Some(Num::Float(&mut facts.ads_view_bob_mult_at_0x334)),
+                        0x36c => Some(Num::Float(&mut facts.idle.ads_idle_amount_at_0x36c)),
+                        0x370 => Some(Num::Float(&mut facts.idle.hip_idle_amount_at_0x370)),
+                        0x374 => Some(Num::Float(&mut facts.idle.ads_idle_speed_at_0x374)),
+                        0x378 => Some(Num::Float(&mut facts.idle.hip_idle_speed_at_0x378)),
+                        0x37c => Some(Num::Float(&mut facts.idle.idle_crouch_factor_at_0x37c)),
+                        0x380 => Some(Num::Float(&mut facts.idle.idle_prone_factor_at_0x380)),
+                        0x384 => Some(Num::Float(&mut facts.kick.gun_max_pitch)),
+                        0x388 => Some(Num::Float(&mut facts.kick.gun_max_yaw)),
+                        0x38c => Some(Num::Float(&mut facts.sway.sway_max_angle)),
+                        0x390 => Some(Num::Float(&mut facts.sway.sway_lerp_speed)),
+                        0x394 => Some(Num::Float(&mut facts.sway.sway_pitch_scale)),
+                        0x398 => Some(Num::Float(&mut facts.sway.sway_yaw_scale)),
+                        0x39c => Some(Num::Float(&mut facts.sway.sway_horiz_scale)),
+                        0x3a0 => Some(Num::Float(&mut facts.sway.sway_vert_scale)),
+                        0x3a4 => Some(Num::Float(&mut facts.sway.sway_shell_shock_scale)),
+                        0x3a8 => Some(Num::Float(&mut facts.sway.ads_sway_max_angle)),
+                        0x3ac => Some(Num::Float(&mut facts.sway.ads_sway_lerp_speed)),
+                        0x3b0 => Some(Num::Float(&mut facts.sway.ads_sway_pitch_scale)),
+                        0x3b4 => Some(Num::Float(&mut facts.sway.ads_sway_yaw_scale)),
+                        0x3b8 => Some(Num::Float(&mut facts.sway.ads_sway_horiz_scale)),
+                        0x3bc => Some(Num::Float(&mut facts.sway.ads_sway_vert_scale)),
+                        0x488 => Some(Num::Float(&mut facts.kick.ads_gun_kick_pitch_min)),
+                        0x48c => Some(Num::Float(&mut facts.kick.ads_gun_kick_pitch_max)),
+                        0x490 => Some(Num::Float(&mut facts.kick.ads_gun_kick_yaw_min)),
+                        0x494 => Some(Num::Float(&mut facts.kick.ads_gun_kick_yaw_max)),
+                        0x498 => Some(Num::Float(&mut facts.kick.ads_gun_kick_accel)),
+                        0x49c => Some(Num::Float(&mut facts.kick.ads_gun_kick_speed_max)),
+                        0x4a0 => Some(Num::Float(&mut facts.kick.ads_gun_kick_speed_decay)),
+                        0x4a4 => Some(Num::Float(&mut facts.kick.ads_gun_kick_static_decay)),
+                        0x4a8 => Some(Num::Float(&mut facts.kick.ads_view_kick_pitch_min)),
+                        0x4ac => Some(Num::Float(&mut facts.kick.ads_view_kick_pitch_max)),
+                        0x4b0 => Some(Num::Float(&mut facts.kick.ads_view_kick_yaw_min)),
+                        0x4b4 => Some(Num::Float(&mut facts.kick.ads_view_kick_yaw_max)),
+                        0x4cc => Some(Num::Float(&mut facts.kick.hip_gun_kick_pitch_min)),
+                        0x4d0 => Some(Num::Float(&mut facts.kick.hip_gun_kick_pitch_max)),
+                        0x4d4 => Some(Num::Float(&mut facts.kick.hip_gun_kick_yaw_min)),
+                        0x4d8 => Some(Num::Float(&mut facts.kick.hip_gun_kick_yaw_max)),
+                        0x4dc => Some(Num::Float(&mut facts.kick.hip_gun_kick_accel)),
+                        0x4e0 => Some(Num::Float(&mut facts.kick.hip_gun_kick_speed_max)),
+                        0x4e4 => Some(Num::Float(&mut facts.kick.hip_gun_kick_speed_decay)),
+                        0x4e8 => Some(Num::Float(&mut facts.kick.hip_gun_kick_static_decay)),
+                        0x4ec => Some(Num::Float(&mut facts.kick.hip_view_kick_pitch_min)),
+                        0x4f0 => Some(Num::Float(&mut facts.kick.hip_view_kick_pitch_max)),
+                        0x4f4 => Some(Num::Float(&mut facts.kick.hip_view_kick_yaw_min)),
+                        0x4f8 => Some(Num::Float(&mut facts.kick.hip_view_kick_yaw_max)),
+                        0x5a0 => Some(Num::Float(&mut facts.max_damage_range)),
+                        0x5a4 => Some(Num::Float(&mut facts.min_damage_range)),
                         _ => None,
                     },
                     _ => None,
                 };
-                let apply = |old: f64| match value {
-                    V::Set(x) => x,
-                    V::Add(x) => old + x,
-                    V::Scale(x) => old * x,
-                    _ => old,
-                };
-                let found = target.is_some();
-                match target {
-                    Some(Num::Float(v)) => *v = apply(f64::from(*v)) as f32,
-                    Some(Num::Int(v)) => *v = apply(f64::from(*v)).round() as i32,
-                    Some(Num::Ms(v)) => {
-                        let ms = match value {
-                            V::Scale(x) => f64::from(*v) * x,
-                            _ => apply(f64::from(*v) / 1000.0) * 1000.0,
-                        };
-                        *v = ms.round().max(0.0) as i32;
-                    }
-                    None => {}
-                }
-                found
+                target.map(change).is_some()
             }
             _ => false,
         };
         if done {
             applied += 1;
         } else {
-            skipped += 1;
+            skipped.push((effect.field, effect.value.clone()));
         }
     }
+    row.facts.dual_mag = dual_mag.then_some(quick);
     (applied, skipped)
 }
 
@@ -6979,7 +7102,8 @@ impl WeaponBuild {
         if items.is_empty() {
             return census;
         }
-        let dress = |row: &mut WeaponRow, gun: &crate::CodolGunItems, chosen: &[String]| {
+        let mut world_missing = std::collections::BTreeSet::new();
+        let mut dress = |row: &mut WeaponRow, gun: &crate::CodolGunItems, chosen: &[String]| {
             let part_built = row
                 .gun_xmodel
                 .as_deref()
@@ -6995,6 +7119,11 @@ impl WeaponBuild {
                 .filter(|part| !part.world_model.is_empty() && has_world(&part.world_model))
                 .map(|part| part.world_model.clone())
                 .collect();
+            world_missing.extend(
+                worn.iter()
+                    .filter(|part| has_view(&part.view_model) && !has_world(&part.world_model))
+                    .map(|part| format!("{} `{}`", part.item, part.world_model)),
+            );
             worn.len() - row.attachment_view_models.len()
         };
         for (base, gun) in items.guns() {
@@ -7045,7 +7174,10 @@ impl WeaponBuild {
                 let (applied, skipped) =
                     apply_codol_attachment(&mut row, &family.key.base, effects);
                 census.effects_applied += applied;
-                census.effects_skipped += skipped;
+                census.effects_skipped += skipped.len();
+                for left_out in skipped {
+                    *census.skipped_fields.entry(left_out).or_default() += 1;
+                }
             }
             prepared.push((
                 base_id,
@@ -7056,6 +7188,7 @@ impl WeaponBuild {
                 row,
             ));
         }
+        census.world_missing = world_missing;
         census.prepared = prepared.len();
         let first_configuration = self.registry.rows.len();
         for (base_id, selection, row) in prepared {

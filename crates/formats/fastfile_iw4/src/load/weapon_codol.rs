@@ -439,13 +439,26 @@ pub enum CodolWeaponField {
     /// An offset in MW2's WeaponDef.
     Def(usize),
     /// An animation: list 0 (the gun), 1 (right hand) or 2 (left hand), and
-    /// MW2's slot in it.
+    /// MW2's slot in it. The two after MW2's last are the quick reloads
+    /// (`weap_anim_extra`).
     Anim { list: usize, slot: usize },
 }
 
 /// MW2's place of CoD Online weapon field `field`, or `None` for one MW2
 /// has no place for.
 pub fn codol_weapon_field(field: usize) -> Option<CodolWeaponField> {
+    // The quick reloads (a full magazine, an empty one), which take the
+    // slots jmod adds after MW2's.
+    if (ANIM_SETS..CODOL_NOTETRACKS).contains(&field) {
+        let list = (field - ANIM_SETS) / ANIM_SET;
+        match (field - ANIM_SETS) % ANIM_SET / 4 {
+            9 => return Some(CodolWeaponField::Anim { list, slot: sz::WEAPON_ANIM_COUNT }),
+            11 => {
+                return Some(CodolWeaponField::Anim { list, slot: sz::WEAPON_ANIM_COUNT + 1 });
+            }
+            _ => {}
+        }
+    }
     match place(field)? {
         Place::Complete(off) => Some(CodolWeaponField::Complete(off)),
         Place::Def(off) => Some(CodolWeaponField::Def(off)),

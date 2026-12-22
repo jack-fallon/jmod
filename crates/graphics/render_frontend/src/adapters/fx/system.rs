@@ -2336,7 +2336,11 @@ fn present_weapon_fire(
         // A silencer keeps the shot off enemy compasses.
         let silenced = weapons
             .as_deref()
-            .is_some_and(|weapons| weapons.0.name_of(fire.event.payload.weapon).contains("silencer"));
+            .is_some_and(|weapons| {
+                let weapon = fire.event.payload.weapon;
+                weapons.0.name_of(weapon).contains("silencer")
+                    || weapons.0.facts_of(weapon).is_some_and(|facts| facts.silenced)
+            });
         if fire.event.payload.number != local_number && !player_view && !is_grenade && !silenced {
             ping_bus.pings.push(WeaponFirePing {
                 number: fire.event.payload.number,
