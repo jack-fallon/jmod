@@ -754,6 +754,9 @@ impl WeaponFamilies {
                 FamilySlot::Primary
             };
             match id {
+                _ if codol_needs_lock_on(base) => {
+                    self.excluded.push((key.asset_key(), "no lock-on yet".to_owned()));
+                }
                 None => self.excluded.push((
                     key.asset_key(),
                     format!("`{base}_mp` is not in the loaded content"),
@@ -1270,6 +1273,16 @@ mod loadout_choice_tests {
     use super::not_a_loadout_choice;
 
     #[test]
+    fn codol_guns_get_one_name_each_and_lock_on_launchers_are_out() {
+        use super::{codol_gun_caption, codol_needs_lock_on};
+        assert_eq!(codol_gun_caption("tar21_mp"), Some("MTAR-X"));
+        assert_eq!(codol_gun_caption("tavor"), Some("TAR-21 (MW2)"));
+        assert_eq!(codol_gun_caption("m21ebr_mp"), None);
+        assert!(codol_needs_lock_on("stinger_mp") && codol_needs_lock_on("javelin"));
+        assert!(!codol_needs_lock_on("striker") && !codol_needs_lock_on("rpg"));
+    }
+
+    #[test]
     fn junk_weapons_are_not_loadout_choices() {
         for junk in [
             "iw5_m60jugg_mp",
@@ -1331,11 +1344,43 @@ pub fn extra_weapon_group(namespace: AssetNamespace, name: &str) -> Option<&'sta
     })
 }
 
+/// The name of a CoD Online gun whose own is missing, wrong for its model,
+/// or shared with another. `name` may carry the variant and `_mp`. Guns
+/// marked MW2 are MW2's old models, listed beside CoD Online's own ones.
+pub fn codol_gun_caption(name: &str) -> Option<&'static str> {
+    let base = name.split(|c: char| !c.is_ascii_alphanumeric()).next()?;
+    Some(match base {
+        "tar21" => "MTAR-X",
+        "ak104" => "AK-104",
+        "m4a1tech" => "M4A1 Tech",
+        "scarsapr" => "SCAR SAPR",
+        "spbc" => "SPBC",
+        "ff58" => "FF58",
+        "tavor" => "TAR-21 (MW2)",
+        "masada" => "ACR (MW2)",
+        "m21" => "M21 EBR (MW2)",
+        "uzi" => "Mini-Uzi (MW2)",
+        "glock" => "G18 (MW2)",
+        "beretta393" => "M93 Raffica (MW2)",
+        "beretta" => "M9 (MW2)",
+        _ => return None,
+    })
+}
+
+/// Whether a CoD Online launcher fires only at a locked target, which jmod
+/// has no lock-on for yet: the menus and bots leave it out.
+pub fn codol_needs_lock_on(name: &str) -> bool {
+    matches!(name.strip_suffix("_mp").unwrap_or(name), "stinger" | "javelin")
+}
+
 /// A borrowed campaign, zombies or Special Ops gun's name as players know
 /// it, for the menus: COD4 ships no weapon strings, and the campaign ones
 /// live in zones jmod does not read for text.
 pub fn extra_weapon_caption(namespace: AssetNamespace, name: &str) -> Option<&'static str> {
     use AssetNamespace as N;
+    if namespace == N::Codol {
+        return codol_gun_caption(name);
+    }
     Some(match (namespace, name) {
         (N::Iw3, "at4_sp") => "AT4",
         (N::Iw3, "javelin_sp") => "Javelin",

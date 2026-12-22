@@ -145,7 +145,14 @@ pub fn from_registry(
                 .and_then(|s| s.as_ref())
                 .is_some_and(|s| !s.is_empty());
             let mut facts = validated_facts(f, charge_anim, global_location)
-                .unwrap_or_else(|_| WeaponCombatFacts::none());
+                .unwrap_or_else(|missing| {
+                    diag::info!(
+                        Sim,
+                        "weapon cannot be used: {} ({missing:?})",
+                        weapons.name_of(i as u32)
+                    );
+                    WeaponCombatFacts::none()
+                });
             facts.alternate_weapon = weapons.alternate_of(i as u32);
             facts.aim_assist = sim::AimAssistRanges {
                 auto_aim: f.auto_aim_range,

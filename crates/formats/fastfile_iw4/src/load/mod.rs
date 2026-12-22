@@ -19,6 +19,7 @@ pub(crate) mod weapon_codol;
 mod world;
 mod xanim;
 
+pub use fx::{fx_elem_def_size, mw2_elem_type};
 pub use menu::{MenuDefCapture, MenuItemLayout, MenuRectCapture, MenuScriptKind};
 
 #[derive(Clone, Copy, Debug, PartialEq)]

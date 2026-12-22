@@ -197,7 +197,9 @@ fn encode_slots(slots: &[ClassSlotState]) -> String {
 fn dropped_weapon(value: &str) -> bool {
     value
         .split_once(":weapon/")
-        .is_some_and(|(_, base)| assets::not_a_loadout_choice(base).is_some())
+        .is_some_and(|(game, base)| {
+            assets::not_a_loadout_choice(base).is_some() || (game == "codol" && assets::codol_needs_lock_on(base))
+        })
 }
 
 /// Whether a saved attachment is one Create a Class withholds for this gun

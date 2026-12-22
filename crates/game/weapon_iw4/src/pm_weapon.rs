@@ -1076,7 +1076,7 @@ pub fn pm_weapon_ordinary(
         let trigger = match fire_ty {
             FireType::FullAuto => attack || delayed_fire,
             // Reloads and weapon changes reset shot_count, rearming a held trigger.
-            FireType::SingleShot => (attack && hand.shot_count == 0) || delayed_fire,
+            FireType::SingleShot | FireType::DoubleBarrel => (attack && hand.shot_count == 0) || delayed_fire,
             FireType::BurstFire2 | FireType::BurstFire3 | FireType::BurstFire4 => {
                 attack || pending || delayed_fire
             }

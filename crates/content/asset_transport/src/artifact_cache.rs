@@ -13,7 +13,7 @@ fn cache_budget_bytes() -> u64 {
         std::env::var("JMOD_CACHE_BUDGET_MIB")
             .ok()
             .and_then(|value| value.trim().parse::<u64>().ok())
-            .unwrap_or(4096)
+            .unwrap_or(8192)
             << 20
     })
 }

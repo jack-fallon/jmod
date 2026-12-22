@@ -9023,6 +9023,15 @@ impl WeaponBuild {
         mut entries: Vec<CatalogWeapon>,
         iw5_attachments: HashMap<String, Iw5ScopeRow>,
     ) -> Self {
+        // MW2's variants of a gun share one def, found by its address. CoD
+        // Online unpacks every gun at the same address and shares none: left
+        // in, each gun's empty slots filled from another's (the AK's last
+        // round fired the Ranger's sound).
+        for entry in &mut entries {
+            if entry.namespace == crate::AssetNamespace::Codol {
+                entry.weap_def = None;
+            }
+        }
         let mut gun_by_def: HashMap<(u8, u32), String> = HashMap::new();
         let mut hand_by_def: HashMap<(u8, u32), String> = HashMap::new();
         let mut world_by_def: HashMap<(u8, u32), String> = HashMap::new();
@@ -10666,13 +10675,17 @@ impl WeaponRegistry {
         let gun = row.gun_xmodel.as_deref()?.trim_start_matches(',');
         // A gun with parts chosen (`m4+red_reflex`) hides as its bare gun.
         let base = row.name.split('+').next().unwrap_or(&row.name);
+        // CoD Online's unfinished guns (SCAR SAPR, Type 95, SPBC, FF58, M14
+        // EBR) have their own names on another gun's model: the plainest
+        // MW2 weapon on that model hides its parts.
         self.rows
             .iter()
-            .find(|mw2| {
+            .filter(|mw2| {
                 mw2.namespace == crate::AssetNamespace::Iw4
-                    && mw2.name == base
-                    && mw2.gun_xmodel.as_deref() == Some(gun)
+                    && !mw2.hide_tags.is_empty()
+                    && mw2.gun_xmodel.as_deref().map(|m| m.trim_start_matches(',')) == Some(gun)
             })
+            .min_by_key(|mw2| (mw2.name != base, mw2.name.len()))
             .map(|mw2| mw2.hide_tags.as_slice())
     }
 

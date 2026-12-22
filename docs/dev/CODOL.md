@@ -593,6 +593,31 @@ every CoD Online gun was silent.
   reproduced (give, fire, aim, reload, melee, grenade, parts; Sandbox and a
   bot match): pipelines build on a pool, sounds are queued at match start
   and textures upload before spawn. The log should name it next time.
+- **Effects (2026-12-22):** an FxElemDef is 260 bytes, 8 more than MW2's.
+  The loader stepped by that but the effect catalog by MW2's 252, so every
+  effect with more than one element read garbage from the second on. One
+  garbage count (805 million particles in `props/credit_card_touchpad_exp`)
+  froze the game when a prop was destroyed (21 s on mp_boomtown).
+  `fastfile_iw4::{fx_elem_def_size, mw2_elem_type}` are now shared by both,
+  and one element never spawns more than the pool holds. Element types,
+  proven by the 389 effects MW2 also has: 2 rotated sprite and 4 line are
+  new, 3 is MW2's tail (2), and 5 up is MW2's + 2.
+- **Minimaps:** no map names its picture in a script jmod reads, so none had
+  a minimap. `MapCompassSource::use_own_picture` takes `compass_map_<map>`, or
+  the name without its endings; five more use another name
+  (`CODOL_RENAMED`). The six zombies maps have none.
+- **Weapon records share an address:** every CoD Online weapon unpacks to the
+  same place, so sharing sounds and effects between records "at the same
+  address" (right for MW2) gave empty slots another gun's: the Ranger's shot
+  on the last round of a magazine. CoD Online entries carry no address now.
+- **Fire type 5** is the Ranger's double barrel, a shot per pull.
+- **Names:** `codol_gun_caption` names guns whose own name is missing, shared
+  or wrong for the model (`tar21` is the MTAR-X; `tavor` the real TAR-21).
+  SCAR SAPR, Type 95, SPBC, FF58 and M14 EBR have no body of their own in the
+  files and borrow an older model. Lock-on launchers (Stinger, Javelin) are
+  left out of every list until jmod has lock-on (`codol_needs_lock_on`).
+- **Prestige:** CoD Online has none. Its ten `cardicon_prestige_N` pictures
+  are leftovers (seven of MW2's size, three newer medals).
 - **Check a map headless:** `cargo run --release -p assets --example codol_match -- <install> <map>`
   (or `--mw2-dir <mw2 zone.ff>` for the MW2 version), which prints the
   world/collision/spawn report and traces down from three spawns.

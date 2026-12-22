@@ -525,7 +525,7 @@ impl FxCatalog {
         let mut elems = Vec::with_capacity(geometry.elem_def_count);
         if let Some(arr) = geometry.elem_defs {
             for i in 0..geometry.elem_def_count {
-                let elem_ptr = arr.at(i * s.layout(sz::FX_ELEM_DEF, 288));
+                let elem_ptr = arr.at(i * fastfile_iw4::fx_elem_def_size(s));
                 match capture_elem(s, elem_ptr, materials, xmodel_names) {
                     Some(elem) => elems.push(elem),
                     None => {
@@ -1274,16 +1274,20 @@ impl AssetLinkSink for FxCatalog {
     }
 }
 
+/// Where an FxElemDef keeps its element type.
+const FX_ELEM_DEF_TYPE: usize = 176;
+
 fn capture_elem(
     s: &ZoneStream<'_>,
     p: Ptr,
     materials: &MaterialCatalog,
     xmodel_names: &HashMap<Ptr, Ptr>,
 ) -> Option<OwnedFxElemDef> {
-    let raw = s
+    let mut raw = s
         .slice_at(p, 0, s.layout(FX_ELEM_DEF_STRIDE, 288))
         .ok()?
         .to_vec();
+    raw[FX_ELEM_DEF_TYPE] = fastfile_iw4::mw2_elem_type(s, raw[FX_ELEM_DEF_TYPE]);
     let view = if s.wire_format() == fastfile_iw4::Iw4WireFormat::X64 {
         fx_iw4::fx_elem_def_view_x64(&raw)?
     } else {

@@ -293,6 +293,8 @@ fn spawn_oneshot_elems(
     if count <= 0 {
         return;
     }
+    // No more than the pool holds: a wild count would freeze the game.
+    let count = count.min(host.elems.len() as i32);
     for seq in 0..count {
         spawn_elem(
             host,

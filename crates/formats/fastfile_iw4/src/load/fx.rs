@@ -8,6 +8,11 @@ use crate::zone::{FxEffectDefGeometry, Ptr, Result, XFILE_BLOCK_VIRTUAL, ZonePtr
 /// read here stay where they are.
 const CODOL_FX_ELEM_DEF: usize = sz::FX_ELEM_DEF + 8;
 
+/// The size of one FxElemDef in this zone.
+pub fn fx_elem_def_size(s: &ZoneStream<'_>) -> usize {
+    s.layout3(sz::FX_ELEM_DEF, 288, CODOL_FX_ELEM_DEF)
+}
+
 pub(super) fn load_fx(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -> Result<()> {
     let p = s.alloc_load(4, s.layout(sz::FX_EFFECT_DEF, 40))?;
 
@@ -23,14 +28,14 @@ pub(super) fn load_fx(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -> 
     if s.begin_body(p.at(s.layout(28, 32)))? {
         let arr = s.alloc_load(
             4,
-            s.layout3(sz::FX_ELEM_DEF, 288, CODOL_FX_ELEM_DEF) * count,
+            fx_elem_def_size(s) * count,
         )?;
         elem_defs = Some(arr);
         for i in 0..count {
             load_fx_elem_def(
                 s,
                 links,
-                arr.at(i * s.layout3(sz::FX_ELEM_DEF, 288, CODOL_FX_ELEM_DEF)),
+                arr.at(i * fx_elem_def_size(s)),
             )?;
         }
     }
@@ -55,15 +60,17 @@ pub(super) fn load_fx(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink) -> 
     s.pop()
 }
 
-/// CoD Online has two more element types after tail (2), at 3 and 4, so
-/// every type from trail on (MW2's 3, its 5) is two higher than MW2's. Its
-/// 3 and 4 are read as sprites (material visuals), which is unchecked.
-fn mw2_elem_type(s: &ZoneStream<'_>, raw: u8) -> u8 {
+/// The MW2 element type a zone's own is drawn as. CoD Online has two more:
+/// a rotated sprite (2, drawn as an oriented one, as Black Ops's is) and a line (4, as a tail).
+/// Its tail is 3, and from trail on (5) every type is two above MW2's. The
+/// effects both games carry agree on all of this.
+pub fn mw2_elem_type(s: &ZoneStream<'_>, raw: u8) -> u8 {
     if !s.is_codol() {
         return raw;
     }
     match raw {
-        3 | 4 => 0,
+        2 => 1,
+        3 | 4 => 2,
         t if t >= 5 => t - 2,
         t => t,
     }

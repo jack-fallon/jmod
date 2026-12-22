@@ -3357,6 +3357,9 @@ impl<'a> CacTables<'a> {
                 },
             );
         }
+        if let Some(gun) = key.strip_prefix("jmod_codol_gun:") {
+            return assets::codol_gun_caption(gun).map(str::to_owned);
+        }
         // CoD Online names its gun parts in text jmod does not read.
         if let Some(item) = key.strip_prefix("jmod_codol_part:") {
             return Some(assets::codol_part_caption(item));

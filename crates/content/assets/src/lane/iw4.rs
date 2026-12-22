@@ -168,7 +168,12 @@ impl ZoneLane for Iw4Lane {
             materials.unrouted_material_count()
         ));
 
-        let mut compass = std::mem::take(&mut sink.compass).resolve(&materials);
+        let mut compass = std::mem::take(&mut sink.compass);
+        if let Some(zone) = path.file_stem().and_then(|stem| stem.to_str())
+        {
+            compass.use_own_picture(&zone.to_ascii_lowercase(), &materials);
+        }
+        let mut compass = compass.resolve(&materials);
         if let Some(main) = compass.fill_from_other_titles(path) {
             report.push(format!(
                 "compass: {:?} not in this install's IWDs, read from {}",

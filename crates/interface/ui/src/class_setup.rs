@@ -372,6 +372,11 @@ impl ClassLoadoutCatalog {
                     reference: family.key.base.clone(),
                     // COD4 and WaW name their guns in their own strings.
                     name_key: match family.key.namespace {
+                        assets::AssetNamespace::Codol
+                            if assets::codol_gun_caption(&family.key.base).is_some() =>
+                        {
+                            format!("@jmod_codol_gun:{}", family.key.base)
+                        }
                         assets::AssetNamespace::Iw3 | assets::AssetNamespace::T4 => {
                             format!("@{}", family.name_key())
                         }
