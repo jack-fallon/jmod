@@ -736,6 +736,7 @@ fn publish_client_action_input(
             hud_input.action_slot_keys =
                 [up, down, left, right].map(|glyph| Some(glyph.to_string()));
             hud_input.jump_key = Some(jump.to_string());
+            hud_input.grenade_keys = [None, None];
         }
     } else if prompt_changed || binds.is_changed() || hud_input.use_key.is_none() {
         hud_input.jump_key = None;
@@ -749,6 +750,15 @@ fn publish_client_action_input(
             })
             .map(|(button, _)| crate::binds::display_button(button).to_uppercase())
             .min();
+    }
+    if !shows_pad && (prompt_changed || binds.is_changed()) {
+        hud_input.grenade_keys = ["+frag", "+smoke"].map(|command| {
+            binds
+                .iter()
+                .filter(|(button, _)| binds.binding_name(*button) == Some(command))
+                .map(|(button, _)| crate::binds::display_button(button).to_uppercase())
+                .min()
+        });
     }
     if !shows_pad
         && (prompt_changed

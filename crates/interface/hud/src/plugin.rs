@@ -133,6 +133,7 @@ impl Plugin for HudPlugin {
                             update_mantle_hint,
                             crate::use_hint::update,
                             update_match_start,
+                            crate::codol_hud::update,
                             crate::minecraft_inventory::update_minecraft_hud,
                             hud_stage_close::<7>,
                         )

@@ -69,7 +69,84 @@ pub fn chinese_menu_font_ready() -> Option<Arc<Vec<u8>>> {
     None
 }
 
+/// The faces CoD Online's HUD is drawn in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum HudFace {
+    /// Names and messages.
+    Text,
+    /// Announcements.
+    Title,
+    /// Scores, ammo and the clock.
+    Digits,
+}
+
+impl HudFace {
+    pub const ALL: [Self; 3] = [Self::Text, Self::Title, Self::Digits];
+
+    fn font_name(self) -> &'static str {
+        match self {
+            Self::Text => MENU_FONT,
+            Self::Title => "FZZongYi",
+            Self::Digits => "Agency FB",
+        }
+    }
+}
+
+/// "Chinese", as the English menus' language button writes it.
+pub const CHINESE_LABEL: &str = "中文";
+
+/// The HUD's fonts in `HudFace::ALL` order: Latin characters and [`CHINESE_LABEL`]'s. The first
+/// call starts reading them on a worker; `None` until they are ready, or for
+/// good when CoD Online's font movie cannot be read.
+pub fn hud_fonts_ready() -> Option<&'static [Vec<u8>; 3]> {
+    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static READY: OnceLock<Option<[Vec<u8>; 3]>> = OnceLock::new();
+    if let Some(ready) = READY.get() {
+        return ready.as_ref();
+    }
+    if !STARTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        std::thread::Builder::new()
+            .name("codol hud fonts".into())
+            .spawn(|| {
+                let fonts = build_hud_fonts()
+                    .map_err(|error| diag::warn!(Ui, "codol hud fonts: {error}"))
+                    .ok();
+                let _ = READY.set(fonts);
+            })
+            .map_err(|error| diag::warn!(Ui, "codol hud fonts: no thread — {error}"))
+            .ok();
+    }
+    None
+}
+
+fn build_hud_fonts() -> Result<[Vec<u8>; 3], String> {
+    let mut fonts = movie_fonts()?;
+    let mut out: [Vec<u8>; 3] = Default::default();
+    for (slot, face) in out.iter_mut().zip(HudFace::ALL) {
+        let name = face.font_name();
+        let font = fonts
+            .iter_mut()
+            .find(|font| font.name.starts_with(name))
+            .ok_or_else(|| format!("{name} not in {FONT_MOVIE}"))?;
+        font.glyphs
+            .retain(|glyph| {
+                matches!(glyph.code, 0x20..0x250 | 0x2010..0x2045)
+                    || CHINESE_LABEL.encode_utf16().any(|code| code == glyph.code)
+            });
+        *slot = write_ttf(font);
+    }
+    Ok(out)
+}
+
 fn build() -> Result<Vec<u8>, String> {
+    let font = movie_fonts()?
+        .into_iter()
+        .find(|font| font.name.starts_with(MENU_FONT))
+        .ok_or_else(|| format!("{MENU_FONT} not in {FONT_MOVIE}"))?;
+    Ok(write_ttf(&font))
+}
+
+fn movie_fonts() -> Result<Vec<SwfFont>, String> {
     let root = crate::games_root_from_env().map_err(|error| error.to_string())?;
     let movie = FONT_ZONES
         .iter()
@@ -80,11 +157,7 @@ fn build() -> Result<Vec<u8>, String> {
             raw_file(&image.bytes, FONT_MOVIE)
         })
         .ok_or_else(|| format!("{FONT_MOVIE} not found in CoD Online's zones"))?;
-    let font = read_fonts(&movie)?
-        .into_iter()
-        .find(|font| font.name.starts_with(MENU_FONT))
-        .ok_or_else(|| format!("{MENU_FONT} not in {FONT_MOVIE}"))?;
-    Ok(write_ttf(&font))
+    read_fonts(&movie)
 }
 
 /// A raw file's contents from a zone image: its name, then its zlib stream.

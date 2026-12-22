@@ -10,7 +10,7 @@
 //! maps its missions are played on): neither mode is played yet.
 //!
 //! The menu reads in English or in Chinese, CoD Online's own language (the
-//! button at the top right, `GameSettings::codol_chinese`); in Chinese every
+//! button at the top right and in the pause menu, `GameSettings::codol_chinese`); in Chinese every
 //! menu draws in CoD Online's Hei font (`assets::codol_font`).
 
 use super::*;
@@ -141,6 +141,52 @@ pub(super) fn picker_title(host: &Host<'_>, screen: &str) -> &'static str {
     }
 }
 
+/// Makes `widget` the language switch. It names the other language in that
+/// language's own letters, so whoever needs it can read it.
+fn switches_language(widget: &mut Widget, zh: bool) {
+    widget.style.text_key = if zh {
+        "ENGLISH"
+    } else if crate::font_choice::chinese_label_font().is_some() {
+        assets::codol_font::CHINESE_LABEL
+    } else {
+        // The font is still being read, or could not be.
+        "CHINESE"
+    }
+    .into();
+    widget.help = Some(
+        if zh {
+            "Show the menus in English."
+        } else {
+            "Show the menus in Chinese, CoD Online's own language."
+        }
+        .into(),
+    );
+    widget.on_activate = vec![
+        ScreenCmd::PlaySound("mouse_click".into()),
+        ScreenCmd::Emit(UiIntent::SetSetting {
+            key: crate::SettingKey::CodolChinese,
+            value: crate::SettingValue::Bool(!zh),
+        }),
+    ];
+}
+
+/// Adds the language switch under the pause menu's rows.
+fn add_pause_language(screen: &mut Screen, zh: bool) {
+    let rows = screen.widgets.iter().filter(|widget| widget.rect.x == -64.0);
+    let Some(last) = rows.max_by(|a, b| a.rect.y.total_cmp(&b.rect.y)) else {
+        return;
+    };
+    let mut row = retail_button(
+        "ingame_options/language",
+        last.rect.x,
+        last.rect.y + 32.0,
+        "",
+        Vec::new(),
+    );
+    switches_language(&mut row, zh);
+    screen.widgets.push(row);
+}
+
 fn open(name: &str) -> Vec<ScreenCmd> {
     vec![
         ScreenCmd::PlaySound("mouse_click".into()),
@@ -226,37 +272,14 @@ pub(super) fn main_menu(host: Host<'_>) -> Screen {
     title.style.font_enum = 9;
     widgets.push(title);
 
-    // The language: the button names the other one, in letters the menu's
-    // font of the moment can draw (the retail font has no Chinese).
-    let mut language = button(
-        "main/language",
-        595.0,
-        36.0,
-        80.0,
-        20.0,
-        if zh { "ENGLISH" } else { "CHINESE" },
-        vec![
-            ScreenCmd::PlaySound("mouse_click".into()),
-            ScreenCmd::Emit(UiIntent::SetSetting {
-                key: crate::SettingKey::CodolChinese,
-                value: crate::SettingValue::Bool(!zh),
-            }),
-        ],
-    );
+    let mut language = button("main/language", 595.0, 36.0, 80.0, 20.0, "", Vec::new());
     language.style.font_enum = 3;
     language.style.text_scale = 0.3;
     language.style.text_align_mode = 5;
     language.style.selection_outline = true;
     language.on_focus = vec![ScreenCmd::PlaySound("mouse_over".into())];
     language.focus_order = Some(8);
-    language.help = Some(
-        if zh {
-            "Show the menu in English."
-        } else {
-            "Show the menu in Chinese, CoD Online's own language."
-        }
-        .into(),
-    );
+    switches_language(&mut language, zh);
     widgets.push(language);
     widgets.push(tinted_panel(
         "main/title_rule",
@@ -1072,6 +1095,9 @@ pub(super) fn dress(screen: &mut Screen, host: &Host<'_>) {
         return;
     }
     let id = screen.id.clone();
+    if id == "ingame_options" {
+        add_pause_language(screen, chinese(host));
+    }
     let column = matches!(
         id.as_str(),
         "game_lobby" | "class_setup" | "options" | "options_multi" | "ingame_options" | "ingame_class"

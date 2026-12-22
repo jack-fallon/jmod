@@ -468,6 +468,9 @@ pub struct HudInputView {
     pub action_slot_keys: [Option<String>; 4],
     /// The jump button's prompt glyph while a controller is in hand.
     pub jump_key: Option<String>,
+    /// The keys that throw the lethal and the tactical grenade; none while
+    /// the HUD shows controller buttons.
+    pub grenade_keys: [Option<String>; 2],
 }
 
 /// Authority navigation is prepared while the loading screen is still active.

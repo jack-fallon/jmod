@@ -14,6 +14,12 @@ pub(crate) struct FpsSample {
 
 pub(crate) fn spawn(root: &mut ChildSpawnerCommands, fonts: &mut Assets<Font>) {
     let font = fonts.add(Font::from_bytes(FONT_BYTES.to_vec()));
+    // CoD Online's HUD has the player's score in the right corner.
+    let (left, right) = if crate::codol_hud::active() {
+        (Val::Vh(26.0), Val::Auto)
+    } else {
+        (Val::Auto, Val::Px(12.0))
+    };
     root.spawn((
         FpsCounter,
         Text::new("-- FPS"),
@@ -31,7 +37,8 @@ pub(crate) fn spawn(root: &mut ChildSpawnerCommands, fonts: &mut Assets<Font>) {
         Node {
             position_type: PositionType::Absolute,
             top: Val::Px(10.0),
-            right: Val::Px(12.0),
+            left,
+            right,
             ..default()
         },
         Pickable::IGNORE,

@@ -143,7 +143,21 @@ fn synthesize(font: &FontVec, pixel_height: i32, material: &str) -> (FontDef, Im
     (def, image)
 }
 
+/// Stands in for a font path: CoD Online's own HUD face for the text that
+/// keeps MW2's layout.
+const CODOL_TEXT: &str = "codol:text";
+const CODOL_TITLE: &str = "codol:title";
+
 fn load(path: &str) -> Option<FontVec> {
+    let codol = match path {
+        CODOL_TEXT => Some(0),
+        CODOL_TITLE => Some(1),
+        _ => None,
+    };
+    if let Some(face) = codol {
+        let bytes = assets::codol_font::hud_fonts_ready()?[face].clone();
+        return FontVec::try_from_vec(bytes).ok();
+    }
     let bytes = std::fs::read(path).ok()?;
     FontVec::try_from_vec_and_index(bytes, 0).ok()
 }
@@ -170,6 +184,16 @@ pub(crate) fn sync_hud_fonts(
     } else {
         settings.font_popups.clone()
     };
+    let mut fonts = [hud, scoreboard, popups];
+    if crate::codol_hud::active() && assets::codol_font::hud_fonts_ready().is_some() {
+        for (font, own) in fonts.iter_mut().zip([CODOL_TEXT, CODOL_TEXT, CODOL_TITLE]) {
+            // "The map's own font" is CoD Online's here.
+            if font.is_empty() || font == assets::game_fonts::MAP_FONT_KEY {
+                *font = own.to_owned();
+            }
+        }
+    }
+    let [hud, scoreboard, popups] = fonts;
     let wants_game_font = [&hud, &scoreboard, &popups]
         .iter()
         .any(|path| assets::game_fonts::is_game_font_key(path));

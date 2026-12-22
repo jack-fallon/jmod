@@ -159,7 +159,15 @@ fn spawn_widget(
         contain,
         widget.style.text_scale,
     );
+    // The language button's Chinese letters come from CoD Online's font.
+    let chinese_label = (label == assets::codol_font::CHINESE_LABEL)
+        .then(crate::font_choice::chinese_label_font)
+        .flatten();
+    let font = chinese_label.unwrap_or(font);
     let font_atlas = retail_font.and_then(|def| {
+        if chinese_label.is_some() {
+            return None;
+        }
         if widget.id.ends_with("/context_help") || crate::font_choice::custom_font_active() {
             return None;
         }

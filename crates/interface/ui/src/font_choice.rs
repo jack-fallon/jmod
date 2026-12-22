@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use bevy::prelude::*;
 
@@ -246,6 +246,15 @@ pub(crate) fn start_font_scan(library: Res<FontLibrary>) {
 /// Chinese menus.
 const CODOL_CHINESE: &str = "codol:chinese";
 
+/// CoD Online's own font for the language button's Chinese letters, which no
+/// font of the English menus has.
+static CHINESE_LABEL_FONT: OnceLock<Handle<Font>> = OnceLock::new();
+
+/// The font to draw [`assets::codol_font::CHINESE_LABEL`] with, once ready.
+pub(crate) fn chinese_label_font() -> Option<&'static Handle<Font>> {
+    CHINESE_LABEL_FONT.get()
+}
+
 /// Load the chosen font into `GameUiFont`, keeping the built-in fallback to
 /// restore when the player goes back to Retail.
 pub(crate) fn apply_font_choice(
@@ -264,6 +273,15 @@ pub(crate) fn apply_font_choice(
     let Some(game_font) = game_font.as_deref_mut() else {
         return;
     };
+    if diag::edition::is_cod_online()
+        && chinese_label_font().is_none()
+        && let Some([text, ..]) = assets::codol_font::hud_fonts_ready()
+    {
+        let _ = CHINESE_LABEL_FONT.set(fonts.add(Font::from_bytes(text.clone())));
+        if let Some(revision) = revision.as_deref_mut() {
+            revision.0 = revision.0.wrapping_add(1);
+        }
+    }
     let wanted = if diag::edition::is_cod_online() && settings.codol_chinese {
         CODOL_CHINESE
     } else {

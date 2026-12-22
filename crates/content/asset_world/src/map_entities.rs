@@ -420,6 +420,71 @@ pub fn dm_spawn_points_from_text(
     }
 }
 
+/// CoD Online's spawn points. A map it made for one mode (Tunisia for Search
+/// and Destroy, Quad for its challenge mode) has a lone placeholder for each
+/// of the others, often outside the map: those modes get the real spawns.
+pub fn dm_spawn_points_codol(
+    s: &ZoneStream<'_>,
+    clip: Option<&crate::ClipCollision>,
+) -> Vec<SpawnPoint> {
+    entity_string(s).map_or_else(Vec::new, |text| {
+        let challenge = parse_spawn_points(
+            text,
+            &["mp_cha_spawn_allies_start", "mp_cha_spawn_axis_start"],
+        );
+        fill_placeholder_spawns(dm_spawn_points_from_text(text, clip), &challenge)
+    })
+}
+
+/// Replaces lone placeholder spawns by the map's real ones, sides kept apart.
+/// `challenge` are the spawns of a mode jmod does not have.
+fn fill_placeholder_spawns(spawns: Vec<SpawnPoint>, challenge: &[SpawnPoint]) -> Vec<SpawnPoint> {
+    /// A map with fewer lone classes than this just uses few spawns there.
+    const PLACEHOLDER_CLASSES: usize = 5;
+    const LONE: usize = 2;
+    const REAL: usize = 4;
+    let of = |name: &str| -> Vec<SpawnPoint> {
+        let named = spawns.iter().chain(challenge).filter(|s| s.classname == name);
+        named.cloned().collect()
+    };
+    let mut lone: Vec<String> = spawns.iter().map(|s| s.classname.clone()).collect();
+    lone.sort_unstable();
+    lone.dedup();
+    lone.retain(|name| of(name).len() <= LONE);
+    let sides = [
+        ("mp_tdm_spawn_allies_start", "mp_tdm_spawn_axis_start"),
+        ("mp_sd_spawn_attacker", "mp_sd_spawn_defender"),
+        ("mp_cha_spawn_allies_start", "mp_cha_spawn_axis_start"),
+    ]
+    .map(|(first, second)| (of(first), of(second)))
+    .into_iter()
+    .find(|(first, second)| first.len() >= REAL && second.len() >= REAL);
+    let Some((first, second)) = sides.filter(|_| lone.len() >= PLACEHOLDER_CLASSES) else {
+        return spawns;
+    };
+    let anywhere = ["mp_dm_spawn", "mp_tdm_spawn", "mp_dom_spawn"]
+        .map(of)
+        .into_iter()
+        .find(|real| real.len() >= REAL)
+        .unwrap_or_else(|| first.iter().chain(&second).cloned().collect());
+    let mut out = spawns;
+    out.retain(|s| !lone.contains(&s.classname));
+    for name in lone {
+        let real = if name.contains("allies") || name.contains("attacker") {
+            &first
+        } else if name.contains("axis") || name.contains("defender") {
+            &second
+        } else {
+            &anywhere
+        };
+        out.extend(real.iter().map(|spawn| SpawnPoint {
+            classname: name.clone(),
+            ..spawn.clone()
+        }));
+    }
+    out
+}
+
 /// A usermap built for a custom mode (Deathrun's `mp_jumper_spawn`) has
 /// spawns under its own classnames: any `mp_*spawn*` it places.
 fn custom_mp_spawns(text: &str) -> Vec<SpawnPoint> {
@@ -1498,5 +1563,49 @@ pub fn capture_brush_trigger_hulls(triggers: &mut [MapUseTrigger], clip: &crate:
                 })
                 .collect()
         })();
+    }
+}
+
+#[cfg(test)]
+mod placeholder_spawn_tests {
+    use super::*;
+
+    fn at(classname: &str, x: f32) -> SpawnPoint {
+        SpawnPoint {
+            classname: classname.to_owned(),
+            origin: [x, 0.0, 0.0],
+            angles: [0.0; 3],
+            script_linkto: String::new(),
+            script_destructable_area: String::new(),
+        }
+    }
+
+    #[test]
+    fn placeholders_take_the_maps_real_spawns() {
+        let mut spawns = Vec::new();
+        for i in 0..6 {
+            spawns.push(at("mp_sd_spawn_attacker", -100.0 - i as f32));
+            spawns.push(at("mp_sd_spawn_defender", 100.0 + i as f32));
+        }
+        // One sparse mode is the map's own choice.
+        let mut sparse = spawns.clone();
+        sparse.push(at("mp_dm_spawn", 9600.0));
+        assert_eq!(fill_placeholder_spawns(sparse, &[]).len(), 13);
+
+        for name in [
+            "mp_dm_spawn",
+            "mp_tdm_spawn",
+            "mp_dom_spawn",
+            "mp_tdm_spawn_allies_start",
+            "mp_tdm_spawn_axis_start",
+        ] {
+            spawns.push(at(name, 9600.0));
+        }
+        let filled = fill_placeholder_spawns(spawns, &[]);
+        assert!(filled.iter().all(|s| s.origin[0] < 9000.0));
+        let count = |name: &str| filled.iter().filter(|s| s.classname == name).count();
+        assert_eq!((count("mp_dm_spawn"), count("mp_sd_spawn_attacker")), (12, 6));
+        let mut allies = filled.iter().filter(|s| s.classname == "mp_tdm_spawn_allies_start");
+        assert!(allies.all(|s| s.origin[0] < 0.0));
     }
 }

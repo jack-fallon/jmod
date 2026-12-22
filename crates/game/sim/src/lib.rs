@@ -157,7 +157,7 @@ pub use match_state::{
     GiveRejectReason, HealthRegenCensus, InputReceipt, ItemPickupRecord, KillcamHud, LoadoutSpec,
     BombRun, EmpBlast, GunnerRide, MatchEndReason, NukeCountdown, PaveLow, PelletFxRecord, RemoteMissile, RngDebugMeta, SIM_EVENT_ROSTER,
     LOCATION_SELECT_AIRSTRIKE, LOCATION_SELECT_HARRIER, LOCATION_SELECT_NONE, LOCATION_SELECT_STEALTH_BOMBER, LOCATION_SELECT_STEP, RIDE_VIEW_AC130, RIDE_VIEW_CHOPPER_GUNNER, RIDE_VIEW_OTHER, RIDE_VIEW_PREDATOR,
-    SimEvent, SimEventRow, SnapshotMeta, UNRELIABLE_SIM_EVENT_COUNT, Uav, class_catalog_has,
+    SimEvent, SimEventRow, SnapshotMeta, UNRELIABLE_SIM_EVENT_COUNT, Uav, CLASS_CATALOG_HARDLINE, class_catalog_has,
     class_catalog_radar_jam_e_flags, perk_bits_from_class_catalog, sim_event_is_reliable,
 };
 pub use player_anim_script::{

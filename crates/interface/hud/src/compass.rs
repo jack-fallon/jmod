@@ -157,7 +157,7 @@ pub(crate) fn update_compass(
     let source_hud = compass
         .as_ref()
         .is_some_and(|c| c.namespace == Some(assets::AssetNamespace::Nx1));
-    let Some(items) = catalog
+    let Some(mut items) = catalog
         .as_ref()
         .and_then(|c| catalog_compass(c, source_hud))
     else {
@@ -169,6 +169,15 @@ pub(crate) fn update_compass(
         hide(&mut pass);
         return;
     };
+    // CoD Online's minimap is a larger square in the corner.
+    let codol_map = crate::codol_hud::active().then(|| {
+        let mut item = items.map.1.clone();
+        crate::codol_hud::place_minimap(&surface, &mut item.rect);
+        item
+    });
+    if let Some(item) = &codol_map {
+        items.map.1 = item;
+    }
     // On a Minecraft map the minimap shows the Minecraft world.
     let block_world = minecraft
         .as_ref()

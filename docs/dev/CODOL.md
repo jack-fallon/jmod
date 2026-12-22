@@ -622,6 +622,37 @@ every CoD Online gun was silent.
   (or `--mw2-dir <mw2 zone.ff>` for the MW2 version), which prints the
   world/collision/spawn report and traces down from three spawns.
 
+## In-match HUD
+
+The CoD Online edition draws its own HUD (`hud/src/codol_hud/`). The 2014
+files still carry an MW2-shaped one (`codohud.gfx` only holds the scoreboard,
+chat and pause screens), so the layout follows pictures of the later game; the
+fonts (`assets::codol_font::HudFace`: FZLanTingHei, FZZongYi and Agency FB
+from its font movie), weapon, perk, killstreak and map icons are CoD Online's.
+
+- `mod.rs::update` runs after the MW2 HUD systems and replaces the quads they
+  set in `HudTessPass`; they keep the state and decide when to hide. The
+  other editions and Minecraft's HUD are untouched.
+- `paint.rs` places everything on a 2000x1125 layout that keeps its distance
+  to the screen's edges, and rasterises one glyph atlas per face and size.
+- Assists are not shown: the sim does not count them.
+- Five guns name only their class for an icon; `gun_picture` has theirs.
+- With a controller, prompts and the ready killstreak show its buttons; the
+  grenade slots show keys only. The HUD's text is English in both languages.
+
+The language button is in the main menu and the pause menu
+(`screens/cod_online.rs::switches_language`) and names the other language in
+its own letters.
+
+## Placeholder spawns
+
+Tunisia, Jardin, Quad, AWP Arena, Boomtown, Offshore and Mideast were made for
+some modes only and hold one placeholder spawn for each of the others, often
+outside the map: players fell out of the world and died.
+`asset_world::dm_spawn_points_codol` gives those modes the map's real spawns.
+Modes that need objects the map lacks still do not start (Capture the Flag on
+Offshore: no flags).
+
 ## Next steps
 
 2. **xmodelsurfs and structureddatadef** in the zones that still stop early.

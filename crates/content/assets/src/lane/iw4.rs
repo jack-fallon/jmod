@@ -425,7 +425,7 @@ impl ZoneLane for Iw4Lane {
             stage.fail();
             report.push("no GfxWorld reached — nothing to draw".into());
             push_mapents_key_census(&mut report, &stream);
-            let dm_spawns = dm_spawn_points(&stream, clip.as_ref());
+            let dm_spawns = map_spawns(image.game, &stream, clip.as_ref());
             drop(stream);
             let arena_bytes = memory.total_bytes();
             drop(memory);
@@ -653,7 +653,7 @@ impl ZoneLane for Iw4Lane {
                 let intermission_view = intermission_view(&stream);
                 let minimap_corners = minimap_corners(&stream);
                 let north_yaw = worldspawn_north_yaw(&stream);
-                let dm_spawns = dm_spawn_points(&stream, clip.as_ref());
+                let dm_spawns = map_spawns(image.game, &stream, clip.as_ref());
                 push_mapents_key_census(&mut report, &stream);
                 drop(stream);
                 let arena_bytes = memory.total_bytes();
@@ -870,7 +870,7 @@ impl ZoneLane for Iw4Lane {
             }
             Err(e) => {
                 report.push(format!("world mesh: {e}"));
-                let dm_spawns = dm_spawn_points(&stream, clip.as_ref());
+                let dm_spawns = map_spawns(image.game, &stream, clip.as_ref());
                 push_mapents_key_census(&mut report, &stream);
                 drop(stream);
                 let arena_bytes = memory.total_bytes();
@@ -1524,6 +1524,18 @@ fn codol_common_donor(
     ));
     walked.push((dir, donor.clone()));
     donor
+}
+
+fn map_spawns(
+    game: ZoneGame,
+    stream: &fastfile_iw4::ZoneStream<'_>,
+    clip: Option<&crate::ClipCollision>,
+) -> Vec<crate::SpawnPoint> {
+    if game == ZoneGame::Codol {
+        crate::map_entities::dm_spawn_points_codol(stream, clip)
+    } else {
+        dm_spawn_points(stream, clip)
+    }
 }
 
 fn push_mapents_key_census(report: &mut Vec<String>, stream: &fastfile_iw4::ZoneStream<'_>) {
