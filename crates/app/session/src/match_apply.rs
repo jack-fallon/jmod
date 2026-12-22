@@ -1383,7 +1383,10 @@ fn preflight_match_install(
             &faction_zone,
         );
     }
-    let strings = std::mem::take(&mut prepared.strings);
+    let mut strings = std::mem::take(&mut prepared.strings);
+    if diag::edition::is_cod_online() {
+        prepared_map.facts.team_settings = assets::codol_characters::team_settings(&mut strings);
+    }
     let kind = match match_kind(zone, mode_selection) {
         Ok(kind) => kind,
         Err(gap) => {

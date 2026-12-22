@@ -531,6 +531,31 @@ pub(crate) fn compose(
 pub const ENVIRONMENTS: [&str; 4] = ["urb", "des", "arc", "woo"];
 const SIDES: [(&str, bool); 2] = [("tf", false), ("sc", true)];
 
+/// The two sides' names, badges and colors: every CoD Online match is Task
+/// Force against Shadow Company, whichever map it is on. The names go into
+/// `strings`, where the scoreboard and the match screens look them up.
+pub fn team_settings(strings: &mut crate::LocalizeCatalog) -> crate::MapTeamSettings {
+    use asset_core::{AssetKey, AssetKind, AssetNamespace::Codol};
+    let mut side = |key: &str, name: &str, badge: &str| {
+        strings.ingest(Codol, key, name.as_bytes());
+        (
+            AssetKey::new(Codol, AssetKind::Localize, key).ok(),
+            AssetKey::new(Codol, AssetKind::Material, badge).ok(),
+        )
+    };
+    let (allies_name, allies) = side("CODOL_TASK_FORCE", "Task Force", "faction_128_taskforce141");
+    let (axis_name, axis) = side("CODOL_SHADOW_COMPANY", "Shadow Company", "faction_128_arab");
+    crate::MapTeamSettings {
+        allies_color: Some([0.12, 0.26, 0.42]),
+        axis_color: Some([0.42, 0.10, 0.10]),
+        allies_name,
+        axis_name,
+        allies,
+        axis,
+        ..Default::default()
+    }
+}
+
 /// The slots a character wears, base first (its first part gives the
 /// skeleton its bind pose and LOD distances), and the item a rig prefers.
 const WORN: [&str; 8] = ["fja", "fpa", "hea", "han", "boo", "ves", "bar", "heg"];

@@ -615,6 +615,10 @@ every CoD Online gun was silent.
   SCAR SAPR, Type 95, SPBC, FF58 and M14 EBR have no body of their own in the
   files and borrow an older model. Lock-on launchers (Stinger, Javelin) are
   left out of every list until jmod has lock-on (`codol_needs_lock_on`).
+- **Teams:** every match is Task Force (allies) against Shadow Company
+  (axis), on any map. `codol_characters::team_settings` gives their names,
+  badges (`faction_128_taskforce141`, `faction_128_arab`) and colors to the
+  scoreboard, the spawn splash and the end-of-match screen.
 - **Prestige:** CoD Online has none. Its ten `cardicon_prestige_N` pictures
   are leftovers (seven of MW2's size, three newer medals), so this edition
   has no Prestige row and its bots wear no badges.
