@@ -144,6 +144,7 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
             alternate_weapon_name,
             kill_icon_name,
             dpad_icon_name,
+            inline_reticle_names: [None; 3],
         },
     )?;
 
@@ -765,6 +766,8 @@ pub(super) struct Streamed {
     pub alternate_weapon_name: Option<Ptr>,
     pub kill_icon_name: Option<Ptr>,
     pub dpad_icon_name: Option<Ptr>,
+    /// See `WeaponGeometry::inline_reticle_names`.
+    pub inline_reticle_names: [Option<Ptr>; 3],
 }
 
 pub(super) fn record_geometry(s: &mut ZoneStream<'_>, p: Ptr, streamed: Streamed) -> Result<()> {
@@ -784,6 +787,7 @@ pub(super) fn record_geometry(s: &mut ZoneStream<'_>, p: Ptr, streamed: Streamed
         alternate_weapon_name,
         kill_icon_name,
         dpad_icon_name,
+        inline_reticle_names,
     } = streamed;
     let name = match s.ptr_at(p, 0)? {
         ZonePtr::Offset(q) => Some(s.resolve_alias(q)),
@@ -1034,6 +1038,7 @@ pub(super) fn record_geometry(s: &mut ZoneStream<'_>, p: Ptr, streamed: Streamed
         },
         kill_icon_name,
         dpad_icon_name,
+        inline_reticle_names,
         dpad_icon_ratio: s.i32_at(p, s.layout(0x2c, 64))?,
         motion_tracker: s.u8_at(p, s.layout(112, 152))? != 0,
         proj_trail_slot: authored_material_slot(s, weap_def, s.layout(0x44c, 1488))?,

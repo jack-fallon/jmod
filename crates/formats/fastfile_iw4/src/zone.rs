@@ -1119,6 +1119,11 @@ pub struct WeaponGeometry {
 
     pub overlay_material_slot: Option<Ptr>,
 
+    /// Names of the reticle centre, side and overlay materials streamed
+    /// inside the weapon itself (CoD Online only: its slots hold no pointer
+    /// to follow then).
+    pub inline_reticle_names: [Option<Ptr>; 3],
+
     pub hud_icon_slot: Option<Ptr>,
 
     pub pickup_icon_slot: Option<Ptr>,

@@ -296,6 +296,19 @@ Earlier, looks only: USP (iron sights, suppressor), M4
   (`codol_slot_target`); the HUD then finds the material by name in
   CoD Online's namespace or MW2's.
 
+- **AA12, AT4, M79, frag, semtex, C4, claymore, throwing knife
+  (2026-12-22):** each was the first weapon in the file to use its
+  crosshair, so it carries the material inside itself and its slot holds no
+  pointer to follow. The loader now keeps those names
+  (`WeaponGeometry::inline_reticle_names`).
+- **Crosshair off centre (all editions, 2026-12-22):** the hip crosshair
+  followed `CgViewweaponAim`, the gun's own direction while aiming, so it
+  jumped with the gun's sway as each aim began and ended. It now stays at
+  the centre of the view (`hud/src/reticle.rs`); only scope overlays follow
+  the gun.
+- MW3's under-barrel launchers and shotguns name no crosshair in their
+  files; `fill_missing_reticles` gives them MW2's.
+
 ### Sounds
 
 `snd_alias_t` is 108 bytes (MW2: 100): two more words after the flags (56),
@@ -536,6 +549,11 @@ every CoD Online gun was silent.
       the menu's wardrobe in an urban environment, and its colour maps are
       decoded from CoD Online's archives for that look alone. SPIN: ON/OFF
       is the same saved setting as MW2's.
+    - Presets (2026-12-22): the PRESET row steps through whole characters
+      (15 Task Force, 14 Shadow Company, men and women) from
+      `assets::codol_presets`, built around items the game names alike. One
+      whose items the installed game lacks is left out. Some items are in
+      the tables without a model (`eye_combat`, `fpa_basic`, `heg_techno`).
     - Favourites: FAVORITE: YES/NO keeps the look worn on that side in
       jmod's favourites list (`outfit_catalog::toggle_favourite`, the same
       file), and a FAVORITES row steps through the side's kept looks,

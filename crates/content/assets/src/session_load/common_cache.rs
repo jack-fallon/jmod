@@ -783,6 +783,8 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     common_report.push(format!("BO1 campaign/zombies guns balanced: {balanced}, Pack-a-Punch matched to base: {pap_matched}"));
     let (balanced, pap_matched) = weapons.balance_sp_extras();
     common_report.push(format!("COD4/WaW/MW2/MW3 campaign/zombies guns balanced: {balanced}, WaW Pack-a-Punch matched to base: {pap_matched}"));
+    let filled = weapons.fill_missing_reticles();
+    common_report.push(format!("guns given MW2's crosshair for want of their own: {filled}"));
     let rays = weapons.match_ray_guns_to_waw();
     common_report.push(format!("Ray Guns matched to WaW's: {rays}"));
     let widened = weapons.widen_tight_sp_spread();

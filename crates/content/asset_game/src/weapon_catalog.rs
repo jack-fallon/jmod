@@ -1473,6 +1473,7 @@ impl WeaponCatalog {
             .map(|arr| read_sz_xanims(stream, arr))
             .unwrap_or([const { None }; WEAPON_ANIM_SLOTS]);
         let hide_tags = read_hide_tags(stream, &self.strings, geometry.hide_tags);
+        let inline_name = |i: usize| inline_reticle_name(stream, geometry.inline_reticle_names[i]);
         self.entries.push(CatalogWeapon {
             namespace: self.capture_ns,
             alternate_weapon: geometry
@@ -1484,8 +1485,8 @@ impl WeaponCatalog {
                 .display_name_at_0x8
                 .and_then(|ptr| read_name(stream, ptr)),
             reticle: WeaponReticleAssets {
-                center_material: None,
-                side_material: None,
+                center_material: inline_name(0),
+                side_material: inline_name(1),
                 center_edge: AssetEdge::Absent,
                 side_edge: AssetEdge::Absent,
                 center_image: None,
@@ -1496,7 +1497,7 @@ impl WeaponCatalog {
                 side_authored: geometry.reticle_side_material_slot.is_some(),
             },
             hud_material_edges: WeaponHudMaterialEdges::default(),
-            overlay_material: None,
+            overlay_material: inline_name(2),
             overlay_image: None,
             reticle_center_slot: geometry
                 .reticle_center_material_slot
@@ -4830,6 +4831,13 @@ fn capture_iw5_body_facts(
     facts
 }
 
+/// The name of a reticle or overlay material streamed inside the weapon
+/// (`WeaponGeometry::inline_reticle_names`), without the stand-in comma.
+fn inline_reticle_name(stream: &ZoneStream<'_>, ptr: Option<Ptr>) -> Option<String> {
+    let name = read_name(stream, ptr?)?;
+    Some(name.trim_start_matches(',').to_owned()).filter(|name| !name.is_empty())
+}
+
 /// CoD Online streams a weapon as one record in the temporary block, whose
 /// slots the material catalog does not link; a slot that points back at a
 /// material loaded earlier is followed to that pointer, which it does link.
@@ -7433,6 +7441,7 @@ impl WeaponBuild {
             );
             self.registry.rows.push(alternate);
         }
+        self.fill_missing_reticles();
         self.registry.rebuild_name_maps();
         self.registry.revision = mint_weapon_revision();
         census
@@ -7648,6 +7657,48 @@ impl WeaponBuild {
             widened += 1;
         }
         widened
+    }
+
+    /// Guns of COD4, WaW and MW3 whose own files name no crosshair (MW3's
+    /// under-barrel launchers and shotguns, rockets) draw MW2's for the same
+    /// kind of weapon, told by the crosshair size they do keep. Returns how
+    /// many were given one.
+    pub fn fill_missing_reticles(&mut self) -> usize {
+        use crate::AssetNamespace as N;
+        let rows = &mut self.registry.rows;
+        let mut filled = 0;
+        for i in 1..rows.len() {
+            let row = &rows[i];
+            let (r, f) = (&row.reticle, &row.facts);
+            if !matches!(row.namespace, N::Iw3 | N::T4 | N::Iw5)
+                || r.center_image.is_some()
+                || r.side_image.is_some()
+                || f.hip_spread_stand_max <= 0.1
+                || f.overlay_reticle != 0
+                || f.offhand_class != 0
+                || ["shield", "projectile", "missile", "scavenger"].iter().any(|w| row.name.contains(w))
+            {
+                continue;
+            }
+            let donor = match (r.center_size, f.i_reticle_side_size) {
+                (128, _) => "gl",
+                (32, 24) => "rpg",
+                (3 | 4, 1..) => "m4",
+                _ => continue,
+            };
+            let Some(reticle) = rows
+                .iter()
+                .find(|row| row.namespace == N::Iw4 && normalize_weapon_name(&row.name) == donor)
+                .map(|row| row.reticle.clone())
+            else {
+                continue;
+            };
+            let center_size = rows[i].reticle.center_size;
+            rows[i].reticle = WeaponReticleAssets { center_size, ..reticle };
+            rows[i].own_reticle = false;
+            filled += 1;
+        }
+        filled
     }
 
     pub fn balance_sp_extras(&mut self) -> (usize, usize) {

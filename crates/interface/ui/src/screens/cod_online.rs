@@ -49,7 +49,7 @@ const TEAL: [f32; 4] = [0.23, 0.45, 0.49, 1.0];
 /// The menu's text in English and in Chinese. The Chinese follows CoD
 /// Online's own menu where it names the same thing (多人竞技, 武器改装,
 /// 人物, 我的游戏生涯, 游戏设定).
-const TEXT: [(&str, &str, &str); 42] = [
+const TEXT: [(&str, &str, &str); 44] = [
     ("class", "CLASS", "武器改装"),
     ("character", "CHARACTER", "人物"),
     ("career", "MY CAREER", "我的游戏生涯"),
@@ -104,6 +104,8 @@ const TEXT: [(&str, &str, &str); 42] = [
     ("without", "NO ", "无"),
     ("spin_on", "SPIN: ON", "自动旋转：开"),
     ("spin_off", "SPIN: OFF", "自动旋转：关"),
+    ("preset", "PRESET", "预设人物"),
+    ("custom", "CUSTOM", "自定义"),
     ("gen", "SOLDIER", "性别"),
     ("man", "MAN", "男"),
     ("woman", "WOMAN", "女"),
@@ -436,8 +438,9 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
         text(zh, "character"),
     ));
     const X: f32 = -107.0;
-    const ROWS_Y: f32 = 96.0;
+    const PRESET_Y: f32 = 96.0;
     const ROW_H: f32 = 24.0;
+    const ROWS_Y: f32 = PRESET_Y + ROW_H;
     for (index, key) in ["task_force", "shadow_company", "ffa"]
         .into_iter()
         .enumerate()
@@ -476,7 +479,7 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
         X,
         90.0,
         520.0,
-        310.0,
+        332.0,
         [0.0, 0.0, 0.0, 0.45],
     ));
     if !assets::codol_characters::menu_wardrobe_ready() {
@@ -494,6 +497,74 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
             side: side.to_owned(),
             items: Vec::new(),
         });
+        // Whole characters to start from, men and women.
+        let presets = assets::codol_presets::presets(side);
+        if !presets.is_empty() {
+            let at = presets.iter().position(|(_, _, key)| key == current);
+            let pick = |delta: isize| {
+                let len = presets.len() as isize;
+                let next = match at {
+                    Some(at) => (at as isize + delta).rem_euclid(len),
+                    None if delta < 0 => len - 1,
+                    None => 0,
+                };
+                vec![
+                    ScreenCmd::PlaySound("mouse_click".into()),
+                    ScreenCmd::Emit(UiIntent::CacAppearancePick(presets[next as usize].2.clone())),
+                ]
+            };
+            let mut name = label(
+                "appearance/presets/name",
+                X + 12.0,
+                PRESET_Y + 2.0,
+                130.0,
+                20.0,
+                0.28,
+                text(zh, "preset"),
+            );
+            name.style.fore_color = [1.0, 1.0, 1.0, 0.6];
+            widgets.push(name);
+            widgets.push(button(
+                "appearance/presets/prev",
+                X + 150.0,
+                PRESET_Y,
+                28.0,
+                22.0,
+                "<",
+                pick(-1),
+            ));
+            let caption = match at {
+                Some(at) => {
+                    let (english, chinese, _) = &presets[at];
+                    format!("{}  ({}/{})", if zh { chinese } else { english }, at + 1, presets.len())
+                }
+                None if look.is_none() => format!("{}  ({})", text(zh, "default"), presets.len()),
+                None => format!("{}  ({})", text(zh, "custom"), presets.len()),
+            };
+            let mut value = button(
+                "appearance/presets/value",
+                X + 182.0,
+                PRESET_Y,
+                240.0,
+                22.0,
+                &caption,
+                pick(1),
+            );
+            value.style.font_enum = 3;
+            value.style.text_scale = 0.28;
+            value.style.text_align_x = 8.0;
+            value.style.background = "popup_button_selection_bar_short".into();
+            widgets.push(value);
+            widgets.push(button(
+                "appearance/presets/next",
+                X + 426.0,
+                PRESET_Y,
+                28.0,
+                22.0,
+                ">",
+                pick(1),
+            ));
+        }
         // Who wears it: a man or a woman, who have their own items.
         let mut name = label(
             "appearance/slot/gen",
@@ -799,7 +870,7 @@ pub(super) fn look_menu(host: Host<'_>) -> Screen {
     let mut note = label(
         "appearance/note",
         X + 12.0,
-        406.0,
+        426.0,
         480.0,
         16.0,
         0.22,

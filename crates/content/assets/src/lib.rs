@@ -35,6 +35,7 @@ mod discover;
 pub mod game_fonts;
 pub mod codol_font;
 pub mod codol_characters;
+pub mod codol_presets;
 pub mod codol_looks;
 pub mod menu_theme_art;
 pub mod minecraft_map;

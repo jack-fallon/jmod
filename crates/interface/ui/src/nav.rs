@@ -174,12 +174,18 @@ pub fn pick_nav(from_id: &str, dir: NavDir, widgets: &[Focusable]) -> Option<Str
             continue;
         }
         let proj = (vx * dx + vy * dy) / dist;
-        if proj < 0.5 {
+        // Up and down also reach a widget straight above or below whose
+        // centre is far to the side (a wide tab over a small arrow).
+        let overlaps = dx == 0.0 && widget.x < from.x + from.w && from.x < widget.x + widget.w;
+        if proj < 0.5 && !(overlaps && proj > 0.0) {
             continue;
         }
         let along = vx * dx + vy * dy;
         let lat = (vx * (-dy) + vy * dx).abs();
-        let score = along + lat * 2.0;
+        // Left and right keep to the row: a nearer widget in the next row
+        // must not win over the next one in this row.
+        let off_row = dy == 0.0 && !(widget.y < from.y + from.h && from.y < widget.y + widget.h);
+        let score = along + lat * if off_row { 4.0 } else { 2.0 };
         let better = match best {
             None => true,
             Some((best_score, best_dist, best_id)) => {
@@ -728,4 +734,38 @@ pub(crate) fn play_focus_sound(
 
 pub(crate) fn focus_matches(focus: &Focus, id: &str) -> bool {
     focus.widget.as_deref() == Some(id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn focus_moves_between_wide_tabs_and_small_arrows() {
+        let at = |id: &str, x: f32, y: f32, w: f32, h: f32| Focusable {
+            id: id.into(),
+            x,
+            y,
+            w,
+            h,
+            order: None,
+        };
+        let widgets = [
+            at("tab0", -107.0, 58.0, 168.0, 20.0),
+            at("tab1", 65.0, 58.0, 168.0, 20.0),
+            at("prev", 43.0, 96.0, 28.0, 22.0),
+            at("value", 75.0, 96.0, 240.0, 22.0),
+            at("next", 319.0, 96.0, 28.0, 22.0),
+            at("prev2", 43.0, 144.0, 28.0, 22.0),
+            at("back", 40.0, 446.0, 160.0, 20.0),
+        ];
+        let go = |from, dir| pick_nav(from, dir, &widgets).unwrap();
+        assert_eq!(go("tab0", NavDir::Right), "tab1");
+        assert_eq!(go("tab1", NavDir::Left), "tab0");
+        assert_eq!(go("tab0", NavDir::Down), "prev");
+        assert!(go("prev", NavDir::Up).starts_with("tab"));
+        assert_eq!(go("value", NavDir::Right), "next");
+        assert_eq!(go("prev", NavDir::Down), "prev2");
+        assert_eq!(go("prev", NavDir::Right), "value");
+    }
 }
