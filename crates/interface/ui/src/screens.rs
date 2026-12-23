@@ -1507,6 +1507,9 @@ pub(crate) fn sandbox_category_of_screen(screen: &str) -> Option<SandboxCategory
 }
 
 fn sandbox_category_of_map(map: &str) -> SandboxCategory {
+    if diag::edition::is_cod_online() && assets::codol_mission_title(map).is_some() {
+        return SandboxCategory::Campaign;
+    }
     match assets::level_kind(map) {
         Some(assets::LevelKind::Campaign) => return SandboxCategory::Campaign,
         Some(assets::LevelKind::Zombies) => return SandboxCategory::Zombies,
@@ -3343,7 +3346,7 @@ impl<'a> CacTables<'a> {
         if let Some(name) = key.strip_prefix("jmod_ks:") {
             return Some(
                 match gamemode_iw4::killstreaks::Killstreak::from_name(name) {
-                    Some(streak) => streak.title().to_owned(),
+                    Some(streak) => streak.title(sim::streak_set()).to_owned(),
                     None => "None".to_owned(),
                 },
             );
@@ -3357,6 +3360,15 @@ impl<'a> CacTables<'a> {
                     }
                 },
             );
+        }
+        if key == "jmod_wildcard" {
+            return Some("Wildcard".to_owned());
+        }
+        if let Some(perk) = key.strip_prefix("jmod_codol_perk:") {
+            return assets::codol_perk(perk).map(|perk| perk.name.to_owned());
+        }
+        if let Some(perk) = key.strip_prefix("jmod_codol_perk_desc:") {
+            return assets::codol_perk(perk).map(|perk| perk.desc.to_owned());
         }
         if let Some(gun) = key.strip_prefix("jmod_codol_gun:") {
             return assets::codol_gun_caption(gun).map(str::to_owned);
@@ -3393,6 +3405,11 @@ impl<'a> CacTables<'a> {
                 desc_key: format!("@jmod_ks_desc:{reference}"),
                 slot: assets::CacPerkSlot::Perk1,
             });
+        }
+        if diag::edition::is_cod_online()
+            && let Some(row) = assets::codol_perk_row(reference)
+        {
+            return Some(row);
         }
         if let Some(row) = assets::nx1_perk_row(reference) {
             return Some(row);
@@ -4399,7 +4416,7 @@ fn greyed_row(popup: &Popup, id: &str, index: usize, caption: &str, reason: &str
     let y = popup.y + 4.0 + index as f32 * 20.0;
     let mut name = label(id, LIST_X, y, LIST_W, LIST_H, LIST_SCALE, caption);
     name.style.font_enum = 3;
-    name.style.text_align_x = 68.0;
+    name.style.text_align_x = if diag::edition::is_cod_online() { 11.2 } else { 68.0 };
     name.style.fore_color = [1.0, 1.0, 1.0, 0.3];
     let mut why = label(
         &format!("{id}/reason"),
@@ -4643,13 +4660,13 @@ fn class_setup_picker(
             continue;
         }
         let caption = tables.row_caption(row, option);
-        if row.killstreak_index().is_some() && !crate::class_setup::streak_ready(option) {
+        if !crate::class_setup::option_ready(row, option) {
             widgets.extend(greyed_row(
                 &popup,
                 &format!("class_setup/pick/{index}"),
                 index - start,
                 &caption,
-                "(Unavailable)",
+                if diag::edition::is_cod_online() { "NOT BUILT YET" } else { "(Unavailable)" },
             ));
             continue;
         }

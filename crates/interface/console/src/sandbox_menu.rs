@@ -1311,10 +1311,13 @@ const MAP_CATEGORIES: [&str; 13] = [
 ];
 
 /// The MAPS tab's groups in CoD Online, which lists only its own maps.
-const CODOL_MAP_CATEGORIES: [&str; 3] = ["All", "Multiplayer", "Zombies"];
+const CODOL_MAP_CATEGORIES: [&str; 4] = ["All", "Multiplayer", "Zombies", "Campaign"];
 
 /// The MAPS group a listed map belongs to.
 fn map_group(map: &str) -> &'static str {
+    if diag::edition::is_cod_online() && assets::codol_mission_title(map).is_some() {
+        return "Campaign";
+    }
     match assets::level_kind(map) {
         Some(assets::LevelKind::Campaign) => return "Campaign",
         Some(assets::LevelKind::Zombies) => return "Zombies",
@@ -1845,7 +1848,11 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
             }
             let mut listed: Vec<&String> = maps
                 .iter()
-                .filter(|map| !diag::edition::is_cod_online() || map.starts_with("codol:"))
+                .filter(|map| {
+                    !diag::edition::is_cod_online()
+                        || map.starts_with("codol:")
+                        || assets::codol_mission_title(map).is_some()
+                })
                 .filter(|map| wanted == "All" || map_group(map) == wanted)
                 .collect();
             // "All" keeps each game's maps together, in the groups' order.

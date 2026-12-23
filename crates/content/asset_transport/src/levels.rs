@@ -130,6 +130,20 @@ const LEVELS: &[(&str, &str, LevelKind, &str)] = &[
     ("t5", "zombie_cod5_factory", Zombies, "DER RIESE"),
 ];
 
+/// CoD Online's campaign missions whose own maps came after our files, on
+/// the MW2 levels those maps were made from.
+const CODOL_MISSIONS: &[(&str, &str)] = &[
+    ("iw4:contingency", "SNIPER FI (MW2 CONTINGENCY)"),
+    ("iw4:co_hunted", "BETRAYAL (MW2 HUNTED)"),
+    ("iw4:so_bridge", "DISTANT BRIDGE (MW2 BRIDGE)"),
+    ("iw4:invasion", "COUNTDOWN (MW2 WOLVERINES!)"),
+];
+
+/// The name CoD Online's edition lists an MW2 level under, for those it does.
+pub fn codol_mission_title(key: &str) -> Option<&'static str> {
+    CODOL_MISSIONS.iter().find(|(level, _)| *level == key).map(|(_, title)| *title)
+}
+
 /// The game a level's key names, as a short label.
 fn game_label(game: &str) -> &'static str {
     match game {
@@ -172,6 +186,11 @@ fn base_candidates(stem: &str) -> impl Iterator<Item = &str> {
 pub fn level_title(key: &str) -> Option<String> {
     if let Some(zone) = key.strip_prefix("codol:") {
         return Some(crate::codol::map_title(zone));
+    }
+    if diag::edition::is_cod_online()
+        && let Some(title) = codol_mission_title(key)
+    {
+        return Some(title.to_owned());
     }
     level_kind(key)?;
     let (game, stem) = key.split_once(':')?;
@@ -266,10 +285,6 @@ pub fn level_and_mission(root: &GamesRoot, key: &str) -> (String, Option<PathBuf
 
 /// Every installed campaign, zombies and Spec Ops level, as map keys.
 pub fn list_levels(root: &GamesRoot) -> Vec<String> {
-    // CoD Online offers its own maps only.
-    if diag::edition::is_cod_online() {
-        return Vec::new();
-    }
     let mut installed: BTreeMap<&'static str, BTreeSet<String>> = BTreeMap::new();
     for path in game_files(&root.0).flatten() {
         if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("ff")) {
@@ -306,6 +321,10 @@ pub fn list_levels(root: &GamesRoot) -> Vec<String> {
                 levels.push(format!("{game}:{stem}"));
             }
         }
+    }
+    // CoD Online offers its own maps, and MW2's for the missions made on them.
+    if diag::edition::is_cod_online() {
+        levels.retain(|key| codol_mission_title(key).is_some());
     }
     levels
 }

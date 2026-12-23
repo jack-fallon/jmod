@@ -21,6 +21,7 @@ mod fx_model_catalog;
 mod graph_support;
 mod impact_fx_catalog;
 mod localize;
+mod codol_perks;
 mod nx1_perks;
 mod lochit;
 mod menu_catalog;
@@ -43,6 +44,9 @@ pub use arena::*;
 pub use attachment_hide::*;
 pub use codol_items::*;
 pub use cac_stats::*;
+pub use codol_perks::{
+    CODOL_PERKS, CodolPerk, CodolPerkSlot, codol_perk, codol_perk_row, codol_perks_from_mw2, codol_slot_references,
+};
 pub use nx1_perks::*;
 pub use fpv_assembly::*;
 pub use fx_catalog::*;

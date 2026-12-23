@@ -626,6 +626,22 @@ every CoD Online gun was silent.
   (or `--mw2-dir <mw2 zone.ff>` for the MW2 version), which prints the
   world/collision/spawn report and traces down from three spawns.
 
+### Perks and killstreaks (2026-12-22)
+
+- `asset_game/src/codol_perks.rs` is the one table of perks and wildcards:
+  tier, name, text, picture, and `ready`. The class editor greys what is not
+  `ready` (`class_setup::option_ready`), so building one means writing its
+  rule and flipping that word.
+- The perks are ids 24 to 32 of the class catalog (`match_apply.rs`) and bits
+  in `ps.perks` (`sim/src/match_state.rs`, `PERK1_GHOST` and on).
+- Killstreaks: `gamemode_iw4::killstreaks::StreakSet` says which edition's
+  list, costs and names apply; `sim::streak_set()` is the running one. Three
+  streaks have no laptop of their own: Mortar Team borrows the Stealth
+  Bomber's, Advanced Mortar Team the Harrier's and Orbital VSAT the nuke's.
+- Classes saved with MW2's perks move over when read
+  (`codol_perks_from_mw2`), and the file is saved again with them.
+- `levels.rs` `CODOL_MISSIONS` lists the MW2 levels in Sandbox's Campaign tab.
+
 ## In-match HUD
 
 The CoD Online edition draws its own HUD (`hud/src/codol_hud/`). The 2014

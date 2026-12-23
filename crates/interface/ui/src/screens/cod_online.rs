@@ -936,6 +936,7 @@ pub(super) fn map_tabs(counts: &[usize]) -> Vec<usize> {
     [
         SandboxCategory::CodOnline,
         SandboxCategory::Zombies,
+        SandboxCategory::Campaign,
         SandboxCategory::Sandbox,
     ]
     .into_iter()

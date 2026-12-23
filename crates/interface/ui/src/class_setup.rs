@@ -13,11 +13,26 @@ pub(crate) fn streak_ready(option: &str) -> bool {
     gamemode_iw4::killstreaks::Killstreak::from_name(option).is_none_or(|streak| streak.ready())
 }
 
+/// Whether a perk or wildcard can be picked: CoD Online lists some that are
+/// not built yet.
+pub(crate) fn perk_ready(option: &str) -> bool {
+    !diag::edition::is_cod_online() || assets::codol_perk(option).is_none_or(|perk| perk.ready)
+}
+
+/// Whether `row` can take `option`; the picker greys the ones it cannot.
+pub(crate) fn option_ready(row: ClassEditRow, option: &str) -> bool {
+    if row.killstreak_index().is_some() {
+        streak_ready(option)
+    } else {
+        !row.is_named() || perk_ready(option)
+    }
+}
+
 pub const NO_STREAK: &str = "none";
 
 /// Kills a killstreak table reference needs (before Hardline), if it is one.
 pub fn streak_kills(reference: &str) -> Option<i32> {
-    gamemode_iw4::killstreaks::Killstreak::from_name(reference).map(|streak| streak.kills())
+    gamemode_iw4::killstreaks::Killstreak::from_name(reference).map(|streak| streak.kills(sim::streak_set()))
 }
 pub(crate) const PICKER_PAGE_SIZE: usize = 12;
 
@@ -36,10 +51,12 @@ pub enum ClassEditRow {
     Killstreak1,
     Killstreak2,
     Killstreak3,
+    /// CoD Online's: none is built yet, so every class has none.
+    Wildcard,
 }
 
 impl ClassEditRow {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Primary,
         Self::Secondary,
         Self::Lethal,
@@ -49,6 +66,7 @@ impl ClassEditRow {
         Self::Perk2,
         Self::Perk3,
         Self::Deathstreak,
+        Self::Wildcard,
         Self::Killstreak1,
         Self::Killstreak2,
         Self::Killstreak3,
@@ -62,12 +80,13 @@ impl ClassEditRow {
         Self::ALL
             .into_iter()
             .filter(|row| future_warfare || !matches!(row, Self::Equipment | Self::Deathstreak))
+            .filter(|row| diag::edition::is_cod_online() || *row != Self::Wildcard)
             .collect()
     }
 
     /// Rows that pick a named item (perks, killstreaks) rather than a weapon.
     pub fn is_named(self) -> bool {
-        self.perk_slot().is_some() || self.killstreak_index().is_some()
+        self == Self::Wildcard || self.perk_slot().is_some() || self.killstreak_index().is_some()
     }
 
     pub fn killstreak_index(self) -> Option<usize> {
@@ -93,6 +112,7 @@ impl ClassEditRow {
             Self::Killstreak1 => "Killstreak 1",
             Self::Killstreak2 => "Killstreak 2",
             Self::Killstreak3 => "Killstreak 3",
+            Self::Wildcard => "Wildcard",
         }
     }
 
@@ -108,6 +128,7 @@ impl ClassEditRow {
             Self::Deathstreak => "@MENU_DEATHSTREAK_CAPS",
             Self::Equipment => "@MENU_EQUIPMENT_CAPS",
             Self::Killstreak1 | Self::Killstreak2 | Self::Killstreak3 => "@MPUI_KILLSTREAK_REWARDS",
+            Self::Wildcard => "@jmod_wildcard",
         }
     }
 
@@ -139,6 +160,7 @@ impl ClassEditRow {
             9 => Self::Killstreak1,
             10 => Self::Killstreak2,
             11 => Self::Killstreak3,
+            12 => Self::Wildcard,
             _ => return None,
         })
     }
@@ -482,10 +504,14 @@ impl ClassLoadoutCatalog {
             ClassEditRow::Perk2 => self.perks[1].clone(),
             ClassEditRow::Perk3 => self.perks[2].clone(),
             ClassEditRow::Deathstreak => self.deathstreak.clone(),
+            ClassEditRow::Wildcard => std::iter::once(NO_PERK)
+                .chain(assets::codol_slot_references(assets::CodolPerkSlot::Wildcard))
+                .map(str::to_owned)
+                .collect(),
             ClassEditRow::Equipment => self.equipment.iter().map(|o| o.key.clone()).collect(),
             ClassEditRow::Killstreak1 | ClassEditRow::Killstreak2 | ClassEditRow::Killstreak3 => {
                 // Future Warfare offers NX1's killstreak table; jmod MW2's
-                // full set.
+                // full set and CoD Online its own.
                 let fw = diag::edition::is_future_warfare();
                 let mut names: Vec<String> = if fw {
                     assets::nx1_slot_references(assets::Nx1CacSlot::Killstreak)
@@ -494,7 +520,7 @@ impl ClassLoadoutCatalog {
                 } else {
                     std::iter::once(NO_STREAK)
                         .chain(
-                            gamemode_iw4::killstreaks::Killstreak::JMOD
+                            gamemode_iw4::killstreaks::Killstreak::offered(sim::streak_set())
                                 .iter()
                                 .map(|streak| streak.name()),
                         )
@@ -521,7 +547,8 @@ impl ClassLoadoutCatalog {
             | ClassEditRow::Deathstreak
             | ClassEditRow::Killstreak1
             | ClassEditRow::Killstreak2
-            | ClassEditRow::Killstreak3 => &[],
+            | ClassEditRow::Killstreak3
+            | ClassEditRow::Wildcard => &[],
         }
     }
 
@@ -578,6 +605,18 @@ impl ClassLoadoutCatalog {
                 attachments: Vec::new(),
             })
             .collect();
+        self
+    }
+
+    /// CoD Online's perk tiers in place of MW2's.
+    pub fn with_codol_perks(mut self) -> Self {
+        use assets::CodolPerkSlot::{Perk1, Perk2, Perk3};
+        self.perks = [Perk1, Perk2, Perk3].map(|slot| {
+            std::iter::once(NO_PERK)
+                .chain(assets::codol_slot_references(slot))
+                .map(str::to_owned)
+                .collect()
+        });
         self
     }
 
@@ -873,6 +912,7 @@ impl ClassSlotState {
             ClassEditRow::Killstreak1 => &self.killstreaks[0],
             ClassEditRow::Killstreak2 => &self.killstreaks[1],
             ClassEditRow::Killstreak3 => &self.killstreaks[2],
+            ClassEditRow::Wildcard => NO_PERK,
         }
     }
 
@@ -904,6 +944,7 @@ impl ClassSlotState {
             ClassEditRow::Killstreak1 => self.killstreaks[0] = value,
             ClassEditRow::Killstreak2 => self.killstreaks[1] = value,
             ClassEditRow::Killstreak3 => self.killstreaks[2] = value,
+            ClassEditRow::Wildcard => {}
         }
     }
 }
@@ -1390,8 +1431,8 @@ impl ClassSetupScratch {
         let Some(row) = self.editing else {
             return false;
         };
-        // A streak that is not ready is shown, greyed, but cannot be picked.
-        if row.killstreak_index().is_some() && !streak_ready(&value) {
+        // One that is not ready is shown, greyed, but cannot be picked.
+        if !option_ready(row, &value) {
             return false;
         }
         if !self
@@ -1466,6 +1507,7 @@ pub(crate) fn edit_row_id(row: ClassEditRow) -> &'static str {
         ClassEditRow::Killstreak1 => "class_setup/killstreak1",
         ClassEditRow::Killstreak2 => "class_setup/killstreak2",
         ClassEditRow::Killstreak3 => "class_setup/killstreak3",
+        ClassEditRow::Wildcard => "class_setup/wildcard",
     }
 }
 
@@ -1876,6 +1918,7 @@ fn retail_cac_roster(row: ClassEditRow) -> &'static [&'static str] {
             "specialty_copycat",
         ],
         ClassEditRow::Equipment => &["claymore_mp", "c4_mp", "flare_mp"],
+        ClassEditRow::Wildcard => &[],
         ClassEditRow::Killstreak1 | ClassEditRow::Killstreak2 | ClassEditRow::Killstreak3 => &[
             "specialty_uav",
             "specialty_care_package",
@@ -1900,8 +1943,11 @@ pub fn picker_icon_stems() -> Vec<&'static str> {
         stems.push(crate::class_icons::cac_material_iwd_stem(perk.image));
     }
     stems.push("specialty_ks_null");
-    for streak in gamemode_iw4::killstreaks::Killstreak::JMOD {
+    for streak in gamemode_iw4::killstreaks::Killstreak::offered(sim::streak_set()) {
         stems.push(streak.icon());
+    }
+    if diag::edition::is_cod_online() {
+        stems.extend(assets::CODOL_PERKS.iter().map(|perk| perk.image).filter(|image| !image.is_empty()));
     }
     stems.sort_unstable();
     stems.dedup();

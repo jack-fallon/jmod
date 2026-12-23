@@ -1033,6 +1033,8 @@ fn streak_sheet(streak: Killstreak) -> Option<(&'static str, u32)> {
         Killstreak::ChopperGunner => ("dpad_cobra_gunner", 1),
         Killstreak::Ac130 => ("dpad_ks_ac130", 2),
         Killstreak::Emp => ("dpad_emp", 3),
+        Killstreak::MortarTeam | Killstreak::AdvancedMortarTeam => ("dpad_mortar_shell", 0),
+        Killstreak::OrbitalVsat => ("dpad_spy_sat", 0),
         _ => return None,
     })
 }
@@ -1045,7 +1047,7 @@ fn streak_icon(paint: &mut Painter, rect: [f32; 4], streak: Killstreak, alpha: f
     }
 }
 
-/// The class's killstreaks, easiest first: its picks, or MW2's set when it
+/// The class's killstreaks, easiest first: its picks, or the default when it
 /// picked none.
 fn class_streaks(meta: &sim::ClientSnapshotMeta) -> Vec<Killstreak> {
     let picked = meta
@@ -1058,9 +1060,9 @@ fn class_streaks(meta: &sim::ClientSnapshotMeta) -> Vec<Killstreak> {
         .filter(|streak| streak.ready() && !streak.needs_nx1())
         .collect();
     if streaks.is_empty() {
-        streaks = killstreaks::DEFAULT_LOADOUT.to_vec();
+        streaks = killstreaks::default_loadout(sim::streak_set()).to_vec();
     }
-    streaks.sort_by_key(|streak| streak.kills());
+    streaks.sort_by_key(|streak| streak.kills(sim::streak_set()));
     streaks
 }
 
@@ -1113,7 +1115,7 @@ fn streaks(paint: &mut Painter, game: &Match) {
         if index >= own.len() {
             continue;
         }
-        let needed = (streak.kills() + modifier).max(1);
+        let needed = (streak.kills(sim::streak_set()) + modifier).max(1);
         let steps = needed - before;
         for step in 0..steps {
             let height = 82.0 / steps as f32;

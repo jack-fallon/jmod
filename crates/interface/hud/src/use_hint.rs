@@ -100,7 +100,9 @@ pub(crate) fn update(
                 .ok_or_else(|| "KEY_UNBOUND localization missing".to_owned())?;
             let what = match package.contents {
                 gamemode_iw4::killstreaks::CrateContents::Ammo => "Ammo",
-                gamemode_iw4::killstreaks::CrateContents::Streak(streak) => streak.title(),
+                gamemode_iw4::killstreaks::CrateContents::Streak(streak) => {
+                    streak.title(sim::streak_set())
+                }
             };
             return Ok(Some((
                 format!("Hold ^3{bind}^7 for {what}"),

@@ -1974,7 +1974,7 @@ fn apply_give_weapon(
     // has no NX1 files, so it never hands out an NX1-only streak).
     if let Some(streak) = gamemode_iw4::killstreaks::Killstreak::for_weapon(
         world.weapon_script_name(weapon),
-        diag::edition::is_future_warfare(),
+        crate::killstreaks::streak_set(),
     ) {
         world.client_meta_mut(id).owned_streaks.insert(0, streak);
         crate::killstreaks::sync_inventory(world, id);

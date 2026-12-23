@@ -24,8 +24,16 @@ const BOT_PERKS: [[&str; 3]; 3] = [
     ],
 ];
 
+/// CoD Online's bots carry its own perks.
+const CODOL_BOT_PERKS: [[&str; 3]; 3] = [
+    ["specialty_lightweight", "specialty_flakjacket", "specialty_ghost"],
+    ["specialty_scavenger", "specialty_toughness", "specialty_fasthands"],
+    ["specialty_marathon", "specialty_heartbreaker", "specialty_dexterity"],
+];
+
 fn bot_perks(offset: usize) -> [String; 3] {
-    std::array::from_fn(|tier| BOT_PERKS[tier][(offset + tier) % BOT_PERKS[tier].len()].to_owned())
+    let perks = if diag::edition::is_cod_online() { &CODOL_BOT_PERKS } else { &BOT_PERKS };
+    std::array::from_fn(|tier| perks[tier][(offset + tier) % perks[tier].len()].to_owned())
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -467,6 +467,8 @@ pub(crate) fn advance_weapon_command(
             cmd_weapon_pistol_quick: world
                 .combat_facts_for(u32::from(cmd.weapon))
                 .is_some_and(|f| f.weap_class == 5),
+            fast_swap: ps.perks[1] & crate::match_state::PERK1_FASTHANDS != 0,
+            fast_sprint_out: ps.perks[1] & crate::match_state::PERK1_DEXTERITY != 0,
             alternate_switch: cmd.weapon != 0
                 && (facts.alternate_weapon == u32::from(cmd.weapon)
                     || (facts.inventory_type == 3 && ps.weapon_primary == u32::from(cmd.weapon))),

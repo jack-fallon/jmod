@@ -4,7 +4,9 @@ What our files hold (version 1.1.1.13, about 2014), what plays in jmod, and
 what the later game had that we don't. The game ran until August 2021. The
 "missing" lists compare our files with the
 [Chinese Wikipedia page](https://zh.wikipedia.org/wiki/使命召唤Online), so
-they are only as complete as that page. Written 2026-12-22.
+they are only as complete as that page. Written 2026-12-22; compared the same
+day with the English [Call of Duty Wiki
+article](https://callofduty.fandom.com/wiki/Call_of_Duty_Online) too.
 
 ## At a glance
 
@@ -12,7 +14,7 @@ they are only as complete as that page. Written 2026-12-22.
 |---|---|---|---|
 | Multiplayer maps | 58 | all 58 | at least 8 |
 | Zombies maps | 6 | explore in Sandbox only | 2 cyborg maps |
-| Spec Ops missions | 9 | no (their maps can be explored) | 10-mission campaign |
+| Spec Ops missions | 9 | no (their maps can be explored) | 6 of the 10 campaign missions |
 | Weapons | 54 | 50 | about 50 |
 | Modes | 19 named | 8, plus Gun Game and Sandbox | battle royale and others |
 
@@ -98,8 +100,39 @@ They are add-ons to multiplayer maps, and the mission rules aren't built:
 - Killhouse: `coop_spec1`, `coop_training`
 - Crash Intro: `coop_prolog`
 
+### Campaign missions
+
+The campaign came out after our files. What the files hold for each mission
+(matching the wiki's names to the files' is our own reading):
+
+| # | Mission | Name in the files | What we have |
+|---|---|---|---|
+| 1 | Identity Unknown | `coop_prolog_mp_crash_intro` | map (Crash Intro) and mission file |
+| 2 | The Pickup | `coop_take_mp_fav_tropical` | map (Tropical Favela) and mission file |
+| 3 | Safehouse | `coop_take_mp_estate_tropical` | map (Tropical Estate) and mission file |
+| 4 | Crash | `coop_defense_mp_crash_tropical` | map (Tropical Crash) and mission file |
+| 5 | Infiltration | `coop_evasion_mp_con_spring` | ending movie only |
+| 6 | Sniper Fi | `coop_sniperfi_mp_con_spring` | ending movie only |
+| 7 | Deadly Mist | `coop_escape_mp_storm_spring` | map (Storm Spring) |
+| 8 | Betrayal | `coop_ac_mp_hunted_spring` | name only |
+| 9 | Distant Bridge | `coop_suspension_mp_bridge` | name only |
+| 10 | Countdown | `coop_chopper_mp_suburbs` | name only |
+
+Sandbox's Campaign tab offers the MW2 levels that 5, 6, 8, 9 and 10 were made
+from (`iw4:contingency`, `iw4:co_hunted`, `iw4:so_bridge`, `iw4:invasion`),
+when MW2 has them. They are to explore: no enemies or objectives, and MW2's
+season and lighting, not CoD Online's.
+
 ### Missing: not in our files
 
+- **Named by the English wiki:** Cistern, Dark Shipment, Doomsday Drilling,
+  Dwarf, Lookout, Nuclear Arena, Raid, Royal Gardens (likely our Jardin),
+  Sandbox, Skyline Plaza, Standoff, Summit, Underground, Western Funland,
+  Western Training Ground, Forgotten City, Spring Chinese New Year. The
+  originals of Summit (BO1), Raid and Standoff (BO2) play in jmod.
+- **Zombies, by the same wiki:** its cyborg maps are remakes of four we have
+  (Nacht, Verruckt, Shi No Numa, Der Riese); Death March, Sunset City, Zombie
+  Arena, Zombie Island and Zones 7 and 18 are not in our files
 - **Multiplayer:** Spire (BO3), Skyrise (Advanced Warfare), Snow Peak, Energy
   Base, Resort, District 18 and District 7 (the last two are battle royale),
   and the New Year amusement park
@@ -147,6 +180,26 @@ Grenades and equipment in classes come from MW2, plus one BO2 axe.
   swords, dual blades, the Monkey King staff and the Green Dragon blade
 - **Transforming guns:** all nine
 
+## Perks, killstreaks and wildcards
+
+The class editor lists the later game's, from the wiki. Those marked * are
+greyed out as "Not built yet".
+
+- **Perk 1:** Blind Eye, Flak Jacket, Ghost, Hardline, Lightweight, Medic*
+- **Perk 2:** Cold-Blooded, Fast Hands, Hard Wired, Recon, Toughness,
+  Scavenger
+- **Perk 3:** Awareness, Dead Silence, Dexterity, Engineer, Marathon, Tactical
+  Mask, Tactical Roll*
+- **Killstreaks:** UAV Recon and RC-XD* (3); Counter-UAV, Hunter Killer
+  Drone* and SAM Turret* (4); Care Package, Predator Missile and Sentry Gun
+  (5); Precision Airstrike and Mortar Team (6); Attack Helicopter and Chopper
+  Gunner (7); Advanced Mortar Team and Orbital VSAT (8); Pave Low (9); Attack
+  Dogs* (10); Juggernaut* (11); AC-130 (12); EMP* (15); M.O.A.B.* (25)
+- **Wildcards:** Primary Gunfighter*, Secondary Gunfighter*, Overkill*, Perk
+  1, 2 and 3 Greed*, Danger Close*, Tactician*
+
+The wiki gives no numbers, so strengths and timings are jmod's own.
+
 ## Modes
 
 ### Playable now
@@ -175,6 +228,10 @@ The files name these modes (`gametypes/<name>.txt`). Whether their full rules
 are there too hasn't been checked; each would have to be written for jmod.
 
 ### Missing: added later
+
+The English wiki also lists Leader TDM, Ground War, Search and Rescue,
+Assimilation, Uplink, Sticks and Stones, Prop Hunt, One in the Chamber,
+Techno-blast, Ray Gun Only and Machine Battlefield.
 
 Battle royale (solo, duo, Escape), Werewolf, Hide and Seek, Rescue Squad,
 Gold Rush, Boss TDM, the party modes (Chicken, One Shot, Sniper Only, Pistols,

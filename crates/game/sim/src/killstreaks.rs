@@ -62,6 +62,7 @@ pub(crate) fn on_kill(world: &mut FrameWorld, victim: ClientId, attacker: Client
         &victim_loadout,
         victim_streak,
         killstreaks::streak_modifier(victim_hardline),
+        streak_set(),
     ) {
         world.push_hud_splash(attacker, "buzzkill", 0, 100);
     }
@@ -91,6 +92,7 @@ pub(crate) fn on_kill(world: &mut FrameWorld, victim: ClientId, attacker: Client
         count,
         last,
         killstreaks::streak_modifier(hardline),
+        streak_set(),
     )
     .collect();
     let awarded = !awards.is_empty();
@@ -105,6 +107,16 @@ pub(crate) fn on_kill(world: &mut FrameWorld, victim: ClientId, attacker: Client
     }
 }
 
+/// Whose killstreaks this edition runs.
+#[must_use]
+pub fn streak_set() -> killstreaks::StreakSet {
+    match diag::edition::edition() {
+        diag::edition::Edition::Jmod => killstreaks::StreakSet::Mw2,
+        diag::edition::Edition::FutureWarfare => killstreaks::StreakSet::Nx1,
+        diag::edition::Edition::CodOnline => killstreaks::StreakSet::CodOnline,
+    }
+}
+
 /// The streaks `id`'s class runs: its picks, or the default set when it
 /// picked none.
 fn class_streaks(world: &FrameWorld, id: ClientId) -> Vec<Killstreak> {
@@ -112,14 +124,14 @@ fn class_streaks(world: &FrameWorld, id: ClientId) -> Vec<Killstreak> {
         .client_meta(id)
         .and_then(|m| m.loadout.as_ref())
         .map_or([killstreaks::NO_STREAK_TAG; 3], |l| l.streaks);
-    let offered = Killstreak::offered(diag::edition::is_future_warfare());
+    let offered = Killstreak::offered(streak_set());
     let picked: Vec<_> = tags
         .into_iter()
         .filter_map(Killstreak::from_wire_tag)
         .filter(|streak| streak.ready() && offered.contains(streak))
         .collect();
     if picked.is_empty() {
-        killstreaks::DEFAULT_LOADOUT.to_vec()
+        killstreaks::default_loadout(streak_set()).to_vec()
     } else {
         picked
     }
@@ -178,7 +190,9 @@ pub(crate) fn sync_inventory(world: &mut FrameWorld, id: ClientId) {
 fn location_kind(streak: Killstreak) -> u8 {
     match streak {
         Killstreak::PrecisionAirstrike => crate::match_state::LOCATION_SELECT_AIRSTRIKE,
-        Killstreak::Harrier => crate::match_state::LOCATION_SELECT_HARRIER,
+        Killstreak::Harrier | Killstreak::MortarTeam | Killstreak::AdvancedMortarTeam => {
+            crate::match_state::LOCATION_SELECT_HARRIER
+        }
         Killstreak::StealthBomber => crate::match_state::LOCATION_SELECT_STEALTH_BOMBER,
         _ => crate::match_state::LOCATION_SELECT_NONE,
     }
@@ -252,6 +266,13 @@ pub(crate) fn use_selected(
             let _ = world.spawn_script_mover(model_id(UAV_MODEL_KIND, id_value), origin, [0.0; 3]);
         }
         Killstreak::Airdrop | Killstreak::EmergencyAirdrop => return,
+        // Listed, not built.
+        Killstreak::RcXd
+        | Killstreak::HunterKiller
+        | Killstreak::SamTurret
+        | Killstreak::AttackDogs
+        | Killstreak::Juggernaut => return,
+        Killstreak::OrbitalVsat => crate::killstreaks_mw2::launch_orbital_vsat(world, tick, id),
         Killstreak::CounterUav => crate::killstreaks_mw2::launch_counter_uav(world, tick, id),
         Killstreak::Sentry => {
             if !crate::killstreaks_mw2::place_sentry(world, tick, id) {
@@ -269,7 +290,11 @@ pub(crate) fn use_selected(
                 return;
             }
         }
-        Killstreak::PrecisionAirstrike | Killstreak::StealthBomber | Killstreak::Harrier => {
+        Killstreak::PrecisionAirstrike
+        | Killstreak::StealthBomber
+        | Killstreak::Harrier
+        | Killstreak::MortarTeam
+        | Killstreak::AdvancedMortarTeam => {
             let bot = world.client_meta(id).is_some_and(|m| crate::rules::is_bot_name(&m.name));
             if bot {
                 // Bots call it in where they look.
@@ -457,7 +482,7 @@ pub(crate) fn marker_impact(
     let team = world.client_meta(owner).map_or(0, |m| m.client_state_team);
     let contents = killstreaks::crate_contents(
         world.combat_rng_mut().next_u32(),
-        diag::edition::is_future_warfare(),
+        streak_set(),
     );
     world.care_packages.push(CarePackage {
         id,

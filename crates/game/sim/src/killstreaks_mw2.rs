@@ -39,6 +39,10 @@ pub(crate) fn helicopter_up(world: &FrameWorld) -> bool {
 
 /// An enemy EMP is knocking out `id`'s electronics.
 pub(crate) fn emp_hits(world: &FrameWorld, id: ClientId, now: i32) -> bool {
+    // CoD Online's Hard Wired shrugs it off.
+    if world.player(id).is_some_and(|ps| ps.perks[1] & crate::match_state::PERK1_HARDWIRED != 0) {
+        return false;
+    }
     world
         .emp
         .is_some_and(|emp| now < emp.until_ms && is_enemy(world, emp.owner, emp.team, id))
@@ -93,6 +97,42 @@ pub(crate) fn launch_counter_uav(world: &mut FrameWorld, tick: Tick, id: ClientI
     });
     let _ = world.spawn_script_mover(model_id(UAV_MODEL_KIND, id_value), origin, [0.0; 3]);
     diag::info!(Sim, "killstreak: client {} counter-UAV up for 30 s", id.0);
+}
+
+/// CoD Online's Orbital VSAT: like a UAV for `id`'s side, but nothing flies
+/// that could be shot down, and enemies stay on the minimap.
+pub(crate) fn launch_orbital_vsat(world: &mut FrameWorld, tick: Tick, id: ClientId) {
+    let until = crate::level_time_ms(tick).saturating_add(killstreaks::ORBITAL_VSAT_DURATION_MS);
+    let team = team_of(world, id);
+    for recipient in world.client_ids_sorted() {
+        if recipient == id || !is_enemy(world, id, team, recipient) {
+            let meta = world.client_meta_mut(recipient);
+            meta.vsat_until_ms = meta.vsat_until_ms.max(until);
+        }
+    }
+    // A client predicting its own press runs this too: only the match says so.
+    if world.publishes_snapshot() {
+        diag::info!(Sim, "killstreak: client {} orbital VSAT up for 45 s", id.0);
+    }
+}
+
+/// Keeps the radar of everyone under a VSAT fresh: a radar whose end moves
+/// starts a new sweep, so enemies are marked again a few times a second.
+fn sweep_orbital_vsats(world: &mut FrameWorld, tick: Tick, now: i32) {
+    if now / killstreaks::ORBITAL_VSAT_SWEEP_MS
+        == crate::level_time_ms(Tick(tick.0.saturating_sub(1))) / killstreaks::ORBITAL_VSAT_SWEEP_MS
+    {
+        return;
+    }
+    for id in world.client_ids_sorted() {
+        if world.client_meta(id).is_some_and(|m| now < m.vsat_until_ms) {
+            let meta = world.client_meta_mut(id);
+            meta.radar_until_ms = meta
+                .radar_until_ms
+                .max(now.saturating_add(2 * killstreaks::ORBITAL_VSAT_SWEEP_MS))
+                .saturating_add(1);
+        }
+    }
 }
 
 /// Puts a gunship entry (helicopter, Harrier or sentry) in the world.
@@ -209,6 +249,26 @@ pub(crate) fn call_airstrike_at(
     if !world.publishes_snapshot() {
         return false;
     }
+    if matches!(streak, Killstreak::MortarTeam | Killstreak::AdvancedMortarTeam) {
+        let (shells, spread) = if streak == Killstreak::MortarTeam {
+            (killstreaks::MORTAR_SHELLS, killstreaks::MORTAR_SPREAD)
+        } else {
+            (killstreaks::ADVANCED_MORTAR_SHELLS, killstreaks::ADVANCED_MORTAR_SPREAD)
+        };
+        world.bomb_runs.push(BombRun {
+            owner: id,
+            next: target,
+            step: [0.0; 3],
+            next_ms: crate::level_time_ms(tick).saturating_add(killstreaks::AIRSTRIKE_DELAY_MS),
+            gap_ms: killstreaks::MORTAR_GAP_MS,
+            remaining: shells,
+            radius: killstreaks::MORTAR_RADIUS,
+            damage: killstreaks::MORTAR_DAMAGE,
+            spread,
+        });
+        diag::info!(Sim, "killstreak: client {} {streak:?} on {target:?} ({shells} shells)", id.0);
+        return true;
+    }
     let angles = [0.0, yaw_deg, 0.0];
     let (bombs, length) = match streak {
         Killstreak::StealthBomber => (killstreaks::STEALTH_BOMBER_BOMBS, killstreaks::STEALTH_BOMBER_LENGTH),
@@ -234,6 +294,7 @@ pub(crate) fn call_airstrike_at(
         remaining: bombs,
         radius: killstreaks::AIRSTRIKE_BOMB_RADIUS,
         damage: killstreaks::AIRSTRIKE_BOMB_DAMAGE,
+        spread: 0.0,
     });
     diag::info!(Sim, "killstreak: client {} {streak:?} on {target:?} ({bombs} bombs)", id.0);
     if streak == Killstreak::Harrier {
@@ -293,10 +354,19 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick) {
     if world.emp.is_some_and(|emp| now >= emp.until_ms) {
         world.emp = None;
     }
+    sweep_orbital_vsats(world, tick, now);
     let mut runs = std::mem::take(&mut world.bomb_runs);
     runs.retain_mut(|run| {
         while run.remaining > 0 && now >= run.next_ms {
-            drop_bomb(world, tick, run.owner, run.next, run.radius, run.damage);
+            let mut spot = run.next;
+            if run.spread > 0.0 {
+                // Evenly over the circle, not bunched in its middle.
+                let turn = world.combat_rng_mut().next_index(360) as f32;
+                let out = (world.combat_rng_mut().next_index(1_001) as f32 / 1_000.0).sqrt() * run.spread;
+                let (sin, cos) = turn.to_radians().sin_cos();
+                spot = [spot[0] + cos * out, spot[1] + sin * out, spot[2]];
+            }
+            drop_bomb(world, tick, run.owner, spot, run.radius, run.damage);
             run.next = [run.next[0] + run.step[0], run.next[1] + run.step[1], run.next[2]];
             run.next_ms = run.next_ms.saturating_add(run.gap_ms);
             run.remaining -= 1;

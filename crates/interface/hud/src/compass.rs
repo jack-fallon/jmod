@@ -276,7 +276,13 @@ pub(crate) fn update_compass(
         );
         // MW2's Counter-UAV and EMP black out the enemy's whole radar.
         let fade = match presented.snapshot() {
-            Some(snap) if electronics_jammed(&snap.meta, local.0, cg_clock.time()) => 0.0,
+            // CoD Online's Hard Wired is never jammed this way.
+            Some(snap)
+                if ps.perks[1] & sim::PERK1_HARDWIRED == 0
+                    && electronics_jammed(&snap.meta, local.0, cg_clock.time()) =>
+            {
+                0.0
+            }
             _ => fade,
         };
         // Says when the compass starts and stops being jammed.
@@ -971,7 +977,7 @@ fn take_radar_pings(
         let Some(ps) = presented.alive_player(*id) else {
             continue;
         };
-        if !radar_contact_trail_visible(ps.perks[0]) {
+        if !radar_contact_trail_visible(ps.perks[0]) || ps.perks[1] & sim::PERK1_GHOST != 0 {
             continue;
         }
         latch.actors.insert(

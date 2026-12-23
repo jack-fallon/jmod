@@ -7,6 +7,7 @@ pub fn pm_weapon_check_for_sprint(
     hand: &mut WeaponHandState,
     facts: &WeaponCombatFacts,
     pm_flags: u32,
+    fast_sprint_out: bool,
 ) {
     if hand.weapon == 0 {
         return;
@@ -22,6 +23,9 @@ pub fn pm_weapon_check_for_sprint(
         begin_sprint(hand, facts);
     } else if !sprinting && matches!(ws, WeaponState::SprintIn | WeaponState::SprintLoop) {
         begin_sprint_out(hand, facts);
+        if fast_sprint_out {
+            hand.weapon_time = (hand.weapon_time / 2).max(1);
+        }
     }
 }
 

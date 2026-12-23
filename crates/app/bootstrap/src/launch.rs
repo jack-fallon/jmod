@@ -117,6 +117,10 @@ fn install_class_catalog(
     if diag::edition::is_future_warfare() {
         class_catalog = class_catalog.with_nx1_perks();
     }
+    // CoD Online's its own.
+    if diag::edition::is_cod_online() {
+        class_catalog = class_catalog.with_codol_perks();
+    }
     diag::info!(
         Launch,
         "CAC menu: primary={} secondary={} lethal={} tactical={} excluded={} ({:.0}ms after the menu started)",

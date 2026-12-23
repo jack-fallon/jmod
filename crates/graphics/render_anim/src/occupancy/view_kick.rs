@@ -550,6 +550,8 @@ pub fn sync_camera_from_presented(
         ps.damage_pitch,
         ps.damage_count,
         ps.viewangles,
+        // CoD Online's Toughness: 40% of the flinch.
+        if ps.perks[1] & sim::PERK1_TOUGHNESS != 0 { 0.4 } else { 1.0 },
         clock.time(),
     );
     let bob_angles = match weapons.as_ref().and_then(|w| w.0.facts_of(viewmodel)) {
@@ -766,6 +768,7 @@ fn stamp_damage_feedback(
     damage_pitch: u32,
     damage_count: i32,
     viewangles: [f32; 3],
+    flinch: f32,
     cg_time: i32,
 ) {
     let mut stamped = false;
@@ -787,6 +790,11 @@ fn stamp_damage_feedback(
         kick.v_dmg_pitch = punch.v_dmg_pitch;
         kick.v_dmg_roll = punch.v_dmg_roll;
         kick.damage_time = cg_time.max(1);
+        stamped = true;
+    }
+    if stamped {
+        kick.v_dmg_pitch *= flinch;
+        kick.v_dmg_roll *= flinch;
     }
     kick.last_damage_event = damage_event;
     kick.have_damage_prev = true;

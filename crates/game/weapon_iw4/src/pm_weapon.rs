@@ -683,6 +683,13 @@ pub struct WeaponCmd {
 
     pub cmd_weapon_pistol_quick: bool,
 
+    /// CoD Online's Fast Hands: every gun change is a quick one.
+    pub fast_swap: bool,
+
+    /// CoD Online's Dexterity: the gun comes back up from a sprint in half
+    /// the time.
+    pub fast_sprint_out: bool,
+
     pub switch_raise_time_ms: i32,
     pub switch_alternate_raise_time_ms: i32,
     pub alternate_switch: bool,
@@ -718,6 +725,8 @@ impl Default for WeaponCmd {
             mantle_quick_raise: false,
             cmd_weapon_owned: false,
             cmd_weapon_pistol_quick: false,
+            fast_swap: false,
+            fast_sprint_out: false,
             switch_raise_time_ms: 0,
             switch_alternate_raise_time_ms: 0,
             alternate_switch: false,
@@ -887,7 +896,7 @@ pub fn pm_weapon_ordinary(
         hand.weapon_restrict_kick_time = (hand.weapon_restrict_kick_time - cmd.msec).max(0);
     }
 
-    crate::sprint::pm_weapon_check_for_sprint(hand, facts, cmd.pm_flags);
+    crate::sprint::pm_weapon_check_for_sprint(hand, facts, cmd.pm_flags, cmd.fast_sprint_out);
     crate::sprint::pm_weapon_advance_sprint(
         hand,
         &mut cmd.weap_flags,

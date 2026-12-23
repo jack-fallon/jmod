@@ -243,6 +243,7 @@ pub use cac_stats::{
     primary_sniper_keys, weapon_preview,
 };
 pub use cac_stats::{
+    CODOL_PERKS, CodolPerk, CodolPerkSlot, codol_perk, codol_perk_row, codol_perks_from_mw2, codol_slot_references,
     NX1_PERKS, Nx1CacSlot, Nx1Perk, nx1_perk, nx1_perk_row, nx1_perk_text, nx1_slot_references,
 };
 pub use clip_collision::{
@@ -371,7 +372,7 @@ pub use menu_catalog::{
     ITEM_TYPE_BUTTON, ITEM_TYPE_TEXT, MenuCatalog, MenuDef, MenuItem, MenuRect, MenuSetLocalVar,
     UI_MENU_ZONES, ZoneUiImage, load_menu_catalog, load_ui_menu_catalog, ui_games_root,
 };
-pub use asset_transport::{LevelKind, level_and_mission, level_kind, level_picture, level_title, list_levels, list_sp_maps, sp_map_title};
+pub use asset_transport::{LevelKind, codol_mission_title, level_and_mission, level_kind, level_picture, level_title, list_levels, list_sp_maps, sp_map_title};
 
 /// NX1 campaign levels for Sandbox, offered once the NX1 donor map is
 /// installed as well.

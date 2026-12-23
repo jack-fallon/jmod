@@ -285,6 +285,9 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
         } else {
             ((*secondary).to_owned(), kept_attachments(secondary, secondary_attachments))
         };
+        // CoD Online's classes from before it had its own perks.
+        let [perk1, perk2, perk3] = codol_perks([perk1, perk2, perk3], &default)
+            .unwrap_or_else(|| [perk1, perk2, perk3].map(|perk| (*perk).to_owned()));
         slots.push(ClassSlotState {
             name: (*name).to_owned(),
             primary,
@@ -295,9 +298,9 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
             // become MW2's.
             lethal: crate::class_setup::mw2_lethal(lethal),
             tactical: crate::class_setup::mw2_tactical(tactical),
-            perk1: (*perk1).to_owned(),
-            perk2: (*perk2).to_owned(),
-            perk3: (*perk3).to_owned(),
+            perk1,
+            perk2,
+            perk3,
             // jmod has no deathstreaks: a saved one is dropped.
             deathstreak: if diag::edition::is_future_warfare() {
                 (*deathstreak).to_owned()
@@ -314,9 +317,7 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
             killstreaks: [streak1, streak2, streak3].map(|s| {
                 let offered = gamemode_iw4::killstreaks::Killstreak::from_name(s).is_none_or(|streak| {
                     streak.ready()
-                        && gamemode_iw4::killstreaks::Killstreak::offered(
-                            diag::edition::is_future_warfare(),
-                        )
+                        && gamemode_iw4::killstreaks::Killstreak::offered(sim::streak_set())
                         .contains(&streak)
                 });
                 if offered {
@@ -329,6 +330,15 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
         });
     }
     (!slots.is_empty()).then_some((slots, look))
+}
+
+/// The class's perks in CoD Online's, when that edition reads a class with
+/// perks it does not offer.
+fn codol_perks(saved: [&str; 3], default: &ClassSlotState) -> Option<[String; 3]> {
+    if !diag::edition::is_cod_online() {
+        return None;
+    }
+    assets::codol_perks_from_mw2(saved, [&default.perk1, &default.perk2, &default.perk3])
 }
 
 pub(crate) fn load_class_store(
@@ -393,6 +403,11 @@ pub(crate) fn load_class_store(
                         || field(5).is_some_and(|lethal| crate::class_setup::mw2_lethal(lethal) != lethal)
                         || field(6).is_some_and(|tactical| {
                             crate::class_setup::mw2_tactical(tactical) != tactical
+                        })
+                        || [7, 8, 9].map(|n| field(n).unwrap_or_default()).into_iter().any(|perk| {
+                            diag::edition::is_cod_online()
+                                && !matches!(perk, "" | crate::class_setup::NO_PERK)
+                                && assets::codol_perk(perk).is_none()
                         })
                 });
                 // (An empty "written" still waits for the store to take the

@@ -90,7 +90,7 @@ pub fn pm_weapon_check_for_change(
             return None;
         }
         if cmd_w == 0 || cmd.cmd_weapon_owned {
-            let quick = cmd.mantle_quick_raise || cmd.cmd_weapon_pistol_quick;
+            let quick = cmd.mantle_quick_raise || cmd.cmd_weapon_pistol_quick || cmd.fast_swap;
             let event = pm_begin_weapon_change(hand, facts, cmd_w, quick, cmd.pm_flags);
             if cmd.alternate_switch
                 && event.is_some()

@@ -219,6 +219,16 @@ pub fn perk_catalog_id(reference: &str) -> Option<u32> {
         "specialty_flakjacket",
         "specialty_quieter",
         "specialty_fastadsmove",
+        // CoD Online's own.
+        "specialty_ghost",
+        "specialty_fasthands",
+        "specialty_hardwire",
+        "specialty_toughness",
+        "specialty_awareness",
+        "specialty_dexterity",
+        "specialty_engineer",
+        "specialty_tacticalmask",
+        "specialty_codol_coldblooded",
     ];
     PERKS
         .iter()
@@ -298,6 +308,9 @@ pub fn perk_runtime_contract(catalog_id: u32) -> Option<PerkRuntimeContract> {
         }),
         22 => Some(PerkRuntimeContract::PortExact {
             rust_owner: "audio::footstep_aliases",
+        }),
+        24..=32 => Some(PerkRuntimeContract::PortExact {
+            rust_owner: "sim::perk_bits_from_class_catalog (CoD Online)",
         }),
         _ => None,
     }

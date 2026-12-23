@@ -596,6 +596,8 @@ pub struct BombRun {
     pub remaining: u8,
     pub radius: f32,
     pub damage: [f32; 2],
+    /// Mortar shells land anywhere this far around `next`; 0 for bombs.
+    pub spread: f32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -793,6 +795,8 @@ pub struct ClientMatchState {
 
     pub owned_streaks: Vec<gamemode_iw4::killstreaks::Killstreak>,
     pub radar_until_ms: i32,
+    /// An Orbital VSAT keeps this player's radar refreshing until then.
+    pub vsat_until_ms: i32,
     pub last_combat_weapon: u32,
     pub remote_missile: Option<RemoteMissile>,
     /// Choosing where a location killstreak lands: `LOCATION_SELECT_*`,
@@ -1096,6 +1100,18 @@ pub const CLASS_CATALOG_FLAK_JACKET: u32 = 21;
 pub const CLASS_CATALOG_DEAD_SILENCE: u32 = 22;
 pub const CLASS_CATALOG_STALKER: u32 = 23;
 
+// CoD Online's own perks.
+pub const CLASS_CATALOG_GHOST: u32 = 24;
+pub const CLASS_CATALOG_FAST_HANDS: u32 = 25;
+pub const CLASS_CATALOG_HARD_WIRED: u32 = 26;
+pub const CLASS_CATALOG_TOUGHNESS: u32 = 27;
+pub const CLASS_CATALOG_AWARENESS: u32 = 28;
+pub const CLASS_CATALOG_DEXTERITY: u32 = 29;
+pub const CLASS_CATALOG_ENGINEER: u32 = 30;
+pub const CLASS_CATALOG_TACTICAL_MASK: u32 = 31;
+/// CoD Online's Cold-Blooded only hides the name; its Ghost hides from UAVs.
+pub const CLASS_CATALOG_CODOL_COLD_BLOODED: u32 = 32;
+
 /// NX1 perk bits in `PlayerState::perks[1]`, clear of the retail ones
 /// (automantle is 0x2), so prediction and the server read the same flags.
 pub const PERK1_LONGERSPRINT: u32 = 1 << 8;
@@ -1107,6 +1123,20 @@ pub const PERK1_PAINT: u32 = 1 << 13;
 pub const PERK1_SITREP: u32 = 1 << 14;
 /// Commando (Pro): longer melee reach and no falling damage.
 pub const PERK1_EXTENDEDMELEE: u32 = 1 << 15;
+/// CoD Online's Ghost: not shown by a UAV.
+pub const PERK1_GHOST: u32 = 1 << 16;
+/// Fast Hands: guns change at the quick speed.
+pub const PERK1_FASTHANDS: u32 = 1 << 17;
+/// Hard Wired: Counter-UAVs, EMPs and Recon do nothing.
+pub const PERK1_HARDWIRED: u32 = 1 << 18;
+/// Toughness: the view kicks less when hit.
+pub const PERK1_TOUGHNESS: u32 = 1 << 19;
+/// Awareness: enemy footsteps sound closer.
+pub const PERK1_AWARENESS: u32 = 1 << 20;
+/// Dexterity: the gun is back up sooner after a sprint.
+pub const PERK1_DEXTERITY: u32 = 1 << 21;
+/// Tactical Mask: flashes and stuns wear off sooner.
+pub const PERK1_TACTICALMASK: u32 = 1 << 22;
 /// `perk_extendedMeleeRange`: Commando's melee reach (the default is 64).
 pub const EXTENDED_MELEE_RANGE: f32 = 176.0;
 
@@ -1122,7 +1152,7 @@ pub fn perk_bits_from_class_catalog(perks: [u32; 3]) -> [u32; 2] {
         // With every perk unlocked, each carries its Pro upgrade as MW2's class
         // scripts give it: Sleight of Hand Pro aims faster and Cold-Blooded Pro
         // hides the name from enemies.
-        if id == CLASS_CATALOG_COLD_BLOODED {
+        if matches!(id, CLASS_CATALOG_COLD_BLOODED | CLASS_CATALOG_CODOL_COLD_BLOODED) {
             bits[1] |= playerstate_iw4::PERK1_SPYGAME;
         }
         bits[0] |= match id {
@@ -1139,6 +1169,7 @@ pub fn perk_bits_from_class_catalog(perks: [u32; 3]) -> [u32; 2] {
             CLASS_CATALOG_MARATHON => movement_iw4::PERK_MARATHON | movement_iw4::PERK_FASTMANTLE,
             CLASS_CATALOG_STEADY_AIM => weapon_iw4::PERK_BULLETACCURACY,
             CLASS_CATALOG_DEAD_SILENCE => playerstate_iw4::PERK_QUIETER,
+            CLASS_CATALOG_DEXTERITY => movement_iw4::PERK_FASTMANTLE,
             _ => 0,
         };
         bits[1] |= match id {
@@ -1148,7 +1179,14 @@ pub fn perk_bits_from_class_catalog(perks: [u32; 3]) -> [u32; 2] {
             CLASS_CATALOG_QUICKDRAW => PERK1_QUICKDRAW,
             CLASS_CATALOG_FLAK_JACKET => PERK1_FLAKJACKET,
             CLASS_CATALOG_STALKER => PERK1_FASTADSMOVE,
-            CLASS_CATALOG_SITREP => PERK1_SITREP,
+            CLASS_CATALOG_SITREP | CLASS_CATALOG_ENGINEER => PERK1_SITREP,
+            CLASS_CATALOG_GHOST => PERK1_GHOST,
+            CLASS_CATALOG_FAST_HANDS => PERK1_FASTHANDS,
+            CLASS_CATALOG_HARD_WIRED => PERK1_HARDWIRED,
+            CLASS_CATALOG_TOUGHNESS => PERK1_TOUGHNESS,
+            CLASS_CATALOG_AWARENESS => PERK1_AWARENESS,
+            CLASS_CATALOG_DEXTERITY => PERK1_DEXTERITY,
+            CLASS_CATALOG_TACTICAL_MASK => PERK1_TACTICALMASK,
             CLASS_CATALOG_COMMANDO => PERK1_EXTENDEDMELEE,
             _ => 0,
         };
@@ -1196,5 +1234,21 @@ pub fn perk_slot_from_class_catalog(id: u32) -> Option<usize> {
         20 | 21 => Some(1),
         22 | 23 => Some(2),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod codol_perk_tests {
+    use super::*;
+
+    #[test]
+    fn every_cod_online_perk_sets_a_bit_of_its_own() {
+        let mut seen = Vec::new();
+        for id in CLASS_CATALOG_GHOST..=CLASS_CATALOG_CODOL_COLD_BLOODED {
+            let bits = perk_bits_from_class_catalog([id, 0, 0]);
+            assert!(bits.iter().any(|word| *word != 0), "perk {id} does nothing");
+            assert!(!seen.contains(&bits), "perk {id} is another perk");
+            seen.push(bits);
+        }
     }
 }
