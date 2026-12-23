@@ -53,7 +53,7 @@ impl Ptr {
         ((u32::from(self.block) << BLOCK_SHIFT) | self.offset) + 1
     }
 
-    fn decode(raw: u32) -> Option<Ptr> {
+    pub(crate) fn decode(raw: u32) -> Option<Ptr> {
         if raw == 0 || raw == PTR_FOLLOWING || raw == PTR_INSERT {
             return None;
         }

@@ -1007,23 +1007,19 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
                 }
             }
         }
-        let names: std::collections::HashSet<&str> = sp_extra_materials
-            .materials
-            .iter()
-            .filter(|material| material.namespace == codol)
-            .map(|material| material.name.as_str())
-            .collect();
-        let (pairs, guns) = weapons.add_codol_camos(&names, |model| {
-            fpv_meshes
-                .get(codol, model)
-                .into_iter()
-                .flat_map(|entry| entry.material_keys.iter().flatten())
-                .map(|key| key.name.clone())
-                .collect()
-        });
-        common_report.push(format!(
-            "CoD Online camos: {pairs} materials, {guns} guns and configurations"
-        ));
+        common_report.push(crate::gun_camos::name_camos(codol, &mut weapons, &fpv_meshes, &sp_extra_materials));
+    }
+    if !diag::edition::is_cod_online() && !diag::edition::is_future_warfare() {
+        use crate::AssetNamespace as N;
+        common_report.push(crate::gun_camos::copy_bo1_camos(&mut material_seed));
+        for (namespace, catalog) in [
+            (N::Iw3, &iw3_materials),
+            (N::Iw5, &iw5_materials),
+            (N::T5, &material_seed),
+            (N::T6, &material_seed),
+        ] {
+            common_report.push(crate::gun_camos::name_camos(namespace, &mut weapons, &fpv_meshes, catalog));
+        }
     }
     weapons.resolve_fpv_mesh_edges(&fpv_meshes);
     weapons.resolve_fpv_hands(&fpv_meshes, &crate::BodyMeshCatalog::default());

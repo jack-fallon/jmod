@@ -202,6 +202,9 @@ pub(crate) fn tinted(color: [f32; 4]) -> [f32; 4] {
     [color[0] * r, color[1] * g, color[2] * b, color[3] * a]
 }
 
+/// The camo pictures, loaded after the theme's own art.
+const CAMO_ART: &str = "camos";
+
 /// Loading of the theme games' IWD art, one game at a time.
 #[derive(Resource, Default)]
 pub(crate) struct ThemeArt {
@@ -229,10 +232,23 @@ pub(crate) fn sync_theme_art(mut art: ResMut<ThemeArt>, mut catalog: ResMut<asse
         .layers
         .iter()
         .map(|layer| layer.game)
-        .find(|game| *game != "nx1" && !art.loaded.contains(game));
+        .find(|game| *game != "nx1" && !art.loaded.contains(game))
+        .or_else(|| {
+            // jmod's class editor offers every game's camos.
+            (!diag::edition::is_cod_online()
+                && !diag::edition::is_future_warfare()
+                && !art.loaded.contains(&CAMO_ART))
+            .then_some(CAMO_ART)
+        });
     if let Some(game) = wanted
         && art.task.is_none()
     {
-        art.task = Some((game, assets::load_pool().spawn(async move { assets::menu_theme_art::load(game) })));
+        art.task = Some((game, assets::load_pool().spawn(async move {
+            if game == CAMO_ART {
+                assets::menu_theme_art::load_camo_art()
+            } else {
+                assets::menu_theme_art::load(game)
+            }
+        })));
     }
 }

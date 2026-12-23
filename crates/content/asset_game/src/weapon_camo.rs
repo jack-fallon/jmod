@@ -155,14 +155,418 @@ const CODOL: &[Camo] = &[
     camo(30, "gold", "Gold", "theme_ui/codol/cam_gold_item_icon_s"),
 ];
 
-/// The material CoD Online draws `plain` with in camo `number`:
-/// `mc/mtl_wea_m4_m4_blk` becomes `mc/mtl_wea_m4_m4_07`, or `_gld` in gold.
-pub(crate) fn codol_camo_material(plain: &str, number: u8) -> Option<String> {
-    let stem = plain.strip_suffix("_blk")?;
-    Some(match number {
-        30 => format!("{stem}_gld"),
-        number => format!("{stem}_{number:02}"),
+/// CoD4's, by the ending of their materials (`mc/mtl_weapon_ak47_brock`).
+const COD4: &[Camo] = &[
+    camo(1, "brock", "Desert", "theme_ui/iw3/ui_camo_brock"),
+    camo(2, "bshdwl", "Woodland", "theme_ui/iw3/ui_camo_bshdwl"),
+    camo(3, "bwmrpt", "Digital", "theme_ui/iw3/ui_camo_bwmrpt"),
+    camo(4, "cmdtgr", "Red Tiger", "theme_ui/iw3/ui_camo_cmdtgr"),
+    camo(5, "stagger", "Blue Tiger", "theme_ui/iw3/ui_camo_stagger"),
+    camo(6, "gold", "Gold", "theme_ui/iw3/ui_camo_gold"),
+];
+
+/// MW3's, by the ending of their materials.
+const MW3: &[Camo] = &[
+    camo(
+        1,
+        "classic",
+        "Classic",
+        "theme_ui/iw5/weapon_camo_menu_classic",
+    ),
+    camo(2, "snow", "Snow", "theme_ui/iw5/weapon_camo_menu_snow"),
+    camo(
+        3,
+        "multi",
+        "Multicam",
+        "theme_ui/iw5/weapon_camo_menu_multi",
+    ),
+    camo(
+        4,
+        "d_urban",
+        "Digital Urban",
+        "theme_ui/iw5/weapon_camo_menu_d_urban",
+    ),
+    camo(5, "hex", "Hex", "theme_ui/iw5/weapon_camo_menu_hex"),
+    camo(6, "choco", "Choco", "theme_ui/iw5/weapon_camo_menu_choco"),
+    camo(
+        7,
+        "marine",
+        "Marine",
+        "theme_ui/iw5/weapon_camo_menu_marine",
+    ),
+    camo(8, "snake", "Snake", "theme_ui/iw5/weapon_camo_menu_snake"),
+    camo(
+        9,
+        "winter",
+        "Winter",
+        "theme_ui/iw5/weapon_camo_menu_winter",
+    ),
+    camo(10, "blue", "Blue", "theme_ui/iw5/weapon_camo_menu_blue"),
+    camo(11, "red", "Red", "theme_ui/iw5/weapon_camo_menu_red"),
+    camo(
+        12,
+        "autumn",
+        "Autumn",
+        "theme_ui/iw5/weapon_camo_menu_autumn",
+    ),
+    camo(13, "gold", "Gold", "theme_ui/iw5/weapon_camo_menu_gold"),
+];
+
+/// BO1's.
+const BO1: &[Camo] = &[
+    camo(
+        1,
+        "dusty",
+        "Dusty",
+        "theme_ui/t5/menu_mp_weapons_camo_dusty",
+    ),
+    camo(2, "icy", "Ice", "theme_ui/t5/menu_mp_weapons_camo_icy"),
+    camo(
+        3,
+        "olive",
+        "Olive",
+        "theme_ui/t5/menu_mp_weapons_camo_olive",
+    ),
+    camo(
+        4,
+        "nevada",
+        "Nevada",
+        "theme_ui/t5/menu_mp_weapons_camo_nevada",
+    ),
+    camo(
+        5,
+        "sahara",
+        "Sahara",
+        "theme_ui/t5/menu_mp_weapons_camo_sahara",
+    ),
+    camo(6, "erdl", "ERDL", "theme_ui/t5/menu_mp_weapons_camo_erdl"),
+    camo(
+        7,
+        "tiger",
+        "Tiger",
+        "theme_ui/t5/menu_mp_weapons_camo_tiger",
+    ),
+    camo(
+        8,
+        "berlin",
+        "Berlin",
+        "theme_ui/t5/menu_mp_weapons_camo_berlin",
+    ),
+    camo(
+        9,
+        "warsaw",
+        "Warsaw",
+        "theme_ui/t5/menu_mp_weapons_camo_warsaw",
+    ),
+    camo(
+        10,
+        "siberia",
+        "Siberia",
+        "theme_ui/t5/menu_mp_weapons_camo_siberia",
+    ),
+    camo(
+        11,
+        "yukon",
+        "Yukon",
+        "theme_ui/t5/menu_mp_weapons_camo_yukon",
+    ),
+    camo(
+        12,
+        "woodland",
+        "Woodland",
+        "theme_ui/t5/menu_mp_weapons_camo_wood",
+    ),
+    camo(
+        13,
+        "flora",
+        "Flora",
+        "theme_ui/t5/menu_mp_weapons_camo_flora",
+    ),
+    camo(14, "gold", "Gold", "theme_ui/t5/menu_mp_weapons_camo_gold"),
+];
+
+/// BO2's, numbered as in its own weapon options table.
+const BO2: &[Camo] = &[
+    camo(
+        1,
+        "multicam",
+        "DEVGRU",
+        "theme_ui/t6/menu_camo_multicam_pattern",
+    ),
+    camo(
+        2,
+        "atacs",
+        "A-TACS AU",
+        "theme_ui/t6/menu_camo_atacs_pattern",
+    ),
+    camo(3, "erdl", "ERDL", "theme_ui/t6/menu_camo_erdl_pattern"),
+    camo(
+        4,
+        "siberia",
+        "Siberia",
+        "theme_ui/t6/menu_camo_siberia_pattern",
+    ),
+    camo(5, "choco", "Choco", "theme_ui/t6/menu_camo_choco_pattern"),
+    camo(
+        6,
+        "tiger_blue",
+        "Blue Tiger",
+        "theme_ui/t6/menu_camo_tiger_blue_pattern",
+    ),
+    camo(
+        7,
+        "matuka",
+        "Bloodshot",
+        "theme_ui/t6/menu_camo_matuka_pattern",
+    ),
+    camo(
+        8,
+        "ghostex",
+        "Ghostex: Delta 6",
+        "theme_ui/t6/menu_camo_ghostex_pattern",
+    ),
+    camo(
+        9,
+        "kryptek",
+        "Kryptek: Typhon",
+        "theme_ui/t6/menu_camo_kryptek_pattern",
+    ),
+    camo(10, "carbon", "Carbon Fiber", "theme_ui/t6/menu_camo_carbon"),
+    camo(
+        11,
+        "blossom",
+        "Cherry Blossom",
+        "theme_ui/t6/menu_camo_blossom_pattern",
+    ),
+    camo(
+        12,
+        "artofwar",
+        "Art of War",
+        "theme_ui/t6/menu_camo_artofwar_pattern",
+    ),
+    camo(13, "ronin", "Ronin", "theme_ui/t6/menu_camo_ronin_pattern"),
+    camo(
+        14,
+        "skulls",
+        "Skulls",
+        "theme_ui/t6/menu_camo_skulls_pattern",
+    ),
+    camo(15, "gold", "Gold", "theme_ui/t6/menu_camo_gold_pattern"),
+    camo(16, "diamond", "Diamond", "theme_ui/t6/menu_camo_diamond"),
+    camo(
+        17,
+        "elite1",
+        "Elite Member",
+        "theme_ui/t6/menu_camo_bo2_elite_pattern",
+    ),
+    camo(
+        18,
+        "collectors",
+        "CE Digital",
+        "theme_ui/t6/menu_camo_bo2_collectors_pattern",
+    ),
+    camo(
+        19,
+        "mango",
+        "Jungle Warfare",
+        "theme_ui/t6/menu_camo_mtx_mil",
+    ),
+    camo(20, "ukpunk", "UK Punk", "theme_ui/t6/menu_camo_mtx_punk"),
+    camo(
+        21,
+        "benjamins",
+        "Benjamins",
+        "theme_ui/t6/menu_camo_mtx_ben",
+    ),
+    camo(
+        22,
+        "muertos",
+        "Dia De Muertos",
+        "theme_ui/t6/menu_camo_mtx_dayofdead",
+    ),
+    camo(23, "graffiti", "Graffiti", "theme_ui/t6/menu_camo_mtx_graf"),
+    camo(24, "kawaii", "Kawaii", "theme_ui/t6/menu_camo_mtx_kawaii"),
+    camo(
+        25,
+        "partyrock",
+        "Party Rock",
+        "theme_ui/t6/menu_camo_mtx_partyrock",
+    ),
+    camo(
+        26,
+        "zombies",
+        "Zombies",
+        "theme_ui/t6/menu_camo_mtx_zombies",
+    ),
+    camo(27, "viper", "Viper", "theme_ui/t6/menu_camo_mtx_snake"),
+    camo(28, "bacon", "Bacon", "theme_ui/t6/menu_camo_mtx_bacon"),
+    camo(29, "ghost", "Ghosts", "theme_ui/t6/menu_camo_mtx_ghost_128"),
+    camo(30, "paladin", "Paladin", "theme_ui/t6/menu_camo_mtx_armor"),
+    camo(
+        31,
+        "cybertron",
+        "Cyborg",
+        "theme_ui/t6/menu_camo_mtx_cybertron",
+    ),
+    camo(32, "dragon", "Dragon", "theme_ui/t6/menu_camo_mtx_dragon"),
+    camo(33, "comics", "Comics", "theme_ui/t6/menu_camo_mtx_comics"),
+    camo(34, "aqua", "Aqua", "theme_ui/t6/menu_camo_mtx3_aqua"),
+    camo(35, "breach", "Breach", "theme_ui/t6/menu_camo_mtx3_breach"),
+    camo(36, "coyote", "Coyote", "theme_ui/t6/menu_camo_mtx3_dcoyote"),
+    camo(37, "zulu", "Glam", "theme_ui/t6/menu_camo_mtx3_zulu"),
+    camo(
+        38,
+        "massacre2",
+        "Rogue",
+        "theme_ui/t6/menu_camo_mtx3_massacre",
+    ),
+    camo(
+        39,
+        "etching",
+        "Pack-a-Punch",
+        "theme_ui/t6/menu_camo_mtx3_pap",
+    ),
+    camo(
+        40,
+        "wanted",
+        "Dead Man's Hand",
+        "theme_ui/t6/menu_camo_mtx_dmh",
+    ),
+    camo(
+        41,
+        "jungletiger",
+        "Beast",
+        "theme_ui/t6/menu_camo_mtx_beast",
+    ),
+    camo(42, "octane", "Octane", "theme_ui/t6/menu_camo_mtx_octane"),
+    camo(
+        43,
+        "toxic",
+        "Weaponized 115",
+        "theme_ui/t6/menu_camo_mtx_w115",
+    ),
+    camo(
+        44,
+        "mystic",
+        "Afterlife",
+        "theme_ui/t6/menu_camo_mtx_afterlife",
+    ),
+    camo(
+        45,
+        "roxann",
+        "Roxann",
+        "theme_ui/t6/menu_camo_mtx_roxann_128",
+    ),
+];
+
+/// Where a BO2 gun's camo asset keeps a camo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bo2Camo {
+    /// A pattern laid over the gun's own materials.
+    Pattern(usize),
+    /// Materials that take the place of the gun's.
+    Material(usize),
+}
+
+pub fn bo2_camo(number: u8) -> Option<Bo2Camo> {
+    use Bo2Camo::{Material as M, Pattern as P};
+    const ROWS: [Bo2Camo; 45] = [
+        P(0),
+        P(1),
+        P(2),
+        P(3),
+        P(4),
+        P(5),
+        P(6),
+        P(7),
+        P(8),
+        M(1),
+        P(9),
+        P(10),
+        P(11),
+        P(12),
+        M(0),
+        M(2),
+        P(14),
+        P(13),
+        P(16),
+        P(17),
+        P(18),
+        M(7),
+        P(20),
+        P(21),
+        P(22),
+        P(23),
+        P(15),
+        M(5),
+        M(4),
+        M(6),
+        M(9),
+        M(11),
+        P(30),
+        P(31),
+        P(32),
+        P(33),
+        P(34),
+        P(35),
+        M(10),
+        P(38),
+        P(37),
+        P(36),
+        M(13),
+        M(14),
+        P(39),
+    ];
+    ROWS.get(usize::from(number).checked_sub(1)?).copied()
+}
+
+/// The pattern a BO1 camo lays over a gun's body and the plain colour it
+/// gives the rest, by image name. Three are one colour all over.
+pub fn bo1_camo_images(key: &str) -> Option<(&'static str, &'static str)> {
+    Some(match key {
+        "dusty" => ("solid_camo_dusty", "solid_camo_dusty"),
+        "icy" => ("solid_camo_ice", "solid_camo_ice"),
+        "olive" => ("solid_camo_od", "solid_camo_od"),
+        "nevada" => ("camo_desert_nevada", "solid_camo_desert_nevada"),
+        "sahara" => ("camo_desert_sahara", "solid_camo_desert_sahara"),
+        "erdl" => ("camo_jungle_erdl", "solid_camo_jungle_erdl"),
+        "tiger" => ("camo_jungle_tiger", "solid_camo_jungle_tiger"),
+        "berlin" => ("camo_urban_german", "solid_camo_urban_german"),
+        "warsaw" => ("camo_urban_warsaw", "solid_camo_urban_warsaw"),
+        "siberia" => ("camo_winter_siberia", "solid_camo_winter_siberia"),
+        "yukon" => ("camo_winter_yukon", "solid_camo_winter_yukon"),
+        "woodland" => ("camo_woodland", "solid_camo_woodland"),
+        "flora" => ("camo_woodland_flora", "solid_camo_woodland_flora"),
+        _ => return None,
     })
+}
+
+/// The material a game's gun part draws with in `camo`, by its plain
+/// material's name. CoD Online numbers them (`mc/mtl_wea_m4_m4_blk` becomes
+/// `mc/mtl_wea_m4_m4_07`, or `_gld` in gold); CoD4 and MW3 add the camo's
+/// name; BO1's are jmod's own copies.
+pub fn camo_material(namespace: AssetNamespace, plain: &str, camo: &Camo) -> Option<String> {
+    match namespace {
+        AssetNamespace::Codol => {
+            let stem = plain.strip_suffix("_blk")?;
+            Some(match camo.number {
+                30 => format!("{stem}_gld"),
+                number => format!("{stem}_{number:02}"),
+            })
+        }
+        AssetNamespace::Iw3 | AssetNamespace::Iw5 => Some(format!("{plain}_{}", camo.key)),
+        AssetNamespace::T5 | AssetNamespace::T6 => Some(format!("{plain}@{}", camo.key)),
+        _ => None,
+    }
+}
+
+/// The namespace a game's gun material is catalogued in: CoD4 and WaW zones
+/// share MW2's.
+pub fn camo_material_namespace(namespace: AssetNamespace) -> AssetNamespace {
+    match namespace {
+        AssetNamespace::Iw3 | AssetNamespace::T4 => AssetNamespace::Iw4,
+        other => other,
+    }
 }
 
 /// Every camo jmod knows of `namespace`'s guns, in menu order.
@@ -170,6 +574,10 @@ pub fn camos_of(namespace: AssetNamespace) -> &'static [Camo] {
     match namespace {
         AssetNamespace::Iw4 => MW2,
         AssetNamespace::Codol => CODOL,
+        AssetNamespace::Iw3 => COD4,
+        AssetNamespace::Iw5 => MW3,
+        AssetNamespace::T5 => BO1,
+        AssetNamespace::T6 => BO2,
         _ => &[],
     }
 }
@@ -304,6 +712,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_bo2_camo_has_a_place_of_its_own() {
+        let places: Vec<_> = BO2
+            .iter()
+            .map(|camo| bo2_camo(camo.number).expect(camo.key))
+            .collect();
+        for (index, place) in places.iter().enumerate() {
+            assert!(!places[..index].contains(place), "{}", BO2[index].key);
+        }
+        assert_eq!(bo2_camo(0), None);
+        assert_eq!(bo2_camo(BO2.len() as u8 + 1), None);
+    }
+
+    #[test]
     fn camos_are_numbered_and_keyed_once() {
         for ns in [
             AssetNamespace::Iw4,
@@ -337,11 +758,29 @@ mod tests {
     }
 
     #[test]
-    fn codol_materials_end_in_their_camo() {
-        let of = |number| codol_camo_material("mc/mtl_wea_ak47_ak47_blk", number);
-        assert_eq!(of(7).as_deref(), Some("mc/mtl_wea_ak47_ak47_07"));
-        assert_eq!(of(30).as_deref(), Some("mc/mtl_wea_ak47_ak47_gld"));
-        assert_eq!(codol_camo_material("mc/mtl_weapon_ak47", 7), None);
+    fn camo_materials_are_named_after_the_plain_one() {
+        let of = |ns, plain, key| camo_material(ns, plain, camo_by_key(ns, key).unwrap());
+        let codol = AssetNamespace::Codol;
+        assert_eq!(
+            of(codol, "mc/mtl_wea_ak47_ak47_blk", "sog").as_deref(),
+            Some("mc/mtl_wea_ak47_ak47_07")
+        );
+        assert_eq!(
+            of(codol, "mc/mtl_wea_ak47_ak47_blk", "gold").as_deref(),
+            Some("mc/mtl_wea_ak47_ak47_gld")
+        );
+        assert_eq!(of(codol, "mc/mtl_weapon_ak47", "sog"), None);
+        assert_eq!(
+            of(AssetNamespace::Iw5, "mc/mtl_weapon_m4_spr", "d_urban").as_deref(),
+            Some("mc/mtl_weapon_m4_spr_d_urban")
+        );
+    }
+
+    #[test]
+    fn every_bo1_camo_but_gold_has_its_images() {
+        for camo in camos_of(AssetNamespace::T5) {
+            assert_eq!(bo1_camo_images(camo.key).is_none(), camo.key == "gold");
+        }
     }
 
     #[test]

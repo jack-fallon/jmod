@@ -1159,9 +1159,16 @@ pub(super) fn bind_t6_content(
             worlds += 1;
         }
     }
+    let camos = crate::gun_camos::copy_bo2_camos(
+        materials,
+        &content.camos,
+        &content.techsets,
+        &bound,
+        &mut native_report,
+    );
     materials.resolve_technique_set_edges();
     format!(
-        "t6 content bound: {views} first-person and {worlds} world models, {} materials ({native_n} with their own technique sets: {linked_techsets:?}); {no_donor} models without an IW4 donor material; donors e.g. {donor_lines:?}; {native_report:?}",
+        "{camos}; t6 content bound: {views} first-person and {worlds} world models, {} materials ({native_n} with their own technique sets: {linked_techsets:?}); {no_donor} models without an IW4 donor material; donors e.g. {donor_lines:?}; {native_report:?}",
         bound.len()
     )
 }

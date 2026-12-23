@@ -160,6 +160,13 @@ The spawn menu's **SANDBOX** tab has these at the top. They also work in any mat
   own order, from every loaded game, or start from a preset (classic, random, one game,
   pistols, snipers). The order is saved and used by every Gun Game you host (`map <map> gun`).
 
+## Weapon camos
+
+Create a Class has a **Camo** choice for each gun. A gun wears its own game's camos: MW2's eight,
+CoD4's six, MW3's thirteen, BO1's fourteen and BO2's forty-five (with gold, diamond and the packs
+that were sold separately). Everything is unlocked. World at War's guns have none. Others see your
+camo, and it stays on a gun you drop. Everyone in a match needs the same jmod version.
+
 ## BO1 zombies and campaign guns
 
 With Black Ops 1 installed, the Ray Gun, Thunder Gun, Wunderwaffe DG-2, Winter's Howl, Wave Gun

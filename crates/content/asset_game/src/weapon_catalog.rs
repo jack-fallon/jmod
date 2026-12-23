@@ -8989,41 +8989,42 @@ impl WeaponBuild {
         }
     }
 
-    /// CoD Online's camos: `materials` are its material names, and
-    /// `gun_materials` those of a first-person model. A gun gets the camos
-    /// its body has materials for. Returns (materials, guns).
-    pub fn add_codol_camos(
+    /// A game's camos that are materials named after the plain ones:
+    /// `materials` are its material names, and `gun_materials` those of a
+    /// first-person model. A gun gets the camos its body has materials for.
+    /// Returns (materials, guns).
+    pub fn add_named_camos(
         &mut self,
+        namespace: crate::AssetNamespace,
         materials: &HashSet<&str>,
         gun_materials: impl Fn(&str) -> Vec<String>,
     ) -> (usize, usize) {
-        use crate::weapon_camo::codol_camo_material;
-        let codol = crate::AssetNamespace::Codol;
+        use crate::weapon_camo::camo_material;
         let table = Arc::make_mut(&mut self.registry.camos);
         let mut pairs = 0;
-        for camo in crate::camos_of(codol) {
+        for camo in crate::camos_of(namespace) {
             for plain in materials {
-                if let Some(worn) = codol_camo_material(plain, camo.number)
+                if let Some(worn) = camo_material(namespace, plain, camo)
                     && materials.contains(worn.as_str())
                 {
-                    table.add(codol, camo.number, plain, &worn);
+                    table.add(namespace, camo.number, plain, &worn);
                     pairs += 1;
                 }
             }
         }
         let mut guns = 0;
-        for row in self.registry.rows.iter().filter(|row| row.namespace == codol) {
+        for row in self.registry.rows.iter().filter(|row| row.namespace == namespace) {
             let Some(model) = row.gun_xmodel.as_deref() else {
                 continue;
             };
             let worn = gun_materials(model);
             let mut offered = false;
-            for camo in crate::camos_of(codol) {
+            for camo in crate::camos_of(namespace) {
                 if worn.iter().any(|plain| {
-                    codol_camo_material(plain, camo.number)
+                    camo_material(namespace, plain, camo)
                         .is_some_and(|name| materials.contains(name.as_str()))
                 }) {
-                    table.offer(codol, &row.name, camo.number);
+                    table.offer(namespace, &row.name, camo.number);
                     offered = true;
                 }
             }

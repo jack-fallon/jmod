@@ -63,7 +63,7 @@ pub use penetration::*;
 pub use tracer_catalog::*;
 pub use weapon_anim_dispatch::*;
 pub use weapon_animations::*;
-pub use weapon_camo::{Camo, CamoModels, CamoSwap, camo_by_key, camo_by_number, camo_by_reference, camo_number, camos_of, NO_CAMO};
+pub use weapon_camo::{Bo2Camo, bo1_camo_images, bo2_camo, camo_material, camo_material_namespace, Camo, CamoModels, CamoSwap, camo_by_key, camo_by_number, camo_by_reference, camo_number, camos_of, NO_CAMO};
 pub use weapon_catalog::*;
 pub use weapon_families::*;
 

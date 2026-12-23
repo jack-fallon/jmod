@@ -559,7 +559,7 @@ impl FpvPreparationJob {
         let mut wanted: HashMap<(assets::AssetNamespace, &str), Option<usize>> = HashMap::new();
         for (namespace, _, swap) in weapons.camo_swaps() {
             for name in swap.iter().flat_map(|(plain, worn)| [plain, worn]) {
-                wanted.insert((namespace.content(), name.as_str()), None);
+                wanted.insert((assets::camo_material_namespace(namespace), name.as_str()), None);
             }
         }
         if wanted.is_empty() {
@@ -571,8 +571,9 @@ impl FpvPreparationJob {
             }
         }
         let mut missing = 0;
+        let mut first_missing = String::new();
         for (namespace, number, swap) in weapons.camo_swaps() {
-            let at = |name: &str| wanted.get(&(namespace.content(), name)).copied().flatten();
+            let at = |name: &str| wanted.get(&(assets::camo_material_namespace(namespace), name)).copied().flatten();
             let mut worn_by = FpvCamo::new();
             for (plain, worn) in swap {
                 let Some(plain) = at(plain).filter(|p| self.admission.by_authored.contains_key(p))
@@ -590,10 +591,20 @@ impl FpvPreparationJob {
                         &mut self.image_cache,
                     )
                 });
-                if let Some(FpvSurfaceVerdict::Admitted(row)) = verdict {
-                    worn_by.insert(plain, self.admission.materials[row as usize].clone());
-                } else {
-                    missing += 1;
+                match verdict {
+                    Some(FpvSurfaceVerdict::Admitted(row)) => {
+                        worn_by.insert(plain, self.admission.materials[row as usize].clone());
+                    }
+                    refused => {
+                        missing += 1;
+                        if first_missing.is_empty() {
+                            let cause = match refused {
+                                Some(FpvSurfaceVerdict::Refused { cause, .. }) => cause,
+                                _ => "not in the session catalog",
+                            };
+                            first_missing = format!(" (first: {worn}: {cause})");
+                        }
+                    }
                 }
             }
             if !worn_by.is_empty() {
@@ -602,7 +613,7 @@ impl FpvPreparationJob {
         }
         diag::info!(
             Fpv,
-            "camos: {} ready in first person, {missing} materials missing",
+            "camos: {} ready in first person, {missing} materials missing{first_missing}",
             self.camos.len()
         );
     }

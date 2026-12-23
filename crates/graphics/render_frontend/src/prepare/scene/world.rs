@@ -1035,7 +1035,12 @@ impl WorldScene {
                     .get(cell)
                     .map(|v| v.as_slice())
                     .unwrap_or(&[]);
-                lighting_iw4::nearest_reflection_probe_in_cell_list(origins, list, origin)
+                // BO2 lists no probes for some cells; probe 0 there is black.
+                if list.is_empty() {
+                    lighting_iw4::nearest_reflection_probe_skip_0(origins, origin)
+                } else {
+                    lighting_iw4::nearest_reflection_probe_in_cell_list(origins, list, origin)
+                }
             }
         }
     }

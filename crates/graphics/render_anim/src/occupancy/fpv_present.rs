@@ -799,7 +799,7 @@ fn skin_fpv_geometry(
                 || fpv_plan.camo != camo
             {
                 let exchange = session.and_then(|session| {
-                    let namespace = weapons.as_deref()?.0.namespace_of(session.weapon_id)?;
+                    let namespace = weapons.as_deref()?.0.identity_namespace_of(session.weapon_id)?;
                     prepared.table()?.camo(namespace, camo)
                 });
                 crate::install_prepared_fpv_plan(&mut fpv_plan, &rig.geometry, handle, exchange);
