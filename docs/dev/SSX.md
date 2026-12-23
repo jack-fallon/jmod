@@ -51,10 +51,13 @@ game ships with jmod. Without the files, SSX says so in the bottom bar.
 
 - No bots: the lobby adds none to the SSX course (`ui::menu_load`, by zone),
   whichever way it is loaded.
-- Main menu **SSX**: loads the SSX course (`ssx:sandbox_ssx` through
-  `begin_map_from_menu`) as Sandbox and puts you on the board at its spawns,
-  the top of the run, facing down it. `ssx play` in the console does the
-  same. A map in `frame::SSX_RUNS` (Cliffhanger: the open face north of the
+- Main menu **SSX**: when the player has MW2's snowmobile races, a screen
+  (`ui::screens::ssx_maps`) offers SSX Peak and each installed race
+  (`frame::SSX_RACES`); with neither race it loads the course at once.
+  Either way the pick is `ssx:<map>` (`ssx:sandbox_ssx` for the course)
+  through `begin_map_from_menu`, which loads it as Sandbox and puts you on the board at its spawns,
+  the top of the run, facing down it. `ssx play [race1|race2]` in the
+  console does the same. A map in `frame::SSX_RUNS` (Cliffhanger: the open face north of the
   cliffs) is moved to its run first instead.
 - The course (`assets::sandbox::ssx_course`, `map sandbox_ssx`, "SSX Peak"),
   with seven grind rails (`RAILS`: steel fins 8 units wide whose tops run
@@ -82,7 +85,39 @@ game ships with jmod. Without the files, SSX says so in the bottom bar.
   `the_riding_line_stays_clear` fails if any solid block or ground prop
   lands in the run (s 700-58000, |y| < 2320).
 - SANDBOX tab: "SSX Snowboarding (on / off)" (`ssx`) on any map.
-- `ssx [on|off|status|play|debug]`, `ssx_key <tuck|brake|left|right|jump|boost|grind|grab_up|grab_down|grab_left|grab_right> <1|0> | off`.
+- `ssx [on|off|status|play [race1|race2]|debug]`, `ssx_key <tuck|brake|left|right|jump|boost|grind|grab_up|grab_down|grab_left|grab_right> <1|0> | off`.
+
+## The snowmobile races
+
+`so_snowrace1_cliffhanger` (Race) and `so_snowrace2_cliffhanger` (Time
+Trial, between flag gates) are only entities on top of Cliffhanger.
+`assets::snowrace` reads the start, checkpoints, line, flags and finish from
+the player's own mission zone at map load; `render_anim::ssx` rides them
+(`RaceRun`). What differs from the SSX course:
+
+- **Push.** The run was made for snowmobiles: a valley climb and a long
+  frozen lake lie between the slopes, where a board would stop. On a race
+  the board is pushed along its heading up to `RACE_CRUISE` (90 km/h) unless
+  you brake; downhill SSX's own physics goes faster.
+- **Vehicle snow.** The jump's ramp, the canyon's walls and some of the snow
+  are solid only to vehicles (`CONTENTS_VEHICLECLIP`), so races add those
+  triangles to SSX's world.
+- **The canyon jump** near the finish: MW2 throws its snowmobile over at 150
+  mph. Its run-up pushes to `JUMP_CRUISE`, leaving the ramp at speed gives a
+  lift (`JUMP_LIFT`), and air drag is off until you land.
+- **Checkpoints.** Falling well below the course, or R / the top face button, puts you back
+  at the last checkpoint passed. The clock keeps running; the controls bar
+  shows it, and crossing the line shows FINISH and the time.
+- **Camera.** It follows your travel everywhere: "down the hill" points
+  backwards on the lake and the climbs.
+- Race 2's flags have models only in its own zone, so that zone is lent to
+  the loader for them (`snowrace::is_race_flag`).
+
+`JMOD_SSX_AUTO=1` rides a race by itself, for checks. The same autopilot
+rides both without the game, against the real zones:
+
+    JMOD_PROBE_RACE=iw4:so_snowrace1_cliffhanger \
+      cargo test --profile play -p render_anim ride_the_snow_races -- --ignored --nocapture
 
 ## Controls
 

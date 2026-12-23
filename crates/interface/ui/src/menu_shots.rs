@@ -141,7 +141,27 @@ pub(crate) fn run_menu_shots(
         ("55-nx1-campaign", 11, 0),
         ("56-waw", 3, 0),
     ];
+    // `JMOD_MENU_SHOT_TOUR=ssx`: the main menu, then SSX's maps.
+    if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "ssx") {
+        machine.step = 500;
+    }
     match machine.step {
+        500 | 502 => {
+            stack.names = vec!["main".into()];
+            if machine.step == 502 {
+                stack.names.push("ssx_maps".into());
+            }
+            focus.widget = None;
+            machine.wait = MENU_SHOT_SETTLE * 3;
+            machine.step += 1;
+        }
+        501 | 503 => {
+            let name = if machine.step == 501 { "60-main" } else { "61-ssx-maps" };
+            capture_menu(&mut commands, dir, name);
+            machine.wait = MENU_SHOT_WRITE;
+            machine.capture_pending = true;
+        }
+        504 => machine.step = 48,
         step @ 400..=413 => {
             let (name, tab, page) = MAP_SHOTS[(step - 400) / 2];
             if step % 2 == 0 {

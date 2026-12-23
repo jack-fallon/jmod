@@ -1742,7 +1742,7 @@ pub(crate) fn walk_soldier_donor_with_arms(
         .filter(|(key, asset)| {
             // Cars and library props; the soldiers come as bodies, not props.
             keep(&key.0)
-                && crate::sandbox::props::is_prop_name(&key.0)
+                && (crate::sandbox::props::is_prop_name(&key.0) || crate::snowrace::is_race_flag(&key.0))
                 && !matches!(asset, asset_world::MapXModelSceneAsset::Unavailable { .. })
         })
         .map(|(key, asset)| (key.0.clone(), asset.clone()))

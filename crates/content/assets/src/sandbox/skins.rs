@@ -813,6 +813,12 @@ pub(crate) fn start_donors(
     // Props from other maps: lent by the smallest map with each, unless the
     // map being loaded has its own.
     let here_props: Vec<&String> = here_zone.map_or_else(Vec::new, |zone| zone.props.iter().collect());
+    // A name with its zone (`iw4:so_x/model`) needs no index.
+    let (known, library): (Vec<String>, Vec<String>) =
+        library.into_iter().partition(|name| name.contains('/'));
+    for (zone, name) in known.iter().filter_map(|name| name.split_once('/')) {
+        lend_from(zone, vec![name.to_owned()]);
+    }
     if !library.is_empty() && index.is_none() {
         report.push(format!("prop library: no index yet for {library:?}"));
     }

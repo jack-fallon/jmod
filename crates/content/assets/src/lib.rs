@@ -129,6 +129,7 @@ mod projectile_mesh_catalog {
 mod map_load_process;
 pub mod sandbox;
 pub mod session_load;
+pub mod snowrace;
 mod soldiers {
     pub use asset_model::*;
 }

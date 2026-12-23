@@ -42,6 +42,37 @@ pub struct SsxMode {
 /// Cliffhanger), loaded as Sandbox. Its spawns are the run's top.
 pub const SSX_MENU_ZONE: &str = "sandbox_ssx";
 
+/// A map SSX mode offers besides its own course.
+pub struct SsxRace {
+    /// `ssx play <arg>`.
+    pub arg: &'static str,
+    /// The map key, as the menus name it.
+    pub zone: &'static str,
+    pub title: &'static str,
+    /// The Spec Ops menu's own picture of it.
+    pub picture: &'static str,
+}
+
+/// The main menu's picture of the SSX course: Cliffhanger's.
+pub const SSX_MENU_PICTURE: &str = "iw4:material/mw2_cliffhanger";
+
+/// MW2's Spec Ops snowmobile races, ridden on the board from their own start
+/// line (`assets::snowrace`). Offered only when the player has them.
+pub const SSX_RACES: &[SsxRace] = &[
+    SsxRace {
+        arg: "race1",
+        zone: "iw4:so_snowrace1_cliffhanger",
+        title: "SNOWRACE 1: RACE",
+        picture: "iw4:material/so_snowrace1_cliffhanger",
+    },
+    SsxRace {
+        arg: "race2",
+        zone: "iw4:so_snowrace2_cliffhanger",
+        title: "SNOWRACE 2: TIME TRIAL",
+        picture: "iw4:material/so_snowrace2_cliffhanger",
+    },
+];
+
 /// A run's top on a map: the zone (as the menus name it, without `iw4:`),
 /// where to stand and which way is downhill (yaw, degrees).
 pub struct SsxRun {
