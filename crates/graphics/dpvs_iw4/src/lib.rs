@@ -1,6 +1,8 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+extern crate alloc;
+
 mod aabb;
 mod admit;
 mod bsp_drawsurf;
@@ -42,7 +44,7 @@ pub use bsp_drawsurf::{
 };
 pub use cell::DpvsPlanes;
 pub use cell_caster::{
-    cell_caster_matrix_words, cell_caster_row_words, generate_shadow_map_caster_cells,
+    cell_caster_matrix_words, cell_caster_reach, cell_caster_row_words, generate_shadow_map_caster_cells,
     or_caster_rows_for_visible, visit_portals_no_frustum,
 };
 pub use chop::{chop_portal, chop_portal_winding};

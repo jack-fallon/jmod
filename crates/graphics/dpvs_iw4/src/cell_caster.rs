@@ -1,3 +1,6 @@
+use alloc::vec;
+use alloc::vec::Vec;
+
 use crate::chop::chop_portal;
 use crate::convex_hull::PortalHullPoints;
 use crate::portal::{portal_behind_any_plane, portal_behind_plane, portal_eye_dist};
@@ -9,6 +12,11 @@ use crate::walk::{
     finalize_queued_hull_no_frustum, find_queued_portal, free_hull_slot, reset_hull_pool,
     try_enqueue,
 };
+
+/// Most ways into cells followed from one cell before the walk settles for
+/// every cell that could be reached. A cell too many only draws casters whose
+/// shadow falls out of sight; one too few would lose a shadow.
+const MAX_WALK_STEPS: u32 = 20_000;
 
 #[inline]
 pub fn cell_caster_row_words(cell_count: usize) -> usize {
@@ -25,8 +33,50 @@ fn portal_dir_faces_away(plane: [f32; 4], view_dir: [f32; 3]) -> bool {
     portal_eye_dist([plane[0], plane[1], plane[2], 0.0], view_dir) > 0.0
 }
 
+/// The cells each cell could at most lead to (itself included) through portals
+/// that do not face away from `view_dir`, one [`cell_caster_row_words`] row a
+/// cell, whatever a portal's opening lets through.
+#[must_use]
+pub fn cell_caster_reach(graph: &CellPortalGraph<'_>, view_dir: [f32; 3]) -> Vec<u32> {
+    let cell_count = graph.portals.len();
+    let row = cell_caster_row_words(cell_count);
+    let mut reach = vec![0u32; cell_caster_matrix_words(cell_count)];
+    let mut stack = Vec::new();
+    for (seed, bits) in reach.chunks_exact_mut(row).enumerate() {
+        msb_set(bits, seed);
+        stack.push(seed);
+        while let Some(cell) = stack.pop() {
+            for edge in graph.portals[cell] {
+                let neighbor = usize::from(edge.neighbor);
+                if neighbor < cell_count
+                    && !msb_get(bits, neighbor)
+                    && !portal_dir_faces_away(edge.plane, view_dir)
+                {
+                    msb_set(bits, neighbor);
+                    stack.push(neighbor);
+                }
+            }
+        }
+    }
+    reach
+}
+
+/// Whether every cell `cell` could lead to is marked already.
+fn adds_nothing(reach: &[u32], cell: usize, out_msb: &[u32]) -> bool {
+    let start = cell * out_msb.len();
+    reach
+        .get(start..start + out_msb.len())
+        .is_some_and(|row| row.iter().zip(out_msb).all(|(could, is)| could & !is == 0))
+}
+
+/// Marks in `out_msb` the cells seen from `seed` along `view_dir`. `reach` is
+/// [`cell_caster_reach`] for the same graph and direction: a way into a cell
+/// that can only lead to cells already marked is not followed. Without that
+/// the walk takes every path there is through the portals, and their number
+/// explodes on open maps with many cells.
 pub fn visit_portals_no_frustum(
     graph: &CellPortalGraph<'_>,
+    reach: &[u32],
     seed: usize,
     view_dir: [f32; 3],
     out_msb: &mut [u32],
@@ -61,6 +111,7 @@ pub fn visit_portals_no_frustum(
     crate::walk::mark_seed_ancestor(&mut seed_q, seed);
     let view_plane = [view_dir[0], view_dir[1], view_dir[2], 0.0];
     let mut first = true;
+    let mut steps = 0u32;
 
     loop {
         let (mut item, recycle) = if first {
@@ -70,6 +121,17 @@ pub fn visit_portals_no_frustum(
             let Some(node) = heap_pop(&mut scratch.heap, &mut scratch.heap_n) else {
                 break;
             };
+            steps += 1;
+            if steps > MAX_WALK_STEPS {
+                stats.walk_limit_hits += 1;
+                let start = seed * out_msb.len();
+                if let Some(row) = reach.get(start..start + out_msb.len()) {
+                    for (is, could) in out_msb.iter_mut().zip(row) {
+                        *is |= could;
+                    }
+                }
+                break;
+            }
             let slot = usize::from(node.slot);
             (scratch.queue[slot], Some(slot))
         };
@@ -87,6 +149,12 @@ pub fn visit_portals_no_frustum(
             }
         }
         let cell = usize::from(item.cell);
+        if recycle.is_some() && adds_nothing(reach, cell, out_msb) {
+            if let Some(slot) = recycle {
+                free_hull_slot(scratch, slot);
+            }
+            continue;
+        }
         let Some(edges) = graph.portals.get(cell).copied() else {
             if let Some(slot) = recycle {
                 free_hull_slot(scratch, slot);
@@ -105,6 +173,9 @@ pub fn visit_portals_no_frustum(
             }
             if portal_dir_faces_away(edge.plane, view_dir) {
                 stats.skip_facing += 1;
+                continue;
+            }
+            if adds_nothing(reach, neighbor, out_msb) {
                 continue;
             }
             let parent_clip: &[[f32; 4]] = if item.clip_n > 0 {
@@ -217,11 +288,13 @@ pub fn generate_shadow_map_caster_cells(
     if need == 0 || out.len() < need {
         return;
     }
+    let reach = cell_caster_reach(graph, view_dir);
     let mut scratch = WalkScratch::new();
     for seed in 0..cell_count {
         let start = seed * row;
         visit_portals_no_frustum(
             graph,
+            &reach,
             seed,
             view_dir,
             &mut out[start..start + row],
@@ -264,4 +337,72 @@ pub fn or_caster_rows_for_visible(
         }
     }
     n
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::walk::PortalView;
+
+    const TOWARD: [f32; 3] = [-1.0, 0.0, 0.0];
+
+    fn square(x: f32) -> [[f32; 3]; 4] {
+        [[x, 0.0, 0.0], [x, 64.0, 0.0], [x, 64.0, 64.0], [x, 0.0, 64.0]]
+    }
+
+    fn portal(neighbor: usize, x: f32, vertices: &[[f32; 3]]) -> PortalView<'_> {
+        PortalView {
+            plane: [1.0, 0.0, 0.0, -x],
+            neighbor: neighbor as u16,
+            vertices,
+            hull_axis: None,
+        }
+    }
+
+    /// Layers of four cells, every cell open to all four of the next layer:
+    /// 4^12 ways through.
+    #[test]
+    fn walk_does_not_take_every_path() {
+        const LAYERS: usize = 12;
+        let squares: Vec<_> = (0..LAYERS).map(|l| square(l as f32 * 64.0)).collect();
+        let mut cells: Vec<Vec<PortalView<'_>>> = vec![Vec::new(); 4 * (LAYERS + 1)];
+        for (layer, verts) in squares.iter().enumerate() {
+            for from in 0..4 {
+                for to in 0..4 {
+                    let x = layer as f32 * 64.0;
+                    cells[layer * 4 + from].push(portal(layer * 4 + 4 + to, x, verts));
+                }
+            }
+        }
+        let slices: Vec<&[PortalView<'_>]> = cells.iter().map(Vec::as_slice).collect();
+        let graph = CellPortalGraph { portals: &slices };
+        let reach = cell_caster_reach(&graph, TOWARD);
+        let mut out = vec![0u32; cell_caster_row_words(cells.len())];
+        let mut scratch = WalkScratch::new();
+        let stats =
+            visit_portals_no_frustum(&graph, &reach, 0, TOWARD, &mut out, &mut scratch);
+        for cell in 0..cells.len() {
+            assert_eq!(msb_get(&out, cell), cell == 0 || cell >= 4, "cell {cell}");
+        }
+        assert!(stats.enqueued <= MAX_WALK_STEPS + 256, "{}", stats.enqueued);
+    }
+
+    /// A portal behind the one before it lets nothing through, though the
+    /// cells are joined.
+    #[test]
+    fn cell_joined_but_out_of_sight_is_not_marked() {
+        let (near, far) = (square(0.0), square(64.0));
+        let cells = [
+            vec![portal(1, 64.0, &far)],
+            vec![portal(2, 0.0, &near)],
+            vec![],
+        ];
+        let slices: Vec<&[PortalView<'_>]> = cells.iter().map(Vec::as_slice).collect();
+        let graph = CellPortalGraph { portals: &slices };
+        assert!(msb_get(&cell_caster_reach(&graph, TOWARD), 2));
+        let mut out = vec![0u32; cell_caster_matrix_words(cells.len())];
+        generate_shadow_map_caster_cells(&graph, TOWARD, &mut out);
+        assert!(msb_get(&out, 1));
+        assert!(!msb_get(&out, 2));
+    }
 }
