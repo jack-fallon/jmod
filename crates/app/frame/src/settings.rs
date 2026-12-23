@@ -111,6 +111,47 @@ pub struct ControllerPrompts {
 pub const PROMPT_GLYPHS: [char; 6] =
     ['\u{E000}', '\u{E001}', '\u{E002}', '\u{E003}', '\u{E004}', '\u{E005}'];
 
+/// The controller buttons past [`PROMPT_GLYPHS`], in the order their glyphs
+/// follow it: bumpers, triggers, the other two face buttons, stick presses.
+pub const MORE_PROMPT_GLYPHS: [char; 8] = [
+    '\u{E006}', '\u{E007}', '\u{E008}', '\u{E009}', '\u{E00A}', '\u{E00B}', '\u{E00C}', '\u{E00D}',
+];
+
+/// Icon files and names for [`MORE_PROMPT_GLYPHS`]: right and left bumper,
+/// right and left trigger, B, Y, right and left stick press.
+pub struct MorePrompts {
+    pub icons: [&'static str; 8],
+    pub text: [&'static str; 8],
+}
+
+pub const XBOX_MORE_PROMPTS: MorePrompts = MorePrompts {
+    icons: [
+        "xbox_rb.png",
+        "xbox_lb.png",
+        "xbox_rt.png",
+        "xbox_lt.png",
+        "xbox_button_color_b.png",
+        "xbox_button_color_y.png",
+        "xbox_stick_r_press.png",
+        "xbox_stick_l_press.png",
+    ],
+    text: ["RB", "LB", "RT", "LT", "B", "Y", "RS", "LS"],
+};
+
+pub const PLAYSTATION_MORE_PROMPTS: MorePrompts = MorePrompts {
+    icons: [
+        "playstation_trigger_r1.png",
+        "playstation_trigger_l1.png",
+        "playstation_trigger_r2.png",
+        "playstation_trigger_l2.png",
+        "playstation_button_color_circle.png",
+        "playstation_button_color_triangle.png",
+        "playstation_stick_r_press.png",
+        "playstation_stick_l_press.png",
+    ],
+    text: ["R1", "L1", "R2", "L2", "CIRCLE", "TRIANGLE", "R3", "L3"],
+};
+
 /// HUD prompt styles per console. The first two are the platforms MW2
 /// shipped on; the rest never got the game.
 pub const CONTROLLER_PROMPTS: [ControllerPrompts; 11] = [

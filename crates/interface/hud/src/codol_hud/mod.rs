@@ -92,6 +92,8 @@ pub(crate) struct Match<'w> {
     settings: Res<'w, frame::GameSettings>,
     killfeed: Res<'w, KillfeedWindow>,
     splashes: Res<'w, SplashSlots>,
+    cards: Res<'w, crate::playercard::PlayerCardCache>,
+    view: Option<Res<'w, frame::ViewSubject>>,
 }
 
 #[derive(SystemParam)]
@@ -154,7 +156,7 @@ pub(crate) fn update(
 
     // The card of whoever earned something goes under the kill feed.
     if let TessJob::Quads(card) = &mut pass.playercard {
-        let down = 95.0 * screen(&surface).unit;
+        let down = 185.0 * screen(&surface).unit;
         for quad in card {
             for corner in &mut quad.xy {
                 corner[1] += down;
@@ -163,6 +165,17 @@ pub(crate) fn update(
                 clip[1] += down;
                 clip[3] += down;
             }
+        }
+    }
+
+    let killcam = game.view.as_deref().is_some_and(|view| view.hides_hud());
+    if killcam || matches!(pass.scorebar, TessJob::Quads(_)) {
+        kill_card(&mut paint, &game, &content, killcam);
+        let card = paint.take();
+        match &mut pass.playercard {
+            TessJob::Quads(quads) => quads.extend(card),
+            _ if !card.is_empty() => pass.playercard = TessJob::Quads(card),
+            _ => {}
         }
     }
 
@@ -768,8 +781,18 @@ fn weapon_panel(
             .as_ref()
             .and_then(|input| input.grenade_keys[key].as_deref());
         if let Some(bound) = bound {
+            // A mouse button's name is cut to fit the slot.
+            let bound = bound
+                .replace("MOUSE", "M")
+                .replace("WHEEL UP", "MWU")
+                .replace("WHEEL DOWN", "MWD");
+            let cap = if bound.chars().any(|c| !c.is_ascii()) {
+                14.0
+            } else {
+                11.0
+            };
             let at = [1990.0, rect[1] + 50.0];
-            paint.text(HudFace::Text, 11.0, at, Align::Right, ORANGE, bound);
+            paint.text(HudFace::Text, cap, at, Align::Right, ORANGE, &bound);
         }
     }
 
@@ -857,13 +880,125 @@ fn perks(paint: &mut Painter, content: &Content, ps: &PlayerState, panel: f32) {
     }
 }
 
+/// CoD Online's picture for a rank.
+fn rank_icon(content: &Content, rank: i32) -> Option<String> {
+    let table = content
+        .catalog
+        .as_ref()?
+        .string_table("mp/rankIconTable.csv")?;
+    let icon = assets::menu_theme_art::codol_rank_icon(table.lookup_col(&rank.to_string(), 1))?;
+    Some(icon.trim_start_matches("theme_ui/codol/").to_owned())
+}
+
+/// Bottom middle: the calling card, emblem, rank and name of whoever the
+/// player just killed, or was killed by.
+fn kill_card(paint: &mut Painter, game: &Match, content: &Content, killcam: bool) {
+    const SHOWN_MS: i32 = 3200;
+    /// The emblem's square, the card beside it and the name under both.
+    const EMBLEM: [f32; 4] = [800.0, 958.0, 76.0, 76.0];
+    const CARD: [f32; 4] = [880.0, 958.0, 320.0, 76.0];
+    const NAME: [f32; 4] = [800.0, 1038.0, 400.0, 32.0];
+    let Some(card) = game.cards.kill_card() else {
+        return;
+    };
+    // The killer's stays up for the killcam.
+    let held = card.killed_by && killcam;
+    if (killcam && !card.killed_by) || (!held && card.age_ms > SHOWN_MS) {
+        return;
+    }
+    let arrived = (card.age_ms as f32 / 160.0).clamp(0.0, 1.0);
+    let leaving = if held {
+        1.0
+    } else {
+        ((SHOWN_MS - card.age_ms) as f32 / 300.0).clamp(0.0, 1.0)
+    };
+    paint.anchor(Side::Middle, Side::End, arrived * leaving);
+    // It comes up from below as it fades in.
+    let down = (1.0 - arrived) * 24.0;
+    let at = |[x, y, w, h]: [f32; 4]| [x, y + down, w, h];
+
+    let own = card.player.name_str();
+    let suicide = card.killed_by
+        && game
+            .presented
+            .snapshot()
+            .and_then(|snapshot| snapshot.meta.for_client(game.local.0))
+            .is_some_and(|meta| {
+                let end = meta
+                    .name
+                    .iter()
+                    .position(|b| *b == 0)
+                    .unwrap_or(meta.name.len());
+                &meta.name[..end] == own.as_bytes()
+            });
+    let (caption, color) = match (card.killed_by, suicide) {
+        (true, true) => ("You Killed Yourself", ORANGE),
+        (true, false) => ("Killed By", ORANGE),
+        (false, _) => ("You Killed", BLUE),
+    };
+    let width = paint.width(HudFace::Text, 15.0, caption) + 44.0;
+    let (left, top) = (EMBLEM[0], 926.0 + down);
+    paint.shape(
+        [
+            [left, top],
+            [left + width, top],
+            [left + width - 18.0, top + 28.0],
+            [left, top + 28.0],
+        ],
+        [color[0], color[1], color[2], 0.80],
+    );
+    paint.fade([left + width, top + 26.0, 380.0 - width, 2.0], LINE, false);
+    paint.text(
+        HudFace::Text,
+        15.0,
+        [left + 13.0, top + 20.5],
+        Align::Left,
+        WHITE,
+        caption,
+    );
+
+    let [banner, emblem] = crate::playercard::codol_pictures(card.player);
+    paint.rect(at([796.0, 954.0, 408.0, 120.0]), [0.04, 0.05, 0.06, 0.72]);
+    if paint.has(CODOL, &banner) {
+        paint.picture(at(CARD), CODOL, &banner, WHITE, false);
+    }
+    paint.rect(at(EMBLEM), [0.0, 0.0, 0.0, 0.55]);
+    if paint.has(CODOL, &emblem) {
+        paint.picture(at(EMBLEM), CODOL, &emblem, WHITE, false);
+    }
+    paint.frame(at(EMBLEM), 1.5, [1.0, 1.0, 1.0, 0.35]);
+    paint.frame(at(CARD), 1.5, [1.0, 1.0, 1.0, 0.35]);
+
+    paint.rect(at([NAME[0], NAME[1], 4.0, NAME[3]]), color);
+    let rank = rank_icon(content, card.player.rank).filter(|icon| paint.has(CODOL, icon));
+    let mut x = NAME[0] + 14.0;
+    if let Some(icon) = rank {
+        paint.picture(
+            at([x, NAME[1] + 2.0, 28.0, 28.0]),
+            CODOL,
+            &icon,
+            WHITE,
+            false,
+        );
+        x += 36.0;
+    }
+    paint.text(
+        HudFace::Text,
+        17.0,
+        [x, NAME[1] + 23.0 + down],
+        Align::Left,
+        WHITE,
+        own,
+    );
+}
+
 fn low_ammo_prompt(paint: &mut Painter, game: &Match, kind: hud_iw4::LowAmmoWarningKind) {
     use hud_iw4::LowAmmoWarningKind as Kind;
     paint.anchor(Side::Middle, Side::End, 1.0);
     let key = game
         .input
         .as_ref()
-        .and_then(|input| input.use_key.as_deref());
+        .and_then(|input| input.reload_key.as_deref());
     let (text, color) = match (kind, key) {
         (Kind::Reload, Some(key)) => (format!("Press ^3{key}^7 to reload"), WHITE),
         (Kind::Reload, None) => ("Reload".to_owned(), WHITE),

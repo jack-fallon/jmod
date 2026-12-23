@@ -518,7 +518,7 @@ fn spawn_control_content(
     };
     let value_x = width
         * if matches!(widget.content, Content::Bind { .. }) {
-            0.72
+            0.62
         } else {
             0.48
         };

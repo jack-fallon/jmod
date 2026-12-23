@@ -1161,6 +1161,9 @@ pub(super) fn dress(screen: &mut Screen, host: &Host<'_>) {
                 widget.rect.x = popup.x + 4.0;
                 widget.rect.w = popup.w - 8.0;
                 align_left(widget, 12.0);
+            } else if id == "options" && widget.rect.x >= 200.0 {
+                // The open page's own links, right of the tabs.
+                align_left(widget, 0.0);
             } else if widget.rect.x >= 300.0 {
                 widget.style.text_align_x = -8.0;
             } else if column {
@@ -1183,6 +1186,14 @@ pub(super) fn dress(screen: &mut Screen, host: &Host<'_>) {
         } else if name == "back" && popup.is_none() {
             widget.rect.x = left;
             align_left(widget, 0.0);
+        } else if column && matches!(name.as_str(), "page_prev" | "page_count" | "page_next") {
+            // A list's page buttons, side by side under its rows.
+            widget.rect.x = left
+                + match name.as_str() {
+                    "page_prev" => 0.0,
+                    "page_count" => 74.0,
+                    _ => 136.0,
+                };
         } else if column && widget.rect.x > -90.0 && widget.rect.x + widget.rect.w <= 215.0 && name != "team" {
             // The column's notes, pictures and captions.
             widget.rect.x = left;

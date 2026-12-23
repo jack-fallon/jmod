@@ -59,7 +59,10 @@ pub(crate) fn bind_directive_text(input: Option<&frame::HudInputView>, command: 
         "+gostand" => input
             .jump_key
             .clone()
+            .or_else(|| input.command_keys.get(command).cloned())
             .or_else(|| hud_iw4::default_mp_key_binding(command).map(str::to_owned)),
+        "+reload" if input.reload_key.is_some() => input.reload_key.clone(),
+        _ if input.command_keys.contains_key(command) => input.command_keys.get(command).cloned(),
         _ => hud_iw4::default_mp_key_binding(command).map(str::to_owned),
     }
 }

@@ -468,9 +468,13 @@ pub struct HudInputView {
     pub action_slot_keys: [Option<String>; 4],
     /// The jump button's prompt glyph while a controller is in hand.
     pub jump_key: Option<String>,
-    /// The keys that throw the lethal and the tactical grenade; none while
-    /// the HUD shows controller buttons.
+    /// The keys, or controller button glyphs, that throw the lethal and the
+    /// tactical grenade.
     pub grenade_keys: [Option<String>; 2],
+    /// The key, or the controller button's glyph, that reloads.
+    pub reload_key: Option<String>,
+    /// The prompt for every other bound command, by name (`+melee`).
+    pub command_keys: std::collections::BTreeMap<&'static str, String>,
 }
 
 /// Authority navigation is prepared while the loading screen is still active.

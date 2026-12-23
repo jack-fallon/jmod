@@ -460,6 +460,7 @@ impl<'a> Painter<'a> {
 
     /// How wide `text` draws, in layout units.
     pub(super) fn width(&mut self, face: HudFace, cap: f32, text: &str) -> f32 {
+        let text = &*crate::button_icons::spell_missing(text);
         let unit = self.screen.unit;
         let icon = cap * ICON_SCALE * 1.15;
         let Some((atlas, scale)) = self
@@ -508,6 +509,7 @@ impl<'a> Painter<'a> {
         text: &str,
         clip: Option<[f32; 4]>,
     ) {
+        let text = &*crate::button_icons::spell_missing(text);
         let unit = self.screen.unit;
         let left = match align {
             Align::Left => x,

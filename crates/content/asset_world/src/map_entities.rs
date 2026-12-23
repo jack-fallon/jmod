@@ -432,13 +432,23 @@ pub fn dm_spawn_points_codol(
             text,
             &["mp_cha_spawn_allies_start", "mp_cha_spawn_axis_start"],
         );
-        fill_placeholder_spawns(dm_spawn_points_from_text(text, clip), &challenge)
+        let spread = |first: &[SpawnPoint], second: &[SpawnPoint]| {
+            let bounds = (parse_minimap_corners(text), deadly_volumes(s, text));
+            spread_spawns(clip?, first, second, bounds)
+        };
+        fill_placeholder_spawns(dm_spawn_points_from_text(text, clip), &challenge, spread)
     })
 }
 
 /// Replaces lone placeholder spawns by the map's real ones, sides kept apart.
-/// `challenge` are the spawns of a mode jmod does not have.
-fn fill_placeholder_spawns(spawns: Vec<SpawnPoint>, challenge: &[SpawnPoint]) -> Vec<SpawnPoint> {
+/// `challenge` are the spawns of a mode jmod does not have. With only the two
+/// sides' to go by, the modes that spawn anywhere get spots spread over the
+/// ground between them.
+fn fill_placeholder_spawns(
+    spawns: Vec<SpawnPoint>,
+    challenge: &[SpawnPoint],
+    spread: impl Fn(&[SpawnPoint], &[SpawnPoint]) -> Option<Vec<SpawnPoint>>,
+) -> Vec<SpawnPoint> {
     /// A map with fewer lone classes than this just uses few spawns there.
     const PLACEHOLDER_CLASSES: usize = 5;
     const LONE: usize = 2;
@@ -466,6 +476,7 @@ fn fill_placeholder_spawns(spawns: Vec<SpawnPoint>, challenge: &[SpawnPoint]) ->
         .map(of)
         .into_iter()
         .find(|real| real.len() >= REAL)
+        .or_else(|| spread(&first, &second))
         .unwrap_or_else(|| first.iter().chain(&second).cloned().collect());
     let mut out = spawns;
     out.retain(|s| !lone.contains(&s.classname));
@@ -483,6 +494,154 @@ fn fill_placeholder_spawns(spawns: Vec<SpawnPoint>, challenge: &[SpawnPoint]) ->
         }));
     }
     out
+}
+
+/// Where a map hurts whoever walks in: its hurt triggers and the radiation
+/// around it, as (origin, volumes about it).
+type DeadlyVolumes = Vec<([f32; 3], Vec<MapTriggerHull>)>;
+
+fn deadly_volumes(s: &ZoneStream<'_>, text: &str) -> DeadlyVolumes {
+    let Some(geo) = s.map_ents() else {
+        return Vec::new();
+    };
+    parse_entities(text)
+        .filter(|entity| {
+            entity.classname == Some("trigger_hurt") || entity.targetname == Some("radiation")
+        })
+        .filter_map(|entity| {
+            let index = entity.model?.strip_prefix('?')?.parse().ok()?;
+            Some((entity.origin?, capture_trigger_hulls(s, geo, index)?))
+        })
+        .collect()
+}
+
+/// Whether a player standing at `spot` touches one of the volumes.
+fn is_deadly(volumes: &DeadlyVolumes, spot: [f32; 3]) -> bool {
+    volumes.iter().any(|(origin, hulls)| {
+        // The middle of the player about the trigger, and half their size.
+        let half = [15.0, 15.0, 35.0];
+        let at: [f32; 3] =
+            std::array::from_fn(|axis| spot[axis] - origin[axis] + if axis == 2 { 35.0 } else { 0.0 });
+        hulls.iter().any(|hull| {
+            (0..3).all(|axis| (at[axis] - hull.mid[axis]).abs() <= hull.half[axis] + half[axis])
+                && hull.slabs.iter().all(|(dir, mid, reach)| {
+                    let along: f32 = (0..3).map(|axis| at[axis] * dir[axis]).sum();
+                    let size: f32 = (0..3).map(|axis| half[axis] * dir[axis].abs()).sum();
+                    (along - mid).abs() <= reach + size
+                })
+        })
+    })
+}
+
+/// Ground for spread spawns is tried in squares this wide, joined where a
+/// player can step or hop both ways.
+const SPREAD_SQUARE: f32 = 32.0;
+const SPREAD_CLIMB: f32 = 36.0;
+/// More squares than any of the maps has.
+const SPREAD_LIMIT: usize = 60_000;
+/// The most spots, the fewest worth using, and how close two may be.
+const SPREAD_SPOTS: usize = 24;
+const SPREAD_FEWEST: usize = 8;
+const SPREAD_APART: f32 = 320.0;
+/// How much longer than the straight line between the sides a way by a spot
+/// may be: AWP Arena opens onto the desert around it.
+const SPREAD_DETOUR: f32 = 1.4;
+/// Room each spot has on every side.
+const SPREAD_ROOM: f32 = 40.0;
+
+/// Spawns spread evenly over the ground a player can walk between two sides'
+/// own, each looking along its longest open view; `None` when the sides do
+/// not join up.
+fn spread_spawns(
+    clip: &crate::ClipCollision,
+    first: &[SpawnPoint],
+    second: &[SpawnPoint],
+    (map, deadly): (Option<MinimapCorners>, DeadlyVolumes),
+) -> Option<Vec<SpawnPoint>> {
+    let sweep = |from: [f32; 3], to: [f32; 3]| {
+        clip.sweep_box(from, to, START_HULL.0, START_HULL.1, crate::MASK_PLAYER_SOLID)
+    };
+    let flat = |a: [f32; 3], b: [f32; 3]| (a[0] - b[0]).hypot(a[1] - b[1]);
+    let start = walkable_start(clip, first.first()?)?.origin;
+    let far = second.first()?.origin;
+    let at = |(x, y): (i32, i32), z: f32| {
+        [start[0] + x as f32 * SPREAD_SQUARE, start[1] + y as f32 * SPREAD_SQUARE, z]
+    };
+    let mut seen = std::collections::HashSet::from([(0i32, 0i32)]);
+    let mut open = std::collections::VecDeque::from([((0i32, 0i32), start[2])]);
+    let mut ground = Vec::new();
+    while let Some(((x, y), z)) = open.pop_front() {
+        ground.push(at((x, y), z));
+        if ground.len() >= SPREAD_LIMIT {
+            break;
+        }
+        for next in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+            if seen.contains(&next) {
+                continue;
+            }
+            let raised = at(next, z + SPREAD_CLIMB);
+            let across = sweep(at((x, y), z + SPREAD_CLIMB), raised);
+            if across.startsolid || across.fraction < 1.0 {
+                continue;
+            }
+            let down = sweep(raised, at(next, z - SPREAD_CLIMB));
+            if down.startsolid || down.fraction >= 1.0 || down.normal[2] < 0.7 {
+                continue;
+            }
+            seen.insert(next);
+            if !is_deadly(&deadly, at(next, down.endpos[2] + 1.0)) {
+                open.push_back((next, down.endpos[2] + 1.0));
+            }
+        }
+    }
+    if !ground.iter().any(|spot| flat(*spot, far) < 2.0 * SPREAD_SQUARE) {
+        return None;
+    }
+    let turned = |spot: [f32; 3], turn: i32, turns: i32, reach: f32| {
+        let (sin, cos) = (turn as f32 / turns as f32 * std::f32::consts::TAU).sin_cos();
+        let from = [spot[0], spot[1], spot[2] + 18.0];
+        let hit = sweep(from, [from[0] + cos * reach, from[1] + sin * reach, from[2]]);
+        if hit.startsolid { 0.0 } else { hit.fraction }
+    };
+    let on_map = |spot: [f32; 3]| {
+        map.is_none_or(|map| {
+            (0..2).all(|axis| {
+                let (low, high) = (map.a[axis].min(map.b[axis]), map.a[axis].max(map.b[axis]));
+                (low..=high).contains(&spot[axis])
+            })
+        }) && flat(start, spot) + flat(spot, far) <= SPREAD_DETOUR * flat(start, far)
+    };
+    ground.retain(|spot| on_map(*spot));
+    ground.retain(|spot| (0..8).all(|turn| turned(*spot, turn, 8, SPREAD_ROOM) >= 1.0));
+    // Each next spot is the one farthest from those taken, the ends first.
+    let mut gaps: Vec<f32> = ground.iter().map(|spot| flat(*spot, start)).collect();
+    let mut out = Vec::new();
+    while out.len() < SPREAD_SPOTS {
+        let Some((index, _)) = gaps
+            .iter()
+            .enumerate()
+            .filter(|(_, gap)| **gap >= SPREAD_APART)
+            .max_by(|a, b| a.1.total_cmp(b.1))
+        else {
+            break;
+        };
+        let spot = ground[index];
+        for (gap, other) in gaps.iter_mut().zip(&ground) {
+            *gap = gap.min(flat(*other, spot));
+        }
+        let view = (0..16)
+            .map(|turn| (turned(spot, turn, 16, 2000.0), turn))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map_or(0.0, |(_, turn)| turn as f32 * 22.5);
+        out.push(SpawnPoint {
+            classname: String::new(),
+            origin: spot,
+            angles: [0.0, view, 0.0],
+            script_linkto: String::new(),
+            script_destructable_area: String::new(),
+        });
+    }
+    (out.len() >= SPREAD_FEWEST).then_some(out)
 }
 
 /// A usermap built for a custom mode (Deathrun's `mp_jumper_spawn`) has
@@ -1581,6 +1740,22 @@ mod placeholder_spawn_tests {
     }
 
     #[test]
+    fn a_player_in_a_hurt_trigger_is_not_a_spawn() {
+        let volumes = vec![(
+            [100.0, 0.0, 736.0],
+            vec![MapTriggerHull {
+                mid: [0.0, 500.0, -700.0],
+                half: [50.0, 100.0, 100.0],
+                slabs: vec![([1.0, 0.0, 0.0], 0.0, 10.0)],
+            }],
+        )];
+        assert!(is_deadly(&volumes, [100.0, 500.0, 40.0]));
+        // Clear of the box, and clear of its slab.
+        assert!(!is_deadly(&volumes, [100.0, 0.0, 40.0]));
+        assert!(!is_deadly(&volumes, [130.0, 500.0, 40.0]));
+    }
+
+    #[test]
     fn placeholders_take_the_maps_real_spawns() {
         let mut spawns = Vec::new();
         for i in 0..6 {
@@ -1590,7 +1765,7 @@ mod placeholder_spawn_tests {
         // One sparse mode is the map's own choice.
         let mut sparse = spawns.clone();
         sparse.push(at("mp_dm_spawn", 9600.0));
-        assert_eq!(fill_placeholder_spawns(sparse, &[]).len(), 13);
+        assert_eq!(fill_placeholder_spawns(sparse, &[], |_, _| None).len(), 13);
 
         for name in [
             "mp_dm_spawn",
@@ -1601,7 +1776,7 @@ mod placeholder_spawn_tests {
         ] {
             spawns.push(at(name, 9600.0));
         }
-        let filled = fill_placeholder_spawns(spawns, &[]);
+        let filled = fill_placeholder_spawns(spawns, &[], |_, _| None);
         assert!(filled.iter().all(|s| s.origin[0] < 9000.0));
         let count = |name: &str| filled.iter().filter(|s| s.classname == name).count();
         assert_eq!((count("mp_dm_spawn"), count("mp_sd_spawn_attacker")), (12, 6));

@@ -657,6 +657,32 @@ outside the map: players fell out of the world and died.
 Modes that need objects the map lacks still do not start (Capture the Flag on
 Offshore: no flags).
 
+Jardin, Tunisia, AWP Arena and Quad have real spawns for the two sides only,
+in a cluster at each end. Their modes that spawn anywhere (Free-for-all, Team
+Deathmatch, Domination) get up to 24 spots spread over the ground a player can
+walk between the ends (`spread_spawns`): on the minimap, not far off the way
+between the sides, out of hurt triggers and AWP Arena's radiation, each facing
+its longest open view. `codol_match` prints a map's Free-for-all spawns;
+`codol_zone --entities <dir>` writes a map's entity text.
+
+## Buttons and prompts
+
+An action holds two buttons (`KeyBinds::add`); a third starts it over and
+Backspace clears it. The mouse wheel binds as `mwheelup` / `mwheeldown`: a
+notch is one press, and so is a trackpad swipe. Binds keep the order they were
+given in, also in `settings.cfg`. Prompts name a keyboard key before a mouse
+button (`KeyBinds::prompt_name`). In the PS3 and Xbox 360 styles they show the
+button the chosen layout gives the action (`pad_glyph`), for grenades too.
+This is shared by all three editions.
+
+## Kill card
+
+`codol_hud::kill_card` draws "You Killed" and "Killed By" from CoD Online's
+calling cards, emblems and rank icons, laid out to match the rest of its HUD.
+Its layout is jmod's own: the files hold no kill card. Bots carry MW2's card
+numbers, which wrap around CoD Online's shorter lists. The top right card of
+whoever earned something is still MW2's, with CoD Online's pictures.
+
 ## Next steps
 
 2. **xmodelsurfs and structureddatadef** in the zones that still stop early.

@@ -1803,7 +1803,8 @@ const ACTION_BINDS: &[(u32, &str)] = &[
     (1, "Fire Weapon"),
     (57, "Aim Down the Sight"),
     (51, "Reload"),
-    (66, "Switch Weapon"),
+    (66, "Next Weapon"),
+    (70, "Previous Weapon"),
     (3, "Melee"),
     (49, "Use"),
     (5, "Throw Frag/Use Equipment"),
@@ -3088,12 +3089,12 @@ fn options_bind_rows(host: Host<'_>, group: OptionsControlGroup) -> Vec<Widget> 
     }
     widgets.push(label(
         "options/binds/help",
-        326.0,
+        228.0,
         432.0,
-        260.0,
+        400.0,
         18.0,
-        0.25,
-        "Press ENTER or CLICK to change",
+        0.22,
+        "ENTER or CLICK, then a key, mouse button or wheel to add it. Two per action. BACKSPACE clears.",
     ));
     widgets
 }

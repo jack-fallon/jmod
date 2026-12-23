@@ -20,7 +20,12 @@ use bevy::prelude::*;
 
 use crate::images::HudImages;
 
-static ICONS: RwLock<[Option<String>; 6]> = RwLock::new([None, None, None, None, None, None]);
+/// Every prompt: `frame::PROMPT_GLYPHS`, then `frame::MORE_PROMPT_GLYPHS`.
+const PROMPTS: usize = frame::PROMPT_GLYPHS.len() + frame::MORE_PROMPT_GLYPHS.len();
+/// The first group, which every console style has icons for.
+const FIRST: usize = frame::PROMPT_GLYPHS.len();
+
+static ICONS: RwLock<[Option<String>; PROMPTS]> = RwLock::new([const { None }; PROMPTS]);
 static STYLE: AtomicUsize = AtomicUsize::new(0);
 /// Whether the chosen style is a PlayStation one.
 static PLAYSTATION: AtomicBool = AtomicBool::new(false);
@@ -42,6 +47,28 @@ const PS3_ART: [&str; 6] = [
     "button_ps3_cross",
 ];
 
+/// The same for `frame::MORE_PROMPT_GLYPHS`.
+const XBOX_360_MORE_ART: [&str; 8] = [
+    "button_rshldr",
+    "button_lshldr",
+    "button_rtrig",
+    "button_ltrig",
+    "button_b",
+    "button_y",
+    "button_rstick2",
+    "button_lstick2",
+];
+const PS3_MORE_ART: [&str; 8] = [
+    "button_ps3_r1",
+    "button_ps3_l1",
+    "button_ps3_r2",
+    "button_ps3_l2",
+    "button_ps3_circle",
+    "button_ps3_triangle",
+    "button_ps3_r3",
+    "button_ps3_l3",
+];
+
 /// Whether the HUD shows PlayStation buttons.
 pub(crate) fn playstation() -> bool {
     PLAYSTATION.load(Ordering::Relaxed)
@@ -49,7 +76,29 @@ pub(crate) fn playstation() -> bool {
 
 /// Which prompt a character stands for, if it is a prompt glyph.
 pub(crate) fn prompt_index(c: char) -> Option<usize> {
-    frame::PROMPT_GLYPHS.iter().position(|&glyph| glyph == c)
+    frame::PROMPT_GLYPHS
+        .iter()
+        .chain(&frame::MORE_PROMPT_GLYPHS)
+        .position(|&glyph| glyph == c)
+}
+
+/// The chosen console's icons and names for the buttons past the first group.
+fn more_prompts() -> &'static frame::MorePrompts {
+    if playstation() {
+        &frame::PLAYSTATION_MORE_PROMPTS
+    } else {
+        &frame::XBOX_MORE_PROMPTS
+    }
+}
+
+/// The console's name for prompt `index`.
+fn prompt_text(index: usize) -> &'static str {
+    let style =
+        &frame::CONTROLLER_PROMPTS[STYLE.load(Ordering::Relaxed) % frame::CONTROLLER_PROMPTS.len()];
+    match index.checked_sub(FIRST) {
+        None => style.text[index],
+        Some(more) => more_prompts().text[more],
+    }
 }
 
 /// The loaded icon material for prompt `index`.
@@ -74,11 +123,9 @@ pub(crate) fn spell_missing(text: &str) -> std::borrow::Cow<'_, str> {
     if !text.chars().any(missing) {
         return text.into();
     }
-    let style =
-        &frame::CONTROLLER_PROMPTS[STYLE.load(Ordering::Relaxed) % frame::CONTROLLER_PROMPTS.len()];
     text.chars()
         .map(|c| match prompt_index(c) {
-            Some(index) if missing(c) => style.text[index].to_owned(),
+            Some(index) if missing(c) => prompt_text(index).to_owned(),
             _ => c.to_string(),
         })
         .collect::<String>()
@@ -203,20 +250,20 @@ pub(crate) fn sync_button_icons(
         hud_images.insert_runtime(PS3_HUD_DPAD, images.add(image));
     }
     let console_art = match style.label {
-        "Xbox 360" => Some(XBOX_360_ART),
-        "PS3" => Some(PS3_ART),
+        "Xbox 360" => Some((XBOX_360_ART, XBOX_360_MORE_ART)),
+        "PS3" => Some((PS3_ART, PS3_MORE_ART)),
         _ => None,
     };
-    let mut loaded: [Option<String>; 6] = Default::default();
-    if let Some(art) = console_art {
-        for (slot, name) in loaded.iter_mut().zip(art) {
+    let mut loaded: [Option<String>; PROMPTS] = Default::default();
+    if let Some((first, more)) = console_art {
+        for (slot, name) in loaded.iter_mut().zip(first.into_iter().chain(more)) {
             if let Some(image) = iw4x_image(&games_root, name) {
                 let material = format!("iw4l_prompt/{style_index}/{name}");
                 hud_images.insert_runtime(&material, images.add(image));
                 *slot = Some(material);
             }
         }
-        if loaded.iter().all(Option::is_some) {
+        if loaded[..FIRST].iter().all(Option::is_some) {
             diag::info!(Ui, "button prompts: {} (IW4x console art)", style.label);
             if let Ok(mut icons) = ICONS.write() {
                 *icons = loaded;
@@ -231,7 +278,7 @@ pub(crate) fn sync_button_icons(
         .find(|dir| dir.is_dir());
     match &folder {
         Some(folder) => {
-            for (slot, file) in loaded.iter_mut().zip(style.icons) {
+            for (slot, file) in loaded.iter_mut().zip(style.icons.into_iter().chain(more_prompts().icons)) {
                 if let Some(image) = load_icon(&folder.join(file)) {
                     let material = format!("iw4l_prompt/{style_index}/{file}");
                     hud_images.insert_runtime(&material, images.add(image));
@@ -239,11 +286,11 @@ pub(crate) fn sync_button_icons(
                 }
             }
             let count = loaded.iter().flatten().count();
-            diag::info!(Ui, "button prompts: {} ({count}/6 icons)", style.label);
+            diag::info!(Ui, "button prompts: {} ({count}/{PROMPTS} icons)", style.label);
         }
         None => match family {
             Some(family) => {
-                for (index, slot) in loaded.iter_mut().enumerate() {
+                for (index, slot) in loaded.iter_mut().enumerate().take(FIRST) {
                     let material = format!("iw4l_prompt/{style_index}/builtin{index}");
                     hud_images.insert_runtime(&material, images.add(builtin_icon(family, index)));
                     *slot = Some(material);
