@@ -1507,6 +1507,7 @@ impl SimState {
                     tactical: def.tactical,
                     equipment: def.equipment,
                     perks: def.perks,
+                    extra_offhand: def.extra_offhand,
                     streaks: def.streaks,
                 };
             }

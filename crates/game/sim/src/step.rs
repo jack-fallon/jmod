@@ -2326,6 +2326,7 @@ fn apply_class_def(
         tactical: def.tactical,
         equipment: def.equipment,
         perks: def.perks,
+        extra_offhand: def.extra_offhand,
         streaks: def.streaks,
     };
 
@@ -2763,7 +2764,10 @@ fn resolve_pending_spawns(world: &mut FrameWorld, tick: Tick) {
         );
         ps.perk_slots = [0; 8];
         for id in loadout.perks {
-            if let Some(slot) = crate::match_state::perk_slot_from_class_catalog(id) {
+            // A Greed's second perk (the last) leaves its tier's place to the first.
+            if let Some(slot) = crate::match_state::perk_slot_from_class_catalog(id)
+                && ps.perk_slots[slot] == 0
+            {
                 ps.perk_slots[slot] = crate::match_state::perk_table_code_from_class_catalog(id);
             }
         }
@@ -2834,11 +2838,16 @@ fn resolve_pending_spawns(world: &mut FrameWorld, tick: Tick) {
         };
         let lethal_ammo = world
             .offhand_loadout_row(loadout.lethal)
-            .map(crate::equipment::EquipmentRuntimeFacts::spawn_clip_count)
+            .map(|eq| {
+                eq.spawn_clip_count() + i32::from(loadout.extra_offhand == crate::ExtraOffhand::Lethal)
+            })
             .unwrap_or(0);
         let tactical_ammo = world
             .offhand_loadout_row(loadout.tactical)
-            .map(crate::equipment::EquipmentRuntimeFacts::spawn_clip_count)
+            .map(|eq| {
+                eq.spawn_clip_count()
+                    + i32::from(loadout.extra_offhand == crate::ExtraOffhand::Tactical)
+            })
             .unwrap_or(0);
         let equipment_ammo = world
             .offhand_loadout_row(loadout.equipment)

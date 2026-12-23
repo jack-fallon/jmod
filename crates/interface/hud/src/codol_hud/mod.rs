@@ -797,7 +797,7 @@ fn weapon_panel(
     }
 
     paint.anchor(Side::End, Side::End, 1.0);
-    perks(paint, content, ps, left);
+    perks(paint, game, left);
 }
 
 /// One tick a round, fullest row at the bottom, ending at `right`. A big
@@ -827,53 +827,45 @@ fn rounds(paint: &mut Painter, [right, top]: [f32; 2], height: f32, clip: i32, s
     }
 }
 
-fn perks(paint: &mut Painter, content: &Content, ps: &PlayerState, panel: f32) {
-    let Some(table) = content
-        .catalog
-        .as_ref()
-        .and_then(|catalog| catalog.string_table("mp/perkTable.csv"))
+fn perks(paint: &mut Painter, game: &Match, panel: f32) {
+    let Some(loadout) = game
+        .presented
+        .snapshot()
+        .and_then(|snapshot| snapshot.meta.for_client(game.local.0))
+        .and_then(|meta| meta.loadout.as_ref())
     else {
         return;
     };
     let right = panel - 24.0;
-    // The first tier is teal, the second red and the third green.
-    for (name, offset, tint) in [
-        ("perk1", [-66.0, 1054.0], [0.13, 0.66, 0.70, 1.0]),
-        ("perk2", [0.0, 1054.0], [0.85, 0.20, 0.24, 1.0]),
-        ("perk3", [-33.0, 1022.0], [0.42, 0.72, 0.12, 1.0]),
+    // The first tier is teal, the second red and the third green; a Greed's
+    // second perk stands beside them in gold.
+    for (id, offset, tint) in [
+        (loadout.perks[0], [-66.0, 1054.0], [0.13, 0.66, 0.70, 1.0]),
+        (loadout.perks[1], [0.0, 1054.0], [0.85, 0.20, 0.24, 1.0]),
+        (loadout.perks[2], [-33.0, 1022.0], [0.42, 0.72, 0.12, 1.0]),
+        (loadout.perks[3], [33.0, 1022.0], [0.90, 0.66, 0.16, 1.0]),
     ] {
-        let Some(slot) = hud_iw4::bg_get_perk_slot_index(name) else {
+        let Some(perk) = sim::class_catalog_reference(id).and_then(assets::codol_perk) else {
             continue;
         };
-        let code = ps.perk_slots.get(slot).copied().unwrap_or(0);
-        let Some(row) =
-            hud_iw4::bg_perk_code_key(code).and_then(|key| table.lookup_row_in_col(0, &key))
-        else {
-            continue;
-        };
-        let icon = table.cell(row, 3).to_owned();
+        let icon = perk.image.trim_start_matches("codol:material/");
         let at = [right + offset[0], offset[1]];
         // CoD Online draws most perks on a diamond already; the ones it
         // left as MW2's round badges are cut to one.
-        match paint.picture_size(CODOL, &icon) {
+        match paint.picture_size(CODOL, icon) {
             Some([w, _]) if w >= 128.0 => {
                 paint.picture(
                     [at[0] - 31.0, at[1] - 31.0, 62.0, 62.0],
                     CODOL,
-                    &icon,
+                    icon,
                     WHITE,
                     false,
                 );
             }
-            found => {
+            _ => {
                 paint.diamond(at, 30.0, None, tint);
-                let ns = if found.is_some() {
-                    CODOL
-                } else {
-                    HUD_CHROME_NAMESPACE
-                };
-                if paint.has(ns, &icon) {
-                    paint.diamond(at, 28.0, Some((ns, &icon)), WHITE);
+                if paint.has(CODOL, icon) {
+                    paint.diamond(at, 28.0, Some((CODOL, icon)), WHITE);
                 }
             }
         }

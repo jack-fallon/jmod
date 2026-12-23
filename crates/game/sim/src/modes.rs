@@ -125,10 +125,11 @@ pub(crate) fn on_kill(
 }
 
 /// Gun Game's perks for everyone: Marathon, Lightweight, Steady Aim.
-pub(crate) const GUN_GAME_PERKS: [u32; 3] = [
+pub(crate) const GUN_GAME_PERKS: crate::ClassPerks = [
     crate::match_state::CLASS_CATALOG_MARATHON,
     crate::match_state::CLASS_CATALOG_LIGHTWEIGHT,
     crate::match_state::CLASS_CATALOG_STEADY_AIM,
+    0,
 ];
 
 /// Each tick of Gun Game: everyone's radar stays on (as a UAV that never

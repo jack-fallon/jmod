@@ -195,8 +195,8 @@ greyed out as "Not built yet".
   (5); Precision Airstrike and Mortar Team (6); Attack Helicopter and Chopper
   Gunner (7); Advanced Mortar Team and Orbital VSAT (8); Pave Low (9); Attack
   Dogs* (10); Juggernaut* (11); AC-130 (12); EMP* (15); M.O.A.B.* (25)
-- **Wildcards:** Primary Gunfighter*, Secondary Gunfighter*, Overkill*, Perk
-  1, 2 and 3 Greed*, Danger Close*, Tactician*
+- **Wildcards** (one a class, in jmod too): Primary Gunfighter, Secondary
+  Gunfighter, Overkill, Perk 1, 2 and 3 Greed, Danger Close, Tactician
 
 The wiki gives no numbers, so strengths and timings are jmod's own.
 

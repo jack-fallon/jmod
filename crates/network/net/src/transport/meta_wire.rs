@@ -449,6 +449,7 @@ pub(crate) fn encode_action(out: &mut WireWriter, action: &ClientAction) {
             for perk in class.perks {
                 out.put_u32(perk);
             }
+            out.put_u8(class.extra_offhand as u8);
             for streak in class.streaks {
                 out.put_u8(streak);
             }
@@ -694,6 +695,7 @@ pub(crate) fn decode_action(input: &mut WireReader<'_>) -> Result<ClientAction, 
             for perk in class.perks.iter_mut() {
                 *perk = input.get_u32()?;
             }
+            class.extra_offhand = get_extra_offhand(input)?;
             for streak in class.streaks.iter_mut() {
                 *streak = input.get_u8()?;
             }
@@ -2086,9 +2088,14 @@ fn encode_loadout(out: &mut WireWriter, loadout: &LoadoutSpec) {
     for p in loadout.perks {
         out.put_u32(p);
     }
+    out.put_u8(loadout.extra_offhand as u8);
     for s in loadout.streaks {
         out.put_u8(s);
     }
+}
+
+fn get_extra_offhand(input: &mut WireReader<'_>) -> Result<sim::ExtraOffhand, WireError> {
+    sim::ExtraOffhand::from_u8(input.get_u8()?).ok_or(WireError::Malformed("extra offhand"))
 }
 
 fn decode_loadout(input: &mut WireReader<'_>) -> Result<LoadoutSpec, WireError> {
@@ -2107,10 +2114,11 @@ fn decode_loadout(input: &mut WireReader<'_>) -> Result<LoadoutSpec, WireError> 
     let lethal = input.get_u32()?;
     let tactical = input.get_u32()?;
     let equipment = input.get_u32()?;
-    let mut perks = [0u32; 3];
+    let mut perks = [0u32; 4];
     for slot in &mut perks {
         *slot = input.get_u32()?;
     }
+    let extra_offhand = get_extra_offhand(input)?;
     let mut streaks = [0u8; 3];
     for slot in &mut streaks {
         *slot = input.get_u8()?;
@@ -2126,6 +2134,7 @@ fn decode_loadout(input: &mut WireReader<'_>) -> Result<LoadoutSpec, WireError> 
         tactical,
         equipment,
         perks,
+        extra_offhand,
         streaks,
     })
 }
@@ -3675,7 +3684,8 @@ mod own_class_tests {
             lethal: 9,
             tactical: 10,
             equipment: 11,
-            perks: [12, 13, 14],
+            perks: [12, 13, 14, 15],
+            extra_offhand: sim::ExtraOffhand::Tactical,
             streaks: [1, 2, 3],
         };
         let action = ClientAction::SelectOwnClass {

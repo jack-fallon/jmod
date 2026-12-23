@@ -762,7 +762,7 @@ pub(crate) fn apply_damage_attempt(
         .client_meta(intent.attacker)
         .and_then(|m| m.loadout.as_ref())
         .map(|loadout| loadout.perks)
-        .unwrap_or([0; 3]);
+        .unwrap_or_default();
     let inherits_perks = world
         .combat_facts_for(intent.weapon)
         .map(|facts| facts.inherits_perks)

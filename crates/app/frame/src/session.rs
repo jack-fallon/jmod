@@ -357,6 +357,9 @@ pub struct HostClassSlot {
     /// The dpad-up item, empty for none.
     pub equipment: String,
     pub perks: [String; 3],
+    /// The wildcard (`wildcard_*`), or none, and the second perk a Greed gives.
+    pub wildcard: String,
+    pub extra_perk: String,
     /// Killstreak table references; empty slots run the default set.
     pub killstreaks: [String; 3],
 
@@ -377,6 +380,8 @@ impl Default for HostClassLoadouts {
                     tactical: "iw4:weapon/flash_grenade_mp".into(),
                     equipment: String::new(),
                     killstreaks: Default::default(),
+                    wildcard: String::new(),
+                    extra_perk: String::new(),
                     perks: [
                         "specialty_fastreload".into(),
                         "specialty_bulletdamage".into(),
@@ -395,6 +400,8 @@ impl Default for HostClassLoadouts {
                     equipment: String::new(),
                     killstreaks: Default::default(),
 
+                    wildcard: String::new(),
+                    extra_perk: String::new(),
                     perks: [
                         "specialty_marathon".into(),
                         "specialty_lightweight".into(),
@@ -413,6 +420,8 @@ impl Default for HostClassLoadouts {
                     equipment: String::new(),
                     killstreaks: Default::default(),
 
+                    wildcard: String::new(),
+                    extra_perk: String::new(),
                     perks: [
                         "specialty_scavenger".into(),
                         "specialty_explosivedamage".into(),
@@ -431,6 +440,8 @@ impl Default for HostClassLoadouts {
                     tactical: "iw4:weapon/smoke_grenade_mp".into(),
                     equipment: String::new(),
                     killstreaks: Default::default(),
+                    wildcard: String::new(),
+                    extra_perk: String::new(),
                     perks: [
                         "specialty_bling".into(),
                         "specialty_coldblooded".into(),
@@ -449,6 +460,8 @@ impl Default for HostClassLoadouts {
                     equipment: String::new(),
                     killstreaks: Default::default(),
 
+                    wildcard: String::new(),
+                    extra_perk: String::new(),
                     perks: [
                         "specialty_scavenger".into(),
                         "specialty_bulletdamage".into(),

@@ -1116,7 +1116,7 @@ fn wear_exosuit(world: &mut FrameWorld, id: ClientId) -> bool {
     meta.exosuit = true;
     meta.juiced_until_ms = None;
     if let Some(loadout) = meta.loadout.as_mut() {
-        loadout.perks = [0; 3];
+        loadout.perks = [0; 4];
         loadout.equipment = 0;
     }
     true

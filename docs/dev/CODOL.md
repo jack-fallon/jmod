@@ -632,6 +632,17 @@ every CoD Online gun was silent.
   tier, name, text, picture, and `ready`. The class editor greys what is not
   `ready` (`class_setup::option_ready`), so building one means writing its
   rule and flipping that word.
+- A class has one wildcard, in jmod and CoD Online (not Future Warfare).
+  `ClassSlotState::has_row` says which rows it adds or takes away, and
+  `settle` drops what a change no longer allows. The class file gets two more
+  fields (wildcard, Greed perk) only for a class that has one.
+- In a match a Greed's perk is the fourth of `sim::ClassPerks`, and Danger
+  Close and Tactician are `ExtraOffhand`: one more of that grenade, none of
+  the other.
+- `LoadoutRules::for_gun` holds the Gunfighters. CoD Online guns go from two
+  attachments to three, each trio being a prepared configuration (3706 in
+  all). The other games' guns come with two at most, so in jmod a Gunfighter
+  gives the second without Bling.
 - The perks are ids 24 to 32 of the class catalog (`match_apply.rs`) and bits
   in `ps.perks` (`sim/src/match_state.rs`, `PERK1_GHOST` and on).
 - Killstreaks: `gamemode_iw4::killstreaks::StreakSet` says which edition's

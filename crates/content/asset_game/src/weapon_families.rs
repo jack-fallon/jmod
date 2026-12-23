@@ -5,18 +5,34 @@ use crate::{AssetKey, AssetKind, AssetNamespace, CacAuthoredCategory, CapturedSt
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoadoutRules {
     pub max_attachments: usize,
+    /// The gun's Gunfighter wildcard: one more, where the guns are made.
+    pub gunfighter: bool,
 }
 
 impl Default for LoadoutRules {
     fn default() -> Self {
-        Self { max_attachments: 2 }
+        // Everything any class can carry.
+        Self { max_attachments: 2, gunfighter: true }
     }
 }
 
 impl LoadoutRules {
-    pub fn for_class(perk1: &str) -> Self {
+    /// What a class with these perks and this wildcard can put on its
+    /// primary, or its secondary.
+    pub fn for_gun<'a>(
+        perks: impl IntoIterator<Item = &'a str>,
+        wildcard: &str,
+        secondary: bool,
+    ) -> Self {
+        let bling = perks.into_iter().any(|perk| perk == "specialty_bling");
+        let gunfighter = if secondary {
+            "wildcard_secondary_gunfighter"
+        } else {
+            "wildcard_primary_gunfighter"
+        };
         Self {
-            max_attachments: if perk1 == "specialty_bling" { 2 } else { 1 },
+            max_attachments: if bling { 2 } else { 1 },
+            gunfighter: wildcard == gunfighter,
         }
     }
 
@@ -24,10 +40,20 @@ impl LoadoutRules {
     pub fn for_namespace(self, namespace: AssetNamespace) -> Self {
         match namespace {
             // CoD Online fills several part slots on every gun.
-            AssetNamespace::Nx1 | AssetNamespace::Codol => Self {
-                max_attachments: self.max_attachments.max(2),
+            AssetNamespace::Codol => Self {
+                max_attachments: self.max_attachments.max(2) + usize::from(self.gunfighter),
+                gunfighter: false,
             },
-            _ => self,
+            AssetNamespace::Nx1 => Self {
+                max_attachments: self.max_attachments.max(2),
+                gunfighter: false,
+            },
+            // The other games' guns come with two at most, so Gunfighter
+            // gives a gun its second without Bling.
+            _ => Self {
+                max_attachments: (self.max_attachments + usize::from(self.gunfighter)).min(2),
+                gunfighter: false,
+            },
         }
     }
 }
@@ -1094,7 +1120,8 @@ impl WeaponFamilies {
     }
 
     /// Every loaded family of `namespace` bare, with each attachment it
-    /// offers, and with each compatible pair of them.
+    /// offers, and with each compatible pair of them (and three, for CoD
+    /// Online).
     pub(crate) fn candidate_selections(&self, namespace: AssetNamespace) -> Vec<(u32, WeaponSelection)> {
         let mut families: Vec<&WeaponFamily> = self
             .families
@@ -1118,7 +1145,7 @@ impl WeaponFamilies {
                     base,
                     WeaponSelection::with(family.key.clone(), std::slice::from_ref(name)),
                 ));
-                for other in &names[i + 1..] {
+                for (j, other) in names.iter().enumerate().skip(i + 1) {
                     if self.compatible(namespace, name, other) {
                         out.push((
                             base,
@@ -1127,6 +1154,23 @@ impl WeaponFamilies {
                                 &[name.clone(), other.clone()],
                             ),
                         ));
+                        // CoD Online's Gunfighters put three parts on a gun.
+                        if namespace != AssetNamespace::Codol {
+                            continue;
+                        }
+                        for third in &names[j + 1..] {
+                            if self.compatible(namespace, name, third)
+                                && self.compatible(namespace, other, third)
+                            {
+                                out.push((
+                                    base,
+                                    WeaponSelection::with(
+                                        family.key.clone(),
+                                        &[name.clone(), other.clone(), third.clone()],
+                                    ),
+                                ));
+                            }
+                        }
                     }
                 }
             }

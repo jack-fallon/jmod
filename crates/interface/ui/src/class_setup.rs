@@ -51,20 +51,30 @@ pub enum ClassEditRow {
     Killstreak1,
     Killstreak2,
     Killstreak3,
-    /// CoD Online's: none is built yet, so every class has none.
+    /// One a class: jmod and CoD Online.
     Wildcard,
+    /// Overkill's: a primary in the secondary's place.
+    SecondPrimary,
+    /// The second perk of a tier that a Greed gives.
+    ExtraPerk1,
+    ExtraPerk2,
+    ExtraPerk3,
 }
 
 impl ClassEditRow {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 17] = [
         Self::Primary,
         Self::Secondary,
+        Self::SecondPrimary,
         Self::Lethal,
         Self::Tactical,
         Self::Equipment,
         Self::Perk1,
+        Self::ExtraPerk1,
         Self::Perk2,
+        Self::ExtraPerk2,
         Self::Perk3,
+        Self::ExtraPerk3,
         Self::Deathstreak,
         Self::Wildcard,
         Self::Killstreak1,
@@ -72,16 +82,40 @@ impl ClassEditRow {
         Self::Killstreak3,
     ];
 
-    /// The rows Create a Class lists: NX1's Equipment row and deathstreaks
-    /// only in the Future Warfare edition (MW2's claymore and C4 are
-    /// lethals; jmod has no deathstreaks).
-    pub fn shown() -> Vec<Self> {
+    /// The rows Create a Class lists for `slot`: NX1's Equipment row and
+    /// deathstreaks only in the Future Warfare edition (MW2's claymore and
+    /// C4 are lethals; jmod has no deathstreaks), and what its wildcard adds
+    /// or takes away.
+    pub fn shown(slot: Option<&ClassSlotState>) -> Vec<Self> {
         let future_warfare = diag::edition::is_future_warfare();
         Self::ALL
             .into_iter()
             .filter(|row| future_warfare || !matches!(row, Self::Equipment | Self::Deathstreak))
-            .filter(|row| diag::edition::is_cod_online() || *row != Self::Wildcard)
+            .filter(|row| !future_warfare || *row != Self::Wildcard)
+            .filter(|row| match slot {
+                Some(slot) => slot.has_row(*row),
+                None => !row.is_wildcards_own(),
+            })
             .collect()
+    }
+
+    /// Rows only a wildcard brings.
+    pub fn is_wildcards_own(self) -> bool {
+        self == Self::SecondPrimary || self.extra_perk_tier().is_some()
+    }
+
+    /// The perk tier (from 0) a Greed's row picks from.
+    pub fn extra_perk_tier(self) -> Option<usize> {
+        match self {
+            Self::ExtraPerk1 => Some(0),
+            Self::ExtraPerk2 => Some(1),
+            Self::ExtraPerk3 => Some(2),
+            _ => None,
+        }
+    }
+
+    pub fn is_gun(self) -> bool {
+        matches!(self, Self::Primary | Self::Secondary | Self::SecondPrimary)
     }
 
     /// Rows that pick a named item (perks, killstreaks) rather than a weapon.
@@ -113,6 +147,10 @@ impl ClassEditRow {
             Self::Killstreak2 => "Killstreak 2",
             Self::Killstreak3 => "Killstreak 3",
             Self::Wildcard => "Wildcard",
+            Self::SecondPrimary => "Second Primary",
+            Self::ExtraPerk1 => "Perk 1 Greed",
+            Self::ExtraPerk2 => "Perk 2 Greed",
+            Self::ExtraPerk3 => "Perk 3 Greed",
         }
     }
 
@@ -129,14 +167,18 @@ impl ClassEditRow {
             Self::Equipment => "@MENU_EQUIPMENT_CAPS",
             Self::Killstreak1 | Self::Killstreak2 | Self::Killstreak3 => "@MPUI_KILLSTREAK_REWARDS",
             Self::Wildcard => "@jmod_wildcard",
+            Self::SecondPrimary => "@jmod_second_primary",
+            Self::ExtraPerk1 => "@jmod_codol_perk:wildcard_perk1_greed",
+            Self::ExtraPerk2 => "@jmod_codol_perk:wildcard_perk2_greed",
+            Self::ExtraPerk3 => "@jmod_codol_perk:wildcard_perk3_greed",
         }
     }
 
     pub fn perk_slot(self) -> Option<assets::CacPerkSlot> {
         Some(match self {
-            Self::Perk1 => assets::CacPerkSlot::Perk1,
-            Self::Perk2 => assets::CacPerkSlot::Perk2,
-            Self::Perk3 => assets::CacPerkSlot::Perk3,
+            Self::Perk1 | Self::ExtraPerk1 => assets::CacPerkSlot::Perk1,
+            Self::Perk2 | Self::ExtraPerk2 => assets::CacPerkSlot::Perk2,
+            Self::Perk3 | Self::ExtraPerk3 => assets::CacPerkSlot::Perk3,
             Self::Deathstreak => assets::CacPerkSlot::Deathstreak,
             _ => return None,
         })
@@ -161,6 +203,10 @@ impl ClassEditRow {
             10 => Self::Killstreak2,
             11 => Self::Killstreak3,
             12 => Self::Wildcard,
+            13 => Self::SecondPrimary,
+            14 => Self::ExtraPerk1,
+            15 => Self::ExtraPerk2,
+            16 => Self::ExtraPerk3,
             _ => return None,
         })
     }
@@ -210,7 +256,7 @@ pub fn picker_games_for(row: ClassEditRow) -> &'static [assets::AssetNamespace] 
         return picker_games();
     }
     match row {
-        ClassEditRow::Primary | ClassEditRow::Secondary => &[N::Codol],
+        row if row.is_gun() => &[N::Codol],
         _ => &[N::Iw4],
     }
 }
@@ -496,13 +542,15 @@ impl ClassLoadoutCatalog {
 
     pub fn options(&self, row: ClassEditRow) -> Vec<String> {
         match row {
-            ClassEditRow::Primary => self.primary.iter().map(|o| o.key.clone()).collect(),
+            ClassEditRow::Primary | ClassEditRow::SecondPrimary => {
+                self.primary.iter().map(|o| o.key.clone()).collect()
+            }
             ClassEditRow::Secondary => self.secondary.iter().map(|o| o.key.clone()).collect(),
             ClassEditRow::Lethal => self.lethal.iter().map(|o| o.key.clone()).collect(),
             ClassEditRow::Tactical => self.tactical.iter().map(|o| o.key.clone()).collect(),
-            ClassEditRow::Perk1 => self.perks[0].clone(),
-            ClassEditRow::Perk2 => self.perks[1].clone(),
-            ClassEditRow::Perk3 => self.perks[2].clone(),
+            ClassEditRow::Perk1 | ClassEditRow::ExtraPerk1 => self.perks[0].clone(),
+            ClassEditRow::Perk2 | ClassEditRow::ExtraPerk2 => self.perks[1].clone(),
+            ClassEditRow::Perk3 | ClassEditRow::ExtraPerk3 => self.perks[2].clone(),
             ClassEditRow::Deathstreak => self.deathstreak.clone(),
             ClassEditRow::Wildcard => std::iter::once(NO_PERK)
                 .chain(assets::codol_slot_references(assets::CodolPerkSlot::Wildcard))
@@ -536,7 +584,7 @@ impl ClassLoadoutCatalog {
 
     fn offers(&self, row: ClassEditRow) -> &[frame::CacWeaponOffer] {
         match row {
-            ClassEditRow::Primary => &self.primary,
+            ClassEditRow::Primary | ClassEditRow::SecondPrimary => &self.primary,
             ClassEditRow::Secondary => &self.secondary,
             ClassEditRow::Lethal => &self.lethal,
             ClassEditRow::Tactical => &self.tactical,
@@ -548,7 +596,10 @@ impl ClassLoadoutCatalog {
             | ClassEditRow::Killstreak1
             | ClassEditRow::Killstreak2
             | ClassEditRow::Killstreak3
-            | ClassEditRow::Wildcard => &[],
+            | ClassEditRow::Wildcard
+            | ClassEditRow::ExtraPerk1
+            | ClassEditRow::ExtraPerk2
+            | ClassEditRow::ExtraPerk3 => &[],
         }
     }
 
@@ -622,7 +673,7 @@ impl ClassLoadoutCatalog {
 
     /// Rows whose weapons are filed by weapon type under each game.
     pub fn has_categories(row: ClassEditRow) -> bool {
-        matches!(row, ClassEditRow::Primary | ClassEditRow::Secondary)
+        row.is_gun()
     }
 
     fn offer_category(offer: &frame::CacWeaponOffer) -> Option<assets::CacAuthoredCategory> {
@@ -761,6 +812,8 @@ impl ClassLoadoutCatalog {
     pub fn attachments(&self, row: ClassEditRow, weapon: &str) -> &[String] {
         self.offers(row)
             .iter()
+            // Overkill's class may still hold its old secondary.
+            .chain(row.is_gun().then_some(&self.secondary).into_iter().flatten())
             .find(|offer| offer.key == weapon)
             .map(|offer| offer.attachments.as_slice())
             .unwrap_or(&[])
@@ -842,6 +895,10 @@ pub struct ClassSlotState {
     pub perk2: String,
     pub perk3: String,
     pub deathstreak: String,
+    /// The wildcard (`wildcard_*`), or [`NO_PERK`].
+    pub wildcard: String,
+    /// The second perk a Greed wildcard gives, or [`NO_PERK`].
+    pub extra_perk: String,
 
     pub lock_reason: Option<String>,
 }
@@ -894,6 +951,8 @@ impl ClassSlotState {
             } else {
                 NO_PERK.to_owned()
             },
+            wildcard: NO_PERK.to_owned(),
+            extra_perk: NO_PERK.to_owned(),
             lock_reason: None,
         }
     }
@@ -901,7 +960,7 @@ impl ClassSlotState {
     pub fn row_value(&self, row: ClassEditRow) -> &str {
         match row {
             ClassEditRow::Primary => &self.primary,
-            ClassEditRow::Secondary => &self.secondary,
+            ClassEditRow::Secondary | ClassEditRow::SecondPrimary => &self.secondary,
             ClassEditRow::Lethal => &self.lethal,
             ClassEditRow::Tactical => &self.tactical,
             ClassEditRow::Perk1 => &self.perk1,
@@ -912,12 +971,91 @@ impl ClassSlotState {
             ClassEditRow::Killstreak1 => &self.killstreaks[0],
             ClassEditRow::Killstreak2 => &self.killstreaks[1],
             ClassEditRow::Killstreak3 => &self.killstreaks[2],
-            ClassEditRow::Wildcard => NO_PERK,
+            ClassEditRow::Wildcard => &self.wildcard,
+            ClassEditRow::ExtraPerk1 | ClassEditRow::ExtraPerk2 | ClassEditRow::ExtraPerk3 => {
+                &self.extra_perk
+            }
         }
     }
 
-    pub fn loadout_rules(&self) -> assets::LoadoutRules {
-        assets::LoadoutRules::for_class(&self.perk1)
+    /// What fits on the class's primary, or its secondary.
+    pub fn loadout_rules(&self, secondary: bool) -> assets::LoadoutRules {
+        assets::LoadoutRules::for_gun(
+            [&self.perk1, &self.perk2, &self.perk3, &self.extra_perk].map(String::as_str),
+            &self.wildcard,
+            secondary,
+        )
+    }
+
+    pub fn has_overkill(&self) -> bool {
+        self.wildcard == "wildcard_overkill"
+    }
+
+    /// The perk tier (from 0) the class's Greed doubles.
+    pub fn greed_tier(&self) -> Option<usize> {
+        match self.wildcard.as_str() {
+            "wildcard_perk1_greed" => Some(0),
+            "wildcard_perk2_greed" => Some(1),
+            "wildcard_perk3_greed" => Some(2),
+            _ => None,
+        }
+    }
+
+    /// Danger Close and Tactician each take the other grenade slot. The pick
+    /// in it is kept for when the wildcard goes.
+    pub fn has_lethal(&self) -> bool {
+        self.wildcard != "wildcard_tactician"
+    }
+
+    pub fn has_tactical(&self) -> bool {
+        self.wildcard != "wildcard_danger_close"
+    }
+
+    /// Whether the class has `row`, as its wildcard leaves it.
+    pub fn has_row(&self, row: ClassEditRow) -> bool {
+        match row {
+            ClassEditRow::Secondary => !self.has_overkill(),
+            ClassEditRow::SecondPrimary => self.has_overkill(),
+            ClassEditRow::Lethal => self.has_lethal(),
+            ClassEditRow::Tactical => self.has_tactical(),
+            _ => row
+                .extra_perk_tier()
+                .is_none_or(|tier| self.greed_tier() == Some(tier)),
+        }
+    }
+
+    /// Drops what the class's wildcard and perks no longer allow after one
+    /// of them changed: a Greed's perk, Overkill's second primary (back to
+    /// slot `index`'s default secondary) and attachments past the limit.
+    fn settle(&mut self, catalog: &ClassLoadoutCatalog, index: usize) {
+        let own = [&self.perk1, &self.perk2, &self.perk3];
+        let kept = self.greed_tier().is_some_and(|tier| {
+            catalog.perks[tier].contains(&self.extra_perk) && *own[tier] != self.extra_perk
+        });
+        if !kept {
+            self.extra_perk = NO_PERK.to_owned();
+        }
+        if !self.has_overkill() && catalog.primary.iter().any(|gun| gun.key == self.secondary) {
+            let default = Self::default_for(index);
+            self.secondary = default.secondary;
+            self.secondary_attachments = default.secondary_attachments;
+        }
+        for secondary in [false, true] {
+            let rules = self.loadout_rules(secondary);
+            let (row, weapon, attachments) = if secondary {
+                (ClassEditRow::Secondary, &self.secondary, &mut self.secondary_attachments)
+            } else {
+                (ClassEditRow::Primary, &self.primary, &mut self.primary_attachments)
+            };
+            while !attachments.is_empty()
+                && matches!(
+                    catalog.check_attachments(row, weapon, attachments, rules),
+                    Err(assets::ConfigurationRefusal::RuleRestricted(_))
+                )
+            {
+                attachments.pop();
+            }
+        }
     }
 
     pub fn set_row(&mut self, row: ClassEditRow, value: String) {
@@ -928,7 +1066,7 @@ impl ClassSlotState {
                     self.primary_attachments.clear();
                 }
             }
-            ClassEditRow::Secondary => {
+            ClassEditRow::Secondary | ClassEditRow::SecondPrimary => {
                 if self.secondary != value {
                     self.secondary = value;
                     self.secondary_attachments.clear();
@@ -944,7 +1082,10 @@ impl ClassSlotState {
             ClassEditRow::Killstreak1 => self.killstreaks[0] = value,
             ClassEditRow::Killstreak2 => self.killstreaks[1] = value,
             ClassEditRow::Killstreak3 => self.killstreaks[2] = value,
-            ClassEditRow::Wildcard => {}
+            ClassEditRow::Wildcard => self.wildcard = value,
+            ClassEditRow::ExtraPerk1 | ClassEditRow::ExtraPerk2 | ClassEditRow::ExtraPerk3 => {
+                self.extra_perk = value;
+            }
         }
     }
 }
@@ -1154,7 +1295,7 @@ impl ClassSetupScratch {
     }
 
     pub fn begin_attachment_edit(&mut self, row: ClassEditRow) -> bool {
-        if !matches!(row, ClassEditRow::Primary | ClassEditRow::Secondary) {
+        if !row.is_gun() {
             return false;
         }
         self.editing = None;
@@ -1176,10 +1317,12 @@ impl ClassSetupScratch {
             return false;
         };
         let weapon = slot.row_value(row).to_owned();
-        let rules = slot.loadout_rules();
+        let rules = slot.loadout_rules(row != ClassEditRow::Primary);
         let mut chosen = match row {
             ClassEditRow::Primary => slot.primary_attachments.clone(),
-            ClassEditRow::Secondary => slot.secondary_attachments.clone(),
+            ClassEditRow::Secondary | ClassEditRow::SecondPrimary => {
+                slot.secondary_attachments.clone()
+            }
             _ => return false,
         };
         match value {
@@ -1420,6 +1563,24 @@ impl ClassSetupScratch {
                         .any(|(i, picked)| i != index && picked == option)
             });
         }
+        // Nor the same perk twice with a Greed, or the same gun with Overkill.
+        if let Some(slot) = self.slots.get(self.selected) {
+            let tiers = [ClassEditRow::Perk1, ClassEditRow::Perk2, ClassEditRow::Perk3];
+            let taken = match row {
+                ClassEditRow::SecondPrimary => Some(slot.primary.as_str()),
+                ClassEditRow::Primary if slot.has_overkill() => Some(slot.secondary.as_str()),
+                _ => row
+                    .extra_perk_tier()
+                    .map(|tier| slot.row_value(tiers[tier]))
+                    .or_else(|| {
+                        let greedy = tiers[slot.greed_tier()?] == row;
+                        greedy.then_some(slot.extra_perk.as_str())
+                    }),
+            };
+            if let Some(taken) = taken.filter(|taken| *taken != NO_PERK) {
+                options.retain(|option| option != taken);
+            }
+        }
         options
     }
 
@@ -1446,9 +1607,12 @@ impl ClassSetupScratch {
             return false;
         };
         slot.set_row(row, value);
+        if row.is_named() && row.killstreak_index().is_none() {
+            slot.settle(catalog, self.selected);
+        }
         self.editing = None;
         self.picker_page = 0;
-        if matches!(row, ClassEditRow::Primary | ClassEditRow::Secondary) {
+        if row.is_gun() {
             self.editing_attachment = Some(row);
         } else {
             self.picker_game = None;
@@ -1508,6 +1672,10 @@ pub(crate) fn edit_row_id(row: ClassEditRow) -> &'static str {
         ClassEditRow::Killstreak2 => "class_setup/killstreak2",
         ClassEditRow::Killstreak3 => "class_setup/killstreak3",
         ClassEditRow::Wildcard => "class_setup/wildcard",
+        ClassEditRow::SecondPrimary => "class_setup/second_primary",
+        ClassEditRow::ExtraPerk1 => "class_setup/extra_perk1",
+        ClassEditRow::ExtraPerk2 => "class_setup/extra_perk2",
+        ClassEditRow::ExtraPerk3 => "class_setup/extra_perk3",
     }
 }
 
@@ -1522,7 +1690,7 @@ pub(crate) fn focus_after_cac_intent(
         // Focus for these follows the list they open; see `apply_cac_intents`.
         UiIntent::CacEditRow(_) | UiIntent::CacPickCategory(_) => None,
         UiIntent::CacPick(_) => scratch.editing.map(|row| {
-            if matches!(row, ClassEditRow::Primary | ClassEditRow::Secondary) {
+            if row.is_gun() {
                 "class_setup/attachment_none".into()
             } else {
                 edit_row_id(row).to_owned()
@@ -1532,7 +1700,7 @@ pub(crate) fn focus_after_cac_intent(
         UiIntent::CacCopyClass => Some("class_setup/copy".into()),
         UiIntent::CacPasteClass => Some("class_setup/paste".into()),
         UiIntent::CacEditAttachments(raw) => ClassEditRow::from_u8(*raw)
-            .filter(|row| matches!(row, ClassEditRow::Primary | ClassEditRow::Secondary))
+            .filter(|row| row.is_gun())
             .map(|_| "class_setup/attachment_none".into()),
         UiIntent::CacPickAttachment(_) => scratch
             .editing_attachment
@@ -1918,7 +2086,11 @@ fn retail_cac_roster(row: ClassEditRow) -> &'static [&'static str] {
             "specialty_copycat",
         ],
         ClassEditRow::Equipment => &["claymore_mp", "c4_mp", "flare_mp"],
-        ClassEditRow::Wildcard => &[],
+        ClassEditRow::Wildcard
+        | ClassEditRow::SecondPrimary
+        | ClassEditRow::ExtraPerk1
+        | ClassEditRow::ExtraPerk2
+        | ClassEditRow::ExtraPerk3 => &[],
         ClassEditRow::Killstreak1 | ClassEditRow::Killstreak2 | ClassEditRow::Killstreak3 => &[
             "specialty_uav",
             "specialty_care_package",
@@ -2035,5 +2207,79 @@ mod class_slot_tests {
         s.slots[7].name = "renamed".into();
         assert!(s.reset_class());
         assert_eq!(s.slots[7], ClassSlotState::default_for(7));
+    }
+}
+
+#[cfg(test)]
+mod wildcard_tests {
+    use super::*;
+
+    fn picking(row: ClassEditRow, scratch: &mut ClassSetupScratch, catalog: &ClassLoadoutCatalog, value: &str) -> bool {
+        scratch.begin_edit(row);
+        if row.is_gun() {
+            let folder = catalog
+                .categories_in(row, assets::AssetNamespace::Iw4)
+                .into_iter()
+                .find(|folder| catalog.keys_in_category(row, *folder).iter().any(|key| key == value));
+            scratch.picker_category = folder;
+        }
+        let picked = scratch.pick(catalog, value.to_owned());
+        scratch.editing = None;
+        scratch.editing_attachment = None;
+        picked
+    }
+
+    #[test]
+    fn each_wildcard_changes_the_class_and_going_puts_it_back() {
+        let catalog = ClassLoadoutCatalog::default();
+        let mut scratch = ClassSetupScratch::default();
+        let before = scratch.slots[0].clone();
+        let rows = |scratch: &ClassSetupScratch| ClassEditRow::shown(scratch.slots.first());
+        assert!(rows(&scratch).contains(&ClassEditRow::Wildcard));
+
+        // Overkill: a second primary, never the first one again.
+        assert!(picking(ClassEditRow::Wildcard, &mut scratch, &catalog, "wildcard_overkill"));
+        assert!(rows(&scratch).contains(&ClassEditRow::SecondPrimary));
+        assert!(!rows(&scratch).contains(&ClassEditRow::Secondary));
+        let primary = scratch.slots[0].primary.clone();
+        assert!(!picking(ClassEditRow::SecondPrimary, &mut scratch, &catalog, &primary));
+        assert!(picking(ClassEditRow::SecondPrimary, &mut scratch, &catalog, "iw4:weapon/cheytac_mp"));
+        assert_eq!(scratch.slots[0].secondary, "iw4:weapon/cheytac_mp");
+
+        // A Greed: a second perk of its tier, never the same one.
+        assert!(picking(ClassEditRow::Wildcard, &mut scratch, &catalog, "wildcard_perk2_greed"));
+        assert_eq!(scratch.slots[0].secondary, before.secondary);
+        let own = scratch.slots[0].perk2.clone();
+        assert!(!picking(ClassEditRow::ExtraPerk2, &mut scratch, &catalog, &own));
+        assert!(!picking(ClassEditRow::ExtraPerk2, &mut scratch, &catalog, "specialty_marathon"));
+        assert!(picking(ClassEditRow::ExtraPerk2, &mut scratch, &catalog, "specialty_hardline"));
+        assert!(!picking(ClassEditRow::Perk2, &mut scratch, &catalog, "specialty_hardline"));
+
+        // Danger Close and Tactician hide the other grenade but keep it.
+        assert!(picking(ClassEditRow::Wildcard, &mut scratch, &catalog, "wildcard_danger_close"));
+        assert_eq!(scratch.slots[0].extra_perk, NO_PERK);
+        assert!(!rows(&scratch).contains(&ClassEditRow::Tactical));
+        assert!(picking(ClassEditRow::Wildcard, &mut scratch, &catalog, "wildcard_tactician"));
+        assert!(!rows(&scratch).contains(&ClassEditRow::Lethal));
+
+        assert!(picking(ClassEditRow::Wildcard, &mut scratch, &catalog, NO_PERK));
+        assert_eq!(scratch.slots[0], before);
+    }
+
+    #[test]
+    fn gunfighter_gives_one_gun_one_more() {
+        use assets::AssetNamespace::{Codol, Iw4};
+        let mut slot = ClassSlotState::default_for(0);
+        slot.perk1 = NO_PERK.to_owned();
+        slot.wildcard = "wildcard_secondary_gunfighter".to_owned();
+        let most = |slot: &ClassSlotState, secondary, game| {
+            slot.loadout_rules(secondary).for_namespace(game).max_attachments
+        };
+        assert_eq!([most(&slot, false, Iw4), most(&slot, true, Iw4)], [1, 2]);
+        assert_eq!([most(&slot, false, Codol), most(&slot, true, Codol)], [2, 3]);
+        // Bling counts from a Greed too, and MW2's guns stop at two.
+        slot.wildcard = "wildcard_perk1_greed".to_owned();
+        slot.extra_perk = "specialty_bling".to_owned();
+        assert_eq!([most(&slot, false, Iw4), most(&slot, true, Iw4)], [2, 2]);
     }
 }

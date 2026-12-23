@@ -1,4 +1,4 @@
-//! CoD Online's perks and wildcards, by tier. They are the ones its later
+//! CoD Online's perks and wildcards, by tier (jmod has the wildcards too). They are the ones its later
 //! versions had (the Pick Ten update of 2016 on), which our 2014 files do
 //! not list, so the texts here are jmod's own and say what a perk does in
 //! jmod. The pictures are the nearest in CoD Online's own files.
@@ -195,60 +195,60 @@ pub const CODOL_PERKS: &[CodolPerk] = &[
         "Roll out of danger.",
         "codol:material/specialty_commando",
     ),
-    later(
+    perk(
         Wildcard,
         "wildcard_primary_gunfighter",
         "Primary Gunfighter",
-        "One more attachment on the primary.",
+        "A third attachment on the primary.",
         "",
     ),
-    later(
+    perk(
         Wildcard,
         "wildcard_secondary_gunfighter",
         "Secondary Gunfighter",
-        "One more attachment on the secondary.",
+        "A third attachment on the secondary.",
         "",
     ),
-    later(
+    perk(
         Wildcard,
         "wildcard_overkill",
         "Overkill",
         "Carry two primary weapons.",
         "",
     ),
-    later(
+    perk(
         Wildcard,
         "wildcard_perk1_greed",
         "Perk 1 Greed",
         "A second tier 1 perk.",
         "",
     ),
-    later(
+    perk(
         Wildcard,
         "wildcard_perk2_greed",
         "Perk 2 Greed",
         "A second tier 2 perk.",
         "",
     ),
-    later(
+    perk(
         Wildcard,
         "wildcard_perk3_greed",
         "Perk 3 Greed",
         "A second tier 3 perk.",
         "",
     ),
-    later(
+    perk(
         Wildcard,
         "wildcard_danger_close",
         "Danger Close",
-        "A second lethal in place of the tactical.",
+        "One more lethal, but no tactical.",
         "",
     ),
-    later(
+    perk(
         Wildcard,
         "wildcard_tactician",
         "Tactician",
-        "A second tactical in place of the lethal.",
+        "One more tactical, but no lethal.",
         "",
     ),
 ];
@@ -263,6 +263,16 @@ pub fn codol_slot_references(slot: CodolPerkSlot) -> impl Iterator<Item = &'stat
 
 pub fn codol_perk(reference: &str) -> Option<&'static CodolPerk> {
     CODOL_PERKS.iter().find(|perk| perk.reference == reference)
+}
+
+/// A wildcard's text in jmod, where it differs: the other games' guns take
+/// two attachments at most.
+pub fn mw2_wildcard_desc(reference: &str) -> Option<&'static str> {
+    Some(match reference {
+        "wildcard_primary_gunfighter" => "Two attachments on the primary, without Bling.",
+        "wildcard_secondary_gunfighter" => "Two attachments on the secondary, without Bling.",
+        _ => return None,
+    })
 }
 
 /// The perk-table row a CoD Online perk would have, for the class editor.

@@ -64,8 +64,9 @@ impl From<&ClassSlotState> for HostClassSlot {
             primary_attachments: slot.primary_attachments.clone(),
             secondary: slot.secondary.clone(),
             secondary_attachments: slot.secondary_attachments.clone(),
-            lethal: slot.lethal.clone(),
-            tactical: slot.tactical.clone(),
+            // Danger Close and Tactician each take the other grenade slot.
+            lethal: if slot.has_lethal() { slot.lethal.clone() } else { String::new() },
+            tactical: if slot.has_tactical() { slot.tactical.clone() } else { String::new() },
             // The Equipment slot is NX1's; jmod classes carry no extra item.
             equipment: if diag::edition::is_future_warfare() {
                 slot.equipment.clone()
@@ -74,6 +75,8 @@ impl From<&ClassSlotState> for HostClassSlot {
             },
             killstreaks: slot.killstreaks.clone(),
             perks: [slot.perk1.clone(), slot.perk2.clone(), slot.perk3.clone()],
+            wildcard: slot.wildcard.clone(),
+            extra_perk: slot.extra_perk.clone(),
             // jmod has no deathstreaks; Future Warfare keeps NX1's.
             deathstreak: if diag::edition::is_future_warfare() {
                 slot.deathstreak.clone()
@@ -168,7 +171,7 @@ fn encode_slots(slots: &[ClassSlotState]) -> String {
                 .collect::<Vec<_>>()
                 .join(",")
         };
-        let fields = [
+        let mut fields = vec![
             clean_field(&slot.name),
             clean_field(&slot.primary),
             attachments(&slot.primary_attachments),
@@ -185,6 +188,11 @@ fn encode_slots(slots: &[ClassSlotState]) -> String {
             clean_field(&slot.killstreaks[1]),
             clean_field(&slot.killstreaks[2]),
         ];
+        // Only a class with a wildcard says so: builds from before them can
+        // still read the rest.
+        if slot.wildcard != crate::class_setup::NO_PERK {
+            fields.extend([clean_field(&slot.wildcard), clean_field(&slot.extra_perk)]);
+        }
         out.push_str(&fields.join("\t"));
         out.push('\n');
     }
@@ -245,6 +253,10 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
                 }
             }
         }
+        // A class without a wildcard.
+        if fields.len() == 15 {
+            fields.extend([crate::class_setup::NO_PERK; 2]);
+        }
         let [
             name,
             primary,
@@ -261,6 +273,8 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
             streak1,
             streak2,
             streak3,
+            wildcard,
+            extra_perk,
         ] = fields.as_slice()
         else {
             return None;
@@ -326,6 +340,8 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
                     crate::class_setup::NO_STREAK.to_owned()
                 }
             }),
+            wildcard: (*wildcard).to_owned(),
+            extra_perk: (*extra_perk).to_owned(),
             lock_reason: None,
         });
     }
@@ -546,5 +562,23 @@ pub(crate) fn save_class_store(
             diag::warn!(Ui, "classes: cannot write {}: {error}", path.display());
             file.retry_at = Some(std::time::Instant::now() + std::time::Duration::from_secs(5));
         }
+    }
+}
+
+#[cfg(test)]
+mod wildcard_file_tests {
+    use super::*;
+
+    #[test]
+    fn wildcards_are_saved_and_old_files_have_none() {
+        let mut slots = crate::class_setup::default_slots();
+        let old = encode_slots(&slots);
+        assert!(old.lines().skip(1).all(|line| line.split('\t').count() == 15));
+        slots[1].wildcard = "wildcard_perk1_greed".to_owned();
+        slots[1].extra_perk = "specialty_scavenger".to_owned();
+        let (read, _) = decode_slots(&encode_slots(&slots)).unwrap();
+        assert_eq!(read[1].wildcard, "wildcard_perk1_greed");
+        assert_eq!(read[1].extra_perk, "specialty_scavenger");
+        assert_eq!(read[0].wildcard, crate::class_setup::NO_PERK);
     }
 }

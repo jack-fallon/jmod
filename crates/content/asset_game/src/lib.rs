@@ -45,7 +45,7 @@ pub use attachment_hide::*;
 pub use codol_items::*;
 pub use cac_stats::*;
 pub use codol_perks::{
-    CODOL_PERKS, CodolPerk, CodolPerkSlot, codol_perk, codol_perk_row, codol_perks_from_mw2, codol_slot_references,
+    CODOL_PERKS, CodolPerk, CodolPerkSlot, codol_perk, codol_perk_row, codol_perks_from_mw2, codol_slot_references, mw2_wildcard_desc,
 };
 pub use nx1_perks::*;
 pub use fpv_assembly::*;

@@ -100,6 +100,31 @@ impl ConfigurationChangeRejectReason {
     }
 }
 
+/// A class's perks as catalog ids: one a tier, then the second one of a tier
+/// that a Greed wildcard gives.
+pub type ClassPerks = [u32; 4];
+
+/// The grenade slot a wildcard gives one more of: Danger Close or Tactician.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ExtraOffhand {
+    #[default]
+    None = 0,
+    Lethal = 1,
+    Tactical = 2,
+}
+
+impl ExtraOffhand {
+    pub fn from_u8(value: u8) -> Option<Self> {
+        Some(match value {
+            0 => Self::None,
+            1 => Self::Lethal,
+            2 => Self::Tactical,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LoadoutSpec {
     pub class_id: ClassId,
@@ -113,7 +138,8 @@ pub struct LoadoutSpec {
     /// The dpad-up item (claymore, C4, tactical insertion), 0 for none.
     pub equipment: u32,
 
-    pub perks: [u32; 3],
+    pub perks: ClassPerks,
+    pub extra_offhand: ExtraOffhand,
 
     /// Picked killstreaks as wire tags (`killstreaks::NO_STREAK_TAG` empty).
     pub streaks: [u8; 3],
@@ -1045,7 +1071,8 @@ pub struct ClassDef {
     pub lethal: u32,
     pub tactical: u32,
     pub equipment: u32,
-    pub perks: [u32; 3],
+    pub perks: ClassPerks,
+    pub extra_offhand: ExtraOffhand,
     pub streaks: [u8; 3],
 
     pub deathstreak: String,
@@ -1064,7 +1091,8 @@ impl ClassDef {
             lethal: 0,
             tactical: 0,
             equipment: 0,
-            perks: [0; 3],
+            perks: [0; 4],
+            extra_offhand: ExtraOffhand::None,
             streaks: [gamemode_iw4::killstreaks::NO_STREAK_TAG; 3],
             deathstreak: String::new(),
             locked: false,
@@ -1075,6 +1103,43 @@ impl ClassDef {
         [self.primary, self.secondary, self.lethal, self.tactical]
     }
 }
+
+/// The perk each catalog id stands for, id 1 first.
+pub const CLASS_CATALOG_REFERENCES: &[&str] = &[
+    "specialty_bulletdamage",
+    "specialty_fastreload",
+    "specialty_coldblooded",
+    "specialty_lightweight",
+    "specialty_scavenger",
+    "specialty_hardline",
+    "specialty_heartbreaker",
+    "specialty_marathon",
+    "specialty_explosivedamage",
+    "specialty_extendedmelee",
+    "specialty_bulletaccuracy",
+    "specialty_bling",
+    "specialty_onemanarmy",
+    "specialty_localjammer",
+    "specialty_detectexplosive",
+    "specialty_pistoldeath",
+    "specialty_longersprint",
+    "specialty_blindeye",
+    "specialty_paint",
+    "specialty_quickdraw",
+    "specialty_flakjacket",
+    "specialty_quieter",
+    "specialty_fastadsmove",
+    // CoD Online's own.
+    "specialty_ghost",
+    "specialty_fasthands",
+    "specialty_hardwire",
+    "specialty_toughness",
+    "specialty_awareness",
+    "specialty_dexterity",
+    "specialty_engineer",
+    "specialty_tacticalmask",
+    "specialty_codol_coldblooded",
+];
 
 pub const CLASS_CATALOG_STOPPING_POWER: u32 = 1;
 pub const CLASS_CATALOG_SLEIGHT_OF_HAND: u32 = 2;
@@ -1140,13 +1205,19 @@ pub const PERK1_TACTICALMASK: u32 = 1 << 22;
 /// `perk_extendedMeleeRange`: Commando's melee reach (the default is 64).
 pub const EXTENDED_MELEE_RANGE: f32 = 176.0;
 
+/// The perk a catalog id stands for.
 #[must_use]
-pub fn class_catalog_has(perks: [u32; 3], catalog_id: u32) -> bool {
+pub fn class_catalog_reference(id: u32) -> Option<&'static str> {
+    CLASS_CATALOG_REFERENCES.get((id as usize).checked_sub(1)?).copied()
+}
+
+#[must_use]
+pub fn class_catalog_has(perks: ClassPerks, catalog_id: u32) -> bool {
     perks.iter().any(|&id| id == catalog_id)
 }
 
 #[must_use]
-pub fn perk_bits_from_class_catalog(perks: [u32; 3]) -> [u32; 2] {
+pub fn perk_bits_from_class_catalog(perks: ClassPerks) -> [u32; 2] {
     let mut bits = [0u32; 2];
     for id in perks {
         // With every perk unlocked, each carries its Pro upgrade as MW2's class
@@ -1195,7 +1266,7 @@ pub fn perk_bits_from_class_catalog(perks: [u32; 3]) -> [u32; 2] {
 }
 
 #[must_use]
-pub fn class_catalog_radar_jam_e_flags(perks: [u32; 3]) -> u32 {
+pub fn class_catalog_radar_jam_e_flags(perks: ClassPerks) -> u32 {
     if class_catalog_has(perks, CLASS_CATALOG_SCRAMBLER) {
         playerstate_iw4::eflags::RADAR_JAM
     } else {
@@ -1245,7 +1316,7 @@ mod codol_perk_tests {
     fn every_cod_online_perk_sets_a_bit_of_its_own() {
         let mut seen = Vec::new();
         for id in CLASS_CATALOG_GHOST..=CLASS_CATALOG_CODOL_COLD_BLOODED {
-            let bits = perk_bits_from_class_catalog([id, 0, 0]);
+            let bits = perk_bits_from_class_catalog([id, 0, 0, 0]);
             assert!(bits.iter().any(|word| *word != 0), "perk {id} does nothing");
             assert!(!seen.contains(&bits), "perk {id} is another perk");
             seen.push(bits);

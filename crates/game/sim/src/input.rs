@@ -25,7 +25,8 @@ pub struct OwnClass {
     pub lethal: u32,
     pub tactical: u32,
     pub equipment: u32,
-    pub perks: [u32; 3],
+    pub perks: crate::ClassPerks,
+    pub extra_offhand: crate::ExtraOffhand,
     pub streaks: [u8; 3],
 }
 
@@ -41,6 +42,7 @@ impl OwnClass {
             tactical: def.tactical,
             equipment: def.equipment,
             perks: def.perks,
+            extra_offhand: def.extra_offhand,
             streaks: def.streaks,
         }
     }
@@ -60,6 +62,7 @@ impl OwnClass {
         def.tactical = self.tactical;
         def.equipment = self.equipment;
         def.perks = self.perks;
+        def.extra_offhand = self.extra_offhand;
         def.streaks = self.streaks;
         def
     }

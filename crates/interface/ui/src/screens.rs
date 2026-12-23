@@ -3364,10 +3364,18 @@ impl<'a> CacTables<'a> {
         if key == "jmod_wildcard" {
             return Some("Wildcard".to_owned());
         }
+        if key == "jmod_second_primary" {
+            return Some("Second Primary".to_owned());
+        }
         if let Some(perk) = key.strip_prefix("jmod_codol_perk:") {
             return assets::codol_perk(perk).map(|perk| perk.name.to_owned());
         }
         if let Some(perk) = key.strip_prefix("jmod_codol_perk_desc:") {
+            if !diag::edition::is_cod_online()
+                && let Some(desc) = assets::mw2_wildcard_desc(perk)
+            {
+                return Some(desc.to_owned());
+            }
             return assets::codol_perk(perk).map(|perk| perk.desc.to_owned());
         }
         if let Some(gun) = key.strip_prefix("jmod_codol_gun:") {
@@ -3406,7 +3414,7 @@ impl<'a> CacTables<'a> {
                 slot: assets::CacPerkSlot::Perk1,
             });
         }
-        if diag::edition::is_cod_online()
+        if (diag::edition::is_cod_online() || reference.starts_with("wildcard_"))
             && let Some(row) = assets::codol_perk_row(reference)
         {
             return Some(row);
@@ -3633,7 +3641,11 @@ fn class_setup_from(
     if scratch.summary_active {
         let opened_row = scratch.editing.or(scratch.editing_attachment);
         let visible_rows =
-            opened_row.and_then(|row| ClassEditRow::shown().iter().position(|r| *r == row));
+            opened_row.and_then(|row| {
+                ClassEditRow::shown(scratch.slots.get(scratch.selected))
+                    .iter()
+                    .position(|r| *r == row)
+            });
         widgets.extend(
             class_edit_rows(scratch, tables)
                 .into_iter()
@@ -3685,7 +3697,9 @@ fn class_setup_from(
 
 fn class_edit_rows(scratch: &ClassSetupScratch, tables: CacTables<'_>) -> Vec<Widget> {
     let mut widgets = Vec::new();
-    for (index, row) in ClassEditRow::shown().into_iter().enumerate() {
+    let rows = ClassEditRow::shown(scratch.slots.get(scratch.selected));
+    let n = rows.len();
+    for (index, row) in rows.into_iter().enumerate() {
         widgets.push(list_row(
             crate::class_setup::edit_row_id(row),
             index,
@@ -3696,7 +3710,6 @@ fn class_edit_rows(scratch: &ClassSetupScratch, tables: CacTables<'_>) -> Vec<Wi
             ],
         ));
     }
-    let n = ClassEditRow::shown().len();
     widgets.push(list_row(
         "class_setup/rename",
         n,
@@ -3853,22 +3866,51 @@ fn class_preview_card(index: usize, slot: &ClassSlotState, tables: CacTables<'_>
             &caption,
         ));
     };
-    icon_row(
-        "lethal",
-        414.0,
-        288.0,
-        124.0,
-        tables.weapon_icon(&slot.lethal),
-        tables.weapon_caption(&slot.lethal),
-    );
-    icon_row(
-        "tactical",
-        540.0,
-        288.0,
-        124.0,
-        tables.weapon_icon(&slot.tactical),
-        tables.weapon_caption(&slot.tactical),
-    );
+    // Danger Close and Tactician: one more of the one grenade kept.
+    let more = |caption: String, extra: bool| if extra { format!("{caption} +1") } else { caption };
+    if slot.has_lethal() {
+        icon_row(
+            "lethal",
+            414.0,
+            288.0,
+            124.0,
+            tables.weapon_icon(&slot.lethal),
+            more(tables.weapon_caption(&slot.lethal), !slot.has_tactical()),
+        );
+    }
+    if slot.has_tactical() {
+        icon_row(
+            "tactical",
+            540.0,
+            288.0,
+            124.0,
+            tables.weapon_icon(&slot.tactical),
+            more(tables.weapon_caption(&slot.tactical), !slot.has_lethal()),
+        );
+    }
+    // The wildcard, below the perks; a Greed's perk goes beside its tier's.
+    if slot.wildcard != crate::class_setup::NO_PERK {
+        icon_row(
+            "wildcard",
+            414.0,
+            388.0,
+            248.0,
+            String::new(),
+            format!("Wildcard: {}", tables.perk_caption(&slot.wildcard)),
+        );
+    }
+    if let Some(tier) = slot.greed_tier()
+        && slot.extra_perk != crate::class_setup::NO_PERK
+    {
+        icon_row(
+            "extra_perk",
+            540.0,
+            312.0 + tier as f32 * 26.0,
+            124.0,
+            tables.perk_icon(&slot.extra_perk),
+            tables.perk_caption(&slot.extra_perk),
+        );
+    }
     // Deathstreaks are Future Warfare's (NX1) only; jmod has none.
     let deathstreak =
         diag::edition::is_future_warfare().then_some(("deathstreak", &slot.deathstreak));
@@ -4280,11 +4322,15 @@ fn class_attachment_picker(
     let slot = scratch.slots.get(scratch.selected);
     let chosen = slot
         .map(|slot| match row {
-            ClassEditRow::Secondary => slot.secondary_attachments.as_slice(),
+            ClassEditRow::Secondary | ClassEditRow::SecondPrimary => {
+                slot.secondary_attachments.as_slice()
+            }
             _ => slot.primary_attachments.as_slice(),
         })
         .unwrap_or(&[]);
-    let rules = slot.map(ClassSlotState::loadout_rules).unwrap_or_default();
+    let rules = slot
+        .map(|slot| slot.loadout_rules(row != ClassEditRow::Primary))
+        .unwrap_or_default();
     let variants = catalog.attachments(row, weapon);
     let mut crumbs = picker_crumbs(scratch, catalog, tables, row);
     crumbs.push(tables.weapon_caption(weapon));
@@ -4295,7 +4341,7 @@ fn class_attachment_picker(
         preview_h: 184.0,
     }
     .placed(
-        ClassEditRow::shown()
+        ClassEditRow::shown(scratch.slots.get(scratch.selected))
             .iter()
             .position(|r| *r == row)
             .unwrap_or(0),
@@ -4610,7 +4656,7 @@ fn class_setup_picker(
     tables: CacTables<'_>,
     row: ClassEditRow,
 ) -> Vec<Widget> {
-    let opened_from = ClassEditRow::shown()
+    let opened_from = ClassEditRow::shown(scratch.slots.get(scratch.selected))
         .iter()
         .position(|r| *r == row)
         .unwrap_or(0);
