@@ -105,7 +105,9 @@ pub(crate) fn update(
                 }
             };
             return Ok(Some((
-                format!("Hold ^3{bind}^7 for {what}"),
+                assets::codol_text::tr("Hold ^3&&1^7 for &&2")
+                    .replace("&&1", bind)
+                    .replace("&&2", &assets::codol_text::shown(what)),
                 "jmod_care_package".to_owned(),
                 None,
             )));
@@ -140,7 +142,7 @@ pub(crate) fn update(
                 )
             } else {
                 (
-                    format!("Hold ^3{bind}^7 to Operate Doors"),
+                    assets::codol_text::tr("Hold ^3&&1^7 to Operate Doors").replace("&&1", bind),
                     "MP_HOLD_TO_OPERATE_DOORS",
                 )
             };

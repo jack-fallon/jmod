@@ -1,8 +1,9 @@
 # Weapon camos
 
 A camo belongs to a class's gun: Create a Class picks it, `classes.txt` saves it as
-`<game>:camo/<key>`, and the match carries its number (protocol 96). In jmod any gun wears any of
-the five games' camos. CoD Online has its own only, Future Warfare none. WaW has no camos of its
+`<game>:camo/<key>`, and the match carries its number (protocol 96). In jmod any gun wears any
+game's camos, CoD Online's included when it is installed. The CoD Online edition has its own only,
+Future Warfare none. WaW has no camos of its
 own, only CoD4's menu pictures left in its files, but its guns wear the others'.
 
 - `asset_game/src/weapon_camo.rs`: each game's table (number, key, title, menu picture), and the
@@ -66,6 +67,10 @@ purple). Their copies use a *grey undercoat*, a BC1 copy of the colour map with 
 made at load (`grey_undercoat`).
 
 The picker lists the games first, then that game's camos.
+
+CoD Online's guns load only in its own edition, so jmod reads its 22 patterns
+(`weapon_detail_NN`) straight from the image packs (`cross_camos::codol_looks`). Its gold is left
+out: each gun there has a gold skin of its own shape.
 
 ## Fixed on the way
 

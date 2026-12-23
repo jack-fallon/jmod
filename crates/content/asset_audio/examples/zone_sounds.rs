@@ -1,5 +1,5 @@
 //! Prints a zone's sound aliases as the sound catalog reads them: each
-//! alias's file (loaded or streamed), volume, distances and flags, and the
+//! alias's file (loaded or streamed), volume, distances, flags and falloff curve, and the
 //! loaded sounds' formats. `zone_sounds <zone.ff> [max aliases]`.
 
 fn main() {
@@ -31,7 +31,7 @@ fn main() {
     for sound in catalog.sounds.iter().take(max) {
         for alias in sound.aliases.iter().take(1) {
             println!(
-                "{:<36} file={:?} streamed={:?} vol={:.2}-{:.2} dist={:.0}-{:.0} flags={:#x?} prob={:.2}",
+                "{:<36} file={:?} streamed={:?} vol={:.2}-{:.2} dist={:.0}-{:.0} flags={:x?} prob={:.2} curve={:?}",
                 sound.name,
                 alias.loaded_name,
                 alias.streamed,
@@ -40,8 +40,17 @@ fn main() {
                 alias.dist_min,
                 alias.dist_max,
                 alias.flags,
-                alias.probability
+                alias.probability,
+                alias
+                    .volume_falloff
+                    .as_ref()
+                    .map(|curve| (&curve.name, &curve.knots))
             );
+        }
+    }
+    if std::env::var_os("ZS_CURVES").is_some() {
+        for curve in catalog.curves.values() {
+            println!("curve {} {:?}", curve.name, curve.knots);
         }
     }
     let mut shapes = std::collections::BTreeMap::new();

@@ -121,7 +121,7 @@ fn cg_entity_event_sound(
 ) {
     let event = sound.event.event;
     if event == EntityEventKind::SOUND_ALIAS {
-        play_cs_sound_alias(&sound.event, adopted.as_deref(), &mut play);
+        play_cs_sound_alias(&sound.event, adopted.as_deref(), local.0, &mut play);
         return;
     }
     if event == EntityEventKind::SOUND_ALIAS_AS_MASTER {
@@ -236,6 +236,7 @@ fn cg_entity_event_sound(
 fn play_cs_sound_alias(
     payload: &net::DispatchedEntityEvent,
     adopted: Option<&net::LastAdoptedSnapshot>,
+    local: sim::ClientId,
     play: &mut MessageWriter<crate::AliasCommand>,
 ) {
     let index = u8::try_from(payload.payload.event_parm).unwrap_or(0);
@@ -247,6 +248,13 @@ fn play_cs_sound_alias(
         );
         return;
     };
+    // The match only knows the voice's side; the look is this player's own.
+    let hers = (diag::edition::is_cod_online()
+        && payload.payload.number == local.0 as i32
+        && assets::codol_looks::is_woman(alias.starts_with("ab_")))
+    .then(|| sound_iw4::codol_woman_line(&alias))
+    .flatten();
+    let alias = hers.unwrap_or(alias);
     play.write(crate::AliasCommand::Play(PlayAlias {
         namespace: assets::AssetNamespace::Iw4,
         alias,

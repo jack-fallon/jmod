@@ -83,6 +83,7 @@ impl Plugin for HudPlugin {
                     crate::fps_counter::update,
                     crate::combat_extras::update_damage_numbers,
                     (
+                        crate::font_swap::sync_match_language,
                         crate::font_swap::sync_hud_fonts,
                         crate::button_icons::sync_button_icons,
                         crate::hud_colors::sync_hud_colors,

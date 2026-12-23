@@ -65,7 +65,12 @@ fn resolve_zone(
             .ok()
             .and_then(|z| assets::zone_game_for_path(&z.path))
     });
-    let title = assets::map_load_title(&requested_lc, game);
+    let title = zone_ff
+        .is_ok()
+        .then(|| requested_lc.strip_prefix("codol:"))
+        .flatten()
+        .and_then(assets::codol_text::map_name)
+        .unwrap_or_else(|| assets::map_load_title(&requested_lc, game));
     (zone, zone_ff, common_mp, zone_alias, title)
 }
 
@@ -86,7 +91,7 @@ fn insert_loading_chrome(
     let mode = if assets::minecraft_map::is_minecraft_load(zone) {
         "MINECRAFT".to_owned()
     } else {
-        mode.display_name().to_owned()
+        assets::codol_text::tr(mode.display_name()).to_owned()
     };
     commands.insert_resource(LoadingScreen::new(progress, title, mode));
     if let Ok(path) = zone_ff {

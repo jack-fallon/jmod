@@ -753,11 +753,11 @@ fn widget_label(loc: &LocalizeCatalog, widget: &Widget) -> String {
     }
 
     if !raw.starts_with('@') {
-        return raw.to_owned();
+        return assets::codol_text::shown(raw).into_owned();
     }
     let key = raw.trim_start_matches('@');
     match loc.text(key) {
-        Some(text) => text.to_owned(),
+        Some(text) => assets::codol_text::shown(text).into_owned(),
         None => {
             diag::warn!(Ui, "menu: missing localize key `{key}`");
             String::new()

@@ -702,6 +702,43 @@ button (`KeyBinds::prompt_name`). In the PS3 and Xbox 360 styles they show the
 button the chosen layout gives the action (`pad_glyph`), for grenades too.
 This is shared by all three editions.
 
+## Voices, music and ambience
+
+`CODOL_SOUND_ZONES` (`asset_audio/src/sound_load.rs`) load after MW2's sounds, and 2,585 of CoD
+Online's stand in for MW2's of the same name (`sound_catalog.rs`, `stand_in`): soldiers, announcer,
+music, interface. They are Chinese in both languages: its files hold no English ones.
+Female characters speak with its female lines (`codol_looks::is_woman`). It recorded no mode names,
+so none is announced. Where it has no sound of a name, MW2's plays.
+
+Ambience was far too loud on every map in every edition: see `game/audio/src/ambient.rs`.
+
+## Chinese in a match
+
+`assets/src/codol_text.rs`, on when `codol_language=zh`:
+
+- CoD Online's own string zones (GBK) answer for MW2's string names (`LocalizeCatalog::set_language`).
+- `OWN_TEXTS` holds the Chinese of text jmod writes itself: add a line there for a new English text,
+  and draw it through `tr` or `shown`. `OWN_STRINGS` overrides a string by name.
+- Fonts: MW2's have no Chinese, so `hud/src/font_swap.rs` adds the letters a frame needs from CoD
+  Online's Hei font.
+- Still English: gun names, bot names, console and Sandbox tools, and maps CoD Online never named
+  (Quad, Jardin).
+
+## MW2 pieces left in this edition
+
+Compared by model on 2026-12-23. CoD Online keeps its own copy of MW2's grenades, C4, Claymore,
+throwing knife, killstreak laptop and Stinger, and each model it holds has the same vertex count and
+size as MW2's, so swapping the shapes would change nothing (textures and projectiles were not
+compared). Really MW2's or another game's:
+
+- throwing knife's world model, base hands under a character with none, some reticles, sounds CoD
+  Online has no version of, hide lists of one-piece guns
+- Combat Axe (BO2)
+- bots' callsign card numbers and the layout of the card for whoever earned something
+
+Its files hold weapon records and models for Bouncing Betty, Nova Gas (`tabun_gas_mp`), EMP Grenade
+and Scrambler, and a record for the RC-XD (its models were not found loaded). They are greyed out in the menus until their rules are written.
+
 ## Kill card
 
 `codol_hud::kill_card` draws "You Killed" and "Killed By" from CoD Online's

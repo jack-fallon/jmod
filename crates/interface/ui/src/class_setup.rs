@@ -369,7 +369,7 @@ pub fn picker_games_for(row: ClassEditRow) -> &'static [assets::AssetNamespace] 
     if !diag::edition::is_cod_online() {
         // WaW has no camos of its own.
         return if camos {
-            &[N::Iw4, N::Iw3, N::T5, N::Iw5, N::T6]
+            &[N::Iw4, N::Iw3, N::T5, N::Iw5, N::T6, N::Codol]
         } else {
             picker_games()
         };
@@ -887,7 +887,8 @@ impl ClassLoadoutCatalog {
                     Some(camos) => camos.iter().filter(|camo| camo_is_from(camo, namespace)).count(),
                     None => self.offers_in(row, namespace).count(),
                 };
-                let unavailable = if !self.installed(namespace) {
+                // jmod reads CoD Online's camos without its guns.
+                let unavailable = if count == 0 && !self.installed(namespace) {
                     Some(if !self.loaded {
                         "LOADING WEAPONS..."
                     } else if self.switched_off.contains(&namespace) {

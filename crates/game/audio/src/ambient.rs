@@ -23,6 +23,12 @@ use crate::space::{distance_inches, transform_inches};
 #[derive(Component)]
 pub struct MapAmbient;
 
+/// The map's background loop (`ambientPlay`), with its alias's own volume.
+#[derive(Component)]
+pub(crate) struct AmbientBed {
+    volume: f32,
+}
+
 pub const MAX_ACTIVE_MAP_EMITTERS: usize = 8;
 
 pub const MIN_AUDIBLE_EMITTER_GAIN: f32 = 0.002;
@@ -519,16 +525,19 @@ fn start_map_ambient_prepared(
 ) {
     if let Some(alias) = ambient_alias {
         if let Some(pcm) = pcm_for_map_alias(clips, bank, map_ns, alias) {
+            let volume = map_alias_row(bank, map_ns, alias).map_or(0.0, |row| row.vol_min.max(0.0));
             let handle = looping_assets.add(pcm.into_looping());
             let entity = crate::backend::spawn_loop(
                 commands,
                 handle,
-                Volume::Linear(0.55),
+                Volume::Linear(volume),
                 epoch,
                 AudioScope::Match,
             );
-            commands.entity(entity).insert(MapAmbient);
-            diag::info!(Audio, "audio: ambient loop `{alias}`");
+            commands
+                .entity(entity)
+                .insert((MapAmbient, AmbientBed { volume }));
+            diag::info!(Audio, "audio: ambient loop `{alias}` at {volume:.2}");
         } else {
             gaps.record(alias);
             diag::warn!(
@@ -571,13 +580,7 @@ fn start_map_ambient_prepared(
             handle
         };
         let origin_inches = emitter.origin_inches;
-        let row = bank
-            .sound_in(map_ns, &emitter.soundalias)
-            .or_else(|| {
-                bank.index_unique(&emitter.soundalias)
-                    .and_then(|i| bank.sounds.get(i))
-            })
-            .and_then(|s| s.aliases.first());
+        let row = map_alias_row(bank, map_ns, &emitter.soundalias);
         let (dist_min, dist_max, knots, base_gain) = if let Some(row) = row {
             let knots = row
                 .volume_falloff
@@ -754,6 +757,18 @@ pub fn update_map_emitter_gain(
     }
 }
 
+/// A map alias's first entry: the map's own game first, else the only one of
+/// that name.
+fn map_alias_row<'a>(
+    bank: &'a SoundCatalog,
+    ns: AssetNamespace,
+    alias: &str,
+) -> Option<&'a assets::CapturedAlias> {
+    bank.sound_in(ns, alias)
+        .or_else(|| bank.index_unique(alias).and_then(|i| bank.sounds.get(i)))
+        .and_then(|s| s.aliases.first())
+}
+
 fn pcm_for_map_alias(
     clips: Option<&crate::ClipStore>,
     bank: &SoundCatalog,
@@ -769,19 +784,21 @@ fn pcm_for_map_alias(
     None
 }
 
-/// The map's ambient bed follows the editor's ambience level.
+/// The map's ambient bed follows the editor's ambience level. Placed emitters
+/// (`MapEmitter`) are not beds: `update_map_emitter_gain` sets theirs by
+/// distance.
 pub(crate) fn editor_ambience(
     editor: Option<Res<frame::EditorMode>>,
     settings: Res<frame::GameSettings>,
-    mut beds: Query<&mut AudioSink, With<MapAmbient>>,
+    mut beds: Query<(&mut AudioSink, &AmbientBed)>,
 ) {
     let Some(editor) = editor else { return };
     let level = if editor.active { editor.ambience } else { 1.0 };
     // The master volume too (silence in a muted test window), which the
     // sink's own volume replaces.
     let master = frame::effective_master_volume(&settings);
-    for mut sink in &mut beds {
-        let want = 0.55 * level * master;
+    for (mut sink, bed) in &mut beds {
+        let want = bed.volume * level * master;
         if (sink.volume().to_linear() - want).abs() > 1e-3 {
             sink.set_volume(Volume::Linear(want));
         }

@@ -3898,6 +3898,7 @@ fn class_preview_card(index: usize, slot: &ClassSlotState, tables: CacTables<'_>
                         ))
                     })
                     .chain(camo.map(|camo| format!("{camo} camo")))
+                    .map(|part| assets::codol_text::shown(&part).into_owned())
                     .collect::<Vec<_>>()
                     .join(", "),
             ));

@@ -108,7 +108,7 @@ pub(crate) fn spawn_retail_shell(
                 identity.zone.trim_start_matches("mp_").to_uppercase()
             );
             let codol = diag::edition::is_cod_online()
-                .then(|| assets::level_title(&format!("codol:{}", identity.zone.trim_start_matches("codol:"))))
+                .then(|| assets::codol_text::map_name(&identity.zone))
                 .flatten();
             match_info.map = assets::sandbox::layout::sandbox_map_name(&identity.zone)
                 .map_or_else(|| codol.as_deref().or_else(|| loc.text(&key)).unwrap_or(&identity.zone).to_owned(), |name| {
@@ -139,12 +139,12 @@ pub(crate) fn spawn_retail_shell(
             })
         });
         if let Some(snapshot) = paint.presented.as_deref().and_then(|p| p.snapshot()) {
-            match_info.mode = snapshot.meta.kind.display_name().to_owned();
+            match_info.mode = assets::codol_text::tr(snapshot.meta.kind.display_name()).to_owned();
             match_info.team_mode = snapshot.meta.kind.is_team();
             match_info.sandbox = snapshot.meta.kind == gamemode_iw4::GameModeKind::Sandbox;
             match_info.gun_game = paint.mode.as_deref().is_some_and(|mode| mode.is_gun_game());
             if match_info.gun_game {
-                match_info.mode = "Gun Game".to_owned();
+                match_info.mode = assets::codol_text::tr("Gun Game").to_owned();
             }
             let objective = match snapshot.meta.kind.token() {
                 "dm" => Some("OBJECTIVES_DM"),

@@ -264,6 +264,60 @@ fn picture_of(
     texture
 }
 
+/// CoD Online's camos for the other games' guns, straight from its image
+/// packs: its guns are only loaded in its own edition. Its gold is left out,
+/// as each gun there has a gold skin of its own.
+fn codol_looks() -> Vec<(u8, (AssetNamespace, Look))> {
+    let game = AssetNamespace::Codol;
+    let main = asset_transport::games_root_from_env()
+        .ok()
+        .and_then(|root| {
+            let zone = asset_transport::find_zone_file(&root, "codol:common_mp").ok()?;
+            asset_material::game_main_for_zone(&zone.path).ok()
+        });
+    let Some(main) = main else {
+        return Vec::new();
+    };
+    /// Tiles both ways and filters, as every camo picture's binding does.
+    const TILED: u8 = 0;
+    crate::camos_of(game)
+        .iter()
+        .filter(|camo| camo.key != "gold")
+        .filter_map(|camo| {
+            let name = format!("weapon_detail_{:02}", camo.number);
+            let picture = match asset_material::decode_texture_from_main(&main, &name, TILED) {
+                Ok(picture) => picture?,
+                Err(error) => {
+                    diag::warn!(World, "shared camos: codol {name}: {error}");
+                    return None;
+                }
+            };
+            let size = picture.texture_descriptor.size;
+            let image = AuthoredImage {
+                namespace: game,
+                name: AssetRef::Real(name),
+                map_type: 3,
+                semantic: asset_material::TS_2D,
+                category: 0,
+                use_srgb_reads: false,
+                width: size.width as _,
+                height: size.height as _,
+                depth: 1,
+                level_count: 1,
+                format: 0,
+                payload: Default::default(),
+                decoded: Some(std::sync::Arc::new(picture)),
+                common_owned: false,
+                decoded_variant: None,
+                decoded_by: None,
+                pending_decode: None,
+            };
+            let number = crate::camo_wire(game, camo.number);
+            Some((number, (game, Look::Picture(image))))
+        })
+        .collect()
+}
+
 /// Gives every gun every camo. Call once the guns' own camos are named.
 pub(crate) fn share_camos(
     weapons: &mut crate::WeaponBuild,
@@ -272,7 +326,7 @@ pub(crate) fn share_camos(
     mut catalogs: Catalogs<'_>,
 ) -> String {
     use AssetNamespace as N;
-    // CoD Online keeps to its own camos, and Future Warfare has none.
+    // CoD Online's edition keeps to its own camos, and Future Warfare has none.
     let games: Vec<N> = if diag::edition::is_future_warfare() {
         return "shared camos: none in this edition".into();
     } else if diag::edition::is_cod_online() {
@@ -296,6 +350,9 @@ pub(crate) fn share_camos(
                 looks.insert(number, (game, look));
             }
         }
+    }
+    if !diag::edition::is_cod_online() {
+        looks.extend(codol_looks());
     }
     if looks.is_empty() {
         return "shared camos: none loaded".into();
@@ -393,7 +450,10 @@ pub(crate) fn share_camos(
         vec![N::Codol]
     } else {
         // WaW has guns but no camos.
-        crate::camo_games().chain([N::T4]).collect()
+        crate::camo_games()
+            .filter(|game| *game != N::Codol)
+            .chain([N::T4])
+            .collect()
     };
     let mut report = Vec::new();
     for game in dressed {

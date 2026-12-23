@@ -419,6 +419,7 @@ dependencies = [
  "asset_world",
  "bevy",
  "diag",
+ "encoding_rs",
  "fastfile_iw3",
  "fastfile_iw4",
  "fastfile_iw5",

@@ -992,7 +992,10 @@ fn low_ammo_prompt(paint: &mut Painter, game: &Match, kind: hud_iw4::LowAmmoWarn
         .as_ref()
         .and_then(|input| input.reload_key.as_deref());
     let (text, color) = match (kind, key) {
-        (Kind::Reload, Some(key)) => (format!("Press ^3{key}^7 to reload"), WHITE),
+        (Kind::Reload, Some(key)) => (
+            assets::codol_text::tr("Press ^3&&1^7 to reload").replace("&&1", key),
+            WHITE,
+        ),
         (Kind::Reload, None) => ("Reload".to_owned(), WHITE),
         (Kind::LowAmmo, _) => ("Low ammo".to_owned(), WHITE),
         (Kind::NoAmmo, _) => ("No ammo".to_owned(), ORANGE),

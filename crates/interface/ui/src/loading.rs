@@ -484,10 +484,11 @@ pub(crate) fn update_loading_screen(
                 }
             }
         };
+        let shown_name = assets::codol_text::shown(name);
         set_text(
             &mut text,
             match cell.column {
-                StatusColumn::Name => name,
+                StatusColumn::Name => &*shown_name,
                 StatusColumn::Number => value.map_or("", |metric| metric.number.as_str()),
                 StatusColumn::Unit => value.map_or("", |metric| metric.unit.as_str()),
             },

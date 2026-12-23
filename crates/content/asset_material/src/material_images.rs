@@ -1554,6 +1554,29 @@ pub fn decode_ui_image_from_main(
     }
 }
 
+/// An image of `main`'s packs as a texture for a model, with its mips, drawn
+/// as MW2's linear colour maps are.
+pub fn decode_texture_from_main(
+    main: &Path,
+    image_name: &str,
+    sampler_state: u8,
+) -> Result<Option<Image>, String> {
+    let index = IwdIndex::open(main)?;
+    let Some(mips) = index.decode(crate::AssetRef::bare_name(image_name)) else {
+        return Ok(None);
+    };
+    let mips = mips?;
+    let wrap = WrapRecipe {
+        sampler_state,
+        is_normal: false,
+        alpha_test_color: false,
+        force_linear: false,
+        use_srgb_reads: false,
+    };
+    let data = mips.packed.clone();
+    Ok(Some(wrap_mips(&mips, data, wrap)))
+}
+
 /// The `main/` directories a UI image is looked for in: the games root's
 /// before another title's (whose font atlases share the names), and within
 /// one title an already indexed directory first.

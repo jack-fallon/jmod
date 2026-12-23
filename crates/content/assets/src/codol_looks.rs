@@ -68,6 +68,16 @@ pub fn installed(generation: u64) -> Option<Arc<Installed>> {
         .filter(|installed| installed.generation == generation)
 }
 
+/// Whether this player is dressed as a woman on Axis (`axis`) or Allies.
+pub fn is_woman(axis: bool) -> bool {
+    let Some(worn) = characters::local_looks()[usize::from(axis)] else {
+        return false;
+    };
+    characters::looks()
+        .iter()
+        .any(|(id, look)| *id == worn && look.is_woman())
+}
+
 /// What this player should be wearing: the looks they may show, and the
 /// ones whose arms first person wears on Allies and Axis.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

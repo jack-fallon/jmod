@@ -116,9 +116,17 @@ pub(crate) fn icon_advance(pixel_height: i32) -> i32 {
     icon_size(pixel_height).round() as i32 + 1
 }
 
-/// `text` with every prompt glyph that has no icon spelled out as the
-/// console's button name. Borrows when there is nothing to replace.
+/// `text` in the language matches read in, with every prompt glyph that has
+/// no icon spelled out as the console's button name. Borrows when there is
+/// nothing to replace.
 pub(crate) fn spell_missing(text: &str) -> std::borrow::Cow<'_, str> {
+    match assets::codol_text::shown(text) {
+        std::borrow::Cow::Borrowed(text) => spelled(text),
+        std::borrow::Cow::Owned(text) => spelled(&text).into_owned().into(),
+    }
+}
+
+fn spelled(text: &str) -> std::borrow::Cow<'_, str> {
     let missing = |c: char| prompt_index(c).is_some_and(|index| icon_material(index).is_none());
     if !text.chars().any(missing) {
         return text.into();

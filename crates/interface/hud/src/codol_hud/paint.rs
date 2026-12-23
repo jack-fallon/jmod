@@ -1,7 +1,7 @@
 //! Drawing for CoD Online's HUD: shapes, pictures and its own fonts, placed
 //! on a 2000x1125 layout that keeps its distance to the screen's edges.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
 use assets::AssetNamespace;
@@ -82,11 +82,30 @@ struct Atlas {
     glyphs: HashMap<char, Glyph>,
 }
 
+/// One size's atlases: the face's Latin characters, and the Chinese ones
+/// drawn so far.
+struct Glyphs<'a> {
+    latin: &'a Atlas,
+    wide: Option<&'a Atlas>,
+}
+
+impl Glyphs<'_> {
+    /// A character's glyph and its atlas's material.
+    fn get(&self, c: char) -> Option<(&Glyph, &str)> {
+        [Some(self.latin), self.wide]
+            .into_iter()
+            .flatten()
+            .find_map(|atlas| Some((atlas.glyphs.get(&c)?, atlas.material.as_str())))
+    }
+}
+
 /// CoD Online's faces and their atlases, one per size in use.
 #[derive(Default)]
 pub(crate) struct HudFonts {
     faces: Option<[(FontVec, f32); 3]>,
     atlases: HashMap<(HudFace, u32), Atlas>,
+    /// The Chinese font's, by size.
+    wide: HashMap<u32, Atlas>,
     fade: bool,
 }
 
@@ -109,14 +128,15 @@ impl HudFonts {
         self.faces.is_some()
     }
 
-    /// The atlas whose capitals stand `cap` HUD pixels tall.
+    /// The atlases for `text` whose capitals stand `cap` HUD pixels tall.
     fn atlas(
         &mut self,
         face: HudFace,
         cap: f32,
+        text: &str,
         hud_images: &mut HudImages,
         images: &mut Assets<Image>,
-    ) -> Option<(&Atlas, f32)> {
+    ) -> Option<(Glyphs<'_>, f32)> {
         let size = (cap * OVERSAMPLE).round().clamp(6.0, 200.0) as u32;
         if !self.atlases.contains_key(&(face, size)) {
             if self.atlases.len() >= MAX_ATLASES {
@@ -124,14 +144,57 @@ impl HudFonts {
             }
             let (font, ratio) = &self.faces.as_ref()?[face as usize];
             let material = format!("codol_hud/{face:?}/{size}");
-            let (atlas, image) = rasterize(font, size as f32 / ratio, material);
+            let (atlas, image) = rasterize(font, size as f32 / ratio, material, latin());
             hud_images.insert_runtime(&atlas.material, images.add(image));
             self.atlases.insert((face, size), atlas);
         }
+        if assets::codol_text::chinese() && !text.is_ascii() {
+            self.add_wide(size, text, hud_images, images);
+        }
+        let glyphs = Glyphs {
+            latin: self.atlases.get(&(face, size))?,
+            wide: self.wide.get(&size),
+        };
         // Drawn at the atlas's own size, so its pixels land one to one.
-        self.atlases
-            .get(&(face, size))
-            .map(|atlas| (atlas, 1.0 / OVERSAMPLE))
+        Some((glyphs, 1.0 / OVERSAMPLE))
+    }
+
+    /// Adds the Chinese characters of `text` that `size` does not have yet.
+    fn add_wide(
+        &mut self,
+        size: u32,
+        text: &str,
+        hud_images: &mut HudImages,
+        images: &mut Assets<Image>,
+    ) {
+        let Some(font) = crate::font_swap::chinese_font() else {
+            return;
+        };
+        let had = self.wide.get(&size);
+        let new: BTreeSet<char> = text
+            .chars()
+            .filter(|c| assets::codol_text::is_wide(*c) && font.glyph_id(*c).0 != 0)
+            .filter(|c| had.is_none_or(|atlas| !atlas.glyphs.contains_key(c)))
+            .collect();
+        if new.is_empty() {
+            return;
+        }
+        let all: Vec<char> = had
+            .into_iter()
+            .flat_map(|atlas| atlas.glyphs.keys().copied())
+            .chain(new)
+            .collect();
+        if self.wide.len() >= MAX_ATLASES {
+            self.wide.clear();
+        }
+        let ratio = self
+            .faces
+            .as_ref()
+            .map_or(0.7, |faces| faces[HudFace::Text as usize].1);
+        let material = format!("codol_hud/wide/{size}");
+        let (atlas, image) = rasterize(font, size as f32 / ratio, material, all.into_iter());
+        hud_images.insert_runtime(&atlas.material, images.add(image));
+        self.wide.insert(size, atlas);
     }
 }
 
@@ -145,15 +208,24 @@ fn cap_height(font: &FontVec) -> f32 {
         .max(0.1)
 }
 
-fn rasterize(font: &FontVec, size: f32, material: String) -> (Atlas, Image) {
+/// The characters every face's atlas has.
+fn latin() -> impl Iterator<Item = char> {
+    (0x20u32..0x250)
+        .chain(0x2010..0x2045)
+        .filter_map(char::from_u32)
+}
+
+fn rasterize(
+    font: &FontVec,
+    size: f32,
+    material: String,
+    chars: impl Iterator<Item = char>,
+) -> (Atlas, Image) {
     let scaled = font.as_scaled(PxScale::from(size));
     let mut glyphs = HashMap::new();
     let mut placed = Vec::new();
     let (mut x, mut y, mut row) = (1u32, 1u32, 0u32);
-    for ch in (0x20u32..0x250)
-        .chain(0x2010..0x2045)
-        .filter_map(char::from_u32)
-    {
+    for ch in chars {
         let id = scaled.glyph_id(ch);
         if id.0 == 0 && ch != ' ' {
             continue;
@@ -463,9 +535,9 @@ impl<'a> Painter<'a> {
         let text = &*crate::button_icons::spell_missing(text);
         let unit = self.screen.unit;
         let icon = cap * ICON_SCALE * 1.15;
-        let Some((atlas, scale)) = self
-            .fonts
-            .atlas(face, cap * unit, self.hud_images, self.images)
+        let Some((atlas, scale)) =
+            self.fonts
+                .atlas(face, cap * unit, text, self.hud_images, self.images)
         else {
             return 0.0;
         };
@@ -475,8 +547,8 @@ impl<'a> Painter<'a> {
                 Piece::Icon(_) => icon,
                 Piece::Text { text, .. } => {
                     text.chars()
-                        .filter_map(|c| atlas.glyphs.get(&c))
-                        .map(|glyph| glyph.advance)
+                        .filter_map(|c| atlas.get(c))
+                        .map(|(glyph, _)| glyph.advance)
                         .sum::<f32>()
                         * scale
                         / unit
@@ -522,15 +594,22 @@ impl<'a> Painter<'a> {
         });
         let snap = |v: f32| (v * OVERSAMPLE).round() / OVERSAMPLE;
         let [mut pen, base] = self.px([left, y]).map(snap);
-        let mut glyphs: Vec<([[f32; 2]; 4], [[f32; 2]; 4], bool)> = Vec::new();
+        // Corners, atlas corners, whether it is a key's name, and the atlas.
+        type Drawn = ([[f32; 2]; 4], [[f32; 2]; 4], bool, usize);
+        let mut glyphs: Vec<Drawn> = Vec::new();
         let mut icons = Vec::new();
-        let Some((atlas, scale)) = self
-            .fonts
-            .atlas(face, cap * unit, self.hud_images, self.images)
+        let Some((atlas, scale)) =
+            self.fonts
+                .atlas(face, cap * unit, text, self.hud_images, self.images)
         else {
             return;
         };
-        let material = atlas.material.clone();
+        let materials = [
+            atlas.latin.material.clone(),
+            atlas
+                .wide
+                .map_or_else(String::new, |atlas| atlas.material.clone()),
+        ];
         for piece in pieces(text) {
             match piece {
                 Piece::Icon(index) => {
@@ -540,7 +619,7 @@ impl<'a> Painter<'a> {
                     pen += size * 1.15;
                 }
                 Piece::Text { text, key } => {
-                    for glyph in text.chars().filter_map(|c| atlas.glyphs.get(&c)) {
+                    for (glyph, from) in text.chars().filter_map(|c| atlas.get(c)) {
                         let [gx, gy, w, h] = glyph.rect.map(|v| v * scale);
                         if w > 0.0 {
                             let [s0, t0, s1, t1] = glyph.uv;
@@ -548,6 +627,7 @@ impl<'a> Painter<'a> {
                                 corners(pen + gx, base + gy, w, h),
                                 [[s0, t0], [s1, t0], [s1, t1], [s0, t1]],
                                 key,
+                                usize::from(from != materials[0]),
                             ));
                         }
                         pen += glyph.advance * scale;
@@ -558,19 +638,19 @@ impl<'a> Painter<'a> {
         // The shadow goes under the whole line, so it never crosses a letter.
         let shadow = (cap * unit * 0.07).max(0.75);
         if color[0] + color[1] + color[2] > 0.9 {
-            for &(xy, st, _) in &glyphs {
+            for &(xy, st, _, from) in &glyphs {
                 let xy = xy.map(|[x, y]| [x + shadow, y + shadow]);
                 let dark = [0.0, 0.0, 0.0, color[3] * 0.65];
-                self.push(xy, st, dark, HUD_CHROME_NAMESPACE, &material, clip);
+                self.push(xy, st, dark, HUD_CHROME_NAMESPACE, &materials[from], clip);
             }
         }
-        for (xy, st, key) in glyphs {
+        for (xy, st, key, from) in glyphs {
             let color = if key {
                 [KEY[0], KEY[1], KEY[2], color[3]]
             } else {
                 color
             };
-            self.push(xy, st, color, HUD_CHROME_NAMESPACE, &material, clip);
+            self.push(xy, st, color, HUD_CHROME_NAMESPACE, &materials[from], clip);
         }
         for (index, xy) in icons {
             if let Some(icon) = crate::button_icons::icon_material(index) {

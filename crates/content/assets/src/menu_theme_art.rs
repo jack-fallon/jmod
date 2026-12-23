@@ -164,7 +164,7 @@ pub fn load_camo_art() -> (Vec<ZoneUiImage>, Vec<String>) {
         Ok(root) => root,
         Err(error) => return (images, vec![format!("camo art: {error}")]),
     };
-    for namespace in [N::Iw3, N::Iw5, N::T5, N::T6] {
+    for namespace in [N::Iw3, N::Iw5, N::T5, N::T6, N::Codol] {
         let prefix = namespace.as_str();
         let names: Vec<&str> = crate::camos_of(namespace)
             .iter()

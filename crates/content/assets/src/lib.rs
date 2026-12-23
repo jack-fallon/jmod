@@ -34,6 +34,7 @@ mod createfx {
 mod discover;
 pub mod game_fonts;
 pub mod codol_font;
+pub mod codol_text;
 pub mod codol_characters;
 pub mod codol_presets;
 pub mod codol_looks;
@@ -315,7 +316,7 @@ pub use lighting_iw4::MODEL_LIGHTING_TILE_BYTES;
 pub use loading_screen::{LoadingPreviewSource, LoadingScreen};
 pub use localize::{
     LocalizeCatalog, MP_LOCALIZED_ZONES, decode_localized_text, load_localize_catalog,
-    load_localize_catalog_in_lane, load_localize_catalog_iw5, load_localize_catalog_t5,
+    load_localize_catalog_codol, load_localize_catalog_in_lane, load_localize_catalog_iw5, load_localize_catalog_t5,
     load_mp_localized_strings,
 };
 pub use map_entities::{
