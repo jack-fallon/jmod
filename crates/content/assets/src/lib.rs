@@ -427,6 +427,7 @@ pub use playeranim_parse::{
 pub use plugin::AssetPlugin;
 
 pub use asset_game::{
+    Camo, CamoModels, CamoSwap, NO_CAMO, camo_by_key, camo_by_number, camo_by_reference, camo_number, camos_of,
     AttachmentChoice, AttachmentOption, CodolGunItems, CodolItemTables, CodolPart, CodolSlot,
     ConfigurationRefusal, FamilyKey, FamilySlot, LoadoutRules, codol_part_caption,
     is_codol_item_table, is_codol_part_built,

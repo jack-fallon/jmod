@@ -739,6 +739,12 @@ fn skin_fpv_geometry(
     mut status: ResMut<FpvStatusGap>,
     gaps: Res<RenderPresentationGaps>,
     minecraft: Option<Res<frame::MinecraftUi>>,
+    worn: (
+        Option<Res<net::PresentedSnapshot>>,
+        Option<Res<net::LocalPresentClient>>,
+        Option<Res<assets::PreparedWeapons>>,
+        Res<crate::anim::fpv_prepared::PreparedFpv>,
+    ),
     mut lenses: Query<
         &mut Transform,
         (
@@ -779,8 +785,25 @@ fn skin_fpv_geometry(
             let hands_only = minecraft
                 .as_ref()
                 .is_some_and(|ui| ui.active && ui.empty_hand);
-            if fpv_plan.rig_generation != rig.generation() || fpv_plan.hands_only != hands_only {
-                crate::install_prepared_fpv_plan(&mut fpv_plan, &rig.geometry, handle);
+            let (presented, local, weapons, prepared) = &worn;
+            let camo = (|| {
+                let session = session?;
+                let snapshot = presented.as_deref()?.snapshot()?;
+                let meta = snapshot.meta.for_client(local.as_deref()?.0)?;
+                let weapons = &weapons.as_deref()?.0;
+                Some(super::camo::worn_camo(meta, weapons, session.weapon_id))
+            })()
+            .unwrap_or(0);
+            if fpv_plan.rig_generation != rig.generation()
+                || fpv_plan.hands_only != hands_only
+                || fpv_plan.camo != camo
+            {
+                let exchange = session.and_then(|session| {
+                    let namespace = weapons.as_deref()?.0.namespace_of(session.weapon_id)?;
+                    prepared.table()?.camo(namespace, camo)
+                });
+                crate::install_prepared_fpv_plan(&mut fpv_plan, &rig.geometry, handle, exchange);
+                fpv_plan.camo = camo;
                 if hands_only {
                     fpv_plan.draws.retain(|draw| draw.hands);
                 }

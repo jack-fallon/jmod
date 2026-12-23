@@ -128,6 +128,8 @@ struct OccupiedItem {
     origin: [f32; 3],
     angles: [f32; 3],
     composition: std::sync::Arc<ItemComposition>,
+    /// The weapon and its camo's number.
+    camo: (u32, u8),
     lighting_origin: [f32; 3],
 }
 
@@ -151,6 +153,7 @@ struct ItemPosedOwner {
     angles: [f32; 3],
     name: String,
     model: assets::WorldWeaponIndex,
+    camo: (u32, u8),
     lighting_origin: [f32; 3],
 }
 
@@ -338,6 +341,15 @@ fn occupy_item_scene_ents(
             origin,
             angles,
             composition: std::sync::Arc::clone(composition),
+            camo: (
+                weapon,
+                snapshot
+                    .meta
+                    .item_ammo
+                    .iter()
+                    .find(|row| row.entnum == es.number)
+                    .map_or(0, |row| row.camo),
+            ),
             lighting_origin,
         });
     }
@@ -422,6 +434,7 @@ fn pose_items(
             angles: row.angles,
             name: composition.name.clone(),
             model: composition.model,
+            camo: row.camo,
             lighting_origin: row.lighting_origin,
         });
     }
@@ -430,6 +443,7 @@ fn pose_items(
 fn append_item_draws(
     product: Res<ItemPoseProduct>,
     world_weapons: Option<Res<assets::PreparedWorldWeapons>>,
+    weapons: Option<Res<assets::PreparedWeapons>>,
     atlas: Option<Res<WorldModelLightingAtlas>>,
     atpoint: Res<render_scene::DynAtPointLookup>,
     tess: Option<Res<TessMaterials>>,
@@ -481,10 +495,18 @@ fn append_item_draws(
     }
     for row in &product.owners {
         let posed = &product.assets[row.asset_index];
+        let (weapon, camo) = row.camo;
+        let camo_swap = weapons
+            .as_deref()
+            .and_then(|weapons| weapons.0.camo_swap(weapon, camo));
+        let key = match camo_swap {
+            Some(_) => format!("{}@{camo}", posed.key),
+            None => posed.key.clone(),
+        };
         let asset_index = if let Some(index) = plan
             .assets
             .iter()
-            .position(|asset| asset.model == posed.key)
+            .position(|asset| asset.model == key)
         {
             index
         } else {
@@ -495,6 +517,9 @@ fn append_item_draws(
                     let entry =
                         catalog.get_at(posed.models.get(usize::from(surface.model))?.order())?;
                     let present_name = entry.material_present_name(surface.surface_index)?;
+                    let present_name = camo_swap
+                        .and_then(|swap| swap.get(present_name))
+                        .map_or(present_name, String::as_str);
                     model_materials
                         .material(&tess.catalog, present_name)
                         .cloned()
@@ -509,7 +534,7 @@ fn append_item_draws(
             }
             let index = plan.assets.len();
             plan.assets.push(ItemAssetDraw {
-                model: posed.key.clone(),
+                model: key,
                 surfaces,
             });
             index

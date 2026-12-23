@@ -1508,6 +1508,7 @@ impl SimState {
                     equipment: def.equipment,
                     perks: def.perks,
                     extra_offhand: def.extra_offhand,
+                    camos: def.camos,
                     streaks: def.streaks,
                 };
             }
@@ -3477,6 +3478,7 @@ impl SimState {
                 clip_l: item.clip_l,
                 stock: item.stock,
                 scavenger: i32::from(item.scavenger),
+                camo: item.camo,
             })
             .collect();
         Snapshot {
@@ -3701,6 +3703,7 @@ impl SimState {
                     clip_l: ammo.clip_l,
                     stock: ammo.stock,
                     scavenger: ammo.scavenger != 0,
+                    camo: ammo.camo,
                 }
             })
             .collect();

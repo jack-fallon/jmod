@@ -929,6 +929,7 @@ impl WeaponCatalog {
             }
         }
         self.entries.push(CatalogWeapon {
+            camo_models: Vec::new(),
             attached_models: Default::default(),
             t6_clip_models: Default::default(),
             t6_attachments: Vec::new(),

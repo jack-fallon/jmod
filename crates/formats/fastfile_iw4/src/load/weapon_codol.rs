@@ -162,9 +162,9 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
     s.push(XFILE_BLOCK_VIRTUAL)?;
     let mut found = Streamed {
         weap_def: Some(p.at(DEF)),
-        gun_xmodel_name: None,
+        gun_xmodel_names: [None; 16],
         hand_xmodel_name: None,
-        world_model_name: None,
+        world_model_names: [None; 16],
         projectile_model_name: None,
         rocket_model_name: None,
         sound_names: WeaponSoundNames::default(),
@@ -203,8 +203,8 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
             Field::Asset(AssetType::XModel) => {
                 let model = follow_xmodel_ptr(s, links, slot)?;
                 match place {
-                    Place::Gun => found.gun_xmodel_name = model,
-                    Place::World => found.world_model_name = model,
+                    Place::Gun => found.gun_xmodel_names[0] = model,
+                    Place::World => found.world_model_names[0] = model,
                     Place::Def(0x08) => found.hand_xmodel_name = model,
                     Place::Def(0x420) => found.projectile_model_name = model,
                     _ => {}

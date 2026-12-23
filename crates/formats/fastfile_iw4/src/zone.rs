@@ -954,10 +954,13 @@ pub struct WeaponGeometry {
     pub display_name_at_0x8: Option<Ptr>,
 
     pub gun_xmodel_name: Option<Ptr>,
+    /// The gun model a camo: MW2 keeps 16, the plain one first.
+    pub gun_xmodel_names: [Option<Ptr>; 16],
 
     pub hand_xmodel_name: Option<Ptr>,
 
     pub world_model_name: Option<Ptr>,
+    pub world_model_names: [Option<Ptr>; 16],
 
     pub projectile_model_name: Option<Ptr>,
 

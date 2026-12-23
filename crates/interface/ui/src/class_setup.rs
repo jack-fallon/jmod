@@ -24,7 +24,7 @@ pub(crate) fn option_ready(row: ClassEditRow, option: &str) -> bool {
     if row.killstreak_index().is_some() {
         streak_ready(option)
     } else {
-        !row.is_named() || perk_ready(option)
+        !row.is_named() || row.camo_gun().is_some() || perk_ready(option)
     }
 }
 
@@ -59,13 +59,18 @@ pub enum ClassEditRow {
     ExtraPerk1,
     ExtraPerk2,
     ExtraPerk3,
+    /// What each gun wears, when it can wear a camo.
+    PrimaryCamo,
+    SecondaryCamo,
 }
 
 impl ClassEditRow {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 19] = [
         Self::Primary,
+        Self::PrimaryCamo,
         Self::Secondary,
         Self::SecondPrimary,
+        Self::SecondaryCamo,
         Self::Lethal,
         Self::Tactical,
         Self::Equipment,
@@ -86,7 +91,7 @@ impl ClassEditRow {
     /// deathstreaks only in the Future Warfare edition (MW2's claymore and
     /// C4 are lethals; jmod has no deathstreaks), and what its wildcard adds
     /// or takes away.
-    pub fn shown(slot: Option<&ClassSlotState>) -> Vec<Self> {
+    pub fn shown(slot: Option<&ClassSlotState>, catalog: &ClassLoadoutCatalog) -> Vec<Self> {
         let future_warfare = diag::edition::is_future_warfare();
         Self::ALL
             .into_iter()
@@ -95,6 +100,12 @@ impl ClassEditRow {
             .filter(|row| match slot {
                 Some(slot) => slot.has_row(*row),
                 None => !row.is_wildcards_own(),
+            })
+            // A camo row only for a gun that has camos.
+            .filter(|row| {
+                row.camo_gun().is_none_or(|gun| {
+                    slot.is_some_and(|slot| !catalog.camos(slot.row_value(gun)).is_empty())
+                })
             })
             .collect()
     }
@@ -114,13 +125,25 @@ impl ClassEditRow {
         }
     }
 
+    /// The gun a camo row dresses.
+    pub fn camo_gun(self) -> Option<Self> {
+        match self {
+            Self::PrimaryCamo => Some(Self::Primary),
+            Self::SecondaryCamo => Some(Self::Secondary),
+            _ => None,
+        }
+    }
+
     pub fn is_gun(self) -> bool {
         matches!(self, Self::Primary | Self::Secondary | Self::SecondPrimary)
     }
 
     /// Rows that pick a named item (perks, killstreaks) rather than a weapon.
     pub fn is_named(self) -> bool {
-        self == Self::Wildcard || self.perk_slot().is_some() || self.killstreak_index().is_some()
+        self == Self::Wildcard
+            || self.camo_gun().is_some()
+            || self.perk_slot().is_some()
+            || self.killstreak_index().is_some()
     }
 
     pub fn killstreak_index(self) -> Option<usize> {
@@ -151,6 +174,8 @@ impl ClassEditRow {
             Self::ExtraPerk1 => "Perk 1 Greed",
             Self::ExtraPerk2 => "Perk 2 Greed",
             Self::ExtraPerk3 => "Perk 3 Greed",
+            Self::PrimaryCamo => "Primary Camo",
+            Self::SecondaryCamo => "Secondary Camo",
         }
     }
 
@@ -171,6 +196,8 @@ impl ClassEditRow {
             Self::ExtraPerk1 => "@jmod_codol_perk:wildcard_perk1_greed",
             Self::ExtraPerk2 => "@jmod_codol_perk:wildcard_perk2_greed",
             Self::ExtraPerk3 => "@jmod_codol_perk:wildcard_perk3_greed",
+            Self::PrimaryCamo => "@jmod_primary_camo",
+            Self::SecondaryCamo => "@jmod_secondary_camo",
         }
     }
 
@@ -207,6 +234,8 @@ impl ClassEditRow {
             14 => Self::ExtraPerk1,
             15 => Self::ExtraPerk2,
             16 => Self::ExtraPerk3,
+            17 => Self::PrimaryCamo,
+            18 => Self::SecondaryCamo,
             _ => return None,
         })
     }
@@ -557,6 +586,8 @@ impl ClassLoadoutCatalog {
                 .map(str::to_owned)
                 .collect(),
             ClassEditRow::Equipment => self.equipment.iter().map(|o| o.key.clone()).collect(),
+            // The gun decides these: see `camos`.
+            ClassEditRow::PrimaryCamo | ClassEditRow::SecondaryCamo => Vec::new(),
             ClassEditRow::Killstreak1 | ClassEditRow::Killstreak2 | ClassEditRow::Killstreak3 => {
                 // Future Warfare offers NX1's killstreak table; jmod MW2's
                 // full set and CoD Online its own.
@@ -582,6 +613,23 @@ impl ClassLoadoutCatalog {
         }
     }
 
+    /// What `weapon` can wear, by class reference and without the "none".
+    pub fn camos(&self, weapon: &str) -> Vec<String> {
+        let Some(registry) = self.resolver.0.as_deref() else {
+            return Vec::new();
+        };
+        let Some((family, base)) = assets::FamilyKey::parse(weapon)
+            .and_then(|key| Some((key.namespace, registry.weapon_families().family(&key)?.base?)))
+        else {
+            return Vec::new();
+        };
+        registry
+            .camos_for(base)
+            .into_iter()
+            .map(|camo| camo.reference(family))
+            .collect()
+    }
+
     fn offers(&self, row: ClassEditRow) -> &[frame::CacWeaponOffer] {
         match row {
             ClassEditRow::Primary | ClassEditRow::SecondPrimary => &self.primary,
@@ -599,7 +647,9 @@ impl ClassLoadoutCatalog {
             | ClassEditRow::Wildcard
             | ClassEditRow::ExtraPerk1
             | ClassEditRow::ExtraPerk2
-            | ClassEditRow::ExtraPerk3 => &[],
+            | ClassEditRow::ExtraPerk3
+            | ClassEditRow::PrimaryCamo
+            | ClassEditRow::SecondaryCamo => &[],
         }
     }
 
@@ -899,6 +949,9 @@ pub struct ClassSlotState {
     pub wildcard: String,
     /// The second perk a Greed wildcard gives, or [`NO_PERK`].
     pub extra_perk: String,
+    /// What the primary and the secondary wear (`iw4:camo/desert`), or
+    /// `assets::NO_CAMO`.
+    pub camos: [String; 2],
 
     pub lock_reason: Option<String>,
 }
@@ -953,6 +1006,7 @@ impl ClassSlotState {
             },
             wildcard: NO_PERK.to_owned(),
             extra_perk: NO_PERK.to_owned(),
+            camos: [assets::NO_CAMO; 2].map(str::to_owned),
             lock_reason: None,
         }
     }
@@ -975,6 +1029,8 @@ impl ClassSlotState {
             ClassEditRow::ExtraPerk1 | ClassEditRow::ExtraPerk2 | ClassEditRow::ExtraPerk3 => {
                 &self.extra_perk
             }
+            ClassEditRow::PrimaryCamo => &self.camos[0],
+            ClassEditRow::SecondaryCamo => &self.camos[1],
         }
     }
 
@@ -1039,6 +1095,7 @@ impl ClassSlotState {
             let default = Self::default_for(index);
             self.secondary = default.secondary;
             self.secondary_attachments = default.secondary_attachments;
+            self.camos[1] = default.camos[1].clone();
         }
         for secondary in [false, true] {
             let rules = self.loadout_rules(secondary);
@@ -1064,12 +1121,14 @@ impl ClassSlotState {
                 if self.primary != value {
                     self.primary = value;
                     self.primary_attachments.clear();
+                    self.camos[0] = assets::NO_CAMO.to_owned();
                 }
             }
             ClassEditRow::Secondary | ClassEditRow::SecondPrimary => {
                 if self.secondary != value {
                     self.secondary = value;
                     self.secondary_attachments.clear();
+                    self.camos[1] = assets::NO_CAMO.to_owned();
                 }
             }
             ClassEditRow::Lethal => self.lethal = value,
@@ -1086,6 +1145,8 @@ impl ClassSlotState {
             ClassEditRow::ExtraPerk1 | ClassEditRow::ExtraPerk2 | ClassEditRow::ExtraPerk3 => {
                 self.extra_perk = value;
             }
+            ClassEditRow::PrimaryCamo => self.camos[0] = value,
+            ClassEditRow::SecondaryCamo => self.camos[1] = value,
         }
     }
 }
@@ -1551,6 +1612,11 @@ impl ClassSetupScratch {
         } else {
             catalog.options(row)
         };
+        if let (Some(gun), Some(slot)) = (row.camo_gun(), self.slots.get(self.selected)) {
+            options = std::iter::once(assets::NO_CAMO.to_owned())
+                .chain(catalog.camos(slot.row_value(gun)))
+                .collect();
+        }
         // A class carries each killstreak once: the other two slots' picks
         // are not offered.
         if let (Some(index), Some(slot)) = (row.killstreak_index(), self.slots.get(self.selected)) {
@@ -1676,6 +1742,8 @@ pub(crate) fn edit_row_id(row: ClassEditRow) -> &'static str {
         ClassEditRow::ExtraPerk1 => "class_setup/extra_perk1",
         ClassEditRow::ExtraPerk2 => "class_setup/extra_perk2",
         ClassEditRow::ExtraPerk3 => "class_setup/extra_perk3",
+        ClassEditRow::PrimaryCamo => "class_setup/primary_camo",
+        ClassEditRow::SecondaryCamo => "class_setup/secondary_camo",
     }
 }
 
@@ -2090,7 +2158,9 @@ fn retail_cac_roster(row: ClassEditRow) -> &'static [&'static str] {
         | ClassEditRow::SecondPrimary
         | ClassEditRow::ExtraPerk1
         | ClassEditRow::ExtraPerk2
-        | ClassEditRow::ExtraPerk3 => &[],
+        | ClassEditRow::ExtraPerk3
+        | ClassEditRow::PrimaryCamo
+        | ClassEditRow::SecondaryCamo => &[],
         ClassEditRow::Killstreak1 | ClassEditRow::Killstreak2 | ClassEditRow::Killstreak3 => &[
             "specialty_uav",
             "specialty_care_package",
@@ -2234,7 +2304,7 @@ mod wildcard_tests {
         let catalog = ClassLoadoutCatalog::default();
         let mut scratch = ClassSetupScratch::default();
         let before = scratch.slots[0].clone();
-        let rows = |scratch: &ClassSetupScratch| ClassEditRow::shown(scratch.slots.first());
+        let rows = |scratch: &ClassSetupScratch| ClassEditRow::shown(scratch.slots.first(), &ClassLoadoutCatalog::default());
         assert!(rows(&scratch).contains(&ClassEditRow::Wildcard));
 
         // Overkill: a second primary, never the first one again.

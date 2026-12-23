@@ -29,6 +29,7 @@ pub fn unarmed_class() -> crate::ClassDef {
         equipment: 0,
         perks: [0; 4],
         extra_offhand: crate::ExtraOffhand::None,
+        camos: [0; 2],
         streaks: [gamemode_iw4::killstreaks::NO_STREAK_TAG; 3],
         deathstreak: String::new(),
         locked: false,

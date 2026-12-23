@@ -3361,6 +3361,17 @@ impl<'a> CacTables<'a> {
                 },
             );
         }
+        if key == "jmod_primary_camo" {
+            return Some("PRIMARY CAMO".to_owned());
+        }
+        if key == "jmod_secondary_camo" {
+            return Some("SECONDARY CAMO".to_owned());
+        }
+        if let Some(camo) = key.strip_prefix("jmod_camo:") {
+            return Some(
+                assets::camo_by_reference(camo).map_or("None", |(_, camo)| camo.title).to_owned(),
+            );
+        }
         if key == "jmod_wildcard" {
             return Some("Wildcard".to_owned());
         }
@@ -3400,6 +3411,16 @@ impl<'a> CacTables<'a> {
     }
 
     fn perk(&self, reference: &str) -> Option<assets::CacPerkRow> {
+        let camo = assets::camo_by_reference(reference);
+        if camo.is_some() || reference == assets::NO_CAMO {
+            return Some(assets::CacPerkRow {
+                reference: reference.to_owned(),
+                name_key: format!("@jmod_camo:{reference}"),
+                image: camo.map_or("", |(_, camo)| camo.image).to_owned(),
+                desc_key: String::new(),
+                slot: assets::CacPerkSlot::Perk1,
+            });
+        }
         // jmod's killstreaks: MW2's names, descriptions and icons.
         if !diag::edition::is_future_warfare()
             && (reference == crate::class_setup::NO_STREAK
@@ -3642,12 +3663,12 @@ fn class_setup_from(
         let opened_row = scratch.editing.or(scratch.editing_attachment);
         let visible_rows =
             opened_row.and_then(|row| {
-                ClassEditRow::shown(scratch.slots.get(scratch.selected))
+                ClassEditRow::shown(scratch.slots.get(scratch.selected), catalog)
                     .iter()
                     .position(|r| *r == row)
             });
         widgets.extend(
-            class_edit_rows(scratch, tables)
+            class_edit_rows(scratch, catalog, tables)
                 .into_iter()
                 .filter(|widget| {
                     visible_rows.is_none_or(|n| {
@@ -3695,9 +3716,13 @@ fn class_setup_from(
     }
 }
 
-fn class_edit_rows(scratch: &ClassSetupScratch, tables: CacTables<'_>) -> Vec<Widget> {
+fn class_edit_rows(
+    scratch: &ClassSetupScratch,
+    catalog: &ClassLoadoutCatalog,
+    tables: CacTables<'_>,
+) -> Vec<Widget> {
     let mut widgets = Vec::new();
-    let rows = ClassEditRow::shown(scratch.slots.get(scratch.selected));
+    let rows = ClassEditRow::shown(scratch.slots.get(scratch.selected), catalog);
     let n = rows.len();
     for (index, row) in rows.into_iter().enumerate() {
         widgets.push(list_row(
@@ -3771,7 +3796,7 @@ fn class_preview_card(index: usize, slot: &ClassSlotState, tables: CacTables<'_>
             &slot.name.to_ascii_uppercase(),
         ),
     ];
-    let mut gun = |suffix: &str, y: f32, weapon: &str, attachments: &[String]| {
+    let mut gun = |suffix: &str, y: f32, weapon: &str, attachments: &[String], camo: &str| {
         widgets.push(tinted_panel(
             &id(&format!("{suffix}_bar")),
             412.0,
@@ -3817,7 +3842,8 @@ fn class_preview_card(index: usize, slot: &ClassSlotState, tables: CacTables<'_>
                 &stem,
             ));
         }
-        if !attachments.is_empty() {
+        let camo = (camo != assets::NO_CAMO).then(|| tables.perk_caption(camo));
+        if !attachments.is_empty() || camo.is_some() {
             widgets.push(label(
                 &id(&format!("{suffix}_attachments")),
                 416.0,
@@ -3832,17 +3858,25 @@ fn class_preview_card(index: usize, slot: &ClassSlotState, tables: CacTables<'_>
                             weapon, attachment,
                         ))
                     })
+                    .chain(camo.map(|camo| format!("{camo} camo")))
                     .collect::<Vec<_>>()
                     .join(", "),
             ));
         }
     };
-    gun("primary", 76.0, &slot.primary, &slot.primary_attachments);
+    gun(
+        "primary",
+        76.0,
+        &slot.primary,
+        &slot.primary_attachments,
+        &slot.camos[0],
+    );
     gun(
         "secondary",
         180.0,
         &slot.secondary,
         &slot.secondary_attachments,
+        &slot.camos[1],
     );
 
     let mut icon_row = |suffix: &str, x: f32, y: f32, w: f32, icon: String, caption: String| {
@@ -4195,6 +4229,8 @@ fn popup_preview(
         });
         let (w, h) = if weapon && firearm {
             (200.0, 100.0)
+        } else if assets::camo_by_reference(value).is_some() {
+            (160.0, 80.0)
         } else {
             (64.0, 64.0)
         };
@@ -4341,7 +4377,7 @@ fn class_attachment_picker(
         preview_h: 184.0,
     }
     .placed(
-        ClassEditRow::shown(scratch.slots.get(scratch.selected))
+        ClassEditRow::shown(scratch.slots.get(scratch.selected), catalog)
             .iter()
             .position(|r| *r == row)
             .unwrap_or(0),
@@ -4656,7 +4692,7 @@ fn class_setup_picker(
     tables: CacTables<'_>,
     row: ClassEditRow,
 ) -> Vec<Widget> {
-    let opened_from = ClassEditRow::shown(scratch.slots.get(scratch.selected))
+    let opened_from = ClassEditRow::shown(scratch.slots.get(scratch.selected), catalog)
         .iter()
         .position(|r| *r == row)
         .unwrap_or(0);

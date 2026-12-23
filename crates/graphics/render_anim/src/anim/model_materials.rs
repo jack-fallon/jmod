@@ -10,6 +10,8 @@ type ModelMaterialsOwner = (
     Option<bevy::asset::AssetId<Image>>,
     Option<usize>,
     Option<u64>,
+    // How many materials the camos exchange.
+    usize,
 );
 
 #[derive(Resource, Default)]
@@ -26,11 +28,12 @@ impl PreparedModelMaterials {
     fn owns(&self, owner: &ModelMaterialsOwner) -> bool {
         self.owner
             .as_ref()
-            .is_some_and(|(catalog, atlas, bodies, world)| {
+            .is_some_and(|(catalog, atlas, bodies, world, camos)| {
                 Arc::ptr_eq(catalog, &owner.0)
                     && *atlas == owner.1
                     && *bodies == owner.2
                     && *world == owner.3
+                    && *camos == owner.4
             })
     }
 
@@ -161,6 +164,7 @@ pub fn prepare_model_materials(
     atlas: Option<Res<WorldModelLightingAtlas>>,
     bodies: Option<Res<assets::PreparedBodies>>,
     world_weapons: Option<Res<assets::PreparedWorldWeapons>>,
+    weapons: Option<Res<assets::PreparedWeapons>>,
     scene_models: Option<Res<assets::MapXModelSceneCatalog>>,
     projectiles: Option<Res<assets::PreparedProjectileMeshes>>,
     mut prepared: ResMut<PreparedModelMaterials>,
@@ -175,6 +179,9 @@ pub fn prepare_model_materials(
             .as_ref()
             .map(|bodies| Arc::as_ptr(&bodies.0) as usize),
         world_weapons.as_ref().map(|world| world.0.identity()),
+        weapons.as_ref().map_or(0, |weapons| {
+            weapons.0.camo_swaps().map(|(_, _, swap)| swap.len()).sum()
+        }),
     );
     if prepared.owns(&owner) {
         return;
@@ -228,6 +235,17 @@ pub fn prepare_model_materials(
                 &mut by_name,
                 &mut refused,
             );
+        }
+    }
+    // The camos of the guns admitted above.
+    if let Some(weapons) = &weapons {
+        for (_, _, swap) in weapons.0.camo_swaps() {
+            let worn: Vec<&str> = swap
+                .iter()
+                .filter(|(plain, _)| by_name.contains_key(plain.as_str()))
+                .map(|(_, worn)| worn.as_str())
+                .collect();
+            admit_names(worn, &atlas, &tess.catalog, &mut by_name, &mut refused);
         }
     }
     let mut by_authored = HashMap::new();

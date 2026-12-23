@@ -450,6 +450,9 @@ pub(crate) fn encode_action(out: &mut WireWriter, action: &ClientAction) {
                 out.put_u32(perk);
             }
             out.put_u8(class.extra_offhand as u8);
+            for camo in class.camos {
+                out.put_u8(camo);
+            }
             for streak in class.streaks {
                 out.put_u8(streak);
             }
@@ -696,6 +699,7 @@ pub(crate) fn decode_action(input: &mut WireReader<'_>) -> Result<ClientAction, 
                 *perk = input.get_u32()?;
             }
             class.extra_offhand = get_extra_offhand(input)?;
+            class.camos = [input.get_u8()?, input.get_u8()?];
             for streak in class.streaks.iter_mut() {
                 *streak = input.get_u8()?;
             }
@@ -1703,6 +1707,12 @@ fn encode_client_meta(out: &mut WireWriter, meta: &ClientSnapshotMeta) {
         out.put_i32(*clip);
         out.put_i32(*stock);
     }
+    debug_assert!(meta.weapon_camos.len() <= u8::MAX as usize);
+    out.put_u8(meta.weapon_camos.len() as u8);
+    for (weapon, camo) in &meta.weapon_camos {
+        out.put_u32(*weapon);
+        out.put_u8(*camo);
+    }
     debug_assert!(meta.taped_mag_spent.len() <= u8::MAX as usize);
     out.put_u8(meta.taped_mag_spent.len() as u8);
     for weapon in &meta.taped_mag_spent {
@@ -1848,6 +1858,11 @@ fn decode_client_meta(input: &mut WireReader<'_>) -> Result<ClientSnapshotMeta, 
         let stock = input.get_i32()?;
         ammo_by_weapon.push((weapon, clip, stock));
     }
+    let camo_rows = input.get_u8()? as usize;
+    let mut weapon_camos = Vec::with_capacity(camo_rows);
+    for _ in 0..camo_rows {
+        weapon_camos.push((input.get_u32()?, input.get_u8()?));
+    }
     let spent_rows = input.get_u8()? as usize;
     let mut taped_mag_spent = Vec::with_capacity(spent_rows);
     for _ in 0..spent_rows {
@@ -1935,6 +1950,7 @@ fn decode_client_meta(input: &mut WireReader<'_>) -> Result<ClientSnapshotMeta, 
         remote_missile,
         location_select,
         ammo_by_weapon,
+        weapon_camos,
         taped_mag_spent,
         ammo_recharge,
         weapon_shot_count,
@@ -2089,6 +2105,9 @@ fn encode_loadout(out: &mut WireWriter, loadout: &LoadoutSpec) {
         out.put_u32(p);
     }
     out.put_u8(loadout.extra_offhand as u8);
+    for camo in loadout.camos {
+        out.put_u8(camo);
+    }
     for s in loadout.streaks {
         out.put_u8(s);
     }
@@ -2119,6 +2138,7 @@ fn decode_loadout(input: &mut WireReader<'_>) -> Result<LoadoutSpec, WireError> 
         *slot = input.get_u32()?;
     }
     let extra_offhand = get_extra_offhand(input)?;
+    let camos = [input.get_u8()?, input.get_u8()?];
     let mut streaks = [0u8; 3];
     for slot in &mut streaks {
         *slot = input.get_u8()?;
@@ -2135,6 +2155,7 @@ fn decode_loadout(input: &mut WireReader<'_>) -> Result<LoadoutSpec, WireError> 
         equipment,
         perks,
         extra_offhand,
+        camos,
         streaks,
     })
 }
@@ -2895,6 +2916,7 @@ fn encode_item_ammo(out: &mut WireWriter, rows: &[DroppedItemAmmo]) {
         out.put_i32(row.clip_l);
         out.put_i32(row.stock);
         out.put_i32(row.scavenger);
+        out.put_u8(row.camo);
     }
 }
 
@@ -2908,6 +2930,7 @@ fn decode_item_ammo(input: &mut WireReader<'_>) -> Result<Vec<DroppedItemAmmo>, 
             clip_l: input.get_i32()?,
             stock: input.get_i32()?,
             scavenger: input.get_i32()?,
+            camo: input.get_u8()?,
         });
     }
     Ok(rows)
@@ -3687,6 +3710,7 @@ mod own_class_tests {
             perks: [12, 13, 14, 15],
             extra_offhand: sim::ExtraOffhand::Tactical,
             streaks: [1, 2, 3],
+            camos: [6, 30],
         };
         let action = ClientAction::SelectOwnClass {
             request_id: 77,

@@ -529,6 +529,9 @@ pub struct CatalogWeapon {
 
     pub world_model: Option<String>,
 
+    /// The gun's models in each camo it lists (MW2).
+    pub camo_models: Vec<crate::CamoModels>,
+
     pub projectile_model: Option<String>,
 
     pub rocket_model: Option<String>,
@@ -1203,6 +1206,7 @@ impl CatalogWeapon {
         ads_move_speed_scale: f32,
     ) -> Self {
         Self {
+            camo_models: Vec::new(),
             namespace: crate::AssetNamespace::Iw4,
             name: name.into(),
             alternate_weapon: None,
@@ -1450,6 +1454,19 @@ impl WeaponCatalog {
             .and_then(|ptr| stream.cstr(ptr).ok())
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
+        let camo_model = |ptr: Option<Ptr>| {
+            ptr.and_then(|ptr| stream.cstr(ptr).ok())
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        let camo_models = (1..geometry.gun_xmodel_names.len())
+            .map(|camo| crate::CamoModels {
+                number: camo as u8,
+                view: camo_model(geometry.gun_xmodel_names[camo]),
+                world: camo_model(geometry.world_model_names[camo]),
+            })
+            .filter(|camo| camo.view.is_some() || camo.world.is_some())
+            .collect();
         let projectile_model = geometry
             .projectile_model_name
             .and_then(|ptr| stream.cstr(ptr).ok())
@@ -1545,6 +1562,7 @@ impl WeaponCatalog {
             projectile_fx: WeaponProjectileFx::default(),
             gun_xmodel,
             hand_xmodel,
+            camo_models,
             world_model,
             projectile_model,
             rocket_model,
@@ -2279,6 +2297,7 @@ impl WeaponCatalog {
         let leftover_anim_overrides = leftover_iw5_anim_overrides(stream, &geometry);
         apply_leftover_default_anim_overrides(&mut sz_xanims, &leftover_anim_overrides);
         self.entries.push(CatalogWeapon {
+            camo_models: Vec::new(),
             namespace: self.capture_ns,
             alternate_weapon: geometry
                 .alternate_weapon_name
@@ -2411,6 +2430,7 @@ impl WeaponCatalog {
             .map(|arr| read_sz_xanims_t5(stream, arr))
             .unwrap_or([const { None }; WEAPON_ANIM_SLOTS]);
         self.entries.push(CatalogWeapon {
+            camo_models: Vec::new(),
             namespace: self.capture_ns,
             alternate_weapon: geometry
                 .alternate_weapon_name
@@ -2542,6 +2562,7 @@ impl WeaponCatalog {
             return;
         }
         self.entries.push(CatalogWeapon {
+            camo_models: Vec::new(),
             namespace: self.capture_ns,
             name: name.to_owned(),
             alternate_weapon: weapon
@@ -6146,6 +6167,7 @@ struct WeaponRow {
     fpv_assemblies: [Option<Result<crate::FpvSideAssemblies, String>>; 2],
 
     world_model: Option<String>,
+    camo_models: Vec<crate::CamoModels>,
 
     world_model_edge: AssetEdge<WorldWeaponSpace>,
 
@@ -6267,6 +6289,7 @@ impl Default for WeaponRow {
             fpv_mount_plan: None,
             fpv_assemblies: [None, None],
             world_model: None,
+            camo_models: Vec::new(),
             world_model_edge: AssetEdge::Absent,
             attachment_world_model_edges: Vec::new(),
             attachment_world_mounts: Vec::new(),
@@ -6353,6 +6376,8 @@ pub struct WeaponRegistry {
     item_groups: HashMap<(crate::AssetNamespace, String), String>,
 
     families: crate::WeaponFamilies,
+
+    camos: Arc<crate::weapon_camo::CamoTable>,
 
     alternate_fpv: HashMap<(u32, u32), [Option<Result<crate::FpvSideAssemblies, String>>; 2]>,
     fpv_clip_tracks: Arc<crate::FpvClipTracks>,
@@ -6988,6 +7013,35 @@ impl WeaponRegistry {
         let census = build.resolve_fpv_assemblies(fpv, xanims);
         *self = build.registry;
         census
+    }
+}
+
+impl WeaponRegistry {
+    /// The camos a gun can wear, in menu order.
+    pub fn camos_for(&self, weapon: u32) -> Vec<&'static crate::Camo> {
+        let Some(row) = self.rows.get(weapon as usize) else {
+            return Vec::new();
+        };
+        let given = self.camos.numbers_for(row.namespace, &row.name);
+        crate::camos_of(row.namespace)
+            .iter()
+            .filter(|camo| {
+                given.contains(&camo.number)
+                    || row.camo_models.iter().any(|models| models.number == camo.number)
+            })
+            .collect()
+    }
+
+    /// What camo `number` swaps on `weapon`'s models.
+    pub fn camo_swap(&self, weapon: u32, number: u8) -> Option<&crate::CamoSwap> {
+        if number == 0 {
+            return None;
+        }
+        self.camos.swap(self.rows.get(weapon as usize)?.namespace, number)
+    }
+
+    pub fn camo_swaps(&self) -> impl Iterator<Item = (crate::AssetNamespace, u8, &crate::CamoSwap)> {
+        self.camos.all()
     }
 }
 
@@ -8522,6 +8576,10 @@ impl WeaponBuild {
             .filter_map(|row| row.hand_xmodel.as_deref())
             .find(|name| fpv_model_edge(Some(name), crate::AssetNamespace::T5.content(), fpv).is_bound())
             .map(str::to_owned);
+        self.pair_camo_models(|namespace, name| {
+            let at = fpv_model_edge(Some(name), namespace, fpv).bound_index()?;
+            Some(fpv.get_at(at)?.material_keys.as_slice())
+        }, |camo| camo.view.as_deref(), |row| row.gun_xmodel.as_deref());
         for row in &mut self.registry.rows {
             row.gun_xmodel_edge =
                 fpv_model_edge(row.gun_xmodel.as_deref(), row.namespace.content(), fpv);
@@ -8909,7 +8967,92 @@ impl WeaponBuild {
         census
     }
 
+    /// Reads what each camo swaps from the guns' camo copies (`copy`) and
+    /// their plain models (`plain`).
+    fn pair_camo_models<'a>(
+        &mut self,
+        keys: impl Fn(crate::AssetNamespace, &str) -> Option<&'a [Option<crate::MaterialKey>]>,
+        copy: impl Fn(&crate::CamoModels) -> Option<&str>,
+        plain: impl Fn(&WeaponRow) -> Option<&str>,
+    ) {
+        let table = Arc::make_mut(&mut self.registry.camos);
+        for row in self.registry.rows.iter().filter(|row| !row.camo_models.is_empty()) {
+            let namespace = row.namespace.content();
+            let Some(plain) = plain(row).and_then(|name| keys(namespace, name)) else {
+                continue;
+            };
+            for camo in &row.camo_models {
+                if let Some(worn) = copy(camo).and_then(|name| keys(namespace, name)) {
+                    table.pair(row.namespace, camo.number, plain, worn);
+                }
+            }
+        }
+    }
+
+    /// CoD Online's camos: `materials` are its material names, and
+    /// `gun_materials` those of a first-person model. A gun gets the camos
+    /// its body has materials for. Returns (materials, guns).
+    pub fn add_codol_camos(
+        &mut self,
+        materials: &HashSet<&str>,
+        gun_materials: impl Fn(&str) -> Vec<String>,
+    ) -> (usize, usize) {
+        use crate::weapon_camo::codol_camo_material;
+        let codol = crate::AssetNamespace::Codol;
+        let table = Arc::make_mut(&mut self.registry.camos);
+        let mut pairs = 0;
+        for camo in crate::camos_of(codol) {
+            for plain in materials {
+                if let Some(worn) = codol_camo_material(plain, camo.number)
+                    && materials.contains(worn.as_str())
+                {
+                    table.add(codol, camo.number, plain, &worn);
+                    pairs += 1;
+                }
+            }
+        }
+        let mut guns = 0;
+        for row in self.registry.rows.iter().filter(|row| row.namespace == codol) {
+            let Some(model) = row.gun_xmodel.as_deref() else {
+                continue;
+            };
+            let worn = gun_materials(model);
+            let mut offered = false;
+            for camo in crate::camos_of(codol) {
+                if worn.iter().any(|plain| {
+                    codol_camo_material(plain, camo.number)
+                        .is_some_and(|name| materials.contains(name.as_str()))
+                }) {
+                    table.offer(codol, &row.name, camo.number);
+                    offered = true;
+                }
+            }
+            guns += usize::from(offered);
+        }
+        (pairs, guns)
+    }
+
+    /// Gives `gun` (its base name) a camo its own record does not list.
+    pub fn offer_camo(&mut self, namespace: crate::AssetNamespace, gun: &str, number: u8) {
+        Arc::make_mut(&mut self.registry.camos).offer(namespace, gun, number);
+    }
+
+    /// Camo `number` puts the material `worn` in place of `plain`.
+    pub fn add_camo_material(
+        &mut self,
+        namespace: crate::AssetNamespace,
+        number: u8,
+        plain: &str,
+        worn: &str,
+    ) {
+        Arc::make_mut(&mut self.registry.camos).add(namespace, number, plain, worn);
+    }
+
     pub fn resolve_world_model_edges(&mut self, catalog: &crate::WorldWeaponCatalog) {
+        self.pair_camo_models(|namespace, name| {
+            let at = world_model_edge(Some(name), namespace, catalog).bound_index()?;
+            Some(catalog.get_at(at)?.material_keys.as_slice())
+        }, |camo| camo.world.as_deref(), |row| row.world_model.as_deref());
         self.registry.world_catalog_identity = catalog.identity();
         for row in &mut self.registry.rows {
             row.world_model_edge =
@@ -9148,6 +9291,9 @@ impl WeaponBuild {
                     if existing.hand_xmodel.is_none() {
                         existing.hand_xmodel = entry.hand_xmodel;
                     }
+                    if existing.camo_models.is_empty() {
+                        existing.camo_models = entry.camo_models;
+                    }
                     if existing.world_model.is_none() {
                         existing.world_model = entry.world_model;
                     }
@@ -9263,6 +9409,7 @@ impl WeaponBuild {
                 fpv_mount_plan: None,
                 fpv_assemblies: [None, None],
                 world_model: entry.world_model,
+                camo_models: entry.camo_models,
                 world_model_edge: AssetEdge::Absent,
                 attachment_world_model_edges: Vec::new(),
                 attachment_world_mounts: Vec::new(),
@@ -9325,6 +9472,7 @@ impl WeaponBuild {
             });
         }
         let mut registry = WeaponRegistry {
+            camos: Arc::default(),
             rows,
             world_catalog_identity: 0,
             iw5_attachments,

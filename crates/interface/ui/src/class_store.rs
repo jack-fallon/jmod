@@ -77,6 +77,7 @@ impl From<&ClassSlotState> for HostClassSlot {
             perks: [slot.perk1.clone(), slot.perk2.clone(), slot.perk3.clone()],
             wildcard: slot.wildcard.clone(),
             extra_perk: slot.extra_perk.clone(),
+            camos: slot.camos.clone(),
             // jmod has no deathstreaks; Future Warfare keeps NX1's.
             deathstreak: if diag::edition::is_future_warfare() {
                 slot.deathstreak.clone()
@@ -190,8 +191,13 @@ fn encode_slots(slots: &[ClassSlotState]) -> String {
         ];
         // Only a class with a wildcard says so: builds from before them can
         // still read the rest.
-        if slot.wildcard != crate::class_setup::NO_PERK {
+        let camo = slot.camos.iter().any(|camo| camo != assets::NO_CAMO);
+        if camo || slot.wildcard != crate::class_setup::NO_PERK {
             fields.extend([clean_field(&slot.wildcard), clean_field(&slot.extra_perk)]);
+        }
+        // Likewise its camos, after the wildcard's two.
+        if camo {
+            fields.extend(slot.camos.iter().map(|camo| clean_field(camo)));
         }
         out.push_str(&fields.join("\t"));
         out.push('\n');
@@ -257,6 +263,10 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
         if fields.len() == 15 {
             fields.extend([crate::class_setup::NO_PERK; 2]);
         }
+        // ... or without camos.
+        if fields.len() == 17 {
+            fields.extend([assets::NO_CAMO; 2]);
+        }
         let [
             name,
             primary,
@@ -275,6 +285,8 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
             streak3,
             wildcard,
             extra_perk,
+            camo1,
+            camo2,
         ] = fields.as_slice()
         else {
             return None;
@@ -299,6 +311,14 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
         } else {
             ((*secondary).to_owned(), kept_attachments(secondary, secondary_attachments))
         };
+        // A camo of another game than the gun's goes.
+        let camos = [(&primary, camo1), (&secondary, camo2)].map(|(gun, camo)| {
+            if assets::camo_number(gun, camo) != 0 {
+                (*camo).to_owned()
+            } else {
+                assets::NO_CAMO.to_owned()
+            }
+        });
         // CoD Online's classes from before it had its own perks.
         let [perk1, perk2, perk3] = codol_perks([perk1, perk2, perk3], &default)
             .unwrap_or_else(|| [perk1, perk2, perk3].map(|perk| (*perk).to_owned()));
@@ -342,6 +362,7 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
             }),
             wildcard: (*wildcard).to_owned(),
             extra_perk: (*extra_perk).to_owned(),
+            camos,
             lock_reason: None,
         });
     }
@@ -576,9 +597,13 @@ mod wildcard_file_tests {
         assert!(old.lines().skip(1).all(|line| line.split('\t').count() == 15));
         slots[1].wildcard = "wildcard_perk1_greed".to_owned();
         slots[1].extra_perk = "specialty_scavenger".to_owned();
+        slots[2].primary = "iw4:weapon/m4_mp".to_owned();
+        slots[2].camos[0] = "iw4:camo/desert".to_owned();
         let (read, _) = decode_slots(&encode_slots(&slots)).unwrap();
         assert_eq!(read[1].wildcard, "wildcard_perk1_greed");
         assert_eq!(read[1].extra_perk, "specialty_scavenger");
+        assert_eq!(read[2].camos, ["iw4:camo/desert", assets::NO_CAMO]);
+        assert_eq!(read[1].camos, [assets::NO_CAMO; 2]);
         assert_eq!(read[0].wildcard, crate::class_setup::NO_PERK);
     }
 }

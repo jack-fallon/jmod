@@ -31,6 +31,7 @@ mod penetration;
 mod tracer_catalog;
 mod weapon_anim_dispatch;
 mod weapon_animations;
+mod weapon_camo;
 mod weapon_catalog;
 mod weapon_families;
 mod team_t6;
@@ -62,6 +63,7 @@ pub use penetration::*;
 pub use tracer_catalog::*;
 pub use weapon_anim_dispatch::*;
 pub use weapon_animations::*;
+pub use weapon_camo::{Camo, CamoModels, CamoSwap, camo_by_key, camo_by_number, camo_by_reference, camo_number, camos_of, NO_CAMO};
 pub use weapon_catalog::*;
 pub use weapon_families::*;
 

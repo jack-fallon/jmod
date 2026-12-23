@@ -78,7 +78,11 @@ fn codol_card_art() -> Vec<String> {
     let cards = CODOL_CARDS.iter().map(|name| format!("pcb_{name}_item_icon"));
     let emblems = CODOL_EMBLEMS.iter().map(|name| format!("pci_{name}_item_icon"));
     let ranks = CODOL_RANKS.iter().map(|name| format!("cardicon_rank_{name}"));
-    cards.chain(emblems).chain(ranks).collect()
+    // The camo picker's pictures, too.
+    let camos = crate::camos_of(asset_core::AssetNamespace::Codol)
+        .iter()
+        .filter_map(|camo| camo.image.strip_prefix("theme_ui/codol/").map(str::to_owned));
+    cards.chain(emblems).chain(ranks).chain(camos).collect()
 }
 
 /// The images each game's theme draws, by IWD image name.

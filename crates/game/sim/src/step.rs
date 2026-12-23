@@ -1917,6 +1917,9 @@ fn apply_configuration_change(
     meta.set_ammo(to, next_clip0, next_stock);
     meta.set_quick_reload_ready(from, true);
     meta.set_quick_reload_ready(to, quick_reload_ready);
+    let camo = meta.camo_of(from);
+    meta.set_camo(from, 0);
+    meta.set_camo(to, camo);
     meta.mirror_held_ammo(to);
     meta.weapon_shot_count = 0;
     meta.burst_latch = false;
@@ -2106,6 +2109,7 @@ fn apply_give_weapon(
     let meta = world.client_meta_mut(id);
     if replaced {
         meta.ammo_by_weapon.retain(|row| row.0 != outgoing);
+        meta.set_camo(outgoing, 0);
         meta.set_quick_reload_ready(outgoing, true);
     }
     meta.set_ammo(weapon, clip, stock);
@@ -2327,6 +2331,7 @@ fn apply_class_def(
         equipment: def.equipment,
         perks: def.perks,
         extra_offhand: def.extra_offhand,
+        camos: def.camos,
         streaks: def.streaks,
     };
 
@@ -2906,6 +2911,8 @@ fn resolve_pending_spawns(world: &mut FrameWorld, tick: Tick) {
             meta.item_use_entity = None;
             meta.clear_ammo_inventory();
             meta.set_ammo(loadout.primary, clip, stock);
+            meta.set_camo(loadout.primary, loadout.camos[0]);
+            meta.set_camo(loadout.secondary, loadout.camos[1]);
             if loadout.secondary != 0 {
                 let sec = weapon_iw4::spawn_weapon_hand(loadout.secondary, &secondary_facts);
                 let sec_stock = if extra_ammo

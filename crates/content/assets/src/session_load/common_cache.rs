@@ -985,6 +985,46 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     ));
     let pap = apply_pap_camo(&mut weapons, &mut fpv_meshes, &mut world_weapons, &mut material_seed);
     common_report.push(format!("pack-a-punch camo: {pap}"));
+    if diag::edition::is_cod_online() {
+        let codol = crate::AssetNamespace::Codol;
+        // A gold gun's colour map is near black: all its gold is in the
+        // specular map, which shows too faintly on its own, so that map
+        // doubles as the colour.
+        for material in &mut sp_extra_materials.materials {
+            if material.namespace != codol || !material.name.as_str().ends_with("_gld") {
+                continue;
+            }
+            let shine = material
+                .textures
+                .iter()
+                .find(|t| t.semantic == asset_material::TS_SPECULAR_MAP)
+                .and_then(|t| t.image);
+            if shine.is_some() {
+                for texture in &mut material.textures {
+                    if texture.semantic == asset_material::TS_COLOR_MAP {
+                        texture.image = shine;
+                    }
+                }
+            }
+        }
+        let names: std::collections::HashSet<&str> = sp_extra_materials
+            .materials
+            .iter()
+            .filter(|material| material.namespace == codol)
+            .map(|material| material.name.as_str())
+            .collect();
+        let (pairs, guns) = weapons.add_codol_camos(&names, |model| {
+            fpv_meshes
+                .get(codol, model)
+                .into_iter()
+                .flat_map(|entry| entry.material_keys.iter().flatten())
+                .map(|key| key.name.clone())
+                .collect()
+        });
+        common_report.push(format!(
+            "CoD Online camos: {pairs} materials, {guns} guns and configurations"
+        ));
+    }
     weapons.resolve_fpv_mesh_edges(&fpv_meshes);
     weapons.resolve_fpv_hands(&fpv_meshes, &crate::BodyMeshCatalog::default());
     weapons.resolve_world_model_edges(&world_weapons);

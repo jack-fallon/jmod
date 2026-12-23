@@ -44,6 +44,8 @@ pub struct ClassRow {
     pub wildcard: String,
     /// The second perk a Greed wildcard gives.
     pub extra_perk: String,
+    /// What the primary and the secondary wear.
+    pub camos: [String; 2],
     pub deathstreak: String,
 }
 
@@ -362,6 +364,8 @@ pub fn project_class(
         row.weapons[3].as_str(),
     ];
     let mut def = sim::ClassDef::primary_secondary(sim::ClassId(class_id), 1, ids[0], ids[1]);
+    def.camos =
+        std::array::from_fn(|gun| assets::camo_number(&row.weapons[gun], &row.camos[gun]));
     def.lethal = ids[2];
     def.tactical = ids[3];
     def.extra_offhand = match row.wildcard.as_str() {
@@ -2534,6 +2538,7 @@ pub(crate) fn bootstrap_class_rows(host: Option<&HostClassLoadouts>) -> Vec<Clas
             perks: slot.perks.clone(),
             wildcard: slot.wildcard.clone(),
             extra_perk: slot.extra_perk.clone(),
+            camos: slot.camos.clone(),
             deathstreak: slot.deathstreak.clone(),
         })
         .collect()

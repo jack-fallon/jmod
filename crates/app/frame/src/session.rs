@@ -360,6 +360,9 @@ pub struct HostClassSlot {
     /// The wildcard (`wildcard_*`), or none, and the second perk a Greed gives.
     pub wildcard: String,
     pub extra_perk: String,
+    /// The camos of the primary and the secondary (`assets::Camo::key`), empty
+    /// for none.
+    pub camos: [String; 2],
     /// Killstreak table references; empty slots run the default set.
     pub killstreaks: [String; 3],
 
@@ -382,6 +385,7 @@ impl Default for HostClassLoadouts {
                     killstreaks: Default::default(),
                     wildcard: String::new(),
                     extra_perk: String::new(),
+                    camos: Default::default(),
                     perks: [
                         "specialty_fastreload".into(),
                         "specialty_bulletdamage".into(),
@@ -402,6 +406,7 @@ impl Default for HostClassLoadouts {
 
                     wildcard: String::new(),
                     extra_perk: String::new(),
+                    camos: Default::default(),
                     perks: [
                         "specialty_marathon".into(),
                         "specialty_lightweight".into(),
@@ -422,6 +427,7 @@ impl Default for HostClassLoadouts {
 
                     wildcard: String::new(),
                     extra_perk: String::new(),
+                    camos: Default::default(),
                     perks: [
                         "specialty_scavenger".into(),
                         "specialty_explosivedamage".into(),
@@ -442,6 +448,7 @@ impl Default for HostClassLoadouts {
                     killstreaks: Default::default(),
                     wildcard: String::new(),
                     extra_perk: String::new(),
+                    camos: Default::default(),
                     perks: [
                         "specialty_bling".into(),
                         "specialty_coldblooded".into(),
@@ -462,6 +469,7 @@ impl Default for HostClassLoadouts {
 
                     wildcard: String::new(),
                     extra_perk: String::new(),
+                    camos: Default::default(),
                     perks: [
                         "specialty_scavenger".into(),
                         "specialty_bulletdamage".into(),

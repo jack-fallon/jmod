@@ -140,6 +140,9 @@ pub struct LoadoutSpec {
 
     pub perks: ClassPerks,
     pub extra_offhand: ExtraOffhand,
+    /// The camos of the primary and the secondary, 0 for none
+    /// (`assets::Camo::number`, in the gun's own game).
+    pub camos: [u8; 2],
 
     /// Picked killstreaks as wire tags (`killstreaks::NO_STREAK_TAG` empty).
     pub streaks: [u8; 3],
@@ -447,6 +450,9 @@ pub struct ClientSnapshotMeta {
 
     pub ammo_by_weapon: Vec<(u32, i32, i32)>,
 
+    /// The camo of each gun carried that wears one.
+    pub weapon_camos: Vec<(u32, u8)>,
+
     pub taped_mag_spent: Vec<u32>,
     pub ammo_recharge: Vec<(u32, weapon_iw4::AmmoRechargeState)>,
 
@@ -702,6 +708,7 @@ pub struct DroppedItemAmmo {
     pub clip_l: i32,
     pub stock: i32,
     pub scavenger: i32,
+    pub camo: u8,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -786,6 +793,8 @@ pub struct ClientMatchState {
     pub(crate) ammo_stock: i32,
 
     pub(crate) ammo_by_weapon: Vec<(u32, i32, i32)>,
+
+    pub(crate) weapon_camos: Vec<(u32, u8)>,
 
     pub(crate) taped_mag_spent: Vec<u32>,
     pub(crate) ammo_recharge: Vec<(u32, weapon_iw4::AmmoRechargeState)>,
@@ -896,6 +905,16 @@ pub struct ClientMatchState {
     pub(crate) player_card_nameplate: u32,
 }
 
+impl ClientSnapshotMeta {
+    /// What `weapon` wears in this player's hands, 0 for nothing.
+    pub fn camo_of(&self, weapon: u32) -> u8 {
+        self.weapon_camos
+            .iter()
+            .find(|(w, _)| *w == weapon)
+            .map_or(0, |(_, camo)| *camo)
+    }
+}
+
 impl ClientMatchState {
     /// Who has damaged this player this life, with the level time of their
     /// first hit.
@@ -927,6 +946,20 @@ impl ClientMatchState {
         self.ammo_by_weapon.push((weapon, clip, stock));
     }
 
+    pub(crate) fn camo_of(&self, weapon: u32) -> u8 {
+        self.weapon_camos
+            .iter()
+            .find(|(w, _)| *w == weapon)
+            .map_or(0, |(_, camo)| *camo)
+    }
+
+    pub(crate) fn set_camo(&mut self, weapon: u32, camo: u8) {
+        self.weapon_camos.retain(|(w, _)| *w != weapon);
+        if weapon != 0 && camo != 0 {
+            self.weapon_camos.push((weapon, camo));
+        }
+    }
+
     pub(crate) fn quick_reload_ready(&self, weapon: u32) -> bool {
         !self.taped_mag_spent.contains(&weapon)
     }
@@ -940,6 +973,7 @@ impl ClientMatchState {
 
     pub(crate) fn clear_ammo_inventory(&mut self) {
         self.ammo_by_weapon.clear();
+        self.weapon_camos.clear();
         self.taped_mag_spent.clear();
         self.ammo_recharge.clear();
         self.ammo_clip = 0;
@@ -993,6 +1027,7 @@ impl ClientMatchState {
             remote_missile: self.remote_missile,
             location_select: self.location_select,
             ammo_by_weapon: self.ammo_by_weapon.clone(),
+            weapon_camos: self.weapon_camos.clone(),
             taped_mag_spent: self.taped_mag_spent.clone(),
             ammo_recharge: self.ammo_recharge.clone(),
             weapon_shot_count: self.weapon_shot_count,
@@ -1037,6 +1072,7 @@ impl ClientMatchState {
         self.remote_missile = meta.remote_missile;
         self.location_select = meta.location_select;
         self.ammo_by_weapon = meta.ammo_by_weapon.clone();
+        self.weapon_camos = meta.weapon_camos.clone();
         self.taped_mag_spent = meta.taped_mag_spent.clone();
         self.ammo_recharge = meta.ammo_recharge.clone();
         self.weapon_shot_count = meta.weapon_shot_count;
@@ -1073,6 +1109,9 @@ pub struct ClassDef {
     pub equipment: u32,
     pub perks: ClassPerks,
     pub extra_offhand: ExtraOffhand,
+    /// The camos of the primary and the secondary, 0 for none
+    /// (`assets::Camo::number`, in the gun's own game).
+    pub camos: [u8; 2],
     pub streaks: [u8; 3],
 
     pub deathstreak: String,
@@ -1093,6 +1132,7 @@ impl ClassDef {
             equipment: 0,
             perks: [0; 4],
             extra_offhand: ExtraOffhand::None,
+            camos: [0; 2],
             streaks: [gamemode_iw4::killstreaks::NO_STREAK_TAG; 3],
             deathstreak: String::new(),
             locked: false,
