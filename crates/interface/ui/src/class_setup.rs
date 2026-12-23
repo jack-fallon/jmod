@@ -23,9 +23,58 @@ pub(crate) fn perk_ready(option: &str) -> bool {
 pub(crate) fn option_ready(row: ClassEditRow, option: &str) -> bool {
     if row.killstreak_index().is_some() {
         streak_ready(option)
+    } else if matches!(row, ClassEditRow::Lethal | ClassEditRow::Tactical) {
+        codol_offhand_name(option).is_none_or(|(_, ready)| ready)
     } else {
         !row.is_named() || row.camo_gun().is_some() || perk_ready(option)
     }
+}
+
+/// CoD Online's lethals and tacticals (key, name, whether jmod has it), in
+/// its order. The Tactical Insertion never came out there. The ones without
+/// an item of ours are listed and greyed.
+const CODOL_LETHALS: [(&str, &str, bool); 7] = [
+    ("iw4:weapon/frag_grenade_mp", "M67 Grenade", true),
+    ("iw4:weapon/throwingknife_mp", "Throwing Knife", true),
+    ("t6:weapon/hatchet_mp", "Combat Axe", true),
+    ("iw4:weapon/semtex_mp", "Semtex", true),
+    ("codol:weapon/later_bouncing_betty", "Bouncing Betty", false),
+    ("iw4:weapon/c4_mp", "C4", true),
+    ("iw4:weapon/claymore_mp", "Claymore", true),
+];
+const CODOL_TACTICALS: [(&str, &str, bool); 6] = [
+    ("iw4:weapon/flash_grenade_mp", "Flashbang", true),
+    ("iw4:weapon/smoke_grenade_mp", "Smoke Grenade", true),
+    ("codol:weapon/later_nova_gas", "Nova Gas", false),
+    ("iw4:weapon/concussion_grenade_mp", "Stun Grenade", true),
+    ("codol:weapon/later_emp_grenade", "EMP Grenade", false),
+    ("codol:weapon/later_scrambler", "Scrambler", false),
+];
+
+/// CoD Online's name for a lethal or tactical, and whether it can be picked.
+pub(crate) fn codol_offhand_name(key: &str) -> Option<(&'static str, bool)> {
+    if !diag::edition::is_cod_online() {
+        return None;
+    }
+    CODOL_LETHALS
+        .iter()
+        .chain(&CODOL_TACTICALS)
+        .find(|(item, _, _)| *item == key)
+        .map(|(_, name, ready)| (*name, *ready))
+}
+
+/// CoD Online's list for a grenade row, of what is `offered` here.
+fn codol_offhand(row: ClassEditRow, offered: &[frame::CacWeaponOffer]) -> Vec<String> {
+    let items: &[(&str, &str, bool)] = match row {
+        ClassEditRow::Lethal => &CODOL_LETHALS,
+        _ => &CODOL_TACTICALS,
+    };
+    items
+        .iter()
+        // An item of a game that is not installed is left out.
+        .filter(|(key, _, ready)| !ready || offered.iter().any(|offer| offer.key == *key))
+        .map(|(key, _, _)| (*key).to_owned())
+        .collect()
 }
 
 pub const NO_STREAK: &str = "none";
@@ -62,10 +111,12 @@ pub enum ClassEditRow {
     /// What each gun wears, when it can wear a camo.
     PrimaryCamo,
     SecondaryCamo,
+    /// Opens the three killstreak slots.
+    Killstreaks,
 }
 
 impl ClassEditRow {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Primary,
         Self::PrimaryCamo,
         Self::Secondary,
@@ -82,6 +133,7 @@ impl ClassEditRow {
         Self::ExtraPerk3,
         Self::Deathstreak,
         Self::Wildcard,
+        Self::Killstreaks,
         Self::Killstreak1,
         Self::Killstreak2,
         Self::Killstreak3,
@@ -91,7 +143,7 @@ impl ClassEditRow {
     /// deathstreaks only in the Future Warfare edition (MW2's claymore and
     /// C4 are lethals; jmod has no deathstreaks), and what its wildcard adds
     /// or takes away.
-    pub fn shown(slot: Option<&ClassSlotState>, catalog: &ClassLoadoutCatalog) -> Vec<Self> {
+    pub fn shown(slot: Option<&ClassSlotState>, _catalog: &ClassLoadoutCatalog) -> Vec<Self> {
         let future_warfare = diag::edition::is_future_warfare();
         Self::ALL
             .into_iter()
@@ -101,13 +153,41 @@ impl ClassEditRow {
                 Some(slot) => slot.has_row(*row),
                 None => !row.is_wildcards_own(),
             })
-            // A camo row only for a gun that has camos.
-            .filter(|row| {
-                row.camo_gun().is_none_or(|gun| {
-                    slot.is_some_and(|slot| !catalog.camos(slot.row_value(gun)).is_empty())
-                })
-            })
+            // Camos open from beside their gun, the three streaks from one row.
+            .filter(|row| row.list_row() == *row || *row == Self::SecondPrimary)
             .collect()
+    }
+
+    /// The row of the list this one opens from.
+    pub fn list_row(self) -> Self {
+        match self {
+            Self::PrimaryCamo => Self::Primary,
+            Self::SecondaryCamo | Self::SecondPrimary => Self::Secondary,
+            Self::Killstreak1 | Self::Killstreak2 | Self::Killstreak3 => Self::Killstreaks,
+            row => row,
+        }
+    }
+
+    /// Where the list shows this row, or the one it opens from.
+    pub fn place(self, slot: Option<&ClassSlotState>, catalog: &ClassLoadoutCatalog) -> usize {
+        Self::shown(slot, catalog)
+            .iter()
+            .position(|row| *row == self || row.list_row() == self.list_row())
+            .unwrap_or(0)
+    }
+
+    /// The Edit Camo beside a gun's row, when the gun can wear one.
+    pub fn camo_row(
+        self,
+        slot: Option<&ClassSlotState>,
+        catalog: &ClassLoadoutCatalog,
+    ) -> Option<Self> {
+        let row = match self {
+            Self::Primary => Self::PrimaryCamo,
+            Self::Secondary | Self::SecondPrimary => Self::SecondaryCamo,
+            _ => return None,
+        };
+        (!catalog.camos(slot?.row_value(self)).is_empty()).then_some(row)
     }
 
     /// Rows only a wildcard brings.
@@ -144,6 +224,7 @@ impl ClassEditRow {
             || self.camo_gun().is_some()
             || self.perk_slot().is_some()
             || self.killstreak_index().is_some()
+            || self == Self::Killstreaks
     }
 
     pub fn killstreak_index(self) -> Option<usize> {
@@ -176,6 +257,7 @@ impl ClassEditRow {
             Self::ExtraPerk3 => "Perk 3 Greed",
             Self::PrimaryCamo => "Primary Camo",
             Self::SecondaryCamo => "Secondary Camo",
+            Self::Killstreaks => "Killstreaks",
         }
     }
 
@@ -198,6 +280,7 @@ impl ClassEditRow {
             Self::ExtraPerk3 => "@jmod_codol_perk:wildcard_perk3_greed",
             Self::PrimaryCamo => "@jmod_primary_camo",
             Self::SecondaryCamo => "@jmod_secondary_camo",
+            Self::Killstreaks => "@jmod_killstreaks",
         }
     }
 
@@ -236,6 +319,7 @@ impl ClassEditRow {
             16 => Self::ExtraPerk3,
             17 => Self::PrimaryCamo,
             18 => Self::SecondaryCamo,
+            19 => Self::Killstreaks,
             _ => return None,
         })
     }
@@ -281,13 +365,26 @@ pub fn picker_games() -> &'static [assets::AssetNamespace] {
 /// are (other games' offhand items do not work in a match yet).
 pub fn picker_games_for(row: ClassEditRow) -> &'static [assets::AssetNamespace] {
     use assets::AssetNamespace as N;
+    let camos = row.camo_gun().is_some();
     if !diag::edition::is_cod_online() {
-        return picker_games();
+        // WaW has no camos of its own.
+        return if camos {
+            &[N::Iw4, N::Iw3, N::T5, N::Iw5, N::T6]
+        } else {
+            picker_games()
+        };
     }
     match row {
-        row if row.is_gun() => &[N::Codol],
+        row if row.is_gun() || camos => &[N::Codol],
         _ => &[N::Iw4],
     }
+}
+
+/// Whether the camo saved as `reference` belongs to `game`.
+fn camo_is_from(reference: &str, game: assets::AssetNamespace) -> bool {
+    reference
+        .split_once(':')
+        .is_some_and(|(namespace, _)| namespace == game.as_str())
 }
 
 /// Whether this edition offers `key` as a primary or secondary gun: CoD
@@ -588,6 +685,7 @@ impl ClassLoadoutCatalog {
             ClassEditRow::Equipment => self.equipment.iter().map(|o| o.key.clone()).collect(),
             // The gun decides these: see `camos`.
             ClassEditRow::PrimaryCamo | ClassEditRow::SecondaryCamo => Vec::new(),
+            ClassEditRow::Killstreaks => STREAK_SLOTS.map(str::to_owned).to_vec(),
             ClassEditRow::Killstreak1 | ClassEditRow::Killstreak2 | ClassEditRow::Killstreak3 => {
                 // Future Warfare offers NX1's killstreak table; jmod MW2's
                 // full set and CoD Online its own.
@@ -618,15 +716,15 @@ impl ClassLoadoutCatalog {
         let Some(registry) = self.resolver.0.as_deref() else {
             return Vec::new();
         };
-        let Some((family, base)) = assets::FamilyKey::parse(weapon)
-            .and_then(|key| Some((key.namespace, registry.weapon_families().family(&key)?.base?)))
+        let Some(base) = assets::FamilyKey::parse(weapon)
+            .and_then(|key| registry.weapon_families().family(&key)?.base)
         else {
             return Vec::new();
         };
         registry
             .camos_for(base)
             .into_iter()
-            .map(|camo| camo.reference(family))
+            .map(|(game, camo)| camo.reference(game))
             .collect()
     }
 
@@ -649,7 +747,8 @@ impl ClassLoadoutCatalog {
             | ClassEditRow::ExtraPerk2
             | ClassEditRow::ExtraPerk3
             | ClassEditRow::PrimaryCamo
-            | ClassEditRow::SecondaryCamo => &[],
+            | ClassEditRow::SecondaryCamo
+            | ClassEditRow::Killstreaks => &[],
         }
     }
 
@@ -777,11 +876,17 @@ impl ClassLoadoutCatalog {
 
     /// The picker's first level: every game, greyed with a reason when it
     /// has nothing for this slot.
-    pub fn games_for(&self, row: ClassEditRow) -> Vec<PickerGame> {
+    /// The games `row`'s picker lists. A camo row counts the camos `gun`
+    /// can wear.
+    pub fn games_for(&self, row: ClassEditRow, gun: Option<&str>) -> Vec<PickerGame> {
+        let camos = gun.map(|gun| self.camos(gun));
         picker_games_for(row)
             .iter()
             .map(|&namespace| {
-                let count = self.offers_in(row, namespace).count();
+                let count = match &camos {
+                    Some(camos) => camos.iter().filter(|camo| camo_is_from(camo, namespace)).count(),
+                    None => self.offers_in(row, namespace).count(),
+                };
                 let unavailable = if !self.installed(namespace) {
                     Some(if !self.loaded {
                         "LOADING WEAPONS..."
@@ -806,9 +911,13 @@ impl ClassLoadoutCatalog {
 
     /// The one game with anything for this slot, when only one has: the
     /// picker opens straight on it.
-    pub fn sole_game(&self, row: ClassEditRow) -> Option<assets::AssetNamespace> {
+    pub fn sole_game(
+        &self,
+        row: ClassEditRow,
+        gun: Option<&str>,
+    ) -> Option<assets::AssetNamespace> {
         let mut open = self
-            .games_for(row)
+            .games_for(row, gun)
             .into_iter()
             .filter(|game| game.unavailable.is_none());
         match (open.next(), open.next()) {
@@ -856,7 +965,7 @@ impl ClassLoadoutCatalog {
     }
 
     pub fn uses_categories(row: ClassEditRow) -> bool {
-        !row.is_named()
+        !row.is_named() || row.camo_gun().is_some()
     }
 
     pub fn attachments(&self, row: ClassEditRow, weapon: &str) -> &[String] {
@@ -1031,6 +1140,7 @@ impl ClassSlotState {
             }
             ClassEditRow::PrimaryCamo => &self.camos[0],
             ClassEditRow::SecondaryCamo => &self.camos[1],
+            ClassEditRow::Killstreaks => NO_STREAK,
         }
     }
 
@@ -1147,6 +1257,7 @@ impl ClassSlotState {
             }
             ClassEditRow::PrimaryCamo => self.camos[0] = value,
             ClassEditRow::SecondaryCamo => self.camos[1] = value,
+            ClassEditRow::Killstreaks => {}
         }
     }
 }
@@ -1351,7 +1462,10 @@ impl ClassSetupScratch {
             self.bump();
             return;
         }
-        self.editing = None;
+        self.editing = self
+            .editing
+            .and_then(ClassEditRow::killstreak_index)
+            .map(|_| ClassEditRow::Killstreaks);
         self.bump();
     }
 
@@ -1444,13 +1558,29 @@ impl ClassSetupScratch {
         }
     }
 
+    /// The gun a camo row's picker dresses.
+    fn camo_wearer(&self, row: ClassEditRow) -> Option<&str> {
+        Some(self.slots.get(self.selected)?.row_value(row.camo_gun()?))
+    }
+
+    /// The games `row`'s picker lists.
+    pub fn picker_games(&self, catalog: &ClassLoadoutCatalog, row: ClassEditRow) -> Vec<PickerGame> {
+        catalog.games_for(row, self.camo_wearer(row))
+    }
+
+    /// Rows ahead of the games: a camo's list starts with none.
+    pub fn picker_games_lead(row: ClassEditRow) -> usize {
+        usize::from(row.camo_gun().is_some())
+    }
+
     /// The game the picker is in: the one picked, or the only one there is.
     pub fn picker_game_for(
         &self,
         catalog: &ClassLoadoutCatalog,
         row: ClassEditRow,
     ) -> Option<assets::AssetNamespace> {
-        self.picker_game.or_else(|| catalog.sole_game(row))
+        self.picker_game
+            .or_else(|| catalog.sole_game(row, self.camo_wearer(row)))
     }
 
     pub fn picker_level(&self, catalog: &ClassLoadoutCatalog, row: ClassEditRow) -> PickerLevel {
@@ -1491,8 +1621,8 @@ impl ClassSetupScratch {
         let Some(row) = self.editing else {
             return false;
         };
-        if !catalog
-            .games_for(row)
+        if !self
+            .picker_games(catalog, row)
             .iter()
             .any(|game| game.namespace == namespace && game.unavailable.is_none())
         {
@@ -1537,7 +1667,7 @@ impl ClassSetupScratch {
             return false;
         };
         match self.picker_level(catalog, row) {
-            PickerLevel::Games => match catalog.games_for(row).get(index) {
+            PickerLevel::Games => match self.picker_games(catalog, row).get(index) {
                 Some(game) => self.pick_game(catalog, game.namespace),
                 None => false,
             },
@@ -1554,13 +1684,14 @@ impl ClassSetupScratch {
     /// How many entries the picker's current list has.
     pub fn picker_len(&self, catalog: &ClassLoadoutCatalog, row: ClassEditRow) -> usize {
         match self.picker_level(catalog, row) {
-            PickerLevel::Games => catalog.games_for(row).len(),
+            PickerLevel::Games => {
+                self.picker_games(catalog, row).len() + Self::picker_games_lead(row)
+            }
             PickerLevel::Categories(namespace) => {
                 // The only game's weapon types come with the greyed games
                 // under MORE GAMES.
                 let others = if self.picker_game.is_none() {
-                    catalog
-                        .games_for(row)
+                    self.picker_games(catalog, row)
                         .iter()
                         .filter(|game| game.unavailable.is_some())
                         .count()
@@ -1582,10 +1713,13 @@ impl ClassSetupScratch {
     ) -> String {
         let fallback = || "class_setup/pick_cancel".to_owned();
         match self.picker_level(catalog, row) {
-            PickerLevel::Games => catalog
-                .games_for(row)
+            PickerLevel::Games if index < Self::picker_games_lead(row) => {
+                "class_setup/pick/none".to_owned()
+            }
+            PickerLevel::Games => self
+                .picker_games(catalog, row)
                 .iter()
-                .skip(index)
+                .skip(index - Self::picker_games_lead(row))
                 .find(|game| game.unavailable.is_none())
                 .map(|game| format!("class_setup/game/{}", game.namespace.as_str()))
                 .unwrap_or_else(fallback),
@@ -1612,9 +1746,17 @@ impl ClassSetupScratch {
         } else {
             catalog.options(row)
         };
+        if diag::edition::is_cod_online()
+            && matches!(row, ClassEditRow::Lethal | ClassEditRow::Tactical)
+        {
+            options = codol_offhand(row, catalog.offers(row));
+        }
         if let (Some(gun), Some(slot)) = (row.camo_gun(), self.slots.get(self.selected)) {
+            let game = self.picker_game_for(catalog, row);
             options = std::iter::once(assets::NO_CAMO.to_owned())
-                .chain(catalog.camos(slot.row_value(gun)))
+                .chain(catalog.camos(slot.row_value(gun)).into_iter().filter(|camo| {
+                    game.is_some_and(|game| camo_is_from(camo, game))
+                }))
                 .collect();
         }
         // A class carries each killstreak once: the other two slots' picks
@@ -1658,6 +1800,12 @@ impl ClassSetupScratch {
         let Some(row) = self.editing else {
             return false;
         };
+        if row == ClassEditRow::Killstreaks {
+            return streak_slot_row(&value).is_some_and(|slot| {
+                self.begin_edit(slot);
+                true
+            });
+        }
         // One that is not ready is shown, greyed, but cannot be picked.
         if !option_ready(row, &value) {
             return false;
@@ -1676,7 +1824,8 @@ impl ClassSetupScratch {
         if row.is_named() && row.killstreak_index().is_none() {
             slot.settle(catalog, self.selected);
         }
-        self.editing = None;
+        // A streak's slot goes back to the three.
+        self.editing = row.killstreak_index().map(|_| ClassEditRow::Killstreaks);
         self.picker_page = 0;
         if row.is_gun() {
             self.editing_attachment = Some(row);
@@ -1744,7 +1893,43 @@ pub(crate) fn edit_row_id(row: ClassEditRow) -> &'static str {
         ClassEditRow::ExtraPerk3 => "class_setup/extra_perk3",
         ClassEditRow::PrimaryCamo => "class_setup/primary_camo",
         ClassEditRow::SecondaryCamo => "class_setup/secondary_camo",
+        ClassEditRow::Killstreaks => "class_setup/killstreaks",
     }
+}
+
+/// The Edit Camo beside the gun row `id`.
+pub(crate) fn camo_button_of(id: &str) -> Option<&'static str> {
+    [
+        (ClassEditRow::Primary, ClassEditRow::PrimaryCamo),
+        (ClassEditRow::Secondary, ClassEditRow::SecondaryCamo),
+        (ClassEditRow::SecondPrimary, ClassEditRow::SecondaryCamo),
+    ]
+    .into_iter()
+    .find(|(gun, _)| edit_row_id(*gun) == id)
+    .map(|(_, camo)| edit_row_id(camo))
+}
+
+pub(crate) fn is_camo_button(id: &str) -> bool {
+    [ClassEditRow::PrimaryCamo, ClassEditRow::SecondaryCamo]
+        .into_iter()
+        .any(|camo| edit_row_id(camo) == id)
+}
+
+/// The gun row on screen beside the Edit Camo `id`.
+pub(crate) fn gun_row_of(id: &str, on_screen: &[String]) -> Option<String> {
+    on_screen
+        .iter()
+        .find(|row| camo_button_of(row) == Some(id))
+        .cloned()
+}
+
+/// What the Killstreaks row's list holds: the three slots.
+pub(crate) const STREAK_SLOTS: [&str; 3] = ["streak_slot/1", "streak_slot/2", "streak_slot/3"];
+
+/// The row a [`STREAK_SLOTS`] entry opens.
+pub(crate) fn streak_slot_row(option: &str) -> Option<ClassEditRow> {
+    let index = STREAK_SLOTS.iter().position(|slot| *slot == option)?;
+    Some([ClassEditRow::Killstreak1, ClassEditRow::Killstreak2, ClassEditRow::Killstreak3][index])
 }
 
 pub(crate) fn focus_after_cac_intent(
@@ -1760,6 +1945,10 @@ pub(crate) fn focus_after_cac_intent(
         UiIntent::CacPick(_) => scratch.editing.map(|row| {
             if row.is_gun() {
                 "class_setup/attachment_none".into()
+            } else if row == ClassEditRow::Killstreaks {
+                "class_setup/pick/0".into()
+            } else if let Some(slot) = row.killstreak_index() {
+                format!("class_setup/pick/{slot}")
             } else {
                 edit_row_id(row).to_owned()
             }
@@ -1797,6 +1986,9 @@ pub(crate) fn cancel_edit_focus_target(
     if after.editing.is_none() {
         return Some(edit_row_id(row).to_owned());
     }
+    if let Some(slot) = row.killstreak_index() {
+        return Some(format!("class_setup/pick/{slot}"));
+    }
     Some(match after.picker_level(catalog, row) {
         PickerLevel::Categories(_) => format!(
             "class_setup/cat/{}",
@@ -1829,10 +2021,11 @@ fn cancel_edit_page(scratch: &ClassSetupScratch, catalog: &ClassLoadoutCatalog) 
         }
         PickerLevel::Games => {
             let game = scratch.picker_game_for(catalog, row)?;
-            catalog
-                .games_for(row)
-                .iter()
-                .position(|candidate| candidate.namespace == game)?
+            ClassSetupScratch::picker_games_lead(row)
+                + scratch
+                    .picker_games(catalog, row)
+                    .iter()
+                    .position(|candidate| candidate.namespace == game)?
         }
         PickerLevel::Items => return None,
     };
@@ -2160,7 +2353,8 @@ fn retail_cac_roster(row: ClassEditRow) -> &'static [&'static str] {
         | ClassEditRow::ExtraPerk2
         | ClassEditRow::ExtraPerk3
         | ClassEditRow::PrimaryCamo
-        | ClassEditRow::SecondaryCamo => &[],
+        | ClassEditRow::SecondaryCamo
+        | ClassEditRow::Killstreaks => &[],
         ClassEditRow::Killstreak1 | ClassEditRow::Killstreak2 | ClassEditRow::Killstreak3 => &[
             "specialty_uav",
             "specialty_care_package",
@@ -2300,6 +2494,17 @@ mod wildcard_tests {
     }
 
     #[test]
+    fn a_camo_files_under_its_own_game() {
+        use assets::AssetNamespace as N;
+        assert!(camo_is_from("t6:camo/tiger", N::T6));
+        assert!(!camo_is_from("t6:camo/tiger", N::T5));
+        assert!(!camo_is_from(assets::NO_CAMO, N::Iw4));
+        assert!(!picker_games_for(ClassEditRow::PrimaryCamo).contains(&N::T4));
+        assert_eq!(ClassSetupScratch::picker_games_lead(ClassEditRow::PrimaryCamo), 1);
+        assert_eq!(ClassSetupScratch::picker_games_lead(ClassEditRow::Primary), 0);
+    }
+
+    #[test]
     fn each_wildcard_changes_the_class_and_going_puts_it_back() {
         let catalog = ClassLoadoutCatalog::default();
         let mut scratch = ClassSetupScratch::default();
@@ -2334,6 +2539,26 @@ mod wildcard_tests {
 
         assert!(picking(ClassEditRow::Wildcard, &mut scratch, &catalog, NO_PERK));
         assert_eq!(scratch.slots[0], before);
+    }
+
+    #[test]
+    fn cod_online_lists_its_own_grenades() {
+        let offers = |keys: &[&str]| -> Vec<frame::CacWeaponOffer> {
+            keys.iter()
+                .map(|key| frame::CacWeaponOffer {
+                    key: (*key).to_owned(),
+                    item_group: None,
+                    attachments: Vec::new(),
+                })
+                .collect()
+        };
+        let lethal = codol_offhand(ClassEditRow::Lethal, &offers(&["iw4:weapon/c4_mp"]));
+        // The axe goes without BO2; what is not built stays, greyed.
+        assert_eq!(lethal, ["codol:weapon/later_bouncing_betty", "iw4:weapon/c4_mp"]);
+        let all = ["iw4:weapon/flare_mp", "iw4:weapon/flash_grenade_mp"];
+        let tactical = codol_offhand(ClassEditRow::Tactical, &offers(&all));
+        assert!(!tactical.contains(&all[0].to_owned()));
+        assert_eq!(tactical[0], all[1]);
     }
 
     #[test]

@@ -37,7 +37,8 @@ pub const fn retail_sort_band(rank: u32) -> u16 {
 }
 
 impl SortedMaterialOrdinal {
-    pub const LIMIT: usize = 0x8000;
+    /// As many as [`MaterialAssetId`] can number.
+    pub const LIMIT: usize = 0x1_0000;
 
     pub const RETAIL_LIMIT: usize = 0x1000;
 

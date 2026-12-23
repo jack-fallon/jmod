@@ -3372,11 +3372,14 @@ impl<'a> CacTables<'a> {
                 assets::camo_by_reference(camo).map_or("None", |(_, camo)| camo.title).to_owned(),
             );
         }
+        if key == "jmod_killstreaks" {
+            return Some("KILLSTREAKS".to_owned());
+        }
         if key == "jmod_wildcard" {
-            return Some("Wildcard".to_owned());
+            return Some("WILDCARD".to_owned());
         }
         if key == "jmod_second_primary" {
-            return Some("Second Primary".to_owned());
+            return Some("SECOND PRIMARY".to_owned());
         }
         if let Some(perk) = key.strip_prefix("jmod_codol_perk:") {
             return assets::codol_perk(perk).map(|perk| perk.name.to_owned());
@@ -3448,6 +3451,9 @@ impl<'a> CacTables<'a> {
     }
 
     fn weapon_caption(&self, weapon: &str) -> String {
+        if let Some((name, _)) = crate::class_setup::codol_offhand_name(weapon) {
+            return name.to_owned();
+        }
         self.weapon(weapon)
             .and_then(|row| self.text(&row.name_key))
             .unwrap_or_else(|| pretty_weapon_name(weapon))
@@ -3518,7 +3524,13 @@ impl<'a> CacTables<'a> {
     fn edit_row_caption(&self, row: ClassEditRow) -> String {
         // Three rows all reading "Killstreak Rewards" is hard to follow.
         if let Some(index) = row.killstreak_index() {
-            return format!("Killstreak {}", index + 1);
+            return format!("KILLSTREAK {}", index + 1);
+        }
+        // CoD Online's names for MW2's Equipment and Special Grenade.
+        if diag::edition::is_cod_online()
+            && matches!(row, ClassEditRow::Lethal | ClassEditRow::Tactical)
+        {
+            return row.label().to_ascii_uppercase();
         }
         self.text(row.loc_key())
             .unwrap_or_else(|| row.label().to_ascii_uppercase())
@@ -3624,8 +3636,33 @@ fn list_row(id: &str, index: usize, caption: &str, on_activate: Vec<ScreenCmd>) 
     row.style.text_align_mode = 6;
     row.style.text_align_x = -2.0;
     row.style.background = "menu_button_selection_bar".into();
+    // As on the main menu's rows: the bar's slash ends a little past the
+    // caption.
+    row.style.selection_overhang = 58.0;
     row.focus_order = Some(index as u32);
     row
+}
+
+/// The Edit Camo right of a gun's row, clear of the row's selection bar.
+fn edit_camo_button(row: ClassEditRow, index: usize) -> Widget {
+    let mut edit = button(
+        crate::class_setup::edit_row_id(row),
+        LIST_X + LIST_W + 38.0,
+        LIST_TOP + index as f32 * LIST_STEP,
+        104.0,
+        LIST_H,
+        "EDIT CAMO",
+        vec![
+            ScreenCmd::PlaySound("mouse_click".into()),
+            ScreenCmd::Emit(UiIntent::CacEditRow(row.as_u8())),
+        ],
+    );
+    edit.style.text_scale = LIST_SCALE;
+    edit.style.font_enum = 3;
+    edit.style.text_align_mode = 4;
+    edit.style.text_align_x = 6.0;
+    edit.style.background = "popup_button_selection_bar_short".into();
+    edit
 }
 
 fn class_setup_from(
@@ -3663,9 +3700,7 @@ fn class_setup_from(
         let opened_row = scratch.editing.or(scratch.editing_attachment);
         let visible_rows =
             opened_row.and_then(|row| {
-                ClassEditRow::shown(scratch.slots.get(scratch.selected), catalog)
-                    .iter()
-                    .position(|r| *r == row)
+                Some(row.place(scratch.slots.get(scratch.selected), catalog))
             });
         widgets.extend(
             class_edit_rows(scratch, catalog, tables)
@@ -3722,7 +3757,8 @@ fn class_edit_rows(
     tables: CacTables<'_>,
 ) -> Vec<Widget> {
     let mut widgets = Vec::new();
-    let rows = ClassEditRow::shown(scratch.slots.get(scratch.selected), catalog);
+    let slot = scratch.slots.get(scratch.selected);
+    let rows = ClassEditRow::shown(slot, catalog);
     let n = rows.len();
     for (index, row) in rows.into_iter().enumerate() {
         widgets.push(list_row(
@@ -3734,6 +3770,9 @@ fn class_edit_rows(
                 ScreenCmd::Emit(UiIntent::CacEditRow(row.as_u8())),
             ],
         ));
+        if let Some(camo) = row.camo_row(slot, catalog) {
+            widgets.push(edit_camo_button(camo, index));
+        }
     }
     widgets.push(list_row(
         "class_setup/rename",
@@ -4377,10 +4416,7 @@ fn class_attachment_picker(
         preview_h: 184.0,
     }
     .placed(
-        ClassEditRow::shown(scratch.slots.get(scratch.selected), catalog)
-            .iter()
-            .position(|r| *r == row)
-            .unwrap_or(0),
+        row.place(scratch.slots.get(scratch.selected), catalog),
     );
     let mut widgets = popup.chrome("class_setup/attachment");
     if scratch.picker_page == 0 {
@@ -4480,6 +4516,8 @@ fn picker_crumbs(
 ) -> Vec<String> {
     let mut crumbs = vec![tables.edit_row_caption(row)];
     if ClassLoadoutCatalog::uses_categories(row)
+        // CoD Online has only its own.
+        && !diag::edition::is_cod_online()
         && let Some(namespace) = scratch
             .picker_category
             .map(|folder| folder.namespace)
@@ -4529,6 +4567,9 @@ fn row_note(popup: &Popup, id: &str, index: usize, text: &str) -> Widget {
 }
 
 fn picker_count_note(row: ClassEditRow, count: usize) -> String {
+    if row.camo_gun().is_some() {
+        return format!("{count} {}", if count == 1 { "CAMO" } else { "CAMOS" });
+    }
     let noun = match (ClassLoadoutCatalog::has_categories(row), count) {
         (true, 1) => "WEAPON",
         (true, _) => "WEAPONS",
@@ -4542,26 +4583,38 @@ fn picker_count_note(row: ClassEditRow, count: usize) -> String {
 fn class_setup_game_picker(
     scratch: &ClassSetupScratch,
     catalog: &ClassLoadoutCatalog,
+    tables: CacTables<'_>,
     row: ClassEditRow,
     crumbs: Vec<String>,
     opened_from: usize,
 ) -> Vec<Widget> {
-    let games = catalog.games_for(row);
+    let games = scratch.picker_games(catalog, row);
+    let lead = ClassSetupScratch::picker_games_lead(row);
     let popup = Popup {
         y: 0.0,
-        rows: games.len(),
+        rows: games.len() + lead,
         crumbs,
         preview_h: 0.0,
     }
     .placed(opened_from);
     let mut widgets = popup.chrome("class_setup/pick");
     let start = scratch.picker_page * crate::class_setup::PICKER_PAGE_SIZE;
-    for (index, game) in games
-        .iter()
-        .enumerate()
-        .skip(start)
-        .take(crate::class_setup::PICKER_PAGE_SIZE)
-    {
+    if start < lead {
+        widgets.push(popup.row(
+            "class_setup/pick/none",
+            0,
+            &tables.row_caption(row, assets::NO_CAMO),
+            vec![
+                ScreenCmd::PlaySound("mouse_click".into()),
+                ScreenCmd::Emit(UiIntent::CacPick(assets::NO_CAMO.to_owned())),
+            ],
+        ));
+    }
+    for (place, game) in games.iter().enumerate() {
+        let index = place + lead;
+        if !(start..start + crate::class_setup::PICKER_PAGE_SIZE).contains(&index) {
+            continue;
+        }
         let id = format!("class_setup/game/{}", game.namespace.as_str());
         let title = crate::class_setup::game_title(game.namespace);
         match game.unavailable {
@@ -4573,10 +4626,11 @@ fn class_setup_game_picker(
                     title,
                     vec![
                         ScreenCmd::PlaySound("mouse_click".into()),
-                        ScreenCmd::Emit(UiIntent::CacPickCategory(index as u8)),
+                        ScreenCmd::Emit(UiIntent::CacPickCategory(place as u8)),
                     ],
                 );
-                game_row.rect.w = 380.0;
+                // Past its count too.
+                game_row.rect.w = 425.0;
                 widgets.push(game_row);
                 widgets.push(row_note(
                     &popup,
@@ -4605,8 +4659,8 @@ fn class_setup_category_picker(
 ) -> Vec<Widget> {
     let categories = catalog.categories_in(row, namespace);
     let others: Vec<_> = if scratch.picker_game.is_none() {
-        catalog
-            .games_for(row)
+        scratch
+            .picker_games(catalog, row)
             .into_iter()
             .filter(|game| game.unavailable.is_some())
             .collect()
@@ -4642,7 +4696,7 @@ fn class_setup_category_picker(
                 ScreenCmd::Emit(UiIntent::CacPickCategory(index as u8)),
             ],
         );
-        folder_row.rect.w = 380.0;
+        folder_row.rect.w = 425.0;
         widgets.push(folder_row);
         widgets.push(row_note(
             &popup,
@@ -4692,14 +4746,11 @@ fn class_setup_picker(
     tables: CacTables<'_>,
     row: ClassEditRow,
 ) -> Vec<Widget> {
-    let opened_from = ClassEditRow::shown(scratch.slots.get(scratch.selected), catalog)
-        .iter()
-        .position(|r| *r == row)
-        .unwrap_or(0);
+    let opened_from = row.place(scratch.slots.get(scratch.selected), catalog);
     let crumbs = picker_crumbs(scratch, catalog, tables, row);
     match scratch.picker_level(catalog, row) {
         crate::class_setup::PickerLevel::Games => {
-            return class_setup_game_picker(scratch, catalog, row, crumbs, opened_from);
+            return class_setup_game_picker(scratch, catalog, tables, row, crumbs, opened_from);
         }
         crate::class_setup::PickerLevel::Categories(namespace) => {
             return class_setup_category_picker(
@@ -4715,7 +4766,18 @@ fn class_setup_picker(
         crate::class_setup::PickerLevel::Items => {}
     }
 
-    let options = scratch.picker_options(catalog, row);
+    let mut options = scratch.picker_options(catalog, row);
+    // The three killstreak slots show what each holds.
+    let slots = std::mem::take(&mut options)
+        .into_iter()
+        .map(|option| {
+            let held = crate::class_setup::streak_slot_row(&option)
+                .zip(scratch.slots.get(scratch.selected))
+                .map(|(row, slot)| slot.row_value(row).to_owned());
+            (held.unwrap_or_else(|| option.clone()), option)
+        })
+        .collect::<Vec<_>>();
+    let (options, picks): (Vec<String>, Vec<String>) = slots.into_iter().unzip();
     let weapon_row = !row.is_named();
     let popup = Popup {
         y: 0.0,
@@ -4741,7 +4803,11 @@ fn class_setup_picker(
         if !(start..start + crate::class_setup::PICKER_PAGE_SIZE).contains(&index) {
             continue;
         }
-        let caption = tables.row_caption(row, option);
+        let caption = if row == ClassEditRow::Killstreaks {
+            format!("{}: {}", index + 1, tables.streak_caption(option))
+        } else {
+            tables.row_caption(row, option)
+        };
         if !crate::class_setup::option_ready(row, option) {
             widgets.extend(greyed_row(
                 &popup,
@@ -4758,7 +4824,7 @@ fn class_setup_picker(
             &caption,
             vec![
                 ScreenCmd::PlaySound("mouse_click".into()),
-                ScreenCmd::Emit(UiIntent::CacPick(option.clone())),
+                ScreenCmd::Emit(UiIntent::CacPick(picks[index].clone())),
             ],
         ));
     }

@@ -365,7 +365,7 @@ pub fn project_class(
     ];
     let mut def = sim::ClassDef::primary_secondary(sim::ClassId(class_id), 1, ids[0], ids[1]);
     def.camos =
-        std::array::from_fn(|gun| assets::camo_number(&row.weapons[gun], &row.camos[gun]));
+        std::array::from_fn(|gun| assets::camo_number(&row.camos[gun]));
     def.lethal = ids[2];
     def.tactical = ids[3];
     def.extra_offhand = match row.wildcard.as_str() {

@@ -159,7 +159,13 @@ season and lighting, not CoD Online's.
 SCAR SAPR, Type 95, SPBC, FF58 and M14 EBR have no body of their own in the
 files and borrow an older model.
 
-Grenades and equipment in classes come from MW2, plus one BO2 axe.
+Grenades and equipment in classes come from MW2, plus one BO2 axe. They follow
+the later game's two groups (* not built yet):
+
+- **Lethal:** M67 Grenade, Throwing Knife, Combat Axe, Semtex, Bouncing
+  Betty*, C4, Claymore
+- **Tactical:** Flashbang, Smoke Grenade, Nova Gas*, Stun Grenade, EMP
+  Grenade*, Scrambler*
 
 ### In the files, not offered (4)
 

@@ -776,6 +776,12 @@ pub(crate) fn apply_damage_attempt(
             gamemode_iw4::CacDamageMeans::Other
         }
     };
+    // Thrown blades: the throwing knife, and other games' like BO2's tomahawk.
+    let blade = gamemode_iw4::cac_weapon_is_throwingknife(world.weapon_script_name(intent.weapon))
+        || (matches!(intent.source, crate::DamageSource::Projectile(_))
+            && world
+                .equipment_facts_for(intent.weapon)
+                .is_some_and(|facts| facts.is_throwing_knife() || facts.retrievable));
     let amount = gamemode_iw4::cac_modified_damage(
         incoming,
         means,
@@ -791,7 +797,7 @@ pub(crate) fn apply_damage_attempt(
         world
             .player(intent.target)
             .is_some_and(|ps| ps.perks[1] & crate::match_state::PERK1_FLAKJACKET != 0),
-        gamemode_iw4::cac_weapon_is_throwingknife(world.weapon_script_name(intent.weapon)),
+        blade,
     );
     // Danger Close Pro: the attacker's killstreak explosives hit players
     // twice as hard (`cac_modified_damage`, killstreak weapons inherit no

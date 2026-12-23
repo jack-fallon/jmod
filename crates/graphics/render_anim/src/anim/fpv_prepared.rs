@@ -565,15 +565,27 @@ impl FpvPreparationJob {
         if wanted.is_empty() {
             return;
         }
+        // jmod's own copies (`gun@camo`) can be another game's material.
+        let mut copies: HashMap<&str, usize> = HashMap::new();
         for (index, material) in tess.catalog.materials.iter().enumerate() {
-            if let Some(slot) = wanted.get_mut(&(material.namespace, material.name.as_str())) {
+            let name = material.name.as_str();
+            if let Some(slot) = wanted.get_mut(&(material.namespace, name)) {
                 slot.get_or_insert(index);
+            }
+            if name.contains('@') {
+                copies.entry(name).or_insert(index);
             }
         }
         let mut missing = 0;
         let mut first_missing = String::new();
         for (namespace, number, swap) in weapons.camo_swaps() {
-            let at = |name: &str| wanted.get(&(assets::camo_material_namespace(namespace), name)).copied().flatten();
+            let at = |name: &str| {
+                wanted
+                    .get(&(assets::camo_material_namespace(namespace), name))
+                    .copied()
+                    .flatten()
+                    .or_else(|| copies.get(name).copied())
+            };
             let mut worn_by = FpvCamo::new();
             for (plain, worn) in swap {
                 let Some(plain) = at(plain).filter(|p| self.admission.by_authored.contains_key(p))

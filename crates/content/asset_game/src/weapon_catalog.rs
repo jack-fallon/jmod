@@ -7017,32 +7017,54 @@ impl WeaponRegistry {
 }
 
 impl WeaponRegistry {
-    /// The camos a gun can wear, in menu order.
-    pub fn camos_for(&self, weapon: u32) -> Vec<&'static crate::Camo> {
+    /// The camos a gun can wear, its own game's first, in menu order.
+    pub fn camos_for(&self, weapon: u32) -> Vec<(crate::AssetNamespace, &'static crate::Camo)> {
         let Some(row) = self.rows.get(weapon as usize) else {
             return Vec::new();
         };
         let given = self.camos.numbers_for(row.namespace, &row.name);
-        crate::camos_of(row.namespace)
-            .iter()
-            .filter(|camo| {
-                given.contains(&camo.number)
-                    || row.camo_models.iter().any(|models| models.number == camo.number)
+        std::iter::once(row.namespace)
+            .chain(crate::camo_games().filter(|game| *game != row.namespace))
+            .flat_map(|game| crate::camos_of(game).iter().map(move |camo| (game, camo)))
+            .filter(|(game, camo)| {
+                given.contains(&crate::camo_wire(*game, camo.number))
+                    || (*game == row.namespace
+                        && row.camo_models.iter().any(|models| models.number == camo.number))
             })
             .collect()
     }
 
+    /// The materials `weapon` wears for camo `number`, as its place in the
+    /// swaps: a set of its own, or the slot another game's camo is shown in.
+    pub fn camo_worn(&self, weapon: u32, number: u8) -> Option<u8> {
+        self.camos
+            .worn(self.rows.get(weapon as usize)?.namespace, number)
+    }
+
     /// What camo `number` swaps on `weapon`'s models.
     pub fn camo_swap(&self, weapon: u32, number: u8) -> Option<&crate::CamoSwap> {
-        if number == 0 {
-            return None;
-        }
-        self.camos.swap(self.rows.get(weapon as usize)?.namespace, number)
+        let worn = self.camo_worn(weapon, number)?;
+        self.camos.swap(self.rows.get(weapon as usize)?.namespace, worn)
+    }
+
+    /// The camo each slot shows now, 0 for none.
+    pub fn camo_slots(&self) -> [u8; crate::CAMO_SLOTS] {
+        self.camos.slots()
     }
 
     pub fn camo_swaps(&self) -> impl Iterator<Item = (crate::AssetNamespace, u8, &crate::CamoSwap)> {
         self.camos.all()
     }
+}
+
+/// A gun as [`WeaponBuild::class_guns`] lists it.
+pub struct ClassGun {
+    pub namespace: crate::AssetNamespace,
+    pub name: String,
+    pub view: Option<String>,
+    pub world: Option<String>,
+    /// A class can pick it, and it is a gun rather than a shield or launcher.
+    pub carried: bool,
 }
 
 impl WeaponBuild {
@@ -8983,7 +9005,8 @@ impl WeaponBuild {
             };
             for camo in &row.camo_models {
                 if let Some(worn) = copy(camo).and_then(|name| keys(namespace, name)) {
-                    table.pair(row.namespace, camo.number, plain, worn);
+                    let number = crate::camo_wire(row.namespace, camo.number);
+                    table.pair(row.namespace, number, plain, worn);
                 }
             }
         }
@@ -9007,7 +9030,7 @@ impl WeaponBuild {
                 if let Some(worn) = camo_material(namespace, plain, camo)
                     && materials.contains(worn.as_str())
                 {
-                    table.add(namespace, camo.number, plain, &worn);
+                    table.add(namespace, crate::camo_wire(namespace, camo.number), plain, &worn);
                     pairs += 1;
                 }
             }
@@ -9024,7 +9047,7 @@ impl WeaponBuild {
                     camo_material(namespace, plain, camo)
                         .is_some_and(|name| materials.contains(name.as_str()))
                 }) {
-                    table.offer(namespace, &row.name, camo.number);
+                    table.offer(namespace, &row.name, crate::camo_wire(namespace, camo.number));
                     offered = true;
                 }
             }
@@ -9033,20 +9056,46 @@ impl WeaponBuild {
         (pairs, guns)
     }
 
-    /// Gives `gun` (its base name) a camo its own record does not list.
-    pub fn offer_camo(&mut self, namespace: crate::AssetNamespace, gun: &str, number: u8) {
-        Arc::make_mut(&mut self.registry.camos).offer(namespace, gun, number);
+    pub fn camo_table(&self) -> &crate::CamoTable {
+        &self.registry.camos
     }
 
-    /// Camo `number` puts the material `worn` in place of `plain`.
-    pub fn add_camo_material(
-        &mut self,
-        namespace: crate::AssetNamespace,
-        number: u8,
-        plain: &str,
-        worn: &str,
-    ) {
-        Arc::make_mut(&mut self.registry.camos).add(namespace, number, plain, worn);
+    pub fn camo_table_mut(&mut self) -> &mut crate::CamoTable {
+        Arc::make_mut(&mut self.registry.camos)
+    }
+
+    /// Every gun a class can carry: its place, its game and its two models.
+    pub fn class_guns(&self) -> Vec<ClassGun> {
+        use crate::CacAuthoredCategory as C;
+        (0..self.registry.rows.len() as u32)
+            .filter_map(|index| {
+                let row = &self.registry.rows[index as usize];
+                let group = self
+                    .registry
+                    .item_group_of(index)
+                    .and_then(crate::cac_category_from_item_group);
+                Some(ClassGun {
+                    namespace: row.namespace,
+                    name: row.name.clone(),
+                    view: row.gun_xmodel.clone(),
+                    world: row.world_model.clone(),
+                    carried: match group {
+                        Some(C::Riot | C::Projectile | C::Special) => false,
+                        Some(_) => true,
+                        // These games have no stats table to name a group.
+                        None => {
+                            matches!(
+                                row.namespace,
+                                crate::AssetNamespace::Codol
+                                    | crate::AssetNamespace::Iw3
+                                    | crate::AssetNamespace::T4
+                            ) && row.facts.inventory_type != 1
+                                && (0..=5).contains(&row.facts.weap_class)
+                        }
+                    },
+                })
+            })
+            .collect()
     }
 
     pub fn resolve_world_model_edges(&mut self, catalog: &crate::WorldWeaponCatalog) {

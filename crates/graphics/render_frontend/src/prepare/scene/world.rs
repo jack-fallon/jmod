@@ -154,6 +154,8 @@ pub struct WorldScene {
     pub runtime_material_catalog: std::sync::Arc<crate::assemble::drawsurf::RuntimeMaterialCatalog>,
 
     pub exact_material_images: Vec<Option<std::sync::Arc<Image>>>,
+    /// Each camo's average colour, by its picture's place.
+    pub camo_flats: std::collections::HashMap<usize, Image>,
     pub common_profile_id: u64,
     pub products_id: u64,
     pub exact_material_common: Vec<bool>,
@@ -679,6 +681,7 @@ impl WorldScene {
                 crate::assemble::drawsurf::RuntimeMaterialCatalog::default(),
             ),
             exact_material_images: Vec::new(),
+            camo_flats: Default::default(),
             common_profile_id: 0,
             products_id: 0,
             exact_material_common: Vec::new(),
@@ -777,6 +780,7 @@ impl WorldScene {
                 crate::assemble::drawsurf::RuntimeMaterialCatalog::default(),
             ),
             exact_material_images: Vec::new(),
+            camo_flats: Default::default(),
             common_profile_id: 0,
             products_id: 0,
             exact_material_common: Vec::new(),

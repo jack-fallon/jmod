@@ -91,7 +91,11 @@ impl Plugin for RenderPreparePlugin {
             .init_resource::<frame::ClassSelectHandoff>()
             .add_systems(
                 Update,
-                crate::prepare::scene::look_change::change_looks.after(spawn_world_finish),
+                (
+                    crate::prepare::scene::look_change::change_looks.after(spawn_world_finish),
+                    crate::prepare::scene::camo_slots::fill_camo_slots
+                        .after(crate::prepare::scene::look_change::change_looks),
+                ),
             )
             .add_systems(
                 Update,

@@ -54,6 +54,24 @@ pub(crate) fn sync_extras(
     *gun = CgGunOffset { x, y, z };
 }
 
+/// The HUD style (`frame::HUD_STYLES`) a console command names.
+pub(crate) fn hud_style_command(name: &str) -> Option<u8> {
+    HUD_STYLE_COMMANDS
+        .iter()
+        .find(|(command, _)| *command == name)
+        .map(|(_, style)| *style)
+}
+
+/// Commands that change the HUD style, as Options does.
+pub(crate) const HUD_STYLE_COMMANDS: [(&str, u8); 6] = [
+    ("autohud", 0),
+    ("pchud", 1),
+    ("x360", 2),
+    ("xbox", 2),
+    ("ps3", 3),
+    ("playstation", 3),
+];
+
 /// `thirdperson [on|off]` — bare toggles; persists like the menu option.
 pub(crate) fn route_extras_commands(
     mut events: MessageReader<ConsoleCommand>,
@@ -103,6 +121,11 @@ pub(crate) fn route_extras_commands(
                 .and_then(|name| NAMES.iter().position(|n| n == name))
                 .map_or(0, |i| i as u8 + 1);
             extras.inspect_seq = extras.inspect_seq.wrapping_add(1);
+            continue;
+        }
+        if let Some(style) = hud_style_command(&cmd.name) {
+            settings.hud_style = style;
+            settings.touch();
             continue;
         }
         if cmd.name != "thirdperson" {
@@ -257,5 +280,18 @@ pub(crate) fn route_trickshot_commands(
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod hud_style_tests {
+    #[test]
+    fn every_hud_style_has_a_command() {
+        for style in 0..frame::HUD_STYLES.len() as u8 {
+            assert!(super::HUD_STYLE_COMMANDS.iter().any(|(_, s)| *s == style));
+        }
+        assert_eq!(super::hud_style_command("ps3"), Some(3));
+        assert_eq!(super::hud_style_command("x360"), Some(2));
+        assert_eq!(super::hud_style_command("thirdperson"), None);
     }
 }

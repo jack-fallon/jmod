@@ -37,6 +37,7 @@ pub mod codol_font;
 pub mod codol_characters;
 pub mod codol_presets;
 pub mod codol_looks;
+pub mod cross_camos;
 mod gun_camos;
 pub mod menu_theme_art;
 pub mod minecraft_map;
@@ -428,7 +429,7 @@ pub use playeranim_parse::{
 pub use plugin::AssetPlugin;
 
 pub use asset_game::{
-    Camo, CamoModels, CamoSwap, NO_CAMO, Bo2Camo, bo1_camo_images, bo2_camo, camo_material, camo_material_namespace, camo_by_key, camo_by_number, camo_by_reference, camo_number, camos_of,
+    Camo, CamoModels, CamoSwap, NO_CAMO, Bo2Camo, bo1_camo_images, bo2_camo, camo_material, camo_material_namespace, camo_by_key, camo_by_number, camo_by_reference, camo_number, camos_of, camo_games, camo_wire, camo_slot_place, CAMO_SLOTS, CamoTable,
     AttachmentChoice, AttachmentOption, CodolGunItems, CodolItemTables, CodolPart, CodolSlot,
     ConfigurationRefusal, FamilyKey, FamilySlot, LoadoutRules, codol_part_caption,
     is_codol_item_table, is_codol_part_built,
@@ -561,6 +562,7 @@ pub use asset_material::t6_techset::{
     CODE_T6_FOG, CODE_T6_GRID_SH, CODE_T6_HDR_CONTROL_0, CODE_T6_HDR_CONTROL_1, CODE_T6_REFLECTION_SH,
     CODE_T6_SKY_COLOR_MULTIPLIER,
 };
+pub use asset_material::{average_image, grey_undercoat};
 pub use asset_material::{material_alpha_test, t5_smodel_camera_emits};
 
 pub mod image_handles;

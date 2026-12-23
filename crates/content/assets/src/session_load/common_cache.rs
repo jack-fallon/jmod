@@ -619,7 +619,7 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
         fpv: iw5_fpv,
         world_guns: iw5_world_guns,
         xanims: iw5_xanims,
-        materials: iw5_materials,
+        materials: mut iw5_materials,
         stats_tables: iw5_census_stats,
     } = bundle;
     let iw5_stats = match iw5_stats_walk {
@@ -1024,6 +1024,17 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     weapons.resolve_fpv_mesh_edges(&fpv_meshes);
     weapons.resolve_fpv_hands(&fpv_meshes, &crate::BodyMeshCatalog::default());
     weapons.resolve_world_model_edges(&world_weapons);
+    common_report.push(crate::cross_camos::share_camos(
+        &mut weapons,
+        &fpv_meshes,
+        &world_weapons,
+        crate::cross_camos::Catalogs {
+            shared: &mut material_seed,
+            iw3: &mut iw3_materials,
+            iw5: &mut iw5_materials,
+            codol: &mut sp_extra_materials,
+        },
+    ));
 
     common_report.push(format!(
         "IW5 configurations: prepared={} refused={} {:?}",

@@ -125,6 +125,7 @@ fn import_item(menu: &str, index: usize, item: &MenuItem, expr_dvars: &str) -> W
         rect: item.rect.into(),
         style: Style {
             selection_outline: false,
+            selection_overhang: 0.0,
             canvas: Default::default(),
             image_contain: false,
             text_wrap: false,

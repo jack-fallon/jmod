@@ -311,9 +311,8 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
         } else {
             ((*secondary).to_owned(), kept_attachments(secondary, secondary_attachments))
         };
-        // A camo of another game than the gun's goes.
-        let camos = [(&primary, camo1), (&secondary, camo2)].map(|(gun, camo)| {
-            if assets::camo_number(gun, camo) != 0 {
+        let camos = [camo1, camo2].map(|camo| {
+            if assets::camo_number(camo) != 0 {
                 (*camo).to_owned()
             } else {
                 assets::NO_CAMO.to_owned()

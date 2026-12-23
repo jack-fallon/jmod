@@ -499,8 +499,11 @@ fn append_item_draws(
         let camo_swap = weapons
             .as_deref()
             .and_then(|weapons| weapons.0.camo_swap(weapon, camo));
-        let key = match camo_swap {
-            Some(_) => format!("{}@{camo}", posed.key),
+        let worn = weapons
+            .as_deref()
+            .and_then(|weapons| weapons.0.camo_worn(weapon, camo));
+        let key = match worn {
+            Some(worn) => format!("{}@{worn}", posed.key),
             None => posed.key.clone(),
         };
         let asset_index = if let Some(index) = plan

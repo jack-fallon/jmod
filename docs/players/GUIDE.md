@@ -162,10 +162,16 @@ The spawn menu's **SANDBOX** tab has these at the top. They also work in any mat
 
 ## Weapon camos
 
-Create a Class has a **Camo** choice for each gun. A gun wears its own game's camos: MW2's eight,
-CoD4's six, MW3's thirteen, BO1's fourteen and BO2's forty-five (with gold, diamond and the packs
-that were sold separately). Everything is unlocked. World at War's guns have none. Others see your
-camo, and it stays on a gun you drop. Everyone in a match needs the same jmod version.
+In Create a Class, each gun has **Edit Camo** beside it. Pick a game, then one of its camos: MW2's
+eight, CoD4's six, MW3's thirteen, BO1's fourteen and BO2's forty-five (with gold, diamond and the
+packs that were sold separately). Any gun wears any of them, World at War's and pistols included,
+and everything is unlocked. Others see your camo, and it stays on a gun you drop. Everyone in a
+match needs the same jmod version.
+
+## Button prompts
+
+Options has the HUD style. The console changes it at once: `ps3`, `x360`, `pchud`, or `autohud` to
+follow what you are using.
 
 ## BO1 zombies and campaign guns
 

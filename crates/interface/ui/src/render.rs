@@ -306,7 +306,8 @@ fn spawn_widget(
     }
     node.with_children(|row| {
         if widget.focusable {
-            spawn_selection_bar(row, bg_handle, widget.style.selection_outline);
+            let overhang = widget.style.selection_overhang / widget.rect.w.max(1.0);
+            spawn_selection_bar(row, bg_handle, widget.style.selection_outline, overhang);
         } else if let Some(handle) = bg_handle {
             let (image_w, image_h) = if widget.style.image_contain {
                 cache

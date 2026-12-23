@@ -1911,7 +1911,14 @@ impl MaterialCatalog {
             slots: geometry.technique_slots,
             scanned: geometry.technique_slots_scanned,
             technique0_flags: geometry.technique0_flags,
-            model_lighting_const: Some(geometry.uses_model_lighting_const),
+            // The zone walk only sees the techniques this set loads itself; one it shares with an
+            // earlier set (CoD Online's hedges) shows up in the graph alone.
+            model_lighting_const: Some(
+                geometry.uses_model_lighting_const
+                    || graph
+                        .as_ref()
+                        .is_some_and(|g| graph_slots_bind_model_lighting_const(&g.slots)),
+            ),
             max_pass_count: geometry.max_pass_count,
             pass_count_by_slot: geometry.pass_count_by_slot,
             graph,

@@ -933,11 +933,12 @@ pub(crate) fn handle_menu_back(
     mut bindings: ResMut<crate::BindingView>,
     mut scratch: ResMut<ClassSetupScratch>,
     loadout: Res<ClassLoadoutCatalog>,
-    (mut focus, editor, presented, mode): (
+    (mut focus, editor, presented, mode, on_screen): (
         ResMut<crate::nav::Focus>,
         Option<Res<frame::EditorMode>>,
         Res<net::PresentedSnapshot>,
         Option<Res<sim::HostGameModeSelection>>,
+        Query<&crate::nav::Focusable>,
     ),
 ) {
     let Some(catalog) = catalog else {
@@ -989,6 +990,13 @@ pub(crate) fn handle_menu_back(
         focus.widget = None;
         return;
     }
+    let camo_focused = focus
+        .widget
+        .as_deref()
+        .is_some_and(crate::class_setup::is_camo_button);
+    left |= camo_focused
+        && (native_gamepad.just_pressed(frame::GAMEPAD_DPAD_LEFT)
+            || gamepad.is_some_and(|pad| pad.just_pressed(GamepadButton::DPadLeft)));
     let class_left = left
         && stack.names.last().map(String::as_str) == Some("class_setup")
         && !scratch.is_picker();
@@ -1025,6 +1033,15 @@ pub(crate) fn handle_menu_back(
                 apply_cac_intent(&mut scratch, &loadout, &UiIntent::CacCancelEdit);
                 if let Some(target) = target {
                     focus.widget = Some(target);
+                }
+                return;
+            }
+            // Left on an Edit Camo goes back to its gun.
+            if class_left && camo_focused {
+                let rows: Vec<String> = on_screen.iter().map(|row| row.id.clone()).collect();
+                let at = focus.widget.as_deref().unwrap_or_default();
+                if let Some(gun) = crate::class_setup::gun_row_of(at, &rows) {
+                    focus.widget = Some(gun);
                 }
                 return;
             }

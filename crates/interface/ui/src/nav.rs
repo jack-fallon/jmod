@@ -88,14 +88,20 @@ pub(crate) fn spawn_selection_bar(
     parent: &mut ChildSpawnerCommands,
     image: Option<Handle<Image>>,
     outline: bool,
+    // Of the row's width, past its right edge.
+    overhang: f32,
 ) {
+    // The bar image ends in a slash well inside its edge. A flat bar fills
+    // all of its box.
+    let flat = image.is_none() || !crate::menu_theme::selection_is_black();
+    let overhang = if flat { overhang * 0.2 } else { overhang };
     let mut bar = parent.spawn((
         SelectionBar,
         Node {
             position_type: PositionType::Absolute,
             left: Val::Px(0.0),
             top: Val::Px(0.0),
-            width: Val::Percent(100.0),
+            width: Val::Percent(100.0 * (1.0 + overhang)),
             height: Val::Percent(100.0),
             ..default()
         },
@@ -399,6 +405,7 @@ pub(crate) fn sync_hover_and_nav(
     let class_paging = class_browsing && classes.is_picker();
     let mut dirs = Vec::new();
     let mut accept = false;
+    let mut class_right = false;
     let gamepad = (!native_gamepad.connected)
         .then(|| gamepads.iter().next())
         .flatten();
@@ -432,7 +439,7 @@ pub(crate) fn sync_hover_and_nav(
             MenuShellCmd::Nav(NavDir::Right)
                 if class_browsing && !class_paging && !captures_all =>
             {
-                accept = true
+                class_right = true
             }
             MenuShellCmd::Nav(_) => {}
             MenuShellCmd::Accept => accept = true,
@@ -473,7 +480,7 @@ pub(crate) fn sync_hover_and_nav(
                 || native_gamepad.just_pressed(frame::GAMEPAD_DPAD_RIGHT)
                 || gamepad.is_some_and(|pad| pad.just_pressed(GamepadButton::DPadRight)))
         {
-            accept = true;
+            class_right = true;
         } else if !class_browsing
             && (keys.just_pressed(KeyCode::ArrowRight)
                 || keys.just_pressed(KeyCode::KeyD)
@@ -490,6 +497,19 @@ pub(crate) fn sync_hover_and_nav(
             || gamepad.is_some_and(|pad| pad.just_pressed(GamepadButton::South)))
     {
         accept = true;
+    }
+    if class_browsing && !class_paging && !captures_all {
+        // Right goes from a gun to its Edit Camo, or opens the row. Left goes
+        // back in `retail_menu.rs`, which also has Left leave the class.
+        let at = focus.widget.as_deref().unwrap_or_default();
+        let camo = crate::class_setup::camo_button_of(at)
+            .filter(|camo| all.iter().any(|widget| widget.id == *camo));
+        if class_right {
+            match camo {
+                Some(camo) => focus.widget = Some(camo.to_owned()),
+                None => accept = true,
+            }
+        }
     }
     pulse.0 = accept;
 
@@ -511,12 +531,20 @@ pub(crate) fn sync_hover_and_nav(
         focus.widget = first_focusable(&widgets);
     }
     for dir in dirs {
-        if let Some(from) = focus.widget.clone()
+        // Up and down from an Edit Camo step from its gun's row.
+        let from = focus.widget.clone().map(|from| {
+            crate::class_setup::gun_row_of(&from, &all_ids(&all)).unwrap_or(from)
+        });
+        if let Some(from) = from
             && let Some(next) = pick_nav(&from, dir, &widgets)
         {
             focus.widget = Some(next);
         }
     }
+}
+
+fn all_ids(all: &Query<&Focusable>) -> Vec<String> {
+    all.iter().map(|widget| widget.id.clone()).collect()
 }
 
 fn keyboard_widget_is_active(

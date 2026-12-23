@@ -134,7 +134,7 @@ fn install_class_catalog(
     for &namespace in ui::picker_games() {
         let row = |row| {
             class_catalog
-                .games_for(row)
+                .games_for(row, None)
                 .into_iter()
                 .find(|game| game.namespace == namespace)
                 .map(|game| match game.unavailable {

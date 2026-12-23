@@ -791,7 +791,8 @@ fn skin_fpv_geometry(
                 let snapshot = presented.as_deref()?.snapshot()?;
                 let meta = snapshot.meta.for_client(local.as_deref()?.0)?;
                 let weapons = &weapons.as_deref()?.0;
-                Some(super::camo::worn_camo(meta, weapons, session.weapon_id))
+                let camo = super::camo::worn_camo(meta, weapons, session.weapon_id);
+                weapons.camo_worn(session.weapon_id, camo)
             })()
             .unwrap_or(0);
             if fpv_plan.rig_generation != rig.generation()

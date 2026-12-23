@@ -947,7 +947,7 @@ pub(super) fn map_tabs(counts: &[usize]) -> Vec<usize> {
 
 /// The shared menus' text in Chinese, by their English (any case) or their
 /// localize key. A caption `NAME: VALUE` is looked up in two parts.
-const SHARED_TEXT: [(&str, &str); 101] = [
+const SHARED_TEXT: [(&str, &str); 103] = [
     ("MAKE PUBLIC (MASTER NOT CONFIGURED)", "公开房间（未设置主服务器）"),
     ("Shown on kill cards, the scoreboard and over your head.", "显示在击杀名片、计分板和头顶。"),
     ("Start the match with these players.", "与当前玩家开始比赛。"),
@@ -1037,6 +1037,8 @@ const SHARED_TEXT: [(&str, &str); 101] = [
     ("PLAY", "开始游戏"),
     ("RENAME", "重命名"),
     ("COPY CLASS", "复制职业"),
+    ("EDIT CAMO", "更换迷彩"),
+    ("KILLSTREAKS", "连杀奖励"),
     ("PASTE CLASS", "粘贴职业"),
     ("RESET TO DEFAULT", "恢复默认"),
     ("PLAYER", "我的游戏生涯"),

@@ -54,6 +54,8 @@ impl Canvas {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Style {
     pub selection_outline: bool,
+    /// How far the selection bar runs on past the widget's right edge.
+    pub selection_overhang: f32,
     pub canvas: Canvas,
     pub fore_color: [f32; 4],
     pub text_scale: f32,

@@ -389,6 +389,10 @@ pub(crate) fn cache_visible_smodel_surfaces(
         let Some(lighting) = lighting.as_ref() else {
             continue;
         };
+        // An atlas over 256 rows is out of reach of a cached vertex.
+        if lighting.div_0x100_by_height == 0 {
+            continue;
+        }
         let packed_light = lighting
             .packed_lighting
             .get(authored)

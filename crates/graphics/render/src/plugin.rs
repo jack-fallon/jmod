@@ -45,6 +45,7 @@ impl Plugin for RenderPlugin {
                 .in_set(ClientSet::Diag),
         );
         if let Some(render_app) = app.get_sub_app_mut(bevy::render::RenderApp) {
+            crate::diag::offscreen::register(render_app);
             render_app.add_systems(
                 bevy::render::ExtractSchedule,
                 (

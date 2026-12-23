@@ -125,6 +125,28 @@ fn vector(value: &str, key: &'static str) -> Result<[f32; 3], FilmVisionParseErr
     Ok([x, y, z])
 }
 
+/// CoD Online's files name most settings by number. Worked out from the order the settings are
+/// declared in and from which values make sense there, not from a table in the game.
+fn numbered_setting(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "511" => "r_glow",
+        "512" => "r_glowbloomcutoff",
+        "513" => "r_glowbloomdesaturation",
+        "514" => "r_glowbloomintensity0",
+        "516" => "r_glowradius0",
+        "520" => "r_filmenable",
+        "521" => "r_filmbrightness",
+        "522" => "r_filmcontrast",
+        "523" => "r_filmdesaturation",
+        "524" => "r_filmdesaturationdark",
+        "525" => "r_filminvert",
+        "526" => "r_filmlighttint",
+        "527" => "r_filmmediumtint",
+        "528" => "r_filmdarktint",
+        _ => return None,
+    })
+}
+
 pub fn parse_film_vision_rawfile(
     name: &str,
     data: &[u8],
@@ -157,7 +179,8 @@ pub fn parse_film_vision_rawfile(
             continue;
         };
         let value = line[split..].trim();
-        match line[..split].to_ascii_lowercase().as_str() {
+        let key = line[..split].to_ascii_lowercase();
+        match numbered_setting(&key).unwrap_or(&key) {
             "r_filmenable" => enable = Some(scalar(value, "r_filmEnable")? != 0.0),
             "r_filmcontrast" => contrast = Some(scalar(value, "r_filmContrast")?),
             "r_filmbrightness" => brightness = Some(scalar(value, "r_filmBrightness")?),
@@ -215,4 +238,25 @@ pub fn parse_film_vision_rawfile(
         glow_bloom_desaturation: glow.3,
         glow_bloom_intensity: glow.4,
     }))
+}
+
+#[cfg(test)]
+mod numbered_tests {
+    use super::*;
+
+    #[test]
+    fn a_numbered_file_reads_like_a_named_one() {
+        let numbered = "511 \"0\"\n516 \"7\"\n512 \"0.75\"\n513 \"0\"\n514 \"0.2\"\n520 \"1\"\n\
+            522 \"1.1\"\n521 \"0.05\"\n523 \"0.25\"\n524 \"0.125\"\n525 \"0\"\n\
+            526 \"1.1 1.05 1.0\"\n527 \"1 1 1\"\n528 \"0.74 0.77 0.81\"\n2925 \"1\"\n";
+        let vision = parse_film_vision_rawfile("vision/mp_x.vision", numbered.as_bytes(), false)
+            .unwrap()
+            .unwrap();
+        assert!(vision.enable && !vision.glow_enable && !vision.invert);
+        assert_eq!((vision.contrast, vision.brightness), (1.1, 0.05));
+        assert_eq!((vision.desaturation, vision.desaturation_dark), (0.25, 0.125));
+        assert_eq!(vision.light_tint, [1.1, 1.05, 1.0]);
+        assert_eq!(vision.dark_tint, [0.74, 0.77, 0.81]);
+        assert_eq!((vision.glow_radius, vision.glow_bloom_cutoff), (7.0, 0.75));
+    }
 }

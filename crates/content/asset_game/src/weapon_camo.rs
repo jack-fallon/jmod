@@ -8,6 +8,7 @@
 
 use crate::AssetNamespace;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex};
 
 /// One camo of one game. `number` is what a class sends for it (0 is none).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -592,6 +593,41 @@ pub fn camo_by_number(namespace: AssetNamespace, number: u8) -> Option<&'static 
         .find(|camo| camo.number == number)
 }
 
+/// Where each game's camos start in the numbers a match sends, so that one
+/// number names a camo of any game. Never move one: a match of two versions
+/// would show the wrong camo.
+const FIRST: [(AssetNamespace, u8); 6] = [
+    (AssetNamespace::Iw4, 0),
+    (AssetNamespace::Iw3, 20),
+    (AssetNamespace::Iw5, 40),
+    (AssetNamespace::T5, 60),
+    (AssetNamespace::T6, 80),
+    (AssetNamespace::Codol, 150),
+];
+
+/// The games with camos, in menu order.
+pub fn camo_games() -> impl Iterator<Item = AssetNamespace> {
+    FIRST.iter().map(|(game, _)| *game)
+}
+
+/// The number a match sends for a game's camo `number`.
+pub fn camo_wire(namespace: AssetNamespace, number: u8) -> u8 {
+    FIRST
+        .iter()
+        .find(|(game, _)| *game == namespace)
+        .map_or(0, |(_, first)| first + number)
+}
+
+/// How many camos of other games can be on screen at once. Each costs every
+/// gun material a spare copy.
+pub const CAMO_SLOTS: usize = 10;
+const FIRST_SLOT: u8 = 200;
+
+/// The place of slot `slot`'s materials among the swaps.
+pub fn camo_slot_place(slot: usize) -> u8 {
+    FIRST_SLOT + slot as u8
+}
+
 /// How a class names no camo.
 pub const NO_CAMO: &str = "camo/none";
 
@@ -609,16 +645,9 @@ pub fn camo_by_reference(reference: &str) -> Option<(AssetNamespace, &'static Ca
     Some((namespace, camo_by_key(namespace, key)?))
 }
 
-/// What a class sends for camo `reference` on `weapon` (`iw4:weapon/m4_mp`):
-/// 0 for none, or for another game's.
-pub fn camo_number(weapon: &str, reference: &str) -> u8 {
-    camo_by_reference(reference)
-        .filter(|(namespace, _)| {
-            weapon
-                .split_once(':')
-                .is_some_and(|(game, _)| game == namespace.as_str())
-        })
-        .map_or(0, |(_, camo)| camo.number)
+/// What a match sends for camo `reference`, 0 for none.
+pub fn camo_number(reference: &str) -> u8 {
+    camo_by_reference(reference).map_or(0, |(game, camo)| camo_wire(game, camo.number))
 }
 
 /// A gun's model in one camo: first person and in the world.
@@ -632,9 +661,32 @@ pub struct CamoModels {
 /// The materials one camo puts on a game's guns, by plain material name.
 pub type CamoSwap = HashMap<String, String>;
 
+/// Which camo of another game each slot shows, and when it was last asked for.
+#[derive(Debug, Default)]
+struct Slots {
+    shown: [(u8, u64); CAMO_SLOTS],
+    clock: u64,
+}
+
+impl Slots {
+    /// The slot showing camo `number`, or else the one longest unused.
+    fn take(&mut self, number: u8) -> usize {
+        self.clock += 1;
+        let slot = (0..CAMO_SLOTS)
+            .find(|slot| self.shown[*slot].0 == number)
+            .or_else(|| (0..CAMO_SLOTS).min_by_key(|slot| self.shown[*slot].1))
+            .unwrap_or(0);
+        self.shown[slot] = (number, self.clock);
+        slot
+    }
+}
+
 #[derive(Clone, Debug, Default)]
-pub(crate) struct CamoTable {
-    /// By game and camo number.
+pub struct CamoTable {
+    slots: Arc<Mutex<Slots>>,
+    /// Camos of any game that show in a slot.
+    in_slots: Vec<u8>,
+    /// By the gun's game and the camo's number, or a slot's place.
     swaps: BTreeMap<(u8, u8), (AssetNamespace, CamoSwap)>,
     /// Camos given to guns by name, for games whose guns do not list them.
     guns: HashMap<(AssetNamespace, String), Vec<u8>>,
@@ -661,7 +713,7 @@ impl CamoTable {
         }
     }
 
-    pub(crate) fn add(&mut self, namespace: AssetNamespace, number: u8, plain: &str, worn: &str) {
+    pub fn add(&mut self, namespace: AssetNamespace, number: u8, plain: &str, worn: &str) {
         let (_, swap) = self
             .swaps
             .entry((namespace as u8, number))
@@ -681,7 +733,7 @@ impl CamoTable {
         }
     }
 
-    pub(crate) fn offer(&mut self, namespace: AssetNamespace, gun: &str, number: u8) {
+    pub fn offer(&mut self, namespace: AssetNamespace, gun: &str, number: u8) {
         let numbers = self.guns.entry((namespace, gun.to_owned())).or_default();
         if !numbers.contains(&number) {
             numbers.push(number);
@@ -694,10 +746,36 @@ impl CamoTable {
             .map_or(&[], Vec::as_slice)
     }
 
-    pub(crate) fn swap(&self, namespace: AssetNamespace, number: u8) -> Option<&CamoSwap> {
+    pub fn swap(&self, namespace: AssetNamespace, number: u8) -> Option<&CamoSwap> {
         self.swaps
             .get(&(namespace as u8, number))
             .map(|(_, swap)| swap)
+    }
+
+    /// Lets `number` show in a slot on guns without materials for it.
+    pub fn allow_in_slots(&mut self, number: u8) {
+        if !self.in_slots.contains(&number) {
+            self.in_slots.push(number);
+        }
+    }
+
+    pub(crate) fn worn(&self, namespace: AssetNamespace, number: u8) -> Option<u8> {
+        if number == 0 {
+            return None;
+        }
+        if self.swap(namespace, number).is_some() {
+            return Some(number);
+        }
+        self.swap(namespace, FIRST_SLOT)?;
+        self.in_slots.contains(&number).then(|| {
+            let mut slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
+            camo_slot_place(slots.take(number))
+        })
+    }
+
+    pub(crate) fn slots(&self) -> [u8; CAMO_SLOTS] {
+        let slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
+        slots.shown.map(|(number, _)| number)
     }
 
     pub(crate) fn all(&self) -> impl Iterator<Item = (AssetNamespace, u8, &CamoSwap)> {
@@ -751,10 +829,37 @@ mod tests {
     }
 
     #[test]
-    fn a_class_names_its_own_games_camo() {
-        assert_eq!(camo_number("iw4:weapon/m4_mp", "iw4:camo/desert"), 2);
-        assert_eq!(camo_number("t5:weapon/ak47_mp", "iw4:camo/desert"), 0);
-        assert_eq!(camo_number("iw4:weapon/m4_mp", NO_CAMO), 0);
+    fn every_camo_has_a_number_of_its_own() {
+        let mut seen = std::collections::BTreeSet::new();
+        for game in camo_games() {
+            for camo in camos_of(game) {
+                let wire = camo_wire(game, camo.number);
+                assert!(wire != 0 && wire < FIRST_SLOT, "{}", camo.key);
+                assert!(seen.insert(wire), "{game:?} {}", camo.key);
+            }
+        }
+        assert_eq!(camo_number("iw4:camo/desert"), 2);
+        assert_ne!(camo_number("iw5:camo/hex"), 0);
+        assert_eq!(camo_number(NO_CAMO), 0);
+    }
+
+    #[test]
+    fn a_slot_keeps_its_camo_until_every_other_is_newer() {
+        let mut table = CamoTable::default();
+        let gun = AssetNamespace::T4;
+        for slot in 0..CAMO_SLOTS {
+            table.add(gun, camo_slot_place(slot), "gun", "worn");
+        }
+        let numbers = 1..=CAMO_SLOTS as u8 + 1;
+        numbers.clone().for_each(|number| table.allow_in_slots(number));
+        let first = table.worn(gun, 1).unwrap();
+        for number in 2..=CAMO_SLOTS as u8 {
+            assert_ne!(table.worn(gun, number), Some(first));
+        }
+        assert_eq!(table.worn(gun, 1), Some(first), "still shown, and now the newest");
+        assert_ne!(table.worn(gun, CAMO_SLOTS as u8 + 1), Some(first));
+        assert_eq!(table.worn(gun, 0), None);
+        assert_eq!(table.worn(AssetNamespace::Iw4, 1), None, "no copies for it");
     }
 
     #[test]
