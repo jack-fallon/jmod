@@ -529,11 +529,33 @@ const fn build_const_remap() -> [Option<u16>; T5_CODE_CONST_LIMIT] {
     out
 }
 
+/// The burnt look of the world's `_sco` sets, blended in by how long ago a
+/// flamethrower scorched each vertex. Nothing burns the world here, so the
+/// blend is always zero; without an image the whole material was refused.
+const fn texture_alias_of(name: &str) -> &str {
+    let mut layer = 0;
+    while layer < T5_SCORCH_TEXTURES.len() {
+        if name_eq(name, T5_SCORCH_TEXTURES[layer]) {
+            return "BLACK";
+        }
+        layer += 1;
+    }
+    name
+}
+
+const T5_SCORCH_TEXTURES: [&str; 4] = [
+    "TERRAIN_SCORCH_TEXTURE_0",
+    "TERRAIN_SCORCH_TEXTURE_1",
+    "TERRAIN_SCORCH_TEXTURE_2",
+    "TERRAIN_SCORCH_TEXTURE_3",
+];
+
 const fn build_texture_remap() -> [Option<u16>; T5_CODE_TEXTURE_LIMIT] {
     let mut out = [None; T5_CODE_TEXTURE_LIMIT];
     let mut i = 0;
     while i < T5_CODE_TEXTURE.len() {
         let (name, t5) = T5_CODE_TEXTURE[i];
+        let name = texture_alias_of(name);
         let slot = t5 as usize;
         let mut j = 0;
         while j < IW4_CODE_TEXTURE.len() {
@@ -763,4 +785,17 @@ pub fn iw4_code_texture_index(name: &str) -> Option<u32> {
         .iter()
         .find(|(known, _)| *known == name)
         .map(|(_, index)| u32::from(*index))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scorch_textures_stand_on_black() {
+        for t5 in 0x1d..=0x20 {
+            assert_eq!(remap_code_texture_index(t5), iw4_code_texture_index("BLACK"));
+        }
+        assert_eq!(remap_code_texture_index(0x1b), iw4_code_texture_index("REFLECTION_PROBE"));
+    }
 }

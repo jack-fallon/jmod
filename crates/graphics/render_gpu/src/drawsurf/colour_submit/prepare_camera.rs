@@ -1325,6 +1325,9 @@ fn prepare_camera_rows(
         let execution = match executed {
             Ok(()) => executor.execution(),
             Err(ref cause) => {
+                if let Some(view) = exec_view {
+                    log_refused_material(&view, item, tech, cause);
+                }
                 exec_refused = exec_refused.saturating_add(1);
                 note_exec_refusal(
                     material_refusal_class(cause),
@@ -1646,5 +1649,37 @@ fn note_exec_refusal(class: &'static str, family: &'static str, cause: &Material
     }
     if TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 2_000_000 == 1_999_999 {
         diag::info!(World, "colour camera exec refusals so far: {seen:?}");
+    }
+}
+
+/// `JMOD_REFUSAL_LOG=1`: names each refused material once.
+fn log_refused_material(
+    view: &MaterialExecView<'_>,
+    item: &RetainedDrawItem,
+    tech: TechType,
+    cause: &MaterialRefusal,
+) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("JMOD_REFUSAL_LOG").is_some()) {
+        return;
+    }
+    let key = render_backend::draw_material_key(item);
+    let Ok(material) = render_material::resolve_sorted_material(view.catalog, key) else {
+        return;
+    };
+    static SEEN: std::sync::Mutex<std::collections::BTreeSet<String>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    if let Ok(mut seen) = SEEN.lock()
+        && seen.insert(material.name.clone())
+    {
+        diag::info!(
+            World,
+            "draw refused: {} [{}] tech={} vertex_type={} {}",
+            material.name,
+            material.technique_set,
+            tech.0,
+            MaterialRunExecutor::vertex_type(*view, item, tech),
+            super::material_refusal_class(cause)
+        );
     }
 }

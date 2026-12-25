@@ -1221,6 +1221,14 @@ impl RuntimeProgramPortGpuExt for AdmittedExactPort {
                             UploadedTextureIdentity::Material(texture.image),
                         )
                     }
+                    SamplerSource::CodeTexture { index: CODE_TEXTURE_BLACK } => {
+                        builtin_image(uploaded, images, "$black", binding).ok_or(
+                            TextureBindRefusal::CodeImageUnproduced {
+                                register: binding.register,
+                                index: CODE_TEXTURE_BLACK,
+                            },
+                        )?
+                    }
                     SamplerSource::CodeTexture { index } => {
                         let lane = packed_code_texture(pass, binding.register, index)?;
                         if !is_runtime_render_target_code_image(index) {
@@ -1250,7 +1258,7 @@ impl RuntimeProgramPortGpuExt for AdmittedExactPort {
                     // A surface baked without a lightmap (MW3's campaign seas)
                     // is fully lit by the sun, in neutral ambient light.
                     SamplerSource::SurfacePrimaryLightmap if surface.primary_lightmap.is_none() => {
-                        builtin_lightmap(uploaded, images, "$white", binding).ok_or(
+                        builtin_image(uploaded, images, "$white", binding).ok_or(
                             TextureBindRefusal::SurfacePrimaryLightmapMissing {
                                 register: binding.register,
                             },
@@ -1259,7 +1267,7 @@ impl RuntimeProgramPortGpuExt for AdmittedExactPort {
                     SamplerSource::SurfaceSecondaryLightmap | SamplerSource::SurfaceSecondaryBLightmap
                         if surface.secondary_lightmap.is_none() =>
                     {
-                        builtin_lightmap(uploaded, images, "$gray", binding).ok_or(
+                        builtin_image(uploaded, images, "$gray", binding).ok_or(
                             TextureBindRefusal::SurfaceSecondaryLightmapMissing {
                                 register: binding.register,
                             },
@@ -1324,8 +1332,11 @@ impl RuntimeProgramPortGpuExt for AdmittedExactPort {
     }
 }
 
-/// A built-in flat image standing in for a lightmap page.
-fn builtin_lightmap(
+/// The game's own flat black, as a code texture.
+const CODE_TEXTURE_BLACK: u32 = 0;
+
+/// A built-in flat image: black, or one standing in for a lightmap page.
+fn builtin_image(
     uploaded: &RuntimeUploadedImageRegistry,
     images: &RuntimeImageHandles,
     name: &str,

@@ -80,6 +80,29 @@ fn map_probe() {
                 }
             }
         }
+        // JMOD_PROBE_UNROUTED=1: the materials left without shaders, with why
+        // and how many world surfaces and triangles each covers.
+        if std::env::var_os("JMOD_PROBE_UNROUTED").is_some() {
+            let mut used = std::collections::BTreeMap::<usize, (usize, usize)>::new();
+            for (i, material) in draw.iter().flat_map(|d| d.surface_materials.iter().enumerate()) {
+                if let Some(material) = material {
+                    let entry = used.entry(*material).or_default();
+                    entry.0 += 1;
+                    entry.1 += draw.map_or(0, |d| d.surface_draw_fields[i].tri_count as usize);
+                }
+            }
+            for (i, m) in loaded.materials.materials.iter().enumerate().filter(|(_, m)| m.route.is_none()) {
+                let (surfaces, tris) = used.get(&i).copied().unwrap_or_default();
+                let facts: Vec<_> = loaded
+                    .materials
+                    .technique_set_facts()
+                    .into_iter()
+                    .filter(|f| f.name.as_str() == m.technique_set.as_str())
+                    .map(|f| f.table.is_some())
+                    .collect();
+                println!("  unrouted: {surfaces} {tris} {} [{}] sets={facts:?}", m.name.as_str(), m.technique_set.as_str());
+            }
+        }
         // JMOD_PROBE_AT=<file of "x y z" lines>: how much floor each has.
         if let (Some(clip), Ok(path)) = (clip, std::env::var("JMOD_PROBE_AT")) {
             for line in std::fs::read_to_string(path).unwrap_or_default().lines() {
@@ -108,6 +131,18 @@ fn map_probe() {
                 let slots = facts.table.as_ref().and_then(|table| table.graph.as_ref());
                 for (slot, technique) in slots.into_iter().flat_map(|graph| graph.slots.iter().enumerate()) {
                     for pass in technique.iter().flat_map(|technique| &technique.passes) {
+                        // JMOD_PROBE_DUMP=<folder>: the pixel shaders' bytecode.
+                        if let (Ok(folder), Some(ps)) = (
+                            std::env::var("JMOD_PROBE_DUMP"),
+                            pass.pixel_shader.shader.and_then(|i| loaded.materials.shaders.get(i)),
+                        ) {
+                            let file = format!("{}.{slot}.pso", facts.name.as_str());
+                            let _ = std::fs::write(std::path::Path::new(&folder).join(&file), &ps.program);
+                            if let Some(vs) = pass.vertex_shader.shader.and_then(|i| loaded.materials.shaders.get(i)) {
+                                let _ = std::fs::write(std::path::Path::new(&folder).join(file.replace(".pso", ".vso")), &vs.program);
+                            }
+                            println!("  arguments: {} [{slot}] {:?}", facts.name.as_str(), pass.arguments);
+                        }
                         println!(
                             "  pass: {} [{slot}] vs={} ps={}",
                             facts.name.as_str(),

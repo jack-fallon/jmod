@@ -294,6 +294,11 @@ pub(crate) fn routed_attributes(
                 source,
             },
         )?;
+        // When each vertex was last scorched by a flamethrower. Nothing burns
+        // the world here, so the input is left out and reads as zero: never.
+        if decl.family.is_scorch_stream(layout.stream) {
+            continue;
+        }
         if let vd::D3dDeclType::Unknown(raw) = layout.decl_type {
             return Err(PassAbiRefusal::UnknownDeclType { source, raw });
         }

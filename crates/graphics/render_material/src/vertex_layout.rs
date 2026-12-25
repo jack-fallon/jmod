@@ -41,6 +41,11 @@ impl VertexLayoutFamily {
             }
         }
     }
+    /// BO1 keeps its world's scorch times in a vertex stream of their own.
+    pub fn is_scorch_stream(self, stream: u8) -> bool {
+        matches!(self, Self::T5) && stream == 2
+    }
+
     pub fn host_stream_stride(self, vertex_type: u8, stream: u8) -> Option<u16> {
         match self {
             Self::Iw4 | Self::T6 => iw4::stream_extent(vertex_type, stream),

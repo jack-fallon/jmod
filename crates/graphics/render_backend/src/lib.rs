@@ -28,7 +28,7 @@ pub use partition::*;
 pub use spot::*;
 pub use tess::*;
 
-pub use material_exec::{
+pub use material_exec::{draw_material_key, 
     MaterialExecView, MaterialRunCensus, MaterialRunExecutor, PlaceLanes, draw_vertex_type,
 };
 pub use overlay::OverlayCodeNeed;

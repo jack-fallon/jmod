@@ -41,11 +41,26 @@ fn compile_one_job(catalog: &RuntimeMaterialCatalog, job: CompileJob) -> PassOut
             tech: job.tech,
             port,
         },
-        Err(cause) => PassOutcome::Refused {
-            tech: job.tech,
-            vertex_type: job.vertex_type,
-            key: cause.census_key(),
-        },
+        Err(cause) => {
+            if std::env::var_os("JMOD_REFUSAL_LOG").is_some() {
+                let set = &catalog.technique_sets[job.set_i];
+                diag::info!(
+                    World,
+                    "shader refused: {:?} {} tech={} vertex_type={} format={} {}",
+                    set.namespace,
+                    set.name,
+                    job.tech,
+                    job.vertex_type,
+                    set.world_vert_format,
+                    cause.census_key()
+                );
+            }
+            PassOutcome::Refused {
+                tech: job.tech,
+                vertex_type: job.vertex_type,
+                key: cause.census_key(),
+            }
+        }
     }
 }
 
