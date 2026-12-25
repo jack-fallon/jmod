@@ -942,7 +942,7 @@ impl MenuImageCache {
             }
             // Black Ops II's map pictures come from its zones once the
             // startup load reaches them: asked again until then.
-            Ok(None) if stem.starts_with("t6:material/preview_") => {}
+            Ok(None) if stem.starts_with("t6:material/") => {}
             Ok(None) => {
                 diag::warn!(Ui, "menu: IWD miss for material `{stem}` / `{image_name}`");
                 self.missing.push(stem.to_owned());

@@ -31,7 +31,7 @@ pub use iwd::{
     CodolModelFiles, IwdFile, IwdIndex, IwdSoundIndex, cached_iwd_dirs, game_main_for_zone, game_mains_by_root, game_mains_under,
     inflate_zlib, iwd_entry_reads, iwd_read_cost, read_iwd_named, read_text,
 };
-pub use levels::{LevelKind, chosen_level_start, codol_mission_title, level_and_mission, level_kind, level_picture, level_title, list_levels, mission_entity_text};
+pub use levels::{LevelKind, chosen_level_start, codol_mission_title, is_zombies_picture, level_and_mission, level_kind, level_picture, level_title, list_levels, mission_entity_text};
 pub use load_jobs::{CacheResult, Job, JobKind};
 pub use namespace_trees::{NamespaceSoundIwd, NamespaceTree, NamespaceTrees};
 pub use nx1::{

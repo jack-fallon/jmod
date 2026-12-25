@@ -302,6 +302,22 @@ const LEVEL_MOVIES: &[(&str, &str, &str, u16)] = &[
     ("iw5", "so_deltacamp", "so_deltacamp", 100),
 ];
 
+/// BO2 names a zombies map's loading picture after its mode and place too.
+const T6_PICTURES: &[(&str, &str)] = &[
+    ("zm_transit", "loadscreen_zm_transit_zclassic_transit"),
+    ("zm_nuked", "loadscreen_zm_nuked_zstandard_nuked"),
+    ("zm_highrise", "loadscreen_zm_highrise_zclassic_rooftop"),
+    ("zm_transit_dr", "loadscreen_zm_transit_dr_zcleansed_diner"),
+    ("zm_prison", "loadscreen_zm_prison_zclassic_prison"),
+    ("zm_buried", "loadscreen_zm_buried_zclassic_processing"),
+    ("zm_tomb", "loadscreen_zm_tomb_zclassic_tomb"),
+];
+
+/// Whether a BO2 material is the picture of a zombies map.
+pub fn is_zombies_picture(material: &str) -> bool {
+    T6_PICTURES.iter().any(|(_, picture)| *picture == material)
+}
+
 /// The loading-screen picture a level's own game ships for it, as a UI
 /// material key, or a still of the movie it opens with
 /// (`movie:iw4:so_showers_gulag_load:100`).
@@ -324,6 +340,7 @@ pub fn level_picture(key: &str) -> Option<String> {
             Some(zombies) => format!("loadscreen_{zombies}"),
             None => format!("loadscreen_sp_{zone}"),
         },
+        ("t6", zone) => T6_PICTURES.iter().find(|(map, _)| *map == zone)?.1.to_owned(),
         ("t5", "zombietron") => "loadscreen_zombie_deadops".to_owned(),
         ("t5", zone) => format!("loadscreen_{}", zone.replace("_cod5_", "_")),
         ("iw4" | "iw5", zone) if known_title(game, zone).is_none() => {

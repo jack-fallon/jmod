@@ -980,6 +980,16 @@ fn decode_map_image(
 
 const ICON_ZONES: [&str; 3] = ["code_post_gfx_mp.ff", "patch_ui_mp.ff", "ui_mp.ff"];
 
+/// The zones with the zombies maps' loading pictures.
+const ZOMBIES_PICTURE_ZONES: [&str; 6] = [
+    "code_post_gfx_zm.ff",
+    "dlczm0_load_zm.ff",
+    "dlc1_load_zm.ff",
+    "dlc2_load_zm.ff",
+    "dlc3_load_zm.ff",
+    "dlc4_load_zm.ff",
+];
+
 fn capture_weapon_icons(
     common: &Path,
     loads: &[&fastfile_t6::ZoneLoad],
@@ -1027,8 +1037,11 @@ fn capture_weapon_icons(
             }
         }
     }
+    // Once, with the multiplayer zone.
+    let zombies = common.file_name().is_some_and(|name| name == "common_mp.ff");
     let extra: Vec<_> = ICON_ZONES
         .iter()
+        .chain(ZOMBIES_PICTURE_ZONES.iter().filter(|_| zombies))
         .filter_map(|name| {
             let path = common.with_file_name(name);
             let image = match asset_transport::open_t6_zone(&path) {
@@ -1057,6 +1070,7 @@ fn capture_weapon_icons(
                 continue;
             };
             let presentation = name.starts_with("loadscreen_mp_")
+                || (zombies && asset_transport::is_zombies_picture(&name))
                 || name.starts_with("faction_")
                 || (name.starts_with("menu_mp_") && name.ends_with("_map_select_final"));
             if !wanted.remove(&name) && !presentation {
@@ -1999,6 +2013,46 @@ fn shared_zone_names(path: &Path) -> [&'static str; 2] {
     }
 }
 
+fn model_named<'a>(
+    zone: &'a fastfile_t6::ZoneLoad,
+    name: &str,
+) -> Option<asset_model::T6Model<'a>> {
+    let asset = zone.assets.iter().find(|asset| {
+        asset.ty == fastfile_t6::AssetType::XModel
+            && header_str(zone, &asset.header, 0) == Some(name)
+    })?;
+    asset_model::T6Model::new(zone, asset)
+}
+
+/// TranZit keeps the props of each area in a zone of its own
+/// (`zm_transit_gump_diner`), which the game swaps in as the bus gets there.
+/// Sandbox has them all.
+fn area_zones(path: &Path, report: &mut Vec<String>) -> Vec<fastfile_t6::ZoneLoad> {
+    let (Some(stem), Some(dir)) = (path.file_stem().and_then(|s| s.to_str()), path.parent()) else {
+        return Vec::new();
+    };
+    let prefix = format!("{stem}_gump_");
+    let mut names: Vec<_> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.starts_with(&prefix) && name.ends_with(".ff"))
+        .collect();
+    names.sort();
+    let mut loads = Vec::new();
+    for name in names {
+        let Ok(image) = asset_transport::open_t6_zone(dir.join(&name)) else {
+            continue;
+        };
+        let Ok(schema) = schema() else { break };
+        let (load, walked) = fastfile_t6::load_zone(schema, &image.bytes, |_, _| true);
+        report.push(format!("T6 area zone {name}: {} assets, {walked:?}", load.assets.len()));
+        loads.push(load);
+    }
+    loads
+}
+
 fn map_teams(
     path: &Path,
     report: &mut Vec<String>,
@@ -2172,7 +2226,21 @@ impl ZoneLane for T6Lane {
                     Ok(load)
                 })
                 .collect::<Result<Vec<_>, String>>()?;
-            let image_loads: Vec<_> = std::iter::once(&load).chain(&shared_loads).collect();
+            let gump_loads = area_zones(path, &mut report);
+            let image_loads: Vec<_> =
+                std::iter::once(&load).chain(&shared_loads).chain(&gump_loads).collect();
+            // A model the map only names (`,ap_table01`) is defined in the zone
+            // of the area it stands in.
+            let define = |asset| -> Option<(&fastfile_t6::ZoneLoad, asset_model::T6Model)> {
+                let model = asset_model::T6Model::new(&load, asset)?;
+                let Some(wanted) = model.name().and_then(|name| name.strip_prefix(',')) else {
+                    return Some((&load, model));
+                };
+                image_loads[1..]
+                    .iter()
+                    .find_map(|zone| Some((*zone, model_named(zone, wanted)?)))
+                    .or(Some((&load, model)))
+            };
             let mut materials = material_seed;
             let mut decoded = DecodedTextures::new();
             let mut techsets = BTreeMap::new();
@@ -2208,16 +2276,20 @@ impl ZoneLane for T6Lane {
                     (0..count).map(|i| rows.at(i * 152 + 56)).collect()
                 }
             };
-            let mut smodels: Vec<(&fastfile_t6::LoadedAsset, asset_model::T6Model)> = Vec::new();
+            let mut smodels: Vec<(
+                &fastfile_t6::LoadedAsset,
+                &fastfile_t6::ZoneLoad,
+                asset_model::T6Model,
+            )> = Vec::new();
             for &slot in &smodel_slots {
                 let Some(asset) = load.asset_in(world_asset, slot) else {
                     continue;
                 };
-                if smodels.iter().any(|(seen, _)| std::ptr::eq(*seen, asset)) {
+                if smodels.iter().any(|(seen, ..)| std::ptr::eq(*seen, asset)) {
                     continue;
                 }
-                if let Some(model) = asset_model::T6Model::new(&load, asset) {
-                    smodels.push((asset, model));
+                if let Some((zone, model)) = define(asset) {
+                    smodels.push((asset, zone, model));
                 }
             }
             let entities = entity_string(&load)?;
@@ -2234,29 +2306,30 @@ impl ZoneLane for T6Lane {
                     script_missing.insert(placement.model.clone());
                     continue;
                 };
-                if smodels.iter().any(|(seen, _)| std::ptr::eq(*seen, asset)) {
+                if smodels.iter().any(|(seen, ..)| std::ptr::eq(*seen, asset)) {
                     continue;
                 }
-                if let Some(model) = asset_model::T6Model::new(&load, asset) {
-                    smodels.push((asset, model));
+                if let Some((zone, model)) = define(asset) {
+                    smodels.push((asset, zone, model));
                 }
             }
             let smodel_materials: Vec<_> = smodels
                 .iter()
-                .flat_map(|(_, model)| {
-                    (0..model.surface_count())
-                        .filter_map(|surface| load.asset_at(model.material_slot(surface)?))
+                .flat_map(|(_, zone, model)| {
+                    (0..model.surface_count()).filter_map(|surface| {
+                        Some((*zone, zone.asset_at(model.material_slot(surface)?)?))
+                    })
                 })
                 .collect();
             let mut surface_materials = Vec::with_capacity(world_materials.len());
             let mut surface_layer_formats = Vec::with_capacity(world_materials.len());
-            for material in world_materials
+            for (zone, material) in world_materials
                 .iter()
                 .chain(&sky_materials)
-                .chain(&smodel_materials)
+                .map(|material| (&load, *material))
+                .chain(smodel_materials)
             {
-                let material = *material;
-                let name = header_str(&load, &material.header, 0)
+                let name = header_str(zone, &material.header, 0)
                     .ok_or("T6 material name missing")?
                     .to_owned();
                 let row = if let Some(row) = material_rows.get(&name) {
@@ -2274,7 +2347,7 @@ impl ZoneLane for T6Lane {
                                 Some((*zone, found))
                             })
                         })
-                        .unwrap_or((&load, material));
+                        .unwrap_or((zone, material));
                     let native = capture_native(
                         from,
                         &image_loads,
@@ -2359,9 +2432,9 @@ impl ZoneLane for T6Lane {
                 "T6 skybox: name={sky_name:?} captured={}",
                 draw.sky_model.is_some()
             ));
-            let model_material = |model: asset_model::T6Model, surface| {
-                let material = load.asset_at(model.material_slot(surface)?)?;
-                let name = header_str(&load, &material.header, 0)?;
+            let model_material = |zone: &fastfile_t6::ZoneLoad, model: asset_model::T6Model, surface| {
+                let material = zone.asset_at(model.material_slot(surface)?)?;
+                let name = header_str(zone, &material.header, 0)?;
                 material_rows
                     .get(name)
                     .copied()
@@ -2369,9 +2442,9 @@ impl ZoneLane for T6Lane {
             };
             let mut static_model_meshes = Vec::new();
             let mut smodel_mesh = Vec::with_capacity(smodels.len());
-            for (asset, model) in &smodels {
+            for (asset, zone, model) in &smodels {
                 let mesh = asset_model::capture_model_skel_t6(*model, |surface| {
-                    model_material(*model, surface)
+                    model_material(zone, *model, surface)
                 })
                 .map(asset_world::world_t6::model_mesh);
                 match mesh {
