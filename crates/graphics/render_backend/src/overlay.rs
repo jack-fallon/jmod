@@ -198,7 +198,9 @@ impl OverlayCodeNeed {
             | render_material::CODE_T6_LIGHT_SPOT_COOKIE_SLIDE => {
                 self.t6_local_light = true;
             }
-            CODE_LIGHT_PROBE_AMBIENT => self.light_probe = true,
+            CODE_LIGHT_PROBE_AMBIENT | render_material::CODE_EXPOSED_LIGHT_PROBE_AMBIENT => {
+                self.light_probe = true;
+            }
             _ => {}
         }
     }

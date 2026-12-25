@@ -9,7 +9,7 @@ pub mod ir;
 pub mod wgsl;
 
 pub use abi::{
-    AlphaTest, CompareFunc, ConstantSlot, DeclType, PassLoweringAbi, SamplerSlot,
+    AlphaTest, CompareFunc, ConstantSlot, DeclType, PassLoweringAbi, SamplerScale, SamplerSlot,
     SamplerTextureDimension, Semantic, VaryingLink, VertexInput, missing_vertex_element,
 };
 pub use bytecode::{Opcode, ShaderStage, TokenError, TokenStream};

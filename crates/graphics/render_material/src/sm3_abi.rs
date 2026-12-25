@@ -576,11 +576,14 @@ fn constant_bindings(
                 register: *register,
             })?;
     }
-    let registers: BTreeSet<u16> = if uses_relative_float {
+    let mut registers: BTreeSet<u16> = if uses_relative_float {
         bound.keys().copied().collect()
     } else {
         static_reads
     };
+    // Read by the sampler lowering, not by the program itself.
+    let tile_scale = ConstantSource::Code { index: crate::CODE_EXPOSED_TILE_SCALE, row: 0 };
+    registers.extend(bound.iter().filter(|(_, source)| **source == tile_scale).map(|(r, _)| *r));
     let mut bindings = Vec::new();
     for register in registers {
         let source = bound[&register];

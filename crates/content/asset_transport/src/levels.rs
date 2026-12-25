@@ -128,6 +128,13 @@ const LEVELS: &[(&str, &str, LevelKind, &str)] = &[
     ("t5", "zombie_cod5_asylum", Zombies, "VERRUCKT"),
     ("t5", "zombie_cod5_sumpf", Zombies, "SHI NO NUMA"),
     ("t5", "zombie_cod5_factory", Zombies, "DER RIESE"),
+    ("t6", "zm_transit", Zombies, "TRANZIT"),
+    ("t6", "zm_nuked", Zombies, "NUKETOWN ZOMBIES"),
+    ("t6", "zm_highrise", Zombies, "DIE RISE"),
+    ("t6", "zm_transit_dr", Zombies, "DINER"),
+    ("t6", "zm_prison", Zombies, "MOB OF THE DEAD"),
+    ("t6", "zm_buried", Zombies, "BURIED"),
+    ("t6", "zm_tomb", Zombies, "ORIGINS"),
 ];
 
 /// CoD Online's campaign missions whose own maps came after our files, on
@@ -151,6 +158,7 @@ fn game_label(game: &str) -> &'static str {
         "t4" => "WAW",
         "iw4" => "MW2",
         "t5" => "BO1",
+        "t6" => "BO2",
         "iw5" => "MW3",
         _ => "",
     }

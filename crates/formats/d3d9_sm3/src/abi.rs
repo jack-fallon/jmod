@@ -46,10 +46,31 @@ pub struct ConstantSlot {
     pub height_fog: bool,
 }
 
+/// A texture that holds what its program reads in other units, by the pixel
+/// constant register that carries the factors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SamplerScale {
+    /// The colour is multiplied by the constant's `x`.
+    Colour(u16),
+    /// The texture is BO2's HDR probe: light is rgb / alpha, times the
+    /// constant's `y`. The programs of other games square what they read.
+    HdrProbe(u16),
+}
+
+impl SamplerScale {
+    pub fn register(self) -> u16 {
+        match self {
+            Self::Colour(register) | Self::HdrProbe(register) => register,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SamplerSlot {
     pub register: u16,
     pub dimension: SamplerTextureDimension,
+    /// How the sampled colour is brought to what the program expects.
+    pub scale: Option<SamplerScale>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

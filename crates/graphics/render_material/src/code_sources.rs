@@ -17,6 +17,34 @@ pub struct RuntimeCodeSources {
     ///
     /// [`const_writes`]: RuntimeCodeSources::const_writes
     const_writes: u64,
+    /// See [`Self::expose_light`].
+    light_exposure: Option<f32>,
+}
+
+/// Light constants with a BO2 map's exposure already in them, for the
+/// materials of other games drawn on it. BO2's maps keep their light in raw
+/// HDR units (a sun of 30 is normal) and only BO2's own shaders bring it down.
+pub const CODE_EXPOSED_LIGHT_DIFFUSE: u16 = 0x320;
+pub const CODE_EXPOSED_LIGHT_SPECULAR: u16 = 0x321;
+pub const CODE_EXPOSED_LIGHT_PROBE_AMBIENT: u16 = 0x322;
+/// What a colour read from a BO2 map's light tile is multiplied by (`x`), and
+/// the exposure of its reflections (`y`).
+pub const CODE_EXPOSED_TILE_SCALE: u16 = 0x323;
+
+/// BO2's light tiles hold the root of the light in 32nds; other games'
+/// shaders read the square as quarters.
+const T6_TILE_RANGE: f32 = 8.0;
+
+/// The exposed form of a code constant that carries light.
+pub fn exposed_light_constant(index: u16) -> Option<u16> {
+    match index {
+        lighting_iw4::CONST_SRC_CODE_LIGHT_DIFFUSE => Some(CODE_EXPOSED_LIGHT_DIFFUSE),
+        lighting_iw4::CONST_SRC_CODE_LIGHT_SPECULAR => Some(CODE_EXPOSED_LIGHT_SPECULAR),
+        i if i == u16::from(lighting_iw4::CONST_SRC_CODE_LIGHT_PROBE_AMBIENT) => {
+            Some(CODE_EXPOSED_LIGHT_PROBE_AMBIENT)
+        }
+        _ => None,
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -164,7 +192,33 @@ impl RuntimeCodeSources {
         self.const_writes
     }
 
+    /// Keeps an exposed copy ([`exposed_light_constant`]) of every light
+    /// written from here on; `None` off BO2's maps.
+    pub fn expose_light(&mut self, exposure: Option<f32>) {
+        self.light_exposure = exposure;
+        if let Some(exposure) = exposure {
+            let scale = (T6_TILE_RANGE * exposure).sqrt();
+            self.set_constant_rows(CODE_EXPOSED_TILE_SCALE, &[[scale.to_bits(), exposure.to_bits(), 0, 0]]);
+        }
+    }
+
+    pub fn light_exposure(&self) -> Option<f32> {
+        self.light_exposure
+    }
+
     pub fn set_constant_rows(&mut self, index: u16, rows: &[[u32; 4]]) {
+        if let Some(exposure) = self.light_exposure
+            && let Some(exposed) = exposed_light_constant(index)
+            && let [[r, g, b, a]] = *rows
+        {
+            let scale = if exposed == CODE_EXPOSED_LIGHT_PROBE_AMBIENT {
+                exposure * T6_TILE_RANGE
+            } else {
+                exposure
+            };
+            let lit = |c: u32| (f32::from_bits(c) * scale).to_bits();
+            self.set_constant_rows(exposed, &[[lit(r), lit(g), lit(b), a]]);
+        }
         self.const_writes += 1;
         self.note_const_write(index);
         let index = usize::from(index);

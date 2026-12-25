@@ -912,7 +912,10 @@ fn decode_map_image(
     let source = asset
         .image_data
         .as_ref()
-        .ok_or("T6 image has no pixel definition")?;
+        .ok_or_else(|| {
+            let name = header_str(load, &asset.header, IMAGE_NAME).unwrap_or("?");
+            format!("T6 image {name} has no pixel definition")
+        })?;
     let half = |at| u16::from_le_bytes(asset.header[at..at + 2].try_into().unwrap());
     let (width, height, depth) = (half(20), half(22), half(24));
     let name = header_str(load, &asset.header, IMAGE_NAME).unwrap_or("");
@@ -1094,6 +1097,35 @@ fn capture_weapon_icons(
         wanted.len()
     ));
     icons
+}
+
+/// The map's own minimap picture, `compass_map_<map>` in its zone.
+fn map_compass(
+    path: &Path,
+    load: &fastfile_t6::ZoneLoad,
+    ipaks: &[asset_transport::IPak],
+) -> crate::MapCompassDeclaration {
+    let mut compass = crate::MapCompassDeclaration::default();
+    let Some(zone) = path.file_stem().and_then(|stem| stem.to_str()) else {
+        return compass;
+    };
+    let name = format!("compass_map_{}", zone.to_ascii_lowercase());
+    let material = load.assets.iter().find(|asset| {
+        asset.ty == fastfile_t6::AssetType::Material
+            && header_str(load, &asset.header, 0) == Some(name.as_str())
+    });
+    let Some(material) = material else {
+        return compass;
+    };
+    match capture_icon(load, material, &[load], ipaks) {
+        Ok((width, height, rgba)) => {
+            compass.decoded = Some(asset_world::MapCompassImage { width, height, rgba: Arc::new(rgba) });
+        }
+        Err(error) => diag::warn!(World, "T6 minimap {name}: {error}"),
+    }
+    compass.material = Some(name.clone());
+    compass.image = Some(name);
+    compass
 }
 
 fn capture_icon(
@@ -1877,11 +1909,7 @@ pub(crate) fn walk_soldier_donor_t6(
     if !wanted.is_empty() {
         // Materials a zone names by stub are defined in the shared zones.
         let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-        let shared_names = if stem.starts_with("zm_") || stem.contains("_zm") {
-            ["code_post_gfx_zm.ff", "common_zm.ff"]
-        } else {
-            ["code_post_gfx_mp.ff", "common_mp.ff"]
-        };
+        let shared_names = shared_zone_names(path);
         // A Zombies mode zone (`so_zclassic_zm_prison`) names its map's
         // materials too.
         let map_zone = stem
@@ -1955,6 +1983,20 @@ pub(crate) fn walk_soldier_donor_t6(
         arm_names: zone_arms,
         report,
     })
+}
+
+fn is_zombies_zone(path: &Path) -> bool {
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    stem.starts_with("zm_") || stem.contains("_zm")
+}
+
+/// The zones that define what a map or faction zone only names.
+fn shared_zone_names(path: &Path) -> [&'static str; 2] {
+    if is_zombies_zone(path) {
+        ["code_post_gfx_zm.ff", "common_zm.ff"]
+    } else {
+        ["code_post_gfx_mp.ff", "common_mp.ff"]
+    }
 }
 
 fn map_teams(
@@ -2118,7 +2160,8 @@ impl ZoneLane for T6Lane {
             let view = fastfile_t6::world::WorldView::new(&load, world_asset)
                 .map_err(|e| format!("T6 GfxWorld: {e:?}"))?;
             let ipaks = open_ipaks(path, &mut report);
-            let shared_loads = ["code_post_gfx_mp.ff", "common_mp.ff"]
+            let zombies = is_zombies_zone(path);
+            let shared_loads = shared_zone_names(path)
                 .into_iter()
                 .map(|name| {
                     let image = asset_transport::open_t6_zone(path.with_file_name(name))
@@ -2219,8 +2262,21 @@ impl ZoneLane for T6Lane {
                 let row = if let Some(row) = material_rows.get(&name) {
                     *row
                 } else {
+                    // A stub (`,mc/lambert1`) is defined in a shared zone.
+                    let (from, material) = name
+                        .strip_prefix(',')
+                        .and_then(|wanted| {
+                            image_loads.iter().find_map(|zone| {
+                                let found = zone.assets.iter().find(|asset| {
+                                    asset.ty == fastfile_t6::AssetType::Material
+                                        && header_str(zone, &asset.header, 0) == Some(wanted)
+                                })?;
+                                Some((*zone, found))
+                            })
+                        })
+                        .unwrap_or((&load, material));
                     let native = capture_native(
-                        &load,
+                        from,
                         &image_loads,
                         fastfile_t6::Ptr {
                             block: 0,
@@ -2232,8 +2288,14 @@ impl ZoneLane for T6Lane {
                         &mut decoded,
                         &mut techsets,
                         &mut report,
-                    )
-                    .ok_or_else(|| format!("T6 material {name}: native capture failed"))?;
+                    );
+                    // One the game itself has no picture for is left undrawn.
+                    let Some(native) = native else {
+                        report.push(format!("T6 material {name}: native capture failed, not drawn"));
+                        surface_materials.push(None);
+                        surface_layer_formats.push(0);
+                        continue;
+                    };
                     let set = &techsets[&native.technique_set];
                     let (draw, state) = native_draw(&native, set);
                     materials.link_t6_technique_set(set, draw, &mut report);
@@ -2252,7 +2314,7 @@ impl ZoneLane for T6Lane {
                         is_sky,
                         draw,
                         &mut materials,
-                        &load,
+                        from,
                     )?;
                     let row = materials
                         .t6_material(
@@ -2407,7 +2469,15 @@ impl ZoneLane for T6Lane {
                     };
                     let image_name = header_str(zone, &image.header, IMAGE_NAME)
                         .ok_or("T6 attenuation image name missing")?;
-                    let decoded: Arc<crate::Picture> = Arc::new(decode_map_image(zone, image, &ipaks)?.into());
+                    // A light in TranZit names a picture (`mrt`) the
+                    // game makes while it runs.
+                    let decoded: Arc<crate::Picture> = match decode_map_image(zone, image, &ipaks) {
+                        Ok(decoded) => Arc::new(decoded.into()),
+                        Err(error) => {
+                            report.push(format!("T6 light {name}: {error}, left out"));
+                            continue;
+                        }
+                    };
                     let width = decoded.width() as u16;
                     materials.link_image(asset_material::AuthoredImage {
                         namespace: AssetNamespace::T6,
@@ -2535,7 +2605,9 @@ impl ZoneLane for T6Lane {
                 draw.stats.surfaces,
                 material_rows.len()
             ));
-            let (team_settings, faction_loads, kits) = map_teams(path, &mut report)?;
+            // Zombies has no factions: its teams wear MW2's.
+            let (team_settings, faction_loads, kits) =
+                if zombies { Default::default() } else { map_teams(path, &mut report)? };
             let bodies = capture_bodies(
                 path,
                 &faction_loads,
@@ -2586,7 +2658,16 @@ impl ZoneLane for T6Lane {
                 collision.leaves.len(),
                 collision.mesh.tri_indices.len() / 3
             ));
-            let spawns = asset_world::dm_spawn_points_treyarch(entities);
+            let mut spawns = asset_world::dm_spawn_points_treyarch(entities);
+            if spawns.is_empty() {
+                spawns = asset_world::level_start_spawns(entities, Some(&collision));
+            }
+            let compass = map_compass(path, &load, &ipaks);
+            report.push(format!(
+                "compass: {:?}, {}",
+                compass.material,
+                if compass.decoded.is_some() { "decoded" } else { "no picture" }
+            ));
             let light_grid = asset_world::world_t6::light_grid(&load, world_asset)
                 .map_err(|e| report.push(format!("T6 light grid: {e}")))
                 .ok();
@@ -2702,6 +2783,9 @@ impl ZoneLane for T6Lane {
                         ..Default::default()
                     },
                     team_settings,
+                    compass,
+                    minimap_corners: asset_world::parse_minimap_corners(entities),
+                    north_yaw: asset_world::parse_worldspawn_north_yaw(entities),
                     ..Default::default()
                 },
                 report,

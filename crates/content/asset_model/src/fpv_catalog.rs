@@ -147,8 +147,11 @@ impl FpvHands {
                 return def;
             }
         }
-        // CoD Online's zones leave its hands to MW2's common zone.
-        if map_ns == AssetNamespace::Codol || weapon_ns == AssetNamespace::Codol {
+        // CoD Online's zones leave its hands to MW2's common zone, and so do
+        // BO2's maps for other games' guns: its own arms only fit its clips.
+        if matches!(map_ns, AssetNamespace::Codol | AssetNamespace::T6)
+            || weapon_ns == AssetNamespace::Codol
+        {
             let def = Self::game_default(AssetNamespace::Iw4);
             if let Some((ns, name)) = def.key()
                 && catalog.contains(ns, name)

@@ -5,7 +5,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt::Write;
 
-use crate::abi::{
+use crate::abi::{SamplerScale, 
     ALPHA_REF_SCALE, AlphaTest, CompareFunc, DeclType, PassLoweringAbi, SamplerTextureDimension,
     missing_vertex_element,
 };
@@ -487,7 +487,7 @@ pub fn lower_sm3_to_wgsl(program: &Sm3ProgramIr) -> Result<Sm3Wgsl, Sm3WgslError
         &mut source,
         &program.instructions,
         &plan.external,
-        &plan.samplers,
+        &SamplerReads::plain(&plan.samplers),
         &mut defined,
         None,
         &BTreeMap::new(),
@@ -513,7 +513,12 @@ pub fn lower_pass_to_wgsl(
     let pixel_plan = plan_program(pixel)?;
 
     let vertex_constant_len = constant_block_len(abi, &vertex_plan, Stage::Vertex)?;
-    let pixel_constant_len = constant_block_len(abi, &pixel_plan, Stage::Pixel)?;
+    let pixel_constant_len = abi
+        .samplers
+        .iter()
+        .filter_map(|slot| slot.scale)
+        .map(|scale| usize::from(scale.register()) + 1)
+        .fold(constant_block_len(abi, &pixel_plan, Stage::Pixel)?, usize::max);
 
     let mut linked_outputs = vec![abi.position];
     linked_outputs.extend(abi.varyings.iter().copied());
@@ -661,7 +666,7 @@ pub fn lower_pass_to_wgsl(
         &mut source,
         &vertex.instructions,
         &vertex_plan.external,
-        &vertex_plan.samplers,
+        &SamplerReads::plain(&vertex_plan.samplers),
         &mut defined,
         vertex_relative,
         &vertex_fog_inserts,
@@ -770,13 +775,27 @@ pub fn lower_pass_to_wgsl(
             "varyings.sm3_constant_base",
             slot_row_base,
         )?;
+        for slot in &abi.samplers {
+            if let Some(scale) = slot.scale {
+                writeln!(
+                    source,
+                    "    let sm3_scale_s{} = sm3_constants.c[varyings.sm3_constant_base + {}u];",
+                    slot.register,
+                    vertex_constant_len + usize::from(scale.register())
+                )
+                .unwrap();
+            }
+        }
         let mut defined = BTreeMap::new();
         emit_prologue(&mut source, &pixel_plan, &mut defined);
         emit_body(
             &mut source,
             &pixel.instructions,
             &pixel_plan.external,
-            &pixel_plan.samplers,
+            &SamplerReads {
+                dimensions: &pixel_plan.samplers,
+                scaled: abi.samplers.iter().filter_map(|s| Some((s.register, s.scale?))).collect(),
+            },
             &mut defined,
             None,
             &BTreeMap::new(),
@@ -1335,7 +1354,7 @@ fn emit_body(
     wgsl: &mut String,
     instructions: &[Sm3Instruction],
     external: &BTreeSet<Sm3Register>,
-    samplers: &BTreeMap<u16, SamplerTextureDimension>,
+    samplers: &SamplerReads<'_>,
     defined: &mut BTreeMap<Sm3Register, u8>,
     relative_c: Option<&str>,
     inserts: &BTreeMap<usize, String>,
@@ -1394,7 +1413,7 @@ fn emit_instruction(
     wgsl: &mut String,
     instruction: &Sm3Instruction,
     external: &BTreeSet<Sm3Register>,
-    samplers: &BTreeMap<u16, SamplerTextureDimension>,
+    samplers: &SamplerReads<'_>,
     defined: &mut BTreeMap<Sm3Register, u8>,
     flow: &mut Vec<FlowFrame>,
     relative_c: Option<&str>,
@@ -1635,7 +1654,7 @@ fn operation_component(
     sources: &[Sm3Source],
     component: u8,
     external: &BTreeSet<Sm3Register>,
-    samplers: &BTreeMap<u16, SamplerTextureDimension>,
+    samplers: &SamplerReads<'_>,
     defined: &BTreeMap<Sm3Register, u8>,
     relative_c: Option<&str>,
 ) -> Result<String, Sm3WgslError> {
@@ -1818,6 +1837,19 @@ fn dot(
         .join(" + "))
 }
 
+/// The samplers a program reads, and those whose colour the caller scales
+/// ([`SamplerSlot::scale`]).
+struct SamplerReads<'a> {
+    dimensions: &'a BTreeMap<u16, SamplerTextureDimension>,
+    scaled: BTreeMap<u16, SamplerScale>,
+}
+
+impl<'a> SamplerReads<'a> {
+    fn plain(dimensions: &'a BTreeMap<u16, SamplerTextureDimension>) -> Self {
+        Self { dimensions, scaled: BTreeMap::new() }
+    }
+}
+
 fn texture_component(
     at_word: usize,
     opcode: Sm3Opcode,
@@ -1825,7 +1857,7 @@ fn texture_component(
     sources: &[Sm3Source],
     component: u8,
     external: &BTreeSet<Sm3Register>,
-    samplers: &BTreeMap<u16, SamplerTextureDimension>,
+    samplers: &SamplerReads<'_>,
     defined: &BTreeMap<Sm3Register, u8>,
     relative_c: Option<&str>,
 ) -> Result<String, Sm3WgslError> {
@@ -1839,7 +1871,7 @@ fn texture_component(
     let projected = opcode == Sm3Opcode::TexLd && controls == TEXLD_PROJECT;
     let x = source_component(at_word, &sources[0], 0, external, defined, relative_c)?;
     let y = source_component(at_word, &sources[0], 1, external, defined, relative_c)?;
-    let dimension = samplers.get(&sampler.register.index).copied().ok_or(
+    let dimension = samplers.dimensions.get(&sampler.register.index).copied().ok_or(
         Sm3WgslError::SamplerDeclarationMissing {
             register: sampler.register.index,
         },
@@ -1906,7 +1938,17 @@ fn texture_component(
     } else {
         format!("textureSample({texture}, {sampler_expr}, {coordinate})")
     };
-    Ok(format!("{sample}.{}", component_name(component)))
+    let read = format!("{sample}.{}", component_name(component));
+    let register = sampler.register.index;
+    Ok(match samplers.scaled.get(&register) {
+        Some(SamplerScale::Colour(_)) if component < 3 => {
+            format!("({read} * sm3_scale_s{register}.x)")
+        }
+        Some(SamplerScale::HdrProbe(_)) if component < 3 => format!(
+            "sqrt(max({read}, 0.0) / ({sample}.w + 1.0e-6) * sm3_scale_s{register}.y)"
+        ),
+        _ => read,
+    })
 }
 
 fn gradient_vec(

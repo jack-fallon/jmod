@@ -23,6 +23,11 @@ fn zone_material_name(ns: AssetNamespace, name: &str) -> Option<std::borrow::Cow
             "nx1/{}",
             name.trim_start_matches("nx1/")
         ))),
+        // The minimap, installed from the map (see `install_compass_image`);
+        // BO2 has no IWDs to find it in.
+        AssetNamespace::T6 if name.starts_with("compass_map_") => {
+            Some(std::borrow::Cow::Borrowed(name))
+        }
         _ => None,
     }
 }

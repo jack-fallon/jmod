@@ -1418,7 +1418,9 @@ pub type ZoneUiRgba = (u32, u32, Arc<Vec<u8>>);
 static ZONE_UI_IMAGES: RwLock<Vec<((asset_core::AssetNamespace, String), ZoneUiRgba)>> =
     RwLock::new(Vec::new());
 
-/// Makes `images` (material name → texels) the UI images of `namespace`.
+/// Adds `images` (material name → texels) to the UI images of `namespace`,
+/// each replacing the one stored under its name: BO2's multiplayer and zombies
+/// zones both bring some.
 pub fn store_zone_ui_images(
     namespace: asset_core::AssetNamespace,
     images: impl IntoIterator<Item = (String, ZoneUiRgba)>,
@@ -1426,12 +1428,12 @@ pub fn store_zone_ui_images(
     let mut store = ZONE_UI_IMAGES
         .write()
         .unwrap_or_else(|poison| poison.into_inner());
-    store.retain(|((ns, _), _)| *ns != namespace);
-    store.extend(
-        images
-            .into_iter()
-            .map(|(name, image)| ((namespace, name.to_ascii_lowercase()), image)),
-    );
+    let images: std::collections::BTreeMap<String, ZoneUiRgba> = images
+        .into_iter()
+        .map(|(name, image)| (name.to_ascii_lowercase(), image))
+        .collect();
+    store.retain(|((ns, name), _)| *ns != namespace || !images.contains_key(name));
+    store.extend(images.into_iter().map(|(name, image)| ((namespace, name), image)));
 }
 
 /// Image names of UI materials whose image is not named after the material

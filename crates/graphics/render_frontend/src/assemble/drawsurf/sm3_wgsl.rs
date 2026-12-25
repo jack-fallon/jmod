@@ -1,5 +1,5 @@
 use d3d9_sm3::{
-    ConstantSlot, DeclType, PassLoweringAbi, PassWgsl, SamplerSlot, Sm3ProgramIr, Sm3Wgsl,
+    ConstantSlot, DeclType, PassLoweringAbi, PassWgsl, SamplerScale, SamplerSlot, Sm3ProgramIr, Sm3Wgsl,
     VaryingLink, VertexInput, lower_pass_to_wgsl, pass_fragment_alpha_test_entry,
 };
 use d3d9_state::AlphaTest;
@@ -33,6 +33,15 @@ fn known_decl_type(decl_type: DeclType) -> DeclType {
 }
 
 pub fn pass_lowering_abi(abi: &PassProgramAbi) -> PassLoweringAbi {
+    // Bound only for another game's pass on a BO2 map (`read_exposed_light`).
+    let light_scale = abi
+        .pixel_constants
+        .iter()
+        .find(|constant| {
+            constant.source
+                == ConstantSource::Code { index: render_material::CODE_EXPOSED_TILE_SCALE, row: 0 }
+        })
+        .map(|constant| constant.register);
     PassLoweringAbi {
         vertex_inputs: abi
             .vertex_inputs
@@ -90,6 +99,15 @@ pub fn pass_lowering_abi(abi: &PassProgramAbi) -> PassLoweringAbi {
             .map(|binding| SamplerSlot {
                 register: binding.register,
                 dimension: binding.dimension,
+                scale: match binding.source {
+                    super::sm3_abi::SamplerSource::CodeTexture {
+                        index: super::command_context::CODE_TEXTURE_MODEL_LIGHTING,
+                    } => light_scale.map(SamplerScale::Colour),
+                    super::sm3_abi::SamplerSource::SurfaceReflectionProbe => {
+                        light_scale.map(SamplerScale::HdrProbe)
+                    }
+                    _ => None,
+                },
             })
             .collect(),
         alpha_tests: MATERIAL_ALPHA_TESTS.to_vec(),

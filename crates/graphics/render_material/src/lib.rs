@@ -26,7 +26,11 @@ pub use dxbc_abi::{
     CODE_T6_REFLECTION_SH, build_dxbc_pass_abi, dxbc_constant_rows, dxbc_texture_slots,
     is_dxbc_program,
 };
-pub use code_sources::{CodeSourceError, CodeSourceLookup, LayeredCodeSources, RuntimeCodeSources};
+pub use code_sources::{
+    CODE_EXPOSED_LIGHT_DIFFUSE, CODE_EXPOSED_LIGHT_PROBE_AMBIENT, CODE_EXPOSED_LIGHT_SPECULAR,
+    CODE_EXPOSED_TILE_SCALE, CodeSourceError, CodeSourceLookup, LayeredCodeSources,
+    RuntimeCodeSources, exposed_light_constant,
+};
 pub use execute::{
     ExecutablePass, ExecutablePassView, MaterialDrawKey, MaterialExecution, MaterialRefusal,
     PackedCodeConstantLane, PackedCodeConstants, PackedCodeSamplerLane, PackedCodeSamplers,

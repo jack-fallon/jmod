@@ -640,6 +640,9 @@ pub fn produce_dir_primary_light(
 }
 
 fn produce_leftover_t5_sun_constants(sources: &mut RuntimeCodeSources, light: &MapDirPrimaryLight) {
+    // Only BO1's materials read these, so a BO2 map's sun is exposed in place.
+    let exposure = sources.light_exposure().unwrap_or(1.0);
+    let exposed = |[r, g, b, a]: [f32; 4]| [r * exposure, g * exposure, b * exposure, a];
     sources.set_constant_rows(
         CODE_LEFTOVER_T5_SUN_POSITION,
         &[float4_bits(lighting_iw4::dir_light_position(
@@ -648,17 +651,17 @@ fn produce_leftover_t5_sun_constants(sources: &mut RuntimeCodeSources, light: &M
     );
     sources.set_constant_rows(
         CODE_LEFTOVER_T5_SUN_DIFFUSE,
-        &[float4_bits(leftover_t5_sun_color(
+        &[float4_bits(exposed(leftover_t5_sun_color(
             light.t5_diffuse_color,
             light.color,
-        ))],
+        )))],
     );
     sources.set_constant_rows(
         CODE_LEFTOVER_T5_SUN_SPECULAR,
-        &[float4_bits(leftover_t5_sun_color(
+        &[float4_bits(exposed(leftover_t5_sun_color(
             light.t5_specular_color,
             light.color,
-        ))],
+        )))],
     );
 }
 
@@ -1122,14 +1125,6 @@ pub(crate) fn update_command_context_code_sources(
             );
         }
     }
-    if let Some(light) = dir_light.as_deref() {
-        let _ = produce_dir_primary_light(&mut mat_frame.code_sources, light);
-    }
-    let hdr_exposure = t5_exposure
-        .as_deref()
-        .map(|e| e.exposure)
-        .unwrap_or(T5_HDRCONTROL_HOST_EXPOSURE);
-    produce_leftover_t5_hdrcontrol(&mut mat_frame.code_sources, hdr_exposure);
     // Walking into a room eases over to its exposure.
     let t6_exposure = scene.as_ref().and_then(|s| s.t6_exposure.as_ref()).map(|exposure| {
         let target = exposure.stops_at(eye.to_array());
@@ -1139,6 +1134,18 @@ pub(crate) fn update_command_context_code_sources(
         now + (target - now).clamp(-step, step)
     });
     mat_frame.t6_exposure = t6_exposure.map(|stops| (stops, float_time));
+    // What the map's final pass reads back (see `produce_t6_frame_consts`).
+    mat_frame
+        .code_sources
+        .expose_light(t6_exposure.map(|stops| 0.25 * (-stops).exp2()));
+    if let Some(light) = dir_light.as_deref() {
+        let _ = produce_dir_primary_light(&mut mat_frame.code_sources, light);
+    }
+    let hdr_exposure = t5_exposure
+        .as_deref()
+        .map(|e| e.exposure)
+        .unwrap_or(T5_HDRCONTROL_HOST_EXPOSURE);
+    produce_leftover_t5_hdrcontrol(&mut mat_frame.code_sources, hdr_exposure);
     produce_t6_frame_consts(
         &mut mat_frame.code_sources,
         t6_exposure,

@@ -1293,6 +1293,44 @@ fn build_sorted_material_table(
     ))
 }
 
+/// Turns another game's pass to the exposed copies of a BO2 map's light
+/// ([`render_material::exposed_light_constant`]), and gives its light tile the
+/// scale to read BO2's with.
+fn read_exposed_light(pass: &mut RuntimePass) {
+    let mut free = 0u16;
+    let mut reads_light = (pass.custom_sampler_flags | pass.t5_custom_sampler_flags) & 1 != 0;
+    for argument in &mut pass.arguments {
+        match argument {
+            RuntimeArgumentBinding::CodeConstant { stage, destination, index, row_count, .. } => {
+                *index = render_material::exposed_light_constant(*index).unwrap_or(*index);
+                if *stage == RuntimeShaderStage::Pixel {
+                    free = free.max(*destination + u16::from(*row_count));
+                }
+            }
+            RuntimeArgumentBinding::MaterialConstant { stage, destination, .. }
+            | RuntimeArgumentBinding::LiteralConstant { stage, destination, .. }
+                if *stage == RuntimeShaderStage::Pixel =>
+            {
+                free = free.max(*destination + 1);
+            }
+            RuntimeArgumentBinding::CodeTexture { index, .. } => {
+                reads_light |= *index == super::command_context::CODE_TEXTURE_MODEL_LIGHTING;
+            }
+            _ => {}
+        }
+    }
+    if reads_light {
+        pass.arguments.push(RuntimeArgumentBinding::CodeConstant {
+            stage: RuntimeShaderStage::Pixel,
+            destination: free,
+            index: render_material::CODE_EXPOSED_TILE_SCALE,
+            first_row: 0,
+            row_count: 1,
+        });
+        pass.stable_arg_count = pass.stable_arg_count.saturating_add(1);
+    }
+}
+
 /// `world_materials[asset_id]` marks materials drawn by world BSP surfaces;
 /// they are the ones that must fit inside the 12-bit sort band.
 pub fn capture_runtime_catalog(
@@ -1452,6 +1490,15 @@ pub fn capture_runtime_catalog(
                                 slot_index as u8,
                             ),
                         };
+                        if t6_world
+                            && pass
+                                .pixel_shader
+                                .shader
+                                .and_then(|index| source.shaders.get(index))
+                                .is_some_and(|s| !render_material::is_dxbc_program(&s.program))
+                        {
+                            read_exposed_light(&mut runtime_pass);
+                        }
                         sort_pass_args_retail(&mut runtime_pass);
                         runtime_pass
                     })

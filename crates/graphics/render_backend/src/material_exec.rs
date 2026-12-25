@@ -316,6 +316,7 @@ fn overlay_draw_material(
 ) {
     let inv_image_height = runtime.frame.inv_image_height;
     scratch.begin_overlay();
+    scratch.expose_light(runtime.code_sources.light_exposure());
     if let Some(rows) = t6_probe.and_then(|index| runtime.frame.t6_probe_sh[usize::from(index)]) {
         for (index, row) in render_material::CODE_T6_REFLECTION_SH.into_iter().zip(rows) {
             scratch.set_constant_rows(index, &[row.map(f32::to_bits)]);
