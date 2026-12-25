@@ -103,7 +103,6 @@ fn image_plans(out: &mut Vec<String>) {
         plans.len()
     ));
     let (shared, shared_bytes) = assets::shared_variant_census();
-    let (copied, moved) = assets::shared_payload_copy_cost();
     if shared > 0 {
         out.push(format!(
             "  {shared} payloads ({}) were answered out of another asker's decode instead of being read and decoded a second time. Sharing is keyed on the resolved archive entries and the map type, so a different colour space or sampler no longer costs a decode.",
@@ -115,11 +114,6 @@ fn image_plans(out: &mut Vec<String>) {
                 .to_owned(),
         );
     }
-    out.push(format!(
-        "  placing the images moved {} out of the decode's own buffers and copied {}: the last asker for a payload takes it, and only an asker somebody else is still pointing at pays the memcpy. The copied figure is duplicate materialization; the moved one is bytes that had to exist either way.",
-        mib(moved),
-        mib(copied),
-    ));
     let (payload_reads, header_reads) = assets::iwd_entry_reads();
     out.push(format!(
         "  {payload_reads} archive entries were inflated whole and {header_reads} only as far as the IWI header, which is where the cubemap question is answered. A 2D image whose mips the prepared cache already holds is a header read and no payload read at all."

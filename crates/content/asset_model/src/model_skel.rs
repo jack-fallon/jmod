@@ -110,6 +110,19 @@ pub struct ModelSkel {
 }
 
 impl ModelSkel {
+    /// Give back what the vertex lists grew past their contents. Every gun and
+    /// outfit of every game is kept, so the slack came to half a gigabyte.
+    fn trimmed(mut self) -> Self {
+        self.positions.shrink_to_fit();
+        self.normals.shrink_to_fit();
+        self.colors.shrink_to_fit();
+        self.uvs.shrink_to_fit();
+        self.indices.shrink_to_fit();
+        self.vert_skin.shrink_to_fit();
+        self.packed_vertices.shrink_to_fit();
+        self
+    }
+
     pub fn retained_capability(&self) -> Option<xmodel_runtime::RetainedModelCapability> {
         Some(xmodel_runtime::RetainedModelCapability {
             key: self.name.clone(),
@@ -556,7 +569,8 @@ fn capture_model_skel_iw4(
         lod_smc: Some(geometry.lod_smc),
         lod_part_bits: Some(geometry.lod_part_bits),
         lod_surf_span,
-    })
+    }
+    .trimmed())
 }
 
 fn capture_bone_collision(
@@ -1113,7 +1127,8 @@ fn capture_model_skel_t5(
         lod_smc: None,
         lod_part_bits: None,
         lod_surf_span: geometry.lod_surf_span,
-    })
+    }
+    .trimmed())
 }
 
 #[allow(clippy::type_complexity)]
@@ -1623,7 +1638,8 @@ fn capture_model_skel_iw5(
         lod_smc: None,
         lod_part_bits: None,
         lod_surf_span: [(0, 0); 4],
-    })
+    }
+    .trimmed())
 }
 
 fn capture_pose_src_iw5(

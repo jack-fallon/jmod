@@ -12,7 +12,7 @@ pub mod progress;
 pub mod sab;
 pub mod zone;
 
-pub use artifact_cache::{CacheFlight, cache_flight, cache_get, cache_put, fnv1a64, fnv1a64_more};
+pub use artifact_cache::{CacheFlight, cache_flight, cache_get, cache_map, cache_put, fnv1a64, fnv1a64_more};
 pub use asset_core::ZoneGame;
 pub use discover::{
     GamesRoot, SANDBOX_DEFAULT_HOST, SANDBOX_DEFAULT_MAP, SANDBOX_ZONE, ZoneFile,

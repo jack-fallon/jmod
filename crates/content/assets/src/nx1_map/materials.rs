@@ -791,7 +791,7 @@ impl MapCapture {
         cube.sampler = population.images[donor_image]
             .decoded
             .as_ref()
-            .map(|image| image.sampler.clone())
+            .map(|image| image.sampler().clone())
             .unwrap_or(ImageSampler::linear());
         let mut image = population.images[donor_image].clone();
         image.name = AssetRef::Real(format!("nx1/{stem}/{}", captured.name));
@@ -801,7 +801,7 @@ impl MapCapture {
         image.level_count = 1;
         image.format = 0;
         image.payload = Arc::new(Vec::new());
-        image.decoded = Some(Arc::new(cube));
+        image.decoded = Some(Arc::new(cube.into()));
         image.common_owned = false;
         image.decoded_variant = None;
         image.decoded_by = None;
@@ -896,7 +896,7 @@ fn map_colour_image(
         level_count: 1,
         format: 0,
         payload: Arc::new(Vec::new()),
-        decoded: Some(Arc::new(image)),
+        decoded: Some(Arc::new(image.into())),
         common_owned: false,
         decoded_variant: None,
         decoded_by: None,
@@ -935,7 +935,7 @@ fn weapon_image(
         level_count: 1,
         format: 0,
         payload: Arc::new(Vec::new()),
-        decoded: Some(Arc::new(image)),
+        decoded: Some(Arc::new(image.into())),
         common_owned: true,
         decoded_variant: None,
         decoded_by: None,
@@ -1508,7 +1508,7 @@ pub(super) fn install_effect_materials(
                     level_count: 1,
                     format: 0,
                     payload: Arc::new(Vec::new()),
-                    decoded: Some(Arc::new(image)),
+                    decoded: Some(Arc::new(image.into())),
                     common_owned: false,
                     decoded_variant: None,
                     decoded_by: None,
@@ -1702,7 +1702,7 @@ pub(super) fn install(
                 rgba.to_vec(),
                 TextureFormat::Rgba8Unorm,
                 RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
-            ))),
+            ).into())),
             common_owned: false,
             decoded_variant: None,
             decoded_by: None,

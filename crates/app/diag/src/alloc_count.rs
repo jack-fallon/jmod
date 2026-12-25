@@ -125,23 +125,36 @@ pub struct ProcessCountingAllocator;
 unsafe impl GlobalAlloc for ProcessCountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         record_alloc(layout.size() as u64);
-        unsafe { BACKING.alloc(layout) }
+        let ptr = unsafe { BACKING.alloc(layout) };
+        #[cfg(feature = "heap_profile")]
+        crate::heap_profile::alloc(ptr, layout.size());
+        ptr
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         record_alloc(layout.size() as u64);
-        unsafe { BACKING.alloc_zeroed(layout) }
+        let ptr = unsafe { BACKING.alloc_zeroed(layout) };
+        #[cfg(feature = "heap_profile")]
+        crate::heap_profile::alloc(ptr, layout.size());
+        ptr
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         record_dealloc(layout.size() as u64);
+        #[cfg(feature = "heap_profile")]
+        crate::heap_profile::dealloc(ptr);
         unsafe { BACKING.dealloc(ptr, layout) }
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         record_alloc(new_size as u64);
         record_dealloc(layout.size() as u64);
-        unsafe { BACKING.realloc(ptr, layout, new_size) }
+        #[cfg(feature = "heap_profile")]
+        crate::heap_profile::dealloc(ptr);
+        let ptr = unsafe { BACKING.realloc(ptr, layout, new_size) };
+        #[cfg(feature = "heap_profile")]
+        crate::heap_profile::alloc(ptr, new_size);
+        ptr
     }
 }
 

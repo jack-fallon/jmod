@@ -100,7 +100,7 @@ impl ToolMeshes {
 /// texture per mesh, so each LOD0 surface gets a tile in a small atlas.
 fn native_mesh(
     entry: &assets::WorldWeaponEntry,
-    images: &[Option<Arc<Image>>],
+    images: &[Option<Arc<assets::Picture>>],
     tool: usize,
 ) -> Option<PhysgunMesh> {
     const TILE: u32 = 256;
@@ -119,7 +119,7 @@ fn native_mesh(
         let (start, len) = skel.surface_index_ranges[surface];
         let offset = slot as u32 * TILE;
         if let Some(image) = images.get(surface).and_then(Option::as_deref)
-            && let Ok((w, h, rgba)) = assets::decoded_image_top_level_rgba8(image)
+            && let Ok((w, h, rgba)) = assets::decoded_image_top_level_rgba8(&image.to_image())
             && let Some(rgba) = image::RgbaImage::from_raw(w, h, rgba)
         {
             let tile = image::imageops::resize(&rgba, TILE, TILE, image::imageops::FilterType::Triangle);

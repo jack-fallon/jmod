@@ -40,7 +40,7 @@ pub use pass_color_space::{PassColorSpace, pass_color_space};
 pub use prepared::{
     AdmittedPortFacts, ExecutableArgumentBinding, GfxPassStateBits, PackedCodeArg,
     PackedLocalBanks, PackedLocalSamplerLane, PackedLocalSamplers, PreparedArgBelts,
-    PreparedArgSlice, PreparedMaterial, PreparedMaterialTable, PreparedPass, PreparedTableCensus,
+    PreparedArgSlice, PreparedMaterialTable, PreparedPass, PassPorts, AdmitPort,
     PreparedTechnique, pack_local_banks, pack_local_samplers,
 };
 pub use setup::{SetupArm, TechType};

@@ -455,7 +455,7 @@ impl GltfBuilder {
         let image = if let Some(&image) = self.image_cache.get(&image_index) {
             image
         } else {
-            let (width, height, pixels) = asset_material::decoded_image_top_level_rgba8(decoded)
+            let (width, height, pixels) = asset_material::decoded_image_top_level_rgba8(&decoded.to_image())
                 .map_err(|_| "MaterialImageUnsupported")?;
             let file_name = format!("{}-{image_index:06}.png", safe_name(source.name.as_str()));
             let image = self.images.len();

@@ -153,7 +153,7 @@ pub struct WorldScene {
 
     pub runtime_material_catalog: std::sync::Arc<crate::assemble::drawsurf::RuntimeMaterialCatalog>,
 
-    pub exact_material_images: Vec<Option<std::sync::Arc<Image>>>,
+    pub exact_material_images: Vec<Option<std::sync::Arc<assets::Picture>>>,
     /// Each camo's average colour, by its picture's place.
     pub camo_flats: std::collections::HashMap<usize, Image>,
     pub common_profile_id: u64,

@@ -42,7 +42,7 @@ impl Channel {
     }
 }
 
-/// Decodes `data` to interleaved samples in -1..1, at most `frames` frames
+/// Decodes `data` to interleaved samples, at most `frames` frames
 /// (0: every frame the blocks hold). `None` for a layout it cannot be: no
 /// whole block header, a block too small for its channels, or 3+ channels.
 pub(crate) fn decode(
@@ -50,7 +50,7 @@ pub(crate) fn decode(
     block_align: usize,
     channels: usize,
     frames: usize,
-) -> Option<Vec<f32>> {
+) -> Option<Vec<i16>> {
     if !(1..=2).contains(&channels)
         || block_align < 8 * channels
         || block_align % (4 * channels) != 0
@@ -71,7 +71,7 @@ pub(crate) fn decode(
             .collect();
         let start = out.len();
         for channel in &state {
-            out.push(f32::from(channel.sample as i16) / 32768.0);
+            out.push(channel.sample as i16);
         }
         let body = &block[4 * channels..];
         let runs = body.len() / (4 * channels);
@@ -84,7 +84,7 @@ pub(crate) fn decode(
                     frame[(2 * k + 1) * channels + c] = channel.next(byte >> 4);
                 }
             }
-            out.extend(frame.iter().map(|&s| f32::from(s) / 32768.0));
+            out.extend_from_slice(&frame);
         }
         debug_assert!(out.len() - start <= per_block * channels);
     }
@@ -104,9 +104,9 @@ mod tests {
         let block = [0xe8, 0x03, 0, 0, 0, 0, 0, 0];
         let out = decode(&block, 8, 1, 0).unwrap();
         assert_eq!(out.len(), 1 + 8);
-        assert_eq!(out[0], 1000.0 / 32768.0);
+        assert_eq!(out[0], 1000);
         // Code 0 adds step >> 3 (7 >> 3 = 0) and lowers the index: stays 1000.
-        assert!(out.iter().all(|&s| s == 1000.0 / 32768.0));
+        assert!(out.iter().all(|&s| s == 1000));
     }
 
     #[test]
@@ -124,7 +124,7 @@ mod tests {
         block.extend_from_slice(&[0; 8]);
         let out = decode(&block, 16, 2, 0).unwrap();
         assert_eq!(out.len(), 2 * 9);
-        assert!(out.chunks(2).all(|f| f[0] > 0.0 && f[1] < 0.0));
+        assert!(out.chunks(2).all(|f| f[0] > 0 && f[1] < 0));
     }
 
     #[test]

@@ -246,7 +246,7 @@ impl Default for ExtractedRenderFrameProducts {
 #[derive(Resource, Clone, Debug, Default)]
 pub struct MaterialGeneration {
     pub catalog: Arc<RuntimeMaterialCatalog>,
-    pub programs: RuntimeProgramRegistry,
+    pub programs: Arc<RuntimeProgramRegistry>,
 
     pub prepared: Arc<PreparedMaterialTable>,
 
@@ -289,11 +289,16 @@ pub(crate) fn admit_material_generation(
     programs: RuntimeProgramRegistry,
     exact_shaders: Vec<Handle<bevy::shader::Shader>>,
 ) -> MaterialGeneration {
-    let prepared = PreparedMaterialTable::from_catalog(&catalog, |pass, vertex_type| {
-        programs
-            .port_for(pass, vertex_type)
-            .map(RuntimeProgramPort::admitted_facts)
-    });
+    let programs = Arc::new(programs);
+    let admitted = programs.clone();
+    let prepared = PreparedMaterialTable::new(
+        catalog.clone(),
+        Box::new(move |pass, vertex_type| {
+            admitted
+                .port_for(pass, vertex_type)
+                .map(RuntimeProgramPort::admitted_facts)
+        }),
+    );
     let postfx = super::build_runtime_postfx(&catalog, &prepared, &programs, &exact_shaders);
     let blood = super::build_runtime_blood(&catalog, &prepared, &programs, &exact_shaders)
         .inspect_err(|cause| diag::warn!(World, "blood material admission: RED cause={cause:?}"))

@@ -564,7 +564,7 @@ pub fn resolve_named_light_def(
             image
                 .decoded
                 .as_ref()
-                .and_then(|decoded| u16::try_from(decoded.texture_descriptor.size.width).ok())
+                .and_then(|decoded| u16::try_from(decoded.width()).ok())
                 .or(Some(image.width))
         })
         .filter(|&width| width != 0)
@@ -1607,7 +1607,7 @@ fn apply_captured_def(
             image
                 .decoded
                 .as_ref()
-                .and_then(|decoded| u16::try_from(decoded.texture_descriptor.size.width).ok())
+                .and_then(|decoded| u16::try_from(decoded.width()).ok())
                 .or(Some(image.width))
         })
         .filter(|&width| width != 0)

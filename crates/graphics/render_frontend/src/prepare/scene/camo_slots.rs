@@ -34,7 +34,7 @@ pub(crate) fn images_of(
 /// Paints the grey undercoats from the gun colour maps they are for.
 pub(crate) fn undercoat(
     catalog: &crate::assemble::drawsurf::RuntimeMaterialCatalog,
-    images: &mut [Option<Arc<Image>>],
+    images: &mut [Option<Arc<assets::Picture>>],
 ) {
     let started = std::time::Instant::now();
     let pairs: Vec<(usize, usize)> = catalog
@@ -54,7 +54,7 @@ pub(crate) fn undercoat(
     if pairs.is_empty() {
         return;
     }
-    let sources: Vec<Option<Arc<Image>>> = pairs
+    let sources: Vec<Option<Arc<assets::Picture>>> = pairs
         .iter()
         .map(|(colour, _)| images.get(*colour).cloned().flatten())
         .collect();
@@ -69,7 +69,7 @@ pub(crate) fn undercoat(
                     let Some(source) = sources.get(at) else {
                         break;
                     };
-                    if let Some(grey) = source.as_deref().and_then(assets::grey_undercoat)
+                    if let Some(grey) = source.as_ref().and_then(|source| assets::grey_undercoat(&source.to_image()))
                         && let Ok(mut painted) = painted.lock()
                     {
                         painted.push((pairs[at].1, grey));
@@ -82,7 +82,7 @@ pub(crate) fn undercoat(
     let count = painted.len();
     for (place, grey) in painted {
         if let Some(image) = images.get_mut(place) {
-            *image = Some(Arc::new(grey));
+            *image = Some(Arc::new(grey.into()));
         }
     }
     diag::info!(

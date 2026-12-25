@@ -75,7 +75,7 @@ pub struct PreparedBodies(pub std::sync::Arc<BodyMeshCatalog>);
 #[derive(Clone, Debug, Default, Resource)]
 pub struct PreparedWorldWeapons(
     pub WorldWeaponCatalog,
-    pub [Vec<Option<std::sync::Arc<bevy::prelude::Image>>>; 2],
+    pub [Vec<Option<std::sync::Arc<crate::Picture>>>; 2],
 );
 
 /// Physics Gun and Portal Gun, in presentation order.

@@ -6,6 +6,8 @@ use assets::{ensure_artifacts_dir, games_root_from_env};
 static PROCESS_ALLOCATOR: diag::ProcessCountingAllocator = diag::ProcessCountingAllocator;
 
 fn main() {
+    #[cfg(feature = "heap_profile")]
+    diag::heap_profile::start();
     diag::adopt_legacy_env();
     // `jmod-game --migrate-home <old iw4l-artifacts>`: the Mac launcher moves an
     // old install's files into the jmod folder (the working folder) and quits.

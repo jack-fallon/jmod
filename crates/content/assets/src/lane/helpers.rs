@@ -1095,7 +1095,7 @@ pub(super) fn decode_reflection_probes(
         .map(|probe| {
             let source = materials.images.get(probe.image?)?;
             if let Some(decoded) = &source.decoded {
-                return Some(decoded.as_ref().clone());
+                return Some(decoded.to_image());
             }
             asset_material::decode_reflection_probe_cubemap(source)
                 .map_err(|error| {

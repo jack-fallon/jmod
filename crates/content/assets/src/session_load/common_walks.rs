@@ -997,8 +997,10 @@ pub(super) fn bind_t6_content(
     world: &mut WorldWeaponBuild,
 ) -> String {
     use asset_core::AssetNamespace::Iw4;
-    let flat_normal = Arc::new(asset_material::solid_texture([128, 128, 255, 128], false));
-    let neutral_specular = Arc::new(asset_material::solid_texture([48, 48, 48, 160], true));
+    let flat_normal: std::sync::Arc<crate::Picture> =
+        std::sync::Arc::new(asset_material::solid_texture([128, 128, 255, 128], false).into());
+    let neutral_specular: std::sync::Arc<crate::Picture> =
+        std::sync::Arc::new(asset_material::solid_texture([48, 48, 48, 160], true).into());
     let mut bound: std::collections::HashMap<(String, bool), usize> = Default::default();
     let (mut views, mut worlds, mut no_donor) = (0usize, 0usize, 0usize);
     let mut donors_seen = std::collections::HashSet::new();

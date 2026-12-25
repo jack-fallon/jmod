@@ -227,7 +227,7 @@ pub struct WorldImageUpload {
     pub pipeline_world_materials: Arc<std::collections::HashSet<u16>>,
 
     pub pipeline_smodel_materials: Arc<std::collections::HashSet<u16>>,
-    exact_images: Vec<Option<Arc<Image>>>,
+    exact_images: Vec<Option<Arc<assets::Picture>>>,
     exact_variants: Vec<Option<assets::ImageVariantId>>,
     /// One asset per prepared variant. Two catalog slots that hold the same
     /// variant hold byte-identical images with the same sampler and colour
@@ -328,7 +328,7 @@ impl WorldImageUpload {
         )
         .filter_map(|(_, place)| {
             let picture = self.exact_images.get(place)?.as_ref()?;
-            Some((place, assets::average_image(picture)?))
+            Some((place, assets::average_image(&picture.to_image())?))
         })
         .collect();
         super::camo_slots::undercoat(&scene.runtime_material_catalog, &mut self.exact_images);
@@ -393,7 +393,7 @@ impl WorldImageUpload {
             .exact_images
             .iter()
             .flatten()
-            .map(|image| image_bytes(image))
+            .map(|image| image.byte_len() as u64)
             .sum::<u64>()
             + self.probes.iter().flatten().map(image_bytes).sum::<u64>()
             + self
@@ -472,7 +472,7 @@ impl WorldImageUpload {
                 self.sync_stage();
                 continue;
             }
-            let bytes = image.as_ref().map(|image| image_bytes(image)).unwrap_or(0);
+            let bytes = image.as_ref().map_or(0, |image| image.byte_len() as u64);
             let step = std::time::Instant::now();
             let mut handed = bytes;
             let variant = self.exact_variants[self.exact_at];
@@ -482,7 +482,7 @@ impl WorldImageUpload {
                 // and lets its own copy go: the two are the same texels under
                 // the same sampler, and a second `add` is a second texture.
                 let Some(variant) = variant else {
-                    return images.add((*image).clone());
+                    return images.add(image.to_image());
                 };
                 if let Some(handle) = self.exact_by_variant.get(&variant) {
                     if common_owned && self.common_profile_id != 0 {
@@ -507,7 +507,7 @@ impl WorldImageUpload {
                     self.exact_by_variant.insert(variant, handle.clone());
                     return handle;
                 }
-                let handle = images.add((*image).clone());
+                let handle = images.add(image.to_image());
                 if common_owned && self.common_profile_id != 0 {
                     common.by_variant.insert(variant, handle.clone());
                 }

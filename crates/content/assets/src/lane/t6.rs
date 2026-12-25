@@ -20,9 +20,9 @@ pub struct T6ModelCapture {
 }
 
 pub struct T6MaterialCapture {
-    pub color: Option<(String, Arc<Image>)>,
-    pub normal: Option<(String, Arc<Image>)>,
-    pub specular: Option<(String, Arc<Image>)>,
+    pub color: Option<(String, Arc<crate::Picture>)>,
+    pub normal: Option<(String, Arc<crate::Picture>)>,
+    pub specular: Option<(String, Arc<crate::Picture>)>,
     pub native: Option<T6NativeMaterial>,
 }
 
@@ -77,7 +77,7 @@ pub struct T6Camos {
     /// The camo asset each gun material follows.
     pub asset_of: BTreeMap<String, String>,
     pub assets: BTreeMap<String, T6GunCamos>,
-    pub images: BTreeMap<String, Arc<Image>>,
+    pub images: BTreeMap<String, Arc<crate::Picture>>,
     /// The materials gold, diamond and their like put on a gun.
     pub materials: BTreeMap<String, T6NativeMaterial>,
 }
@@ -506,7 +506,7 @@ fn read_texture(
     Ok(None)
 }
 
-type DecodedTextures = BTreeMap<String, Arc<Image>>;
+type DecodedTextures = BTreeMap<String, Arc<crate::Picture>>;
 
 fn capture_material(
     load: &fastfile_t6::ZoneLoad,
@@ -533,7 +533,7 @@ fn capture_material(
             }
             match decode() {
                 Ok(image) => {
-                    let image = Arc::new(image);
+                    let image: Arc<crate::Picture> = Arc::new(image.into());
                     decoded.insert(key, image.clone());
                     Some((texels.name.clone(), image))
                 }
@@ -808,7 +808,7 @@ fn capture_native(
                 let texels = decode_map_image(image_load, image, ipaks);
                 match texels {
                     Ok(texels) => {
-                        let texels = Arc::new(texels);
+                        let texels: Arc<crate::Picture> = Arc::new(texels.into());
                         decoded.insert(image_name.clone(), texels.clone());
                         texels
                     }
@@ -823,7 +823,7 @@ fn capture_native(
             let name = format!("{image_name}$opaque");
             let texels = decoded
                 .entry(name.clone())
-                .or_insert_with(|| Arc::new(asset_material::with_opaque_alpha(&texels)))
+                .or_insert_with(|| Arc::new(asset_material::with_opaque_alpha(texels.to_image()).into()))
                 .clone();
             (name, texels)
         } else {
@@ -1449,7 +1449,7 @@ fn capture_camos(
                     if images.remove(&name) {
                         match decode_map_image(zone, asset, ipaks) {
                             Ok(image) => {
-                                content.camos.images.insert(name, Arc::new(image));
+                                content.camos.images.insert(name, Arc::new(image.into()));
                             }
                             Err(error) => {
                                 content.report.push(format!("t6 camo image {name}: {error}"));
@@ -2406,7 +2406,7 @@ impl ZoneLane for T6Lane {
                     };
                     let image_name = header_str(zone, &image.header, IMAGE_NAME)
                         .ok_or("T6 attenuation image name missing")?;
-                    let decoded = Arc::new(decode_map_image(zone, image, &ipaks)?);
+                    let decoded: Arc<crate::Picture> = Arc::new(decode_map_image(zone, image, &ipaks)?.into());
                     let width = decoded.width() as u16;
                     materials.link_image(asset_material::AuthoredImage {
                         namespace: AssetNamespace::T6,
@@ -2418,7 +2418,7 @@ impl ZoneLane for T6Lane {
                         width,
                         height: decoded.height() as u16,
                         depth: 1,
-                        level_count: decoded.texture_descriptor.mip_level_count as u8,
+                        level_count: decoded.descriptor().mip_level_count as u8,
                         format: 0,
                         payload: Arc::new(Vec::new()),
                         decoded: Some(decoded),
@@ -2448,7 +2448,7 @@ impl ZoneLane for T6Lane {
                     let image = load
                         .asset_in(world_asset, row.at(60))
                         .ok_or("T6 reflection image missing")?;
-                    let decoded = Arc::new(decode_map_image(&load, image, &ipaks)?);
+                    let decoded: Arc<crate::Picture> = Arc::new((decode_map_image(&load, image, &ipaks)?).into());
                     let name = header_str(&load, &image.header, IMAGE_NAME)
                         .ok_or("T6 probe name missing")?;
                     let index = materials.link_image(asset_material::AuthoredImage {
@@ -2461,7 +2461,7 @@ impl ZoneLane for T6Lane {
                         width: decoded.width() as u16,
                         height: decoded.height() as u16,
                         depth: 1,
-                        level_count: decoded.texture_descriptor.mip_level_count as u8,
+                        level_count: decoded.descriptor().mip_level_count as u8,
                         format: u32::from_le_bytes(*b"DXT5"),
                         payload: Arc::new(Vec::new()),
                         decoded: Some(decoded),

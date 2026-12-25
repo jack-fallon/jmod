@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use asset_core::AssetNamespace;
 
@@ -361,50 +361,56 @@ impl PreparedTechnique {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PreparedMaterial {
-    pub tech: Vec<Option<PreparedTechnique>>,
-}
+/// Which compiled program, if any, a pass uses for a vertex type.
+pub type AdmitPort = dyn Fn(&RuntimePass, u8) -> Option<AdmittedPortFacts> + Send + Sync;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+type PreparedSlots = Box<[OnceLock<Option<PreparedTechnique>>]>;
+
+/// Every material's techniques, ready to bind.
+///
+/// Each is prepared the first time something draws with it, and kept. A match
+/// has the materials of every gun, outfit and map prop of every game (31,000
+/// on a full install, 54 techniques each) and draws a few hundred; preparing
+/// them all up front cost 4 GB.
+#[derive(Default)]
 pub struct PreparedMaterialTable {
-    materials: Vec<PreparedMaterial>,
-
-    census: PreparedTableCensus,
+    catalog: Arc<RuntimeMaterialCatalog>,
+    admit: Option<Box<AdmitPort>>,
+    materials: Vec<OnceLock<PreparedSlots>>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PreparedTableCensus {
-    pub port_slot_n: usize,
-    pub local_bank_n: usize,
-    pub local_sampler_n: usize,
+impl std::fmt::Debug for PreparedMaterialTable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PreparedMaterialTable")
+            .field("materials", &self.materials.len())
+            .finish()
+    }
+}
+
+/// One pass as the pipeline warm-up wants it.
+pub struct PassPorts {
+    pub material: MaterialAssetId,
+    pub state: GfxPassStateBits,
+    pub port: [Option<PortId>; VERTEX_TYPE_COUNT],
 }
 
 impl PreparedMaterialTable {
-    pub fn from_catalog(
-        catalog: &RuntimeMaterialCatalog,
-        mut admit: impl FnMut(&RuntimePass, u8) -> Option<AdmittedPortFacts>,
-    ) -> Self {
-        let mut materials = Vec::with_capacity(catalog.materials.len());
-        for material in &catalog.materials {
-            materials.push(prepare_one_material(catalog, &mut admit, material));
-        }
-        let census = count_prepared_table(&materials);
-        Self { materials, census }
+    pub fn new(catalog: Arc<RuntimeMaterialCatalog>, admit: Box<AdmitPort>) -> Self {
+        let mut materials = Vec::new();
+        materials.resize_with(catalog.materials.len(), OnceLock::new);
+        Self { catalog, admit: Some(admit), materials }
     }
 
-    pub fn material(&self, id: MaterialAssetId) -> Option<&PreparedMaterial> {
-        self.materials.get(usize::from(id.0))
-    }
-
-    pub fn technique(
-        &self,
-        id: MaterialAssetId,
-        tech_type: TechType,
-    ) -> Option<&PreparedTechnique> {
-        self.material(id)?
-            .tech
+    pub fn technique(&self, id: MaterialAssetId, tech_type: TechType) -> Option<&PreparedTechnique> {
+        let index = usize::from(id.0);
+        self.materials
+            .get(index)?
+            .get_or_init(|| (0..TECHNIQUE_SLOT_COUNT).map(|_| OnceLock::new()).collect())
             .get(usize::from(tech_type.0))?
+            .get_or_init(|| {
+                let material = self.catalog.materials.get(index)?;
+                prepare_technique(&self.catalog, self.admit.as_deref()?, material, tech_type)
+            })
             .as_ref()
     }
 
@@ -424,21 +430,21 @@ impl PreparedMaterialTable {
             .flatten()
     }
 
-    pub fn passes_for_tech(
-        &self,
-        tech: TechType,
-    ) -> impl Iterator<Item = (MaterialAssetId, &PreparedPass)> {
-        self.materials
-            .iter()
-            .enumerate()
-            .filter_map(move |(index, material)| {
-                material
-                    .tech
-                    .get(usize::from(tech.0))
-                    .and_then(Option::as_ref)
-                    .map(|technique| (MaterialAssetId(index as u16), technique))
+    /// Every pass any material has for `tech`, without preparing them.
+    pub fn ports_for_tech(&self, tech: TechType) -> impl Iterator<Item = PassPorts> {
+        self.catalog.materials.iter().enumerate().flat_map(move |(index, material)| {
+            let found = self.admit.as_deref().zip(authored_technique(&self.catalog, material, tech));
+            found.into_iter().flat_map(move |(admit, (technique, base_row))| {
+                technique.passes.iter().enumerate().map(move |(pass_index, pass)| {
+                    let (state, facts) = admit_pass(admit, material, base_row, pass_index, pass);
+                    PassPorts {
+                        material: MaterialAssetId(index as u16),
+                        state,
+                        port: facts.map(|facts| facts.map(|facts| facts.id)),
+                    }
+                })
             })
-            .flat_map(|(id, technique)| technique.passes.iter().map(move |pass| (id, pass)))
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -448,133 +454,98 @@ impl PreparedMaterialTable {
     pub fn is_empty(&self) -> bool {
         self.materials.is_empty()
     }
-
-    pub fn port_slot_n(&self) -> usize {
-        self.census.port_slot_n
-    }
-
-    pub fn local_bank_n(&self) -> usize {
-        self.census.local_bank_n
-    }
-
-    pub fn local_sampler_n(&self) -> usize {
-        self.census.local_sampler_n
-    }
 }
 
-fn count_prepared_table(materials: &[PreparedMaterial]) -> PreparedTableCensus {
-    let passes = || {
-        materials
-            .iter()
-            .flat_map(|material| material.tech.iter().flatten())
-            .flat_map(|technique| technique.passes.iter())
-    };
-    PreparedTableCensus {
-        port_slot_n: passes()
-            .flat_map(|pass| pass.port.iter())
-            .filter(|port| port.is_some())
-            .count(),
-        local_bank_n: passes()
-            .flat_map(|pass| pass.local_banks.iter())
-            .filter(|bank| bank.is_some())
-            .count(),
-        local_sampler_n: passes()
-            .filter(|pass| pass.local_samplers.is_some())
-            .count(),
-    }
-}
-
-fn prepare_one_material(
-    catalog: &RuntimeMaterialCatalog,
-    admit: &mut impl FnMut(&RuntimePass, u8) -> Option<AdmittedPortFacts>,
+/// The technique `material` draws `tech_type` with after its remap, and the
+/// first row of its state table.
+fn authored_technique<'a>(
+    catalog: &'a RuntimeMaterialCatalog,
     material: &RuntimeMaterial,
-) -> PreparedMaterial {
-    let mut tech = vec![None; TECHNIQUE_SLOT_COUNT];
+    tech_type: TechType,
+) -> Option<(&'a crate::catalog::RuntimeTechnique, u8)> {
     let set_id = match material.remap {
         RemapResolution::SelfSet => material.local_technique_set,
         RemapResolution::Resolved(set) => set,
-        RemapResolution::Missing { .. } | RemapResolution::Cycle { .. } => {
-            return PreparedMaterial { tech };
-        }
+        RemapResolution::Missing { .. } | RemapResolution::Cycle { .. } => return None,
     };
-    let Some(set) = catalog.technique_sets.get(set_id.0 as usize) else {
-        return PreparedMaterial { tech };
-    };
-    let Some(entries) = material.state_bits_entry.as_ref() else {
-        return PreparedMaterial { tech };
-    };
-    for slot in 0..TECHNIQUE_SLOT_COUNT {
-        let tech_type = TechType(u8::try_from(slot).unwrap_or(u8::MAX));
-        let Some(technique) = set.technique(tech_type) else {
-            continue;
-        };
-        if technique.passes.is_empty() {
-            continue;
-        }
-        let base_row = entries.get(slot).copied().unwrap_or(0xff);
-        if base_row == 0xff {
-            continue;
-        }
-        let mut passes = Vec::with_capacity(technique.passes.len());
-        for (pass_index, pass) in technique.passes.iter().enumerate() {
-            let row = usize::from(base_row).saturating_add(pass_index);
-            let load_bits = material.state_bits_table.get(row).copied();
-            let mut port = [None; VERTEX_TYPE_COUNT];
-            let mut bank_lens = [None; VERTEX_TYPE_COUNT];
+    let technique = catalog.technique_sets.get(set_id.0 as usize)?.technique(tech_type)?;
+    let entries = material.state_bits_entry.as_ref()?;
+    let base_row = entries.get(usize::from(tech_type.0)).copied().unwrap_or(0xff);
+    (!technique.passes.is_empty() && base_row != 0xff).then_some((technique, base_row))
+}
 
-            if pass.shader_pair.is_some() && load_bits.is_some() {
-                for vertex_type in 0..VERTEX_TYPE_COUNT {
-                    let vertex_type_u8 = u8::try_from(vertex_type).unwrap_or(u8::MAX);
-                    if let Some(facts) = admit(pass, vertex_type_u8) {
-                        port[vertex_type] = Some(facts.id);
-                        bank_lens[vertex_type] =
-                            Some((facts.vertex_constant_len, facts.pixel_constant_len));
-                    }
-                }
-            }
-            let [state0, state1] = load_bits.unwrap_or([0, 0]);
-            let pass_index_u8 = u8::try_from(pass_index).unwrap_or(u8::MAX);
-            let belts = PreparedArgBelts::from_pass(material, pass_index_u8, pass);
-            let mut local_banks = [const { None }; VERTEX_TYPE_COUNT];
-            if let Some(belts) = belts.as_ref() {
-                for (vertex_type, lens) in bank_lens.iter().copied().enumerate() {
-                    let Some((vertex_len, pixel_len)) = lens else {
-                        continue;
-                    };
-                    local_banks[vertex_type] =
-                        pack_local_banks(vertex_len, pixel_len, belts).map(Arc::new);
-                }
-            }
-            let local_samplers = belts
-                .as_ref()
-                .map(|belts| Arc::new(pack_local_samplers(belts)));
-            passes.push(PreparedPass {
-                port,
-                shader_pair: pass.shader_pair,
-                state: GfxPassStateBits {
-                    namespace: material.namespace,
-                    word0: state0,
-                    word1: state1,
-                    stencil_ref_mask: material.stencil_ref_mask,
-                },
-                per_prim_arg_count: pass.per_prim_arg_count,
-                per_obj_arg_count: pass.per_obj_arg_count,
-                stable_arg_count: pass.stable_arg_count,
-                belts,
-                local_banks,
-                local_samplers,
-            });
-        }
-        if !passes.is_empty() {
-            let code_sampler_mask = code_sampler_mask_from_passes(&passes);
-            tech[slot] = Some(PreparedTechnique {
-                flags: technique.flags,
-                passes,
-                code_sampler_mask,
-            });
+fn admit_pass(
+    admit: &AdmitPort,
+    material: &RuntimeMaterial,
+    base_row: u8,
+    pass_index: usize,
+    pass: &RuntimePass,
+) -> (GfxPassStateBits, [Option<AdmittedPortFacts>; VERTEX_TYPE_COUNT]) {
+    let row = usize::from(base_row).saturating_add(pass_index);
+    let load_bits = material.state_bits_table.get(row).copied();
+    let mut facts = [None; VERTEX_TYPE_COUNT];
+    if pass.shader_pair.is_some() && load_bits.is_some() {
+        for (vertex_type, slot) in facts.iter_mut().enumerate() {
+            *slot = admit(pass, u8::try_from(vertex_type).unwrap_or(u8::MAX));
         }
     }
-    PreparedMaterial { tech }
+    let [word0, word1] = load_bits.unwrap_or([0, 0]);
+    let state = GfxPassStateBits {
+        namespace: material.namespace,
+        word0,
+        word1,
+        stencil_ref_mask: material.stencil_ref_mask,
+    };
+    (state, facts)
+}
+
+fn prepare_technique(
+    catalog: &RuntimeMaterialCatalog,
+    admit: &AdmitPort,
+    material: &RuntimeMaterial,
+    tech_type: TechType,
+) -> Option<PreparedTechnique> {
+    let (technique, base_row) = authored_technique(catalog, material, tech_type)?;
+    let mut passes = Vec::with_capacity(technique.passes.len());
+    for (pass_index, pass) in technique.passes.iter().enumerate() {
+        let (state, facts) = admit_pass(admit, material, base_row, pass_index, pass);
+        let pass_index_u8 = u8::try_from(pass_index).unwrap_or(u8::MAX);
+        let belts = PreparedArgBelts::from_pass(material, pass_index_u8, pass);
+        let mut local_banks: [Option<Arc<PackedLocalBanks>>; VERTEX_TYPE_COUNT] =
+            [const { None }; VERTEX_TYPE_COUNT];
+        if let Some(belts) = belts.as_ref() {
+            for vertex_type in 0..VERTEX_TYPE_COUNT {
+                let Some(fact) = facts[vertex_type] else {
+                    continue;
+                };
+                // The banks hang on their lengths, not on the vertex type.
+                let lens = |fact: AdmittedPortFacts| (fact.vertex_constant_len, fact.pixel_constant_len);
+                let same = (0..vertex_type)
+                    .find(|&other| facts[other].is_some_and(|other| lens(other) == lens(fact)));
+                local_banks[vertex_type] = match same {
+                    Some(other) => local_banks[other].clone(),
+                    None => {
+                        let (vertex_len, pixel_len) = lens(fact);
+                        pack_local_banks(vertex_len, pixel_len, belts).map(Arc::new)
+                    }
+                };
+            }
+        }
+        let local_samplers = belts.as_ref().map(|belts| Arc::new(pack_local_samplers(belts)));
+        passes.push(PreparedPass {
+            port: facts.map(|facts| facts.map(|facts| facts.id)),
+            shader_pair: pass.shader_pair,
+            state,
+            per_prim_arg_count: pass.per_prim_arg_count,
+            per_obj_arg_count: pass.per_obj_arg_count,
+            stable_arg_count: pass.stable_arg_count,
+            belts,
+            local_banks,
+            local_samplers,
+        });
+    }
+    let code_sampler_mask = code_sampler_mask_from_passes(&passes);
+    Some(PreparedTechnique { flags: technique.flags, passes, code_sampler_mask })
 }
 
 struct HashWalk {

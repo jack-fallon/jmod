@@ -3,6 +3,8 @@ pub mod home;
 pub mod edition;
 pub mod exit;
 pub mod gap;
+#[cfg(feature = "heap_profile")]
+pub mod heap_profile;
 pub mod wgsl_dump;
 
 pub use alloc_count::{

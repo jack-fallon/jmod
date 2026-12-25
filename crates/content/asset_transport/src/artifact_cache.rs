@@ -23,6 +23,15 @@ pub fn cache_get(kind: &str, key: &str) -> Option<Vec<u8>> {
     fs::read(path).ok()
 }
 
+/// A cached file mapped rather than read: its bytes are the file's own pages,
+/// which the system drops and rereads at will, so holding one costs no memory.
+/// Entries are written whole and renamed into place, never edited, and an
+/// evicted one stays readable for as long as it is mapped.
+pub fn cache_map(kind: &str, key: &str) -> Option<memmap2::Mmap> {
+    let file = fs::File::open(cache_path(kind, key).ok()?).ok()?;
+    unsafe { memmap2::Mmap::map(&file) }.ok()
+}
+
 pub fn cache_put(kind: &str, key: &str, bytes: &[u8]) -> Result<(), String> {
     let path = cache_path(kind, key)?;
     let Some(parent) = path.parent() else {

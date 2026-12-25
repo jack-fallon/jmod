@@ -235,9 +235,8 @@ fn schedule_admitted_pipelines(
             .chain([super::super::SUN_SHADOW_CASTER_TECH, 5]);
         for tech in techs {
             let shadow = tech == super::super::SUN_SHADOW_CASTER_TECH;
-            for (material, prepared_pass) in
-                prepared_table.passes_for_tech(super::super::TechType(tech))
-            {
+            for prepared_pass in prepared_table.ports_for_tech(super::super::TechType(tech)) {
+                let material = prepared_pass.material;
                 let state = super::super::state::GfxPassState::from_bits(prepared_pass.state);
                 let state0 = state.apply_change_state_0_host(AlphaMode::Opaque, false);
                 let state1 = state.apply_change_state_1_host();

@@ -55,7 +55,7 @@ struct MatchClipPrep {
     sample_bytes_at_queue: u64,
 }
 
-/// Resident `f32` samples every decoder has produced so far.
+/// Resident sample bytes every decoder has produced so far.
 fn prepared_sample_bytes() -> u64 {
     crate::clip_prep_cost()
         .paths

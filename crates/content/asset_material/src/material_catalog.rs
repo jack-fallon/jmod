@@ -59,7 +59,7 @@ pub struct AuthoredImage {
     pub level_count: u8,
     pub format: u32,
     pub payload: Arc<Vec<u8>>,
-    pub decoded: Option<Arc<Image>>,
+    pub decoded: Option<Arc<crate::Picture>>,
     pub common_owned: bool,
     /// Which variant `decoded` is, when it came from a plan. `None` means it
     /// was decoded from this row's own inline payload or never decoded.
@@ -76,9 +76,9 @@ pub struct AuthoredImage {
 /// sRGB reads)` per slot; `None` keeps the donor's image.
 #[derive(Clone, Debug, Default)]
 pub struct StandInTextures {
-    pub color: Option<(String, Arc<Image>, bool)>,
-    pub normal: Option<(String, Arc<Image>, bool)>,
-    pub specular: Option<(String, Arc<Image>, bool)>,
+    pub color: Option<(String, Arc<crate::Picture>, bool)>,
+    pub normal: Option<(String, Arc<crate::Picture>, bool)>,
+    pub specular: Option<(String, Arc<crate::Picture>, bool)>,
 }
 
 #[derive(Clone, Debug)]
@@ -646,7 +646,7 @@ impl MaterialCatalog {
                 width: image.width() as u16,
                 height: image.height() as u16,
                 depth: 1,
-                level_count: image.texture_descriptor.mip_level_count as u8,
+                level_count: image.descriptor().mip_level_count as u8,
                 format: 0,
                 payload: Arc::new(Vec::new()),
                 decoded: Some(image.clone()),
@@ -3416,7 +3416,7 @@ impl MaterialDefinitions {
             census.payload_bytes += image.payload.len();
             if let Some(decoded) = image.decoded.as_ref() {
                 census.decoded_images += 1;
-                census.decoded_bytes += decoded.data.as_ref().map_or(0, Vec::len);
+                census.decoded_bytes += decoded.byte_len();
             }
         }
         census
@@ -3756,8 +3756,8 @@ const WATER_SIZE: u32 = 256;
 
 /// A tiling ripple: normals in RGB (0.5 flat), height in A, from a few
 /// sine waves whose frequencies are whole cycles across the tile.
-fn water_ripple_image() -> Arc<Image> {
-    static IMAGE: std::sync::OnceLock<Arc<Image>> = std::sync::OnceLock::new();
+fn water_ripple_image() -> Arc<crate::Picture> {
+    static IMAGE: std::sync::OnceLock<Arc<crate::Picture>> = std::sync::OnceLock::new();
     IMAGE
         .get_or_init(|| {
             use bevy::asset::RenderAssetUsages;
@@ -3828,7 +3828,7 @@ fn water_ripple_image() -> Arc<Image> {
                 RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
             );
             image.texture_descriptor.mip_level_count = levels;
-            Arc::new(image)
+            Arc::new(image.into())
         })
         .clone()
 }

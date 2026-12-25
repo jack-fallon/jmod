@@ -42,7 +42,8 @@ impl LivePan {
 
 #[derive(Asset, TypePath, Clone)]
 pub struct PcmAudio {
-    samples: Arc<[f32]>,
+    /// 16-bit, as the games' own sounds are: a match keeps thousands of these.
+    samples: Arc<[i16]>,
     channels: u16,
     sample_rate: u32,
     live_pan: Option<LivePan>,
@@ -68,7 +69,7 @@ impl LoopingPcmPlayback {
 
 impl PcmAudio {
     pub(crate) fn from_prepared(
-        samples: Arc<[f32]>,
+        samples: Arc<[i16]>,
         channels: u16,
         sample_rate: u32,
     ) -> Option<Self> {
@@ -83,7 +84,7 @@ impl PcmAudio {
         })
     }
 
-    pub(crate) fn samples(&self) -> &Arc<[f32]> {
+    pub(crate) fn samples(&self) -> &Arc<[i16]> {
         &self.samples
     }
 
@@ -132,7 +133,7 @@ impl LoopingPcmAudio {
 }
 
 pub struct PcmDecoder {
-    samples: Arc<[f32]>,
+    samples: Arc<[i16]>,
 
     pos: usize,
     src_channels: u16,
@@ -140,6 +141,10 @@ pub struct PcmDecoder {
     live: Option<LivePan>,
     pending_right: Option<f32>,
     looping: bool,
+}
+
+fn unit(sample: i16) -> f32 {
+    f32::from(sample) / 32768.0
 }
 
 impl PcmDecoder {
@@ -179,12 +184,12 @@ impl Iterator for PcmDecoder {
         let Some(live) = &self.live else {
             let sample = self.samples[self.pos];
             self.pos += 1;
-            return Some(sample);
+            return Some(unit(sample));
         };
         let (gain_l, gain_r) = live.get();
         let ch = self.src_channels.max(1) as usize;
-        let left = *self.samples.get(self.pos)?;
-        let right = self.samples.get(self.pos + 1).copied().unwrap_or(left);
+        let left = unit(*self.samples.get(self.pos)?);
+        let right = self.samples.get(self.pos + 1).copied().map_or(left, unit);
         self.pos += ch;
         self.pending_right = Some(right * gain_r);
         Some(left * gain_l)
@@ -273,7 +278,7 @@ pub fn decode_audio_bytes(bytes: &[u8]) -> Option<PcmAudio> {
         .make(&track.codec_params, &DecoderOptions::default())
         .ok()?;
 
-    let mut samples: Vec<f32> = Vec::new();
+    let mut samples: Vec<i16> = Vec::new();
     let mut channels: u16 = 0;
     loop {
         let packet = match format.next_packet() {
@@ -291,7 +296,7 @@ pub fn decode_audio_bytes(bytes: &[u8]) -> Option<PcmAudio> {
         channels = channels.max(decoded.spec().channels.count() as u16);
         let mut interleaved = SampleBuffer::<f32>::new(decoded.capacity() as u64, *decoded.spec());
         interleaved.copy_interleaved_ref(decoded);
-        samples.extend_from_slice(interleaved.samples());
+        samples.extend(interleaved.samples().iter().map(|&s| (s * 32768.0).round() as i16));
     }
     if samples.is_empty() || channels == 0 {
         return None;

@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 description = "Process diagnostics: Channel/Level sinks, JSONL traces, counting allocator."
 
+[features]
+# Sampled live-heap profile (`heap_profile.rs`); never in a shipped build.
+heap_profile = []
+
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }

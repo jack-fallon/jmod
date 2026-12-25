@@ -369,7 +369,7 @@ pub use material_images::{
     decode_material_color_maps, decode_menu_background, decode_reflection_probe_cubemap,
     decode_ui_image, decode_ui_image_from_main, decode_zone_image_rgba, game_main_for_zone,
     iwd_entry_reads, iwd_read_cost, last_image_working_set, mip_cache_cost, retail_lightmap_bake,
-    retail_lit_color, sampler_from_iw4, shared_payload_copy_cost, shared_variant_census,
+    retail_lit_color, sampler_from_iw4, shared_variant_census,
 };
 pub use menu_catalog::{
     CapturedStringTable, FontDef, HUD_CHROME_MENUS, HudMaterialPlan, HudMaterialTextureBinding,
@@ -564,7 +564,7 @@ pub use asset_material::t6_techset::{
     CODE_T6_FOG, CODE_T6_GRID_SH, CODE_T6_HDR_CONTROL_0, CODE_T6_HDR_CONTROL_1, CODE_T6_REFLECTION_SH,
     CODE_T6_SKY_COLOR_MULTIPLIER,
 };
-pub use asset_material::{average_image, grey_undercoat};
+pub use asset_material::{Picture, average_image, grey_undercoat};
 pub use asset_material::{material_alpha_test, t5_smodel_camera_emits};
 
 pub mod image_handles;

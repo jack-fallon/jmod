@@ -65,7 +65,7 @@ pub(crate) fn change_looks(
                         (filled.get_mut(place), live.material_images.get_mut(place))
                         && slot.is_none()
                     {
-                        let handle = images.add((*image).clone());
+                        let handle = images.add(image.to_image());
                         *slot = Some(handle.clone());
                         *shown = Some(handle);
                     }

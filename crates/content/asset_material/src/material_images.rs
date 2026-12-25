@@ -18,6 +18,7 @@ use bevy::tasks::TaskPool;
 
 use crate::material_catalog::TS_2D;
 use crate::progress::StageHandle;
+use crate::picture::Picture;
 use crate::{
     AuthoredImage, ImageVariantId, MaterialDefinitions, TS_COLOR_MAP, TS_FUNCTION, TS_NORMAL_MAP,
     TS_WATER_MAP,
@@ -31,9 +32,75 @@ struct DecodedMips {
     width: u32,
     height: u32,
 
-    packed: Vec<u8>,
+    packed: Packed,
     level_sizes: Vec<u32>,
     storage: MipStorage,
+}
+
+/// A mip chain's bytes: decoded in this process, or left in the mip cache's
+/// file, one range per level (the file has each level's size between them).
+enum Packed {
+    Owned(Vec<u8>),
+    Mapped {
+        file: memmap2::Mmap,
+        levels: Vec<std::ops::Range<usize>>,
+        len: usize,
+    },
+}
+
+/// A cached chain smaller than this is read rather than mapped: a mapping
+/// costs whole pages and a kernel entry of its own.
+const MAP_AT_LEAST: usize = 64 * 1024;
+
+impl Packed {
+    fn len(&self) -> usize {
+        match self {
+            Self::Owned(bytes) => bytes.len(),
+            Self::Mapped { len, .. } => *len,
+        }
+    }
+
+    /// What holding these bytes costs the process.
+    fn resident(&self) -> usize {
+        match self {
+            Self::Owned(bytes) => bytes.len(),
+            Self::Mapped { .. } => 0,
+        }
+    }
+
+    fn bytes(&self) -> std::borrow::Cow<'_, [u8]> {
+        match self {
+            Self::Owned(bytes) => std::borrow::Cow::Borrowed(bytes),
+            Self::Mapped { file, levels, len } => {
+                let mut out = Vec::with_capacity(*len);
+                for level in levels {
+                    out.extend_from_slice(&file[level.clone()]);
+                }
+                std::borrow::Cow::Owned(out)
+            }
+        }
+    }
+
+    fn into_vec(self) -> Vec<u8> {
+        match self {
+            Self::Owned(bytes) => bytes,
+            mapped => mapped.bytes().into_owned(),
+        }
+    }
+
+    /// The first `top` bytes, which end with the first level.
+    fn into_top(self, top: usize) -> Vec<u8> {
+        match self {
+            Self::Mapped { file, levels, .. } if levels.first().is_some_and(|level| level.len() == top) => {
+                file[levels[0].clone()].to_vec()
+            }
+            other => {
+                let mut bytes = other.into_vec();
+                bytes.truncate(top);
+                bytes
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,7 +126,7 @@ impl DecodedMips {
             width,
             height,
             level_sizes: vec![bytes.len() as u32],
-            packed: bytes,
+            packed: Packed::Owned(bytes),
             storage,
         }
     }
@@ -74,7 +141,7 @@ impl DecodedMips {
         Self {
             width,
             height,
-            packed,
+            packed: Packed::Owned(packed),
             level_sizes,
             storage,
         }
@@ -84,14 +151,8 @@ impl DecodedMips {
         self.level_sizes.len() as u32
     }
 
-    /// The mip chain as the upload wants it. Borrowed: a second asker for the
-    /// same texels copies this once instead of decoding the entry again.
-    fn payload(&self) -> &[u8] {
-        &self.packed
-    }
-
     fn into_payload(self) -> Vec<u8> {
-        self.packed
+        self.packed.into_vec()
     }
 
     fn cache_encode(&self) -> Vec<u8> {
@@ -111,15 +172,17 @@ impl DecodedMips {
         out.extend_from_slice(&[0, 0, 0]);
         out.extend_from_slice(&(self.level_sizes.len() as u32).to_le_bytes());
         let mut at = 0usize;
+        let packed = self.packed.bytes();
         for &size in &self.level_sizes {
             out.extend_from_slice(&size.to_le_bytes());
-            out.extend_from_slice(&self.packed[at..at + size as usize]);
+            out.extend_from_slice(&packed[at..at + size as usize]);
             at += size as usize;
         }
         out
     }
 
-    fn cache_decode(bytes: &[u8]) -> Option<Self> {
+    fn cache_decode(file: memmap2::Mmap) -> Option<Self> {
+        let bytes: &[u8] = &file;
         if bytes.len() < 28 || &bytes[..8] != MIP_MAGIC {
             return None;
         }
@@ -140,14 +203,20 @@ impl DecodedMips {
         };
         let level_count = u32::from_le_bytes(bytes[24..28].try_into().ok()?) as usize;
         let mut at = 28;
-        let mut packed = Vec::with_capacity(bytes.len().saturating_sub(28));
-        let mut level_sizes = Vec::with_capacity(level_count);
+        let mut levels = Vec::with_capacity(level_count.min(32));
+        let mut level_sizes = Vec::with_capacity(level_count.min(32));
         for _ in 0..level_count {
             let len = u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?) as usize;
             at += 4;
-            packed.extend_from_slice(bytes.get(at..at + len)?);
+            bytes.get(at..at + len)?;
+            levels.push(at..at + len);
             at += len;
             level_sizes.push(len as u32);
+        }
+        let len = levels.iter().map(std::ops::Range::len).sum();
+        let mut packed = Packed::Mapped { file, levels, len };
+        if len < MAP_AT_LEAST {
+            packed = Packed::Owned(packed.into_vec());
         }
         Some(Self {
             width,
@@ -158,14 +227,13 @@ impl DecodedMips {
         })
     }
 
-    fn into_top_level_rgba8(mut self) -> Result<(u32, u32, Vec<u8>), String> {
+    fn into_top_level_rgba8(self) -> Result<(u32, u32, Vec<u8>), String> {
         let top = *self
             .level_sizes
             .first()
             .ok_or_else(|| "decoded image carries no mip level".to_owned())?
             as usize;
-        self.packed.truncate(top);
-        let level0 = self.packed;
+        let level0 = self.packed.into_top(top);
         let pixels = match self.storage {
             MipStorage::Rgba8 => level0,
             MipStorage::Bc1 => decode_blocks(&level0, self.width, self.height, PixelFormat::Bc1)?,
@@ -638,7 +706,7 @@ pub fn decode_in_zone_builtin_images(catalog: &mut MaterialDefinitions) -> usize
         gpu.texture_descriptor.mip_level_count = levels;
         gpu.data = Some(mips.into_payload());
         gpu.sampler = ImageSampler::Descriptor(sampler_from_iw4(0, levels, false));
-        image.decoded = Some(Arc::new(gpu));
+        image.decoded = Some(Arc::new(gpu.into()));
         decoded += 1;
     }
     decoded + share_builtin_bodies(catalog)
@@ -703,7 +771,7 @@ enum ImageOutcome {
         /// The texels, which askers share. The `Image` around them is built
         /// where it is placed, from `wrap`, because that is the object two
         /// askers for one archive entry cannot share.
-        payload: Arc<PreparedPayload>,
+        payload: Arc<SharedPayload>,
         wrap: WrapRecipe,
         /// Which prepared variant this is, when it came out of an archive.
         variant: Option<ImageVariantId>,
@@ -731,6 +799,47 @@ type ImageRequest = (usize, (u8, bool, bool, bool));
 enum PreparedPayload {
     Mips(DecodedMips),
     Cubemap { size: u32, faces: Box<CubemapFaces> },
+}
+
+/// A prepared payload and its charge against the decode budget: what it holds
+/// in memory while no image has been built over it yet.
+struct SharedPayload {
+    payload: PreparedPayload,
+    charge: AtomicU64,
+}
+
+impl SharedPayload {
+    /// The payload is placed (or kept for the next map), so it no longer
+    /// stands in the way of the next plan.
+    fn release_charge(&self) {
+        RESIDENT_PAYLOAD_BYTES.fetch_sub(self.charge.swap(0, Ordering::Relaxed), Ordering::Relaxed);
+    }
+}
+
+impl std::ops::Deref for SharedPayload {
+    type Target = PreparedPayload;
+    fn deref(&self) -> &PreparedPayload {
+        &self.payload
+    }
+}
+
+impl Drop for SharedPayload {
+    fn drop(&mut self) {
+        self.release_charge();
+    }
+}
+
+impl crate::picture::Texels for SharedPayload {
+    fn texels(&self) -> std::borrow::Cow<'_, [u8]> {
+        match &self.payload {
+            PreparedPayload::Mips(mips) => mips.packed.bytes(),
+            PreparedPayload::Cubemap { .. } => std::borrow::Cow::Borrowed(&[]),
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.payload.bytes() as usize
+    }
 }
 
 /// Everything an asker wraps around shared texels, and nothing that decides
@@ -778,37 +887,17 @@ impl PreparedPayload {
         }
     }
 
-    /// Move the mip chain out, leaving the payload empty and giving up its
-    /// charge here rather than when the husk drops. `None` for a cubemap,
-    /// whose faces are packed rather than handed over.
-    fn take_packed(&mut self) -> Option<Vec<u8>> {
-        let Self::Mips(mips) = self else {
-            return None;
+    /// Charge this payload's bytes against the resident total. The charge
+    /// belongs to the payload and not to the batch that asked for it: two
+    /// batches pointing at one buffer hold one allocation between them.
+    /// Texels left in the mip cache's file are not in memory and cost nothing.
+    fn owned(self) -> Arc<SharedPayload> {
+        let charge = match &self {
+            Self::Mips(mips) => mips.packed.resident() as u64,
+            Self::Cubemap { .. } => self.bytes(),
         };
-        let packed = std::mem::take(&mut mips.packed);
-        RESIDENT_PAYLOAD_BYTES.fetch_sub(packed.len() as u64, Ordering::Relaxed);
-        Some(packed)
-    }
-
-    /// Take ownership of this payload's bytes against the resident total, and
-    /// hand back the only thing that can release them again.
-    ///
-    /// The charge belongs to the payload and not to the batch that asked for
-    /// it: two batches pointing at one buffer hold one allocation between
-    /// them, and charging it twice would hold plans back against memory nobody
-    /// had.
-    fn owned(self) -> Arc<Self> {
-        RESIDENT_PAYLOAD_BYTES.fetch_add(self.bytes(), Ordering::Relaxed);
-        Arc::new(self)
-    }
-}
-
-impl Drop for PreparedPayload {
-    fn drop(&mut self) {
-        let bytes = self.bytes();
-        if bytes > 0 {
-            RESIDENT_PAYLOAD_BYTES.fetch_sub(bytes, Ordering::Relaxed);
-        }
+        RESIDENT_PAYLOAD_BYTES.fetch_add(charge, Ordering::Relaxed);
+        Arc::new(SharedPayload { payload: self, charge: AtomicU64::new(charge) })
     }
 }
 
@@ -824,7 +913,7 @@ type Prepared = (std::sync::Mutex<PreparedPayloads>, std::sync::Condvar);
 
 #[derive(Default)]
 struct PreparedPayloads {
-    live: HashMap<u64, std::sync::Weak<PreparedPayload>>,
+    live: HashMap<u64, std::sync::Weak<SharedPayload>>,
     decoding: HashSet<u64>,
 }
 
@@ -835,31 +924,12 @@ fn prepared() -> &'static Prepared {
 
 static SHARED_PAYLOADS: AtomicU64 = AtomicU64::new(0);
 static SHARED_BYTES: AtomicU64 = AtomicU64::new(0);
-static WRAPPED_BYTES: AtomicU64 = AtomicU64::new(0);
-static MOVED_BYTES: AtomicU64 = AtomicU64::new(0);
-
 /// Payloads handed to a second asker instead of decoded again, and the decoded
 /// bytes that saved.
 pub fn shared_variant_census() -> (u64, u64) {
     (
         SHARED_PAYLOADS.load(Ordering::Relaxed),
         SHARED_BYTES.load(Ordering::Relaxed),
-    )
-}
-
-/// Bytes copied out of a payload into an image, and bytes handed over without
-/// a copy.
-///
-/// What the wrapping costs, against what `shared_variant_census` says sharing
-/// saved: an `Image` owns its data, so an asker that is *not* the last holder
-/// of the payload pays one `memcpy` of the chain. The last one does not — the
-/// decode's own buffer becomes the image's — and the split between the two is
-/// what says whether the copying in this path is duplicate work or the first
-/// materialization of bytes nobody had yet.
-pub fn shared_payload_copy_cost() -> (u64, u64) {
-    (
-        WRAPPED_BYTES.load(Ordering::Relaxed),
-        MOVED_BYTES.load(Ordering::Relaxed),
     )
 }
 
@@ -876,7 +946,7 @@ pub fn shared_payload_copy_cost() -> (u64, u64) {
 fn share_or_decode(
     payload: u64,
     decode: impl FnOnce() -> Result<PreparedPayload, ImageOutcome>,
-) -> Result<(Arc<PreparedPayload>, bool), ImageOutcome> {
+) -> Result<(Arc<SharedPayload>, bool), ImageOutcome> {
     let (lock, signal) = prepared();
     let mut state = lock.lock().unwrap_or_else(|poison| poison.into_inner());
     loop {
@@ -1127,47 +1197,19 @@ fn prepare_payload(
 /// The copy is what an `Image` owning its data costs, and it is the whole of
 /// what a second asker pays: not the read, the inflate and the decode behind
 /// it. A discarded claim never reaches here at all.
-fn wrap_payload(payload: &PreparedPayload, wrap: WrapRecipe) -> Image {
-    let mips = match payload {
+fn wrap_payload(payload: &Arc<SharedPayload>, wrap: WrapRecipe) -> Picture {
+    let picture = match &payload.payload {
         PreparedPayload::Cubemap { size, faces } => {
-            return pack_material_cubemap(*size, faces, wrap.use_srgb_reads && !wrap.force_linear);
+            pack_material_cubemap(*size, faces, wrap.use_srgb_reads && !wrap.force_linear).into()
         }
-        PreparedPayload::Mips(mips) => mips,
+        PreparedPayload::Mips(mips) => {
+            let mut head = wrap_mips(mips, Vec::new(), wrap);
+            head.data = None;
+            Picture::shared(head, payload.clone())
+        }
     };
-    WRAPPED_BYTES.fetch_add(mips.packed.len() as u64, Ordering::Relaxed);
-    wrap_mips(mips, mips.payload().to_vec(), wrap)
-}
-
-/// Build the image around texels nobody else is holding.
-///
-/// The last asker for a payload does not have to copy it: the buffer the
-/// decode produced becomes the buffer the `Image` owns, and the charge against
-/// the resident total moves with it. Where somebody else is still pointing at
-/// the payload this falls back to the copy, which is what that second asker's
-/// claim is worth.
-///
-/// The registry's `Weak` is left where it is. Taking it out first — so that
-/// nothing could upgrade it while the buffer is being taken — costs far more
-/// than it saves: a merge runs while the next plan is still decoding, and
-/// forgetting the entries there throws away most of the sharing. `Arc` already
-/// settles the race: whoever gets there first
-/// wins, and the loser either copies or decodes the entry again.
-fn wrap_owned_payload(payload: Arc<PreparedPayload>, wrap: WrapRecipe) -> Image {
-    let mut owned = match Arc::try_unwrap(payload) {
-        Ok(owned) => owned,
-        Err(shared) => return wrap_payload(&shared, wrap),
-    };
-    if !matches!(owned, PreparedPayload::Mips(_)) {
-        return wrap_payload(&owned, wrap);
-    }
-    let Some(packed) = owned.take_packed() else {
-        return wrap_payload(&owned, wrap);
-    };
-    MOVED_BYTES.fetch_add(packed.len() as u64, Ordering::Relaxed);
-    let PreparedPayload::Mips(mips) = &owned else {
-        unreachable!("the match above established this is a mip chain")
-    };
-    wrap_mips(mips, packed, wrap)
+    payload.release_charge();
+    picture
 }
 
 /// The image `mips` describes, over `data` — copied or moved, whichever the
@@ -1573,7 +1615,7 @@ pub fn decode_texture_from_main(
         force_linear: false,
         use_srgb_reads: false,
     };
-    let data = mips.packed.clone();
+    let data = mips.packed.bytes().into_owned();
     Ok(Some(wrap_mips(&mips, data, wrap)))
 }
 
@@ -1724,11 +1766,7 @@ pub fn census_image_working_set(
             if let Some(authored) = catalog.images.get(*image)
                 && let Some(decoded) = &authored.decoded
             {
-                bytes += decoded
-                    .data
-                    .as_ref()
-                    .map(|data| data.len() as u64)
-                    .unwrap_or(0);
+                bytes += decoded.byte_len() as u64;
             }
         }
         (seen.len() as u64, bytes)
@@ -1757,9 +1795,9 @@ pub fn census_image_working_set(
 }
 
 fn read_cached_mips(key: &str, io_at: std::time::Instant) -> Option<DecodedMips> {
-    let hit = crate::cache_get("mips", key)?;
+    let hit = crate::cache_map("mips", key)?;
     MIP_IO_NS.fetch_add(io_at.elapsed().as_nanos() as u64, Ordering::Relaxed);
-    let mips = DecodedMips::cache_decode(&hit)?;
+    let mips = DecodedMips::cache_decode(hit)?;
     MIP_HIT.fetch_add(1, Ordering::Relaxed);
     Some(mips)
 }
@@ -1791,7 +1829,10 @@ fn load_or_decode_mips(candidate: &asset_transport::IwdFile) -> Result<DecodedMi
     }
     MIP_IO_NS.fetch_add(store_at.elapsed().as_nanos() as u64, Ordering::Relaxed);
     MIP_MISS.fetch_add(1, Ordering::Relaxed);
-    Ok(mips)
+    // The file just written holds the same texels: keep those, not these.
+    Ok(crate::cache_map("mips", &key)
+        .and_then(DecodedMips::cache_decode)
+        .unwrap_or(mips))
 }
 
 pub fn iwd_read_cost() -> (f64, u64, f64) {
@@ -2189,7 +2230,7 @@ pub fn decode_iwi_texture(
         force_linear: false,
         use_srgb_reads,
     };
-    let data = mips.packed.clone();
+    let data = mips.packed.bytes().into_owned();
     Ok(wrap_mips(&mips, data, wrap))
 }
 
@@ -2221,11 +2262,12 @@ pub fn decode_iwi_texture_t6_folded(
         MipStorage::Bc1 => (8, 0, PixelFormat::Bc1),
         MipStorage::Bc3 => (16, 8, PixelFormat::Bc3),
         _ => {
-            let data = mips.packed.clone();
+            let data = mips.packed.bytes().into_owned();
             return Ok(wrap_mips(&mips, data, wrap));
         }
     };
     let pyramid = specular_pyramid(specular)?;
+    let mut packed = std::mem::replace(&mut mips.packed, Packed::Owned(Vec::new())).into_vec();
     let mut offset = 0usize;
     for level in 0..mips.level_sizes.len() {
         let size = mips.level_sizes[level] as usize;
@@ -2239,7 +2281,7 @@ pub fn decode_iwi_texture_t6_folded(
             .find(|(sw, _, _)| *sw >= w)
             .unwrap_or(&pyramid[0]);
         let blocks_wide = w.div_ceil(4);
-        let data = &mut mips.packed[offset..offset + size];
+        let data = &mut packed[offset..offset + size];
         let fold_rows = |first_row: usize, rows: &mut [u8]| {
             for (index, block) in rows.chunks_exact_mut(block_bytes).enumerate() {
                 let mut tile = [0u8; 64];
@@ -2287,8 +2329,7 @@ pub fn decode_iwi_texture_t6_folded(
         }
         offset += size;
     }
-    let data = mips.packed.clone();
-    Ok(wrap_mips(&mips, data, wrap))
+    Ok(wrap_mips(&mips, packed, wrap))
 }
 
 /// `specular × (1 − gloss)` in linear light, box-filtered down to 1×1, the
@@ -2446,15 +2487,14 @@ pub fn decode_iwi_texture_native(
         force_linear: !use_srgb_reads,
         use_srgb_reads,
     };
-    let data = mips.packed.clone();
+    let data = mips.packed.bytes().into_owned();
     Ok(wrap_mips(&mips, data, wrap))
 }
 
 /// `image` with every texel's alpha at one, in place in its blocks: BC2
 /// and BC3 alpha blocks become solid, and 8-bit RGBA texels take 255.
 /// Other formats (BC1 among them) are returned as they are.
-pub fn with_opaque_alpha(image: &Image) -> Image {
-    let mut image = image.clone();
+pub fn with_opaque_alpha(mut image: Image) -> Image {
     let format = image.texture_descriptor.format;
     let Some(data) = image.data.as_mut() else {
         return image;
@@ -2792,7 +2832,7 @@ pub fn grey_undercoat(image: &Image) -> Option<Image> {
         force_linear: true,
         use_srgb_reads: false,
     };
-    let data = mips.packed.clone();
+    let data = mips.packed.bytes().into_owned();
     let mut grey = wrap_mips(&mips, data, wrap);
     grey.sampler = image.sampler.clone();
     Some(grey)
@@ -3051,7 +3091,7 @@ pub struct ImageDemandPlan {
 #[derive(Clone)]
 struct PreparedImage {
     name: String,
-    payload: Arc<PreparedPayload>,
+    payload: Arc<SharedPayload>,
     wrap: WrapRecipe,
     variant: Option<ImageVariantId>,
     /// Another asker had prepared these texels first; no decode was repeated
@@ -3095,7 +3135,7 @@ impl Drop for DecodedImageBatch {
 
 #[derive(Default)]
 pub struct PayloadRetention {
-    held: HashMap<usize, Arc<PreparedPayload>>,
+    held: HashMap<usize, Arc<SharedPayload>>,
     bytes: u64,
 }
 
@@ -3106,11 +3146,11 @@ impl PayloadRetention {
             let key = Arc::as_ptr(&image.payload) as usize;
             if let std::collections::hash_map::Entry::Vacant(slot) = self.held.entry(key) {
                 added += image.payload.bytes();
+                image.payload.release_charge();
                 slot.insert(Arc::clone(&image.payload));
             }
         }
         self.bytes += added;
-        RETAINED_PAYLOAD_BYTES.fetch_add(added, Ordering::Relaxed);
         added
     }
 
@@ -3120,12 +3160,6 @@ impl PayloadRetention {
 
     pub fn payloads(&self) -> usize {
         self.held.len()
-    }
-}
-
-impl Drop for PayloadRetention {
-    fn drop(&mut self) {
-        RETAINED_PAYLOAD_BYTES.fetch_sub(self.bytes, Ordering::Relaxed);
     }
 }
 
@@ -3251,14 +3285,6 @@ impl ImageMergeCensus {
 /// while its payloads stay alive for whoever else asked.
 static RESIDENT_PAYLOAD_BYTES: AtomicU64 = AtomicU64::new(0);
 
-static RETAINED_PAYLOAD_BYTES: AtomicU64 = AtomicU64::new(0);
-
-fn gated_payload_bytes() -> u64 {
-    RESIDENT_PAYLOAD_BYTES
-        .load(Ordering::Relaxed)
-        .saturating_sub(RETAINED_PAYLOAD_BYTES.load(Ordering::Relaxed))
-}
-
 /// Plans that finished and whose results nobody has applied yet. It is the
 /// admission gate's other half: one plan always runs, so the ceiling can
 /// throttle the load but never stop it.
@@ -3291,7 +3317,7 @@ pub fn decode_budget_bytes() -> u64 {
     })
 }
 
-/// Decoded payload bytes resident right now, each distinct buffer once.
+/// Decoded payload bytes no image is built over yet, each distinct buffer once.
 pub fn unapplied_decoded_bytes() -> u64 {
     RESIDENT_PAYLOAD_BYTES.load(Ordering::Relaxed)
 }
@@ -3307,13 +3333,13 @@ fn wait_for_decode_budget() -> (u64, bool) {
     let budget = decode_budget_bytes();
     let since = std::time::Instant::now();
     let mut waited = false;
-    while UNAPPLIED_BATCHES.load(Ordering::Relaxed) > 0 && gated_payload_bytes() >= budget {
+    while UNAPPLIED_BATCHES.load(Ordering::Relaxed) > 0 && unapplied_decoded_bytes() >= budget {
         if since.elapsed() >= BUDGET_WAIT_LIMIT {
             diag::warn!(
                 Zone,
                 "image decode budget: started a plan anyway after {:.1}s with {} MiB resident over the {} MiB threshold and {} finished result(s) unapplied",
                 since.elapsed().as_secs_f32(),
-                gated_payload_bytes() >> 20,
+                unapplied_decoded_bytes() >> 20,
                 budget >> 20,
                 UNAPPLIED_BATCHES.load(Ordering::Relaxed),
             );
@@ -3323,10 +3349,6 @@ fn wait_for_decode_budget() -> (u64, bool) {
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
     (RESIDENT_PAYLOAD_BYTES.load(Ordering::Relaxed), waited)
-}
-
-fn image_bytes(image: &Image) -> u64 {
-    image.data.as_ref().map_or(0, Vec::len) as u64
 }
 
 impl ImageDemandPlan {
@@ -3650,8 +3672,8 @@ impl DecodedImageBatch {
             // known that a row wants it — and where, if nobody else is holding
             // the texels, the buffer moves into the image instead of being
             // copied into it.
-            let image = Arc::new(wrap_owned_payload(prepared.payload, prepared.wrap));
-            census.final_cpu_bytes += image_bytes(&image);
+            let image = Arc::new(wrap_payload(&prepared.payload, prepared.wrap));
+            census.final_cpu_bytes += image.byte_len() as u64;
             for index in indices {
                 if let Some(slot) = catalog.images.get_mut(index) {
                     slot.decoded = Some(image.clone());

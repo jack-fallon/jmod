@@ -80,7 +80,7 @@ pub(crate) enum ClipError {
 
 #[derive(Clone, Debug)]
 pub(crate) struct PreparedPcm {
-    samples: Arc<[f32]>,
+    samples: Arc<[i16]>,
     channels: u16,
     sample_rate: u32,
 }
@@ -452,7 +452,7 @@ impl ClipStore {
                 .and_then(|source| cache.ready(self.common_profile_id, &source))
         }) {
             self.reused_clips += 1;
-            self.reused_bytes += (pcm.samples.len() * size_of::<f32>()) as u64;
+            self.reused_bytes += (pcm.samples.len() * size_of::<i16>()) as u64;
             self.outcomes
                 .lock()
                 .unwrap_or_else(|poison| poison.into_inner())
@@ -641,7 +641,7 @@ pub struct ClipPathCost {
     pub failed: u64,
     /// Worker time inside this decoder, summed over the prep threads.
     pub wall_ms: f64,
-    /// Resident `f32` samples this decoder produced. The store keeps them for
+    /// Resident sample bytes this decoder produced. The store keeps them for
     /// the life of the match, so this is memory and not throughput.
     pub sample_bytes: u64,
 }
@@ -708,7 +708,7 @@ fn note_outcome(path: ClipPath, result: Result<&PreparedPcm, &ClipError>) {
         Ok(prepared) => {
             PREPARED[slot].fetch_add(1, Ordering::Relaxed);
             SAMPLE_BYTES[slot].fetch_add(
-                (prepared.samples.len() * size_of::<f32>()) as u64,
+                (prepared.samples.len() * size_of::<i16>()) as u64,
                 Ordering::Relaxed,
             );
         }
@@ -874,7 +874,7 @@ fn prepare_loaded(sound: &assets::LoadedSoundPcm) -> Result<PreparedPcm, ClipErr
     pcm_from_bytes(bits, bytes, sound.channels(), sound.rate)
 }
 
-/// Encoded samples as the mixer wants them: interleaved `f32`, a whole number
+/// Encoded samples as the mixer wants them: interleaved, a whole number
 /// of frames, and never empty — a clip with no samples is a failed decode and
 /// not a silent clip.
 fn pcm_from_bytes(
@@ -883,11 +883,11 @@ fn pcm_from_bytes(
     channels: i32,
     rate: u32,
 ) -> Result<PreparedPcm, ClipError> {
-    let mut samples: Vec<f32> = match bits {
-        8 => bytes.iter().map(|&b| (b as f32 - 128.0) / 128.0).collect(),
+    let mut samples: Vec<i16> = match bits {
+        8 => bytes.iter().map(|&b| (i16::from(b) - 128) * 256).collect(),
         16 => bytes
             .chunks_exact(2)
-            .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
+            .map(|b| i16::from_le_bytes([b[0], b[1]]))
             .collect(),
         _ => return Err(ClipError::Decode),
     };

@@ -306,7 +306,7 @@ fn codol_looks() -> Vec<(u8, (AssetNamespace, Look))> {
                 level_count: 1,
                 format: 0,
                 payload: Default::default(),
-                decoded: Some(std::sync::Arc::new(picture)),
+                decoded: Some(std::sync::Arc::new(picture.into())),
                 common_owned: false,
                 decoded_variant: None,
                 decoded_by: None,
@@ -384,7 +384,7 @@ pub(crate) fn share_camos(
     }
 
     // The two lists the renderer fills slots from.
-    let grey = std::sync::Arc::new(asset_material::solid_texture([128, 128, 128, 255], false));
+    let grey: std::sync::Arc<crate::Picture> = std::sync::Arc::new(asset_material::solid_texture([128, 128, 128, 255], false).into());
     let slot_image = |slot: usize, flat: bool| AuthoredImage {
         namespace: N::Iw4,
         name: AssetRef::Real(format!("{SLOTS}_{slot}{}", if flat { "_flat" } else { "" })),

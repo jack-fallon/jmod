@@ -842,7 +842,7 @@ pub struct T6Texture {
     pub sampler_state: u8,
     pub semantic: u8,
     pub image: String,
-    pub texels: std::sync::Arc<bevy::prelude::Image>,
+    pub texels: std::sync::Arc<crate::Picture>,
 }
 
 impl MaterialCatalog {
@@ -911,7 +911,7 @@ impl MaterialCatalog {
                     sampler_state: 0x12,
                     semantic: crate::TS_2D,
                     image: image.to_owned(),
-                    texels: std::sync::Arc::new(crate::solid_texture(rgba, false)),
+                    texels: std::sync::Arc::new(crate::solid_texture(rgba, false).into()),
                 }
             })
             .collect();
@@ -1007,7 +1007,7 @@ impl MaterialCatalog {
                     width: texels.width() as u16,
                     height: texels.height() as u16,
                     depth: 1,
-                    level_count: texels.texture_descriptor.mip_level_count as u8,
+                    level_count: texels.descriptor().mip_level_count as u8,
                     format: 0,
                     payload: std::sync::Arc::new(Vec::new()),
                     decoded: Some(texels.clone()),

@@ -456,6 +456,7 @@ dependencies = [
  "fastfile_iw5",
  "fastfile_t5",
  "lighting_iw4",
+ "memmap2",
  "render_material",
 ]
 
@@ -497,6 +498,7 @@ dependencies = [
  "flate2",
  "lnk",
  "lzokay-native",
+ "memmap2",
  "miniz_oxide 0.8.9",
  "serde_json",
  "zip 6.0.0",

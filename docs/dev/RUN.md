@@ -69,3 +69,16 @@ received plus its own presented state; `demo LATEST` plays it back.
 `JMOD_OFFSCREEN=1` draws the game into a texture of its own, so `screenshot` works with the screen
 locked or the window covered. Nothing shows in the window. Frame rates read there are not the
 player's.
+
+## What is using the memory
+
+A full install (every game) holds about 17 GB on Rust. Textures stay in the mip
+cache's files, mapped, and materials are prepared when first drawn; keep both
+that way. To see what holds the rest, by call stack:
+
+```bash
+cargo build --profile perf -p launcher --features heap_profile --target-dir target/heap
+dsymutil target/heap/perf/jmod-game -o /tmp/jmod.dSYM
+JMOD_HEAP_PROFILE=/tmp/jmod.prof target/heap/perf/jmod-game map mp_rust
+python3 scripts/heap-profile.py /tmp/jmod.prof /tmp/jmod.dSYM/Contents/Resources/DWARF/jmod-game 4 40
+```

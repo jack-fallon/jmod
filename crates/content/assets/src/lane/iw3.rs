@@ -1318,13 +1318,13 @@ fn bake_waw_sky(
     let color_image = |materials: &crate::MaterialCatalog, m: usize| {
         materials.materials.get(m)?.textures.iter().find(|t| t.semantic == COLOR_MAP)?.image
     };
-    let mut layers: Vec<(u64, &bevy::render::mesh::Mesh, std::sync::Arc<bevy::prelude::Image>)> =
+    let mut layers: Vec<(u64, &bevy::render::mesh::Mesh, bevy::prelude::Image)> =
         Vec::new();
     for surf in dome.surfaces() {
         let Some(m) = surf.material else { continue };
         let Some(image) = color_image(materials, m)
             .and_then(|i| materials.images.get(i))
-            .and_then(|img| img.decoded.clone())
+            .and_then(|img| Some(img.decoded.as_ref()?.to_image()))
         else {
             continue;
         };
@@ -1354,7 +1354,7 @@ fn bake_waw_sky(
         .filter_map(|(i, _)| color_image(materials, i))
         .filter(|&img| {
             materials.images.get(img).and_then(|i| i.decoded.as_ref()).is_some_and(|d| {
-                d.texture_descriptor.size.depth_or_array_layers == 6
+                d.descriptor().size.depth_or_array_layers == 6
             })
         })
         .collect();
@@ -1367,7 +1367,7 @@ fn bake_waw_sky(
     for &target in &targets {
         let mut row = materials.images[target].clone();
         let Some(old) = row.decoded.as_ref() else { continue };
-        let mut baked = (**old).clone();
+        let mut baked = old.to_image();
         baked.texture_descriptor.size = bevy::render::render_resource::Extent3d {
             width: SIZE as u32,
             height: SIZE as u32,
@@ -1381,7 +1381,7 @@ fn bake_waw_sky(
         row.height = SIZE as u16;
         row.level_count = 1;
         row.payload = std::sync::Arc::new(Vec::new());
-        row.decoded = Some(std::sync::Arc::new(baked));
+        row.decoded = Some(std::sync::Arc::new(baked.into()));
         row.common_owned = false;
         row.decoded_variant = None;
         row.decoded_by = None;

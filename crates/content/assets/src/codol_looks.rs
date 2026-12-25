@@ -10,7 +10,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
-use bevy::prelude::Image;
 
 use crate::codol_characters as characters;
 
@@ -112,7 +111,7 @@ impl Wanted {
 pub struct Change {
     pub generation: u64,
     /// Images by their place among the match's material images.
-    pub images: Vec<(usize, Arc<Image>)>,
+    pub images: Vec<(usize, Arc<crate::Picture>)>,
     pub bodies: Arc<crate::BodyMeshCatalog>,
     pub fpv: crate::FpvMeshCatalog,
     pub weapons: Arc<crate::WeaponRegistry>,
@@ -231,7 +230,7 @@ fn decode(
     names: &HashSet<String>,
     wardrobe: &crate::MaterialCatalog,
     installed: &Installed,
-) -> Result<Vec<(usize, Arc<Image>)>, String> {
+) -> Result<Vec<(usize, Arc<crate::Picture>)>, String> {
     if names.is_empty() {
         return Ok(Vec::new());
     }
@@ -249,7 +248,7 @@ fn decode(
         crate::session_load::load_pool(),
     )?;
     stage.done();
-    let mut out: HashMap<usize, Arc<Image>> = HashMap::new();
+    let mut out: HashMap<usize, Arc<crate::Picture>> = HashMap::new();
     for material in &materials.materials {
         let key = (material.namespace, material.name.as_str().to_owned());
         let Some(row) = installed.rows.get(&key) else {
