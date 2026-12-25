@@ -77,6 +77,7 @@ LIFECYCLE_DEMO_MAP_CMDS ?= wait world; spawn assault; record swap_map; wait 2s; 
 
 require-games:
 	@test -n "$(JMOD_GAMES)" || { echo "JMOD_GAMES unset — copy .env.example to .env and set the games root"; exit 1; }
+	@$(ROOT)/scripts/prune-build.sh
 
 # ZONE= is the colon escape hatch: GNU make parses `iw5:mp_overwatch` as a
 # pattern rule (`target pattern contains no '%'`). `make map mp_boneyard` still
@@ -276,7 +277,8 @@ mr:
 loc:
 	@$(XTASK) loc
 
-# Reclaim disk: wipe target/debug only. Keeps target/play (live recipes)
+# Old pieces of target/ go by themselves before each build
+# (scripts/prune-build.sh). Reclaim more: wipe target/debug only. Keeps target/play (live recipes)
 # and target/release (`PROFILE=release`) so neither has to relink. No rebuild.
 clean:
 	@before=$$(du -sh $(ROOT)/target/debug 2>/dev/null | cut -f1); \
