@@ -1480,8 +1480,7 @@ pub(crate) const MAP_TABS: [(SandboxCategory, &str, bool); 14] = [
     (SandboxCategory::Waw, "WAW", true),
     (SandboxCategory::Bo1, "BO1", true),
     (SandboxCategory::Mw3, "MW3", true),
-    // BO2 maps render badly for now: the tab and each tile say so.
-    (SandboxCategory::Bo2, "BO2 (WIP)", true),
+    (SandboxCategory::Bo2, "BO2", true),
     (SandboxCategory::Campaign, "CAMPAIGN", false),
     (SandboxCategory::Zombies, "ZOMBIES", false),
     (SandboxCategory::SpecOps, "SPEC OPS", false),

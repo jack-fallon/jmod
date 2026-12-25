@@ -67,7 +67,7 @@ Bring your own game files. The download contains the runtime and built-in Sandbo
 | Call of Duty: World at War | Optional for JMOD | Imported maps, weapons, and fonts. |
 | Call of Duty: Black Ops | Optional for JMOD | Imported maps, weapons, and fonts. |
 | Call of Duty: Modern Warfare 3 | Optional for JMOD | Imported maps, weapons, and fonts. Some Steam x64 game files are unsupported. |
-| Call of Duty: Black Ops II | Optional for JMOD | Imported weapons and fonts, plus experimental maps. |
+| Call of Duty: Black Ops II | Optional for JMOD | Imported weapons, fonts, and multiplayer maps. |
 | Future Warfare (NX1) | Required for the Future Warfare edition, alongside MW2 | NX1 maps, weapons, HUD, fonts, and starter classes for local play. |
 
 Map, mode, and attachment coverage varies by game. See [NX1 map support](docs/dev/NX1-MAPS.md).
@@ -106,7 +106,7 @@ Press **F12** to save a screenshot to the jmod folder's **Screenshots**.
 - JMOD can leave the player stuck after dying in Free-for-All on Nuked (`mp_nuked`). Demolition bots may stand still after switching matches.
 - In JMOD, **Change Class Now** and **Next Life** can apply at the wrong time. WaW headshot killfeed behavior and original WaW Create-a-Class artwork are still being checked.
 - Chopper Gunner sounds are incomplete.
-- BO2 maps are experimental. Player Card, prestige, and controller options changes are still being playtested.
+- Player Card, prestige, and controller options changes are still being playtested.
 
 Found something else? [Report a bug](https://github.com/jack-fallon/jmod/issues/new?template=bug_report.yml) with your log attached.
 

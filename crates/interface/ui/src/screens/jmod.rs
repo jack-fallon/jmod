@@ -1211,9 +1211,6 @@ pub(super) fn map_picker(
         || "NO MAPS".to_owned(),
         |open| format!("{}  -  {} MAPS", MAP_TABS[open].1, counts[open]),
     );
-    if open.is_some_and(|open| MAP_TABS[open].0 == SandboxCategory::Bo2) {
-        summary.push_str("      EXPERIMENTAL: BO2 MAPS ARE WORK IN PROGRESS AND LOOK BROKEN");
-    }
     if !not_installed.is_empty() {
         // A tab is empty when its game isn't installed, or when none of its
         // maps can host the picked mode (BO2 under Demolition).
@@ -1282,20 +1279,6 @@ pub(super) fn map_picker(
             name.style.fore_color = [1.0, 0.85, 0.4, 1.0];
         }
         widgets.push(name);
-        if map.get(..3).is_some_and(|prefix| prefix.eq_ignore_ascii_case("t6:")) {
-            widgets.push(tinted_panel(
-                &format!("{id}/{map}/wip_plate"),
-                x + 3.0,
-                y + 3.0,
-                TILE_W - 6.0,
-                13.0,
-                [0.0, 0.0, 0.0, 0.7],
-            ));
-            let mut wip = label(&format!("{id}/{map}/wip"), x, y + 3.0, TILE_W, 13.0, 0.18, "EXPERIMENTAL");
-            wip.style.text_align_mode = 5;
-            wip.style.fore_color = [1.0, 0.7, 0.2, 1.0];
-            widgets.push(wip);
-        }
     }
     if tab_maps.is_empty() {
         widgets.push(label(
