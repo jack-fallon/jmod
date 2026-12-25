@@ -54,6 +54,6 @@ pub use skate::SkateMode;
 pub mod vehicle;
 pub use vehicle::VehicleMode;
 pub mod ssx;
-pub use ssx::{SSX_MENU_ZONE, SSX_RUNS, SsxMode, SsxRun};
+pub use ssx::{SSX_MENU_PICTURE, SSX_MENU_ZONE, SSX_RACES, SSX_RUNS, SsxMode, SsxRace, SsxRun};
 pub mod minecraft_ui;
 pub use minecraft_ui::{InventoryPuppet, McClick, McSlot, McStack, MinecraftUi};

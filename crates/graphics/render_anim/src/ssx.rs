@@ -24,7 +24,7 @@ use ssx_physics::collision::CollisionWorld;
 use ssx_physics::rider::{Input, RideState, RiderState, World};
 use ssx_physics::tricks::TrickInput;
 
-use crate::skate::collision::{from_skate, to_skate, triangles};
+use crate::skate::collision::{PLAYER_CONTENTS, VEHICLE_CLIP, from_skate, to_skate, triangles_of};
 
 pub fn register(app: &mut App) {
     app.init_resource::<SsxMode>().add_systems(
@@ -52,6 +52,23 @@ const CLUSTER_TRIANGLES: usize = 85;
 /// A rider stood still on the flat gets a push this fast (m/tick) on tuck,
 /// so a run can start anywhere.
 const PUSH: f32 = 0.06;
+/// MW2's snowmobile races climb out of a valley and cross a frozen lake,
+/// where a board would stop: there, tucking on the snow pushes the rider up
+/// to this speed (m/tick, 90 km/h), gaining this much a step.
+const RACE_CRUISE: f32 = 90.0 / KMH;
+const RACE_PUSH: f32 = 0.012;
+/// The races end over Cliffhanger's canyon, off a ramp at the end of a flat
+/// run-up. From this far before the finish the push holds the speed Price's
+/// snowmobile takes it at (150 mph), and SSX's thick air (it halves the speed
+/// in two seconds) takes none of it, or no board would reach the far side.
+const JUMP_CRUISE: f32 = 240.0 / KMH;
+const JUMP_REACH: f32 = 12000.0;
+/// Leaving the ramp (this near the finish) at speed lifts the rider at least
+/// this fast (m/tick) against SSX's 2.5 g: the ramp's own kick (0.28) only
+/// just reaches the far edge.
+const JUMP_RAMP: f32 = 7600.0;
+const JUMP_LIFT: f32 = 0.5;
+const JUMP_LIFT_SPEED: f32 = 170.0 / KMH;
 /// Third-person camera distance.
 const CAMERA_RANGE: f32 = 150.0;
 /// The chase camera rides this many degrees above the slope behind the
@@ -145,10 +162,12 @@ fn on_rail_top(rails: &[[Vec3; 2]], p: Vec3) -> bool {
     })
 }
 
-fn build_world(clip: &assets::ClipCollision) -> Result<(World, f32), String> {
+/// `race`: one of MW2's snowmobile races, ridden on what its vehicles were.
+fn build_world(clip: &assets::ClipCollision, race: bool) -> Result<(World, f32), String> {
     let started = std::time::Instant::now();
     let Tuning { tuning, props } = tuning().as_ref().map_err(Clone::clone)?;
-    let mut triangles: Vec<[Vec3; 3]> = triangles(clip)
+    let contents = if race { PLAYER_CONTENTS | VEHICLE_CLIP } else { PLAYER_CONTENTS };
+    let mut triangles: Vec<[Vec3; 3]> = triangles_of(clip, contents)
         .into_iter()
         .map(|t| t.map(to_skate))
         .collect();
@@ -218,6 +237,60 @@ fn build_world(clip: &assets::ClipCollision) -> Result<(World, f32), String> {
     Ok((world, lowest))
 }
 
+/// At a race's last jump: its run-up, ramp and canyon.
+fn at_last_jump(race: &assets::snowrace::SnowRace, checkpoint: usize, state: &RiderState, reach: f32) -> bool {
+    let at = from_skate(gv(state.position)).truncate();
+    checkpoint + 1 == race.checkpoints.len()
+        && race.finish.is_some_and(|f| at.distance(Vec2::new(f[0], f[1])) < reach && at.y < f[1])
+}
+
+/// One of SSX's steps, with the help a race's course needs.
+fn ride_step(
+    state: &mut RiderState,
+    world: &World,
+    input: &Input,
+    tricks: &TrickInput,
+    race: Option<(&assets::snowrace::SnowRace, usize)>,
+) {
+    let jump = race.is_some_and(|(race, checkpoint)| at_last_jump(race, checkpoint, state, JUMP_REACH));
+    push_on(state, input, race.map(|_| if jump { JUMP_CRUISE } else { RACE_CRUISE }));
+    let (was_in_air, before) = (state.in_air(), state.velocity);
+    ssx_physics::rider::step_with(state, world, input, tricks, ssx_physics::DT_TICKS);
+    let took_off = !was_in_air && state.in_air() && state.speed() > JUMP_LIFT_SPEED;
+    if took_off && race.is_some_and(|(race, checkpoint)| at_last_jump(race, checkpoint, state, JUMP_RAMP)) {
+        for v in [&mut state.velocity, &mut state.traj_velocity] {
+            v.y = v.y.max(JUMP_LIFT);
+        }
+    }
+    if jump && was_in_air && state.in_air() {
+        let level = |v: ssx_physics::Vec3| ssx_physics::Vec2::new(v.x, v.z).length();
+        let kept = level(before) / level(state.velocity).max(0.001);
+        if (1.0..1.5).contains(&kept) {
+            for v in [&mut state.velocity, &mut state.traj_velocity] {
+                v.x *= kept;
+                v.z *= kept;
+            }
+        }
+    }
+}
+
+/// Tucking gets a rider who stood still going, and on a race map keeps them
+/// moving at `cruise` over the flats and climbs.
+fn push_on(state: &mut RiderState, input: &Input, cruise: Option<f32>) {
+    if input.tuck <= 0.5 || state.in_air() {
+        return;
+    }
+    if state.speed() < PUSH {
+        state.velocity = state.heading * PUSH;
+        state.stopped = false;
+    } else if let Some(cruise) = cruise.filter(|cruise| input.brake < 0.1 && state.speed() < *cruise) {
+        state.velocity += state.velocity.normalize() * RACE_PUSH.min(cruise - state.speed());
+    } else {
+        return;
+    }
+    state.traj_velocity = state.velocity;
+}
+
 /// The map's SSX world, built in the background.
 #[derive(Default)]
 enum Built {
@@ -278,6 +351,91 @@ struct Ride {
     cam_target: Option<Vec3>,
     /// The body's eased pose (see [`Feel`]).
     feel: Feel,
+    /// How far along one of MW2's races (`assets::snowrace`), when on one.
+    race: RaceRun,
+    /// Points of the race's line behind the test autopilot.
+    auto_next: usize,
+}
+
+/// A run down one of MW2's races: the checkpoint reached, the seconds since
+/// the start, and whether the finish line is behind.
+#[derive(Clone, Copy, Default)]
+struct RaceRun {
+    checkpoint: usize,
+    seconds: f32,
+    finished: bool,
+}
+
+/// `2:31.4`.
+fn race_time(seconds: f32) -> String {
+    format!("{}:{:04.1}", (seconds / 60.0) as u32, (seconds % 60.0 * 10.0).floor() / 10.0)
+}
+
+impl Ride {
+    /// A rider getting on the board, with the player at `placed`.
+    fn new(state: RiderState, placed: [f32; 3], yaw: f32) -> Self {
+        Self {
+            previous: state.clone(),
+            state,
+            pending: 0.0,
+            placed,
+            cam_yaw: Some(yaw),
+            fall: None,
+            trick_seen: String::new(),
+            last_trick: String::new(),
+            input: Input::default(),
+            tricks: TrickInput::default(),
+            air: None,
+            punch: 0.0,
+            wobble: 0.0,
+            wobble_t: 0.0,
+            cam_elevation: CAMERA_ELEVATION_MIN,
+            cam_descent: 0.0,
+            cam_target: None,
+            feel: Feel::default(),
+            race: RaceRun::default(),
+            auto_next: 0,
+        }
+    }
+}
+
+/// SSX's heading for a map yaw (degrees).
+fn heading_of(yaw: f32) -> ssx_physics::Vec3 {
+    let yaw = yaw.to_radians();
+    sv(to_skate(Vec3::new(yaw.cos(), yaw.sin(), 0.0)) / 0.0254)
+}
+
+/// The nearest point of a race's line ahead of a checkpoint.
+fn line_from(line: &[[f32; 3]], point: &assets::snowrace::Checkpoint) -> usize {
+    let way = Vec2::from_angle(point.yaw.to_radians());
+    let to = |p: &[f32; 3]| Vec2::new(p[0] - point.origin[0], p[1] - point.origin[1]);
+    (0..line.len())
+        .filter(|&i| to(&line[i]).dot(way) > 0.0)
+        .min_by(|&a, &b| to(&line[a]).length().total_cmp(&to(&line[b]).length()))
+        .unwrap_or(0)
+}
+
+/// Holds a race's line (`JMOD_SSX_AUTO=1` and the probe): tucked, steering
+/// for the next of its points. `next` is how many are behind.
+fn autopilot(state: &RiderState, line: &[[f32; 3]], next: &mut usize) -> Input {
+    let at = from_skate(gv(state.position)).truncate();
+    let heading = if state.speed() > PUSH * 1.5 { state.velocity } else { state.heading };
+    let heading = from_skate(gv(heading)).truncate().normalize_or_zero();
+    let to = |next: usize| line.get(next).map(|p| Vec2::new(p[0], p[1]) - at);
+    while to(*next).is_some_and(|to| to.length() < 500.0 || (to.length() < 2500.0 && to.dot(heading) < 0.0)) {
+        *next += 1;
+    }
+    let way = to(*next).map_or(heading, |to| to.normalize_or_zero());
+    // Well off the line: slow down and turn round first.
+    let off = heading.dot(way) < 0.3;
+    // In the air steering spins the rider.
+    let steer = match (state.in_air(), off) {
+        (true, _) => 0.0,
+        (_, true) => -heading.perp_dot(way).signum(),
+        _ => (-heading.perp_dot(way) * 2.0).clamp(-1.0, 1.0),
+    };
+    let go = f32::from(u8::from(!off || state.speed() < PUSH * 1.5));
+    Input { steer, tuck: go, brake: 1.0 - go, ..Input::default() }
 }
 
 /// The rider's pose, eased toward what SSX's state asks for so nothing
@@ -463,7 +621,7 @@ fn update(
             // A map whose spawns are the run's top (the SSX course): look
             // down it, a little below level.
             look.angles[0] = ((12.0 - ps.delta_angles[0]) * ANGLE2SHORT) as i32;
-            diag::info!(World, "ssx: the menu's run from the spawn on {zone}");
+            diag::info!(World, "ssx: the menu's run from the spawn");
         }
         host.waiting = true;
         return;
@@ -491,7 +649,7 @@ fn update(
                 std::thread::Builder::new()
                     .name("ssx-world".into())
                     .spawn(move || {
-                        let result = build_world(&geometry);
+                        let result = build_world(&geometry, assets::snowrace::current().is_some());
                         *built.lock().expect("ssx world") = match result {
                             Ok(world) => Built::Ready(Arc::new(world)),
                             Err(e) => Built::Failed(e),
@@ -530,8 +688,6 @@ fn update(
         && let Some(ps) = ps.filter(|ps| alive && ps.legs_anim != 0)
     {
         host.waiting = false;
-        let yaw = ps.viewangles[1].to_radians();
-        let heading = to_skate(Vec3::new(yaw.cos(), yaw.sin(), 0.0)) / 0.0254;
         let mut at = to_skate(Vec3::from_array(ps.origin) + Vec3::Z * 24.0);
         // `JMOD_SSX_AT="x y"`: start there on the SSX course instead (tests).
         if let Some([x, y]) = std::env::var("JMOD_SSX_AT").ok().and_then(|v| {
@@ -540,33 +696,14 @@ fn update(
         }) {
             at = to_skate(Vec3::new(x, y, assets::sandbox::ssx_course::height(x, y) + 24.0));
         }
-        match RiderState::spawn(&world.0, sv(at), sv(heading)) {
+        match RiderState::spawn(&world.0, sv(at), heading_of(ps.viewangles[1])) {
             Some(mut state) => {
                 let v = to_skate(Vec3::from_array(ps.velocity)) / ssx_physics::SIM_HZ / 2.0;
                 state.velocity = sv(v);
                 state.traj_velocity = state.velocity;
                 diag::info!(World, "ssx: on the board at {:?}", ps.origin.map(f32::round));
                 look.angles[0] = ((15.0 - ps.delta_angles[0]) * ANGLE2SHORT) as i32;
-                host.rider = Some(Ride {
-                    previous: state.clone(),
-                    state,
-                    pending: 0.0,
-                    placed: ps.origin,
-                    cam_yaw: Some(ps.viewangles[1]),
-                    fall: None,
-                    trick_seen: String::new(),
-                    last_trick: String::new(),
-                    input: Input::default(),
-                    tricks: TrickInput::default(),
-                    air: None,
-                    punch: 0.0,
-                    wobble: 0.0,
-                    wobble_t: 0.0,
-                    cam_elevation: CAMERA_ELEVATION_MIN,
-                    cam_descent: 0.0,
-                    cam_target: None,
-                    feel: Feel::default(),
-                });
+                host.rider = Some(Ride::new(state, ps.origin, ps.viewangles[1]));
                 authority.0.set_external_motion(id, true);
                 mode.status =
                     "SSX: W tuck, S brake, A/D carve, Space hold and let go to jump, Shift boost, arrows or right stick tricks, Q signature, F or left trigger grind".into();
@@ -593,7 +730,7 @@ fn update(
     let stick = if free { pad.move_axis } else { [0.0; 2] };
     let right = if free { pad.look_axis } else { [0.0; 2] };
     let held = |bit: u32| free && pad.buttons & bit != 0;
-    let input = Input {
+    let mut input = Input {
         steer: (axis(key(KeyCode::KeyA) || script("left"), key(KeyCode::KeyD) || script("right")) + stick[0])
             .clamp(-1.0, 1.0),
         tuck: (f32::from(u8::from(key(KeyCode::KeyW) || script("tuck"))) + stick[1].max(0.0)).min(1.0),
@@ -616,16 +753,16 @@ fn update(
             || (held(frame::GAMEPAD_LEFT_TRIGGER) && held(frame::GAMEPAD_RIGHT_TRIGGER)),
         ..TrickInput::default()
     };
-    if input.tuck > 0.5 && !ride.state.in_air() && ride.state.speed() < PUSH {
-        // Stood still: a push to get going.
-        ride.state.velocity = ride.state.heading * PUSH;
-        ride.state.traj_velocity = ride.state.velocity;
-        ride.state.stopped = false;
-    }
-
     // Grinding: SSX's left trigger (or F) holds the rider to a ridge; rails
     // catch the board without it.
     ride.state.grind.set_l2(key(KeyCode::KeyF) || script("grind") || held(frame::GAMEPAD_LEFT_TRIGGER));
+
+    let race = assets::snowrace::current();
+    if let Some(race) = &race
+        && std::env::var_os("JMOD_SSX_AUTO").is_some()
+    {
+        input = autopilot(&ride.state, &race.line, &mut ride.auto_next);
+    }
 
     // SSX's fixed steps, as many as the frame covers.
     ride.input = input;
@@ -634,7 +771,8 @@ fn update(
     while ride.pending >= STEP_SECONDS {
         ride.pending -= STEP_SECONDS;
         ride.previous = ride.state.clone();
-        ssx_physics::rider::step_with(&mut ride.state, world, &input, &tricks, ssx_physics::DT_TICKS);
+        let on = race.as_deref().map(|race| (race, ride.race.checkpoint));
+        ride_step(&mut ride.state, world, &input, &tricks, on);
         let (was, now) = (&ride.previous.grind.carving, &ride.state.grind.carving);
         if was.is_grinding != now.is_grinding {
             let at = from_skate(gv(ride.state.position)).round();
@@ -658,6 +796,10 @@ fn update(
         end(&mut *host, &mut mode, &mut extras, Some(authority), id);
         mode.status = "SSX: fell out of the world".into();
         return;
+    }
+    if let Some(race) = &race {
+        let reset = key(KeyCode::KeyR) || held(frame::GAMEPAD_NORTH);
+        run_race(ride, race, world, reset, time.delta_secs(), &mut mode, &mut sounds);
     }
     let ride = host.rider.as_mut().expect("riding");
     let k = (ride.pending / STEP_SECONDS).clamp(0.0, 1.0);
@@ -760,6 +902,8 @@ fn update(
     // the travel still goes forward; turning at most `CAMERA_TURN` degrees
     // a second, so a spin, a bail or sliding back never swings it round.
     // The mouse and the right stick don't steer it (the stick does grabs).
+    // A race also crosses flats and climbs, where the way on isn't down: there
+    // it only follows the travel, and holds when nearly stopped.
     let ride = host.rider.as_mut().expect("riding");
     let dt = time.delta_secs().min(0.05);
     if !ride.state.in_air() {
@@ -776,10 +920,10 @@ fn update(
     let travel = velocity.truncate();
     let current = ride.cam_yaw.get_or_insert_with(|| heading.y.atan2(heading.x).to_degrees());
     let forward = Vec2::from_angle(current.to_radians());
-    let goes_down = ride.fall.is_none_or(|fall| travel.normalize_or_zero().dot(fall) > -0.2);
+    let goes_down = race.is_some() || ride.fall.is_none_or(|fall| travel.normalize_or_zero().dot(fall) > -0.2);
     let wanted = if travel.length() > 150.0 && goes_down && (!ride.state.in_air() || travel.normalize().dot(forward) > 0.0) {
         Some(travel)
-    } else if !ride.state.in_air() {
+    } else if !ride.state.in_air() && race.is_none() {
         ride.fall
     } else {
         None
@@ -867,15 +1011,71 @@ fn update(
         _ => "wingsuit",
     };
     mode.status = format!("SSX: {state} at {:.0} km/h", mode.speed_kmh);
+    let time_so_far = race.as_ref().map_or_else(String::new, |_| format!(" | {}", race_time(ride.race.seconds)));
     mode.hud = format!(
-        "SSX {:.0} km/h | W tuck  S brake  A/D carve (air: spin/flip)  Space jump  Shift boost/tweak  arrows/right stick grabs  Q signature  F grind",
+        "SSX {:.0} km/h{time_so_far} | W tuck  S brake  A/D carve (air: spin/flip)  Space jump  Shift boost/tweak  arrows/right stick grabs  Q signature  F grind",
         mode.speed_kmh
     );
+    if race.is_some() {
+        mode.hud += "  R last checkpoint";
+    }
     if mode.debug {
         mode.hud += &debug_panel(ride, up);
     }
     host.camera_set = true;
     host.style_set = true;
+}
+
+/// MW2's race rules on the board: checkpoints, being put back at the last
+/// one after a fall into the canyon (or on `reset`), and the finish time.
+fn run_race(
+    ride: &mut Ride,
+    race: &assets::snowrace::SnowRace,
+    world: &World,
+    reset: bool,
+    dt: f32,
+    mode: &mut SsxMode,
+    sounds: &mut MessageWriter<frame::UiPlaySound>,
+) {
+    let at = from_skate(gv(ride.state.position)).to_array();
+    let run = &mut ride.race;
+    if !run.finished {
+        run.seconds += dt;
+    }
+    let lost = race.is_lost(run.checkpoint, at);
+    if !lost && !ride.state.in_air() {
+        let reached = race.advance(run.checkpoint, at);
+        if reached != run.checkpoint {
+            run.checkpoint = reached;
+            diag::info!(
+                World,
+                "ssx: checkpoint {reached} of {} at {:?}, {}",
+                race.checkpoints.len() - 1,
+                at.map(f32::round),
+                race_time(run.seconds)
+            );
+        }
+    }
+    if !run.finished && race.is_finished(run.checkpoint, at) {
+        run.finished = true;
+        let time = race_time(run.seconds);
+        diag::info!(World, "ssx: race finished in {time} at {:?}", at.map(f32::round));
+        mode.landed = Some((format!("FINISH\n{time}"), 0.0, true));
+        sounds.write(frame::UiPlaySound { alias: "mp_obj_captured".to_owned() });
+    }
+    // Just put back: holding the key does it once.
+    if !lost && !(reset && ride.state.ride_ticks > 60.0) {
+        return;
+    }
+    let run = *run;
+    let point = race.checkpoints[run.checkpoint];
+    let from = sv(to_skate(Vec3::from_array(point.origin) + Vec3::Z * 24.0));
+    let Some(state) = RiderState::spawn(world, from, heading_of(point.yaw)) else { return };
+    diag::info!(World, "ssx: back to checkpoint {} from {:?}", run.checkpoint, at.map(f32::round));
+    *ride = Ride::new(state, point.origin, point.yaw);
+    ride.race = run;
+    ride.auto_next = line_from(&race.line, &point);
+    mode.trick.clear();
 }
 
 /// Off the board: the player walks again where the rider was.
@@ -1280,4 +1480,112 @@ fn scan_heights(collision: &CollisionWorld) {
     let path = data_root().join("heights.csv");
     let _ = std::fs::write(&path, out);
     diag::info!(World, "ssx: heights in {}", path.display());
+}
+
+#[cfg(test)]
+mod probe {
+    //! Rides MW2's race maps without a window: `JMOD_GAMES`, `JMOD_SSX_DISC`
+    //! set, `cargo test --profile play -p render_anim --lib ssx::probe --
+    //! --ignored --nocapture`. `JMOD_PROBE_RACE` picks the race.
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn ride_the_snow_races() {
+        // The unpacked SSX files go in the ignored `Data/`, not this crate.
+        std::env::set_current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../..")).expect("the repo's root");
+        let games = assets::games_root_from_env().expect("JMOD_GAMES");
+        let key = std::env::var("JMOD_PROBE_RACE").unwrap_or("iw4:so_snowrace2_cliffhanger".into());
+        let race = {
+            let (_, mission) = assets::level_and_mission(&games, &key);
+            assets::snowrace::load(&mission.expect("the race's zone")).expect("a race")
+        };
+        println!("{} checkpoints, line {:.0?}", race.checkpoints.len(), race.line);
+        let clip = assets::snowrace::map_collision(&games, "iw4:cliffhanger").expect("collision");
+        let (world, lowest) = build_world(&clip, true).expect("world");
+        println!("lowest {:.0}", lowest / 0.0254);
+        if let Ok(at) = std::env::var("JMOD_PROBE_XY") {
+            let v: Vec<f32> = at.split_whitespace().filter_map(|v| v.parse().ok()).collect();
+            let at = Vec2::new(v[0], v[1]);
+            let hits = |a: Vec3, b: Vec3, c: Vec3| {
+                let s = |p: Vec3, q: Vec3| (q - p).truncate().perp_dot(at - p.truncate());
+                let (x, y, z) = (s(a, b), s(b, c), s(c, a));
+                (x >= 0.0 && y >= 0.0 && z >= 0.0) || (x <= 0.0 && y <= 0.0 && z <= 0.0)
+            };
+            let down = clip.sweep_box([v[0], v[1], v[2]], [v[0], v[1], v[2] - 4000.0], [-1.0; 3], [1.0; 3], 0x2810011);
+            println!("xy sweep {:?} {:?}", down.endpos, down.fraction);
+            for t in triangles_of(&clip, PLAYER_CONTENTS | VEHICLE_CLIP) {
+                if hits(t[0], t[1], t[2]) {
+                    println!("xy used {:?} n {:?}", t, (t[1] - t[0]).cross(t[2] - t[0]).normalize());
+                }
+            }
+            let mesh = &clip.mesh;
+            for part in &mesh.partitions {
+                let first = part.first_tri.max(0) as usize;
+                for tri in first..first + part.tri_count as usize {
+                    let base = part.first_vert_segment as usize * 1024;
+                    let p: Vec<Vec3> = (0..3).filter_map(|k| mesh.verts.get(base + mesh.tri_indices[tri * 3 + k] as usize)).map(|v| Vec3::from_array(*v)).collect();
+                    if p.len() == 3 && hits(p[0], p[1], p[2]) {
+                        println!("xy mesh {p:?} flags {:x?}", mesh.tri_content_flags.get(tri));
+                    }
+                }
+            }
+        }
+        // JMOD_PROBE_GRID="x0 x1 dx y0 y1 dy": the top surface's height there.
+        if let Ok(grid) = std::env::var("JMOD_PROBE_GRID") {
+            let g: Vec<f32> = grid.split_whitespace().filter_map(|v| v.parse().ok()).collect();
+            let mut y = g[3];
+            while y <= g[4] {
+                let mut line = format!("grid {y:7.0}");
+                let mut x = g[0];
+                while x <= g[1] {
+                    let from = sv(to_skate(Vec3::new(x, y, 2000.0)));
+                    let z = world.collision.ray_cast(from, -ssx_physics::Vec3::Y, 3000.0).map(|h| from_skate(gv(h.point)).z);
+                    line += &z.map_or("     --".into(), |z| format!("{z:7.0}"));
+                    x += g[2];
+                }
+                println!("{line}");
+                y += g[5];
+            }
+        }
+        let start = race.checkpoints[0];
+        let from = sv(to_skate(Vec3::from_array(start.origin)));
+        let state = RiderState::spawn(&world, from, heading_of(start.yaw)).expect("ground at the start");
+        let mut ride = Ride::new(state, start.origin, start.yaw);
+        let (mut next, mut checkpoint, mut falls) = (0, 0, 0);
+        for tick in 0..30 * 300 {
+            let seconds = tick as f32 / 30.0;
+            let s = &mut ride.state;
+            let at = from_skate(gv(s.position));
+            if tick % 60 == 0 || (std::env::var_os("JMOD_PROBE_JUMP").is_some() && at.y > 25800.0 && at.y < 31500.0) {
+                println!(
+                    "{seconds:5.1}s  {at:.0}  {:3.0} km/h (up {:4.2}) {} point {next}/{} checkpoint {checkpoint}",
+                    s.speed() * KMH,
+                    s.velocity.y,
+                    if s.in_air() { "air" } else { "   " },
+                    race.line.len()
+                );
+            }
+            if race.is_finished(checkpoint, at.to_array()) {
+                println!("{seconds:5.1}s  finished at {at:.0} after {falls} falls");
+                return;
+            }
+            if race.is_lost(checkpoint, at.to_array()) {
+                falls += 1;
+                assert!(falls < 3, "too many falls");
+                println!("{seconds:5.1}s  lost at {at:.0}");
+                let point = race.checkpoints[checkpoint];
+                let from = sv(to_skate(Vec3::from_array(point.origin) + Vec3::Z * 24.0));
+                *s = RiderState::spawn(&world, from, heading_of(point.yaw)).expect("ground at the checkpoint");
+                next = line_from(&race.line, &point);
+                continue;
+            }
+            if !s.in_air() {
+                checkpoint = race.advance(checkpoint, at.to_array());
+            }
+            let input = autopilot(s, &race.line, &mut next);
+            ride_step(s, &world, &input, &TrickInput::default(), Some((&race, checkpoint)));
+        }
+        panic!("never finished");
+    }
 }

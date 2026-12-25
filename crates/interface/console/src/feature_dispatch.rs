@@ -1608,6 +1608,7 @@ fn retail_menu_name(name: &str) -> Option<&str> {
         | "lobby_game_setup"
         | "bot_model_pool"
         | "sandbox_maps"
+        | "ssx_maps"
         | "sandbox_list_sandbox"
         | "sandbox_list_campaign"
         | "sandbox_list_zombies"

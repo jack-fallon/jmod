@@ -48,9 +48,19 @@ pub fn extract(clip: &assets::ClipCollision) -> World {
     }
 }
 
+/// What stops a player: solid and player clip.
+pub const PLAYER_CONTENTS: u32 = 0x10001;
+/// What only vehicles run into: Cliffhanger's last jump has no other ground.
+pub const VEHICLE_CLIP: u32 = 0x200;
+
 /// The map's solid collision as counterclockwise triangles in IW4 units:
 /// the clip mesh, the world brushes and the static models, once each.
 pub fn triangles(clip: &assets::ClipCollision) -> Vec<[Vec3; 3]> {
+    triangles_of(clip, PLAYER_CONTENTS)
+}
+
+/// [`triangles`], of everything with any of `contents`.
+pub fn triangles_of(clip: &assets::ClipCollision, contents: u32) -> Vec<[Vec3; 3]> {
     let mut out = Vec::<[Vec3; 3]>::new();
     let mut push = |p: [Vec3; 3]| {
         if p.iter().all(|v| v.is_finite())
@@ -66,7 +76,7 @@ pub fn triangles(clip: &assets::ClipCollision) -> Vec<[Vec3; 3]> {
             part.first_tri.max(0) as usize..part.first_tri.max(0) as usize + part.tri_count as usize
         {
             if !visited.insert(tri)
-                || mesh.tri_content_flags.get(tri).copied().unwrap_or(1) & 0x10001 == 0
+                || mesh.tri_content_flags.get(tri).copied().unwrap_or(1) as u32 & contents == 0
             {
                 continue;
             }
@@ -102,7 +112,7 @@ pub fn triangles(clip: &assets::ClipCollision) -> Vec<[Vec3; 3]> {
         .map(|&brush| usize::from(brush))
         .collect();
     for (index, brush) in clip.brushes.iter().enumerate() {
-        if brush.contents & 0x10001 == 0
+        if brush.contents as u32 & contents == 0
             || (!clip.leaves.is_empty() && !leaf_brushes.contains(&index))
         {
             continue;
@@ -121,7 +131,7 @@ pub fn triangles(clip: &assets::ClipCollision) -> Vec<[Vec3; 3]> {
         }
         let axis = inverse.inverse();
         for surf in &model.coll.surfs {
-            if surf.contents & 0x10001 == 0 {
+            if surf.contents as u32 & contents == 0 {
                 continue;
             }
             for t in &surf.tris {

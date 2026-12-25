@@ -70,50 +70,60 @@ fn install_objective_models(prepared: &mut PreparedMatch, text: &str) -> usize {
         {
             continue;
         }
-        let current_model = crate::MapXModelAssetKey(placement.model.clone());
-        if world.map_xmodel_scene_assets.get(&current_model).is_none() {
-            world.map_xmodel_scene_assets.insert(
-                current_model.clone(),
-                crate::MapXModelSceneAsset::Unavailable {
-                    reason: "NX1 objective model not in the donor",
-                },
-            );
-        }
-        let [pitch, yaw, roll] = placement.angles.map(f32::to_radians);
-        world.script_model_instances.push(crate::ScriptModelSceneInstance {
-            id: placement.id,
-            dobj_state: xmodel_runtime::DObjSemanticState::bind_pose(placement.model.clone(), 1, 1),
-            current_model,
-            transform: bevy::prelude::Transform {
-                translation: bevy::prelude::Vec3::from_array(placement.origin),
-                rotation: bevy::prelude::Quat::from_euler(
-                    bevy::math::EulerRot::ZYX,
-                    yaw,
-                    pitch,
-                    roll,
-                ),
-                scale: bevy::prelude::Vec3::ONE,
-            },
-            lighting_origin: placement.lighting_origin.unwrap_or(placement.origin),
-            metadata: crate::ScriptModelMetadata {
-                gameobject: placement.gameobject,
-                targetname: placement.targetname,
-                script_noteworthy: placement.script_noteworthy,
-                destructible_type: placement.destructible_type,
-                destructible_def: placement.destructible_def,
-                t5_destructible: None,
-                target: placement.target,
-                script_exploder: placement.script_exploder,
-                brush_link: placement.brush_link,
-                script_accumulate: placement.script_accumulate,
-                script_threshold: placement.script_threshold,
-                script_destructable_area: placement.script_destructable_area,
-                script_fxid: placement.script_fxid,
-            },
-        });
+        place_script_model(world, placement, "NX1 objective model not in the donor");
         installed += 1;
     }
     installed
+}
+
+/// Adds a script model where `placement` puts it, drawn with the loaded
+/// model of that name; one that is not loaded is `missing`.
+pub(crate) fn place_script_model(
+    world: &mut crate::session_load::PreparedWorld,
+    placement: asset_world::ScriptModelPlacement,
+    missing: &'static str,
+) {
+    let current_model = crate::MapXModelAssetKey(placement.model.clone());
+    if world.map_xmodel_scene_assets.get(&current_model).is_none() {
+        world.map_xmodel_scene_assets.insert(
+            current_model.clone(),
+            crate::MapXModelSceneAsset::Unavailable {
+                reason: missing,
+            },
+        );
+    }
+    let [pitch, yaw, roll] = placement.angles.map(f32::to_radians);
+    world.script_model_instances.push(crate::ScriptModelSceneInstance {
+        id: placement.id,
+        dobj_state: xmodel_runtime::DObjSemanticState::bind_pose(placement.model.clone(), 1, 1),
+        current_model,
+        transform: bevy::prelude::Transform {
+            translation: bevy::prelude::Vec3::from_array(placement.origin),
+            rotation: bevy::prelude::Quat::from_euler(
+                bevy::math::EulerRot::ZYX,
+                yaw,
+                pitch,
+                roll,
+            ),
+            scale: bevy::prelude::Vec3::ONE,
+        },
+        lighting_origin: placement.lighting_origin.unwrap_or(placement.origin),
+        metadata: crate::ScriptModelMetadata {
+            gameobject: placement.gameobject,
+            targetname: placement.targetname,
+            script_noteworthy: placement.script_noteworthy,
+            destructible_type: placement.destructible_type,
+            destructible_def: placement.destructible_def,
+            t5_destructible: None,
+            target: placement.target,
+            script_exploder: placement.script_exploder,
+            brush_link: placement.brush_link,
+            script_accumulate: placement.script_accumulate,
+            script_threshold: placement.script_threshold,
+            script_destructable_area: placement.script_destructable_area,
+            script_fxid: placement.script_fxid,
+        },
+    });
 }
 
 /// Objective modes each NX1 map lays out for real. Every map carries every

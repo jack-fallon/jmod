@@ -14,6 +14,7 @@ mod cod_online;
 mod future_warfare;
 mod jmod;
 mod player;
+mod ssx_maps;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Host<'a> {
@@ -103,6 +104,7 @@ fn lookup_plain(id: &str, host: Host<'_>) -> Option<Screen> {
             "sandbox_maps",
             None,
         )),
+        ssx_maps::SCREEN if !fw => Some(ssx_maps::screen(ssx_maps::installed_races())),
         "sandbox_maps" => Some(sandbox_categories(host.maps)),
         // jmod's Sandbox is one tabbed picker; a group's old screen opens it
         // on that group's tab.

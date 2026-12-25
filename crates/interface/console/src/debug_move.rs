@@ -170,7 +170,7 @@ pub(crate) fn register_debug_move_commands(registry: &mut ConsoleRegistry) {
         "vehicle_key <forward|back|left|right|brake> <1|0> | off - hold a driving key for scripts",
     ));
     registry.register(crate::CommandSpec::new("ssx").usage(
-        "ssx [on|off|status|play|debug] - SSX snowboarding (play: the main menu's SSX, Cliffhanger's run): SSX (2012)'s rider physics on this map (needs your SSX files, JMOD_SSX_DISC; bare toggles)",
+        "ssx [on|off|status|play [race1|race2]|debug] - SSX snowboarding (play: the main menu's SSX course, or one of MW2's snowmobile races): SSX (2012)'s rider physics on this map (needs your SSX files, JMOD_SSX_DISC; bare toggles)",
     ));
     registry.register(crate::CommandSpec::new("ssx_key").usage(
         "ssx_key <tuck|brake|left|right|jump|boost|grind|grab_up|grab_down|grab_left|grab_right> <1|0> | off - hold an SSX key for scripts",
@@ -555,15 +555,27 @@ pub(crate) fn route_debug_move_commands(
                     Some("status") => {}
                     Some("debug") => ssx.debug = !ssx.debug,
                     Some("play") => {
-                        // The main menu's SSX.
+                        // The main menu's SSX, or one of its races.
+                        let want = cmd.args.get(1).map(String::as_str);
+                        let race = frame::SSX_RACES.iter().find(|race| Some(race.arg) == want);
+                        if want.is_some() && race.is_none() {
+                            echo("usage: ssx play [race1|race2]".into(), &mut console, &mut line);
+                            continue;
+                        }
+                        if let Some(race) = race.filter(|race| !assets::snowrace::installed(race.zone)) {
+                            echo(
+                                format!("ssx: {} is not in your MW2 files", race.title),
+                                &mut console,
+                                &mut line,
+                            );
+                            continue;
+                        }
                         ssx.launch = true;
-                        queue.push_line(&format!(
-                            "sandbox map {}",
-                            frame::SSX_MENU_ZONE.trim_start_matches("iw4:")
-                        ));
+                        let zone = race.map_or(frame::SSX_MENU_ZONE, |race| race.zone);
+                        queue.push_line(&format!("sandbox map {zone}"));
                     }
                     Some(_) => {
-                        echo("usage: ssx [on|off|status|play|debug]".into(), &mut console, &mut line);
+                        echo("usage: ssx [on|off|status|play [race1|race2]|debug]".into(), &mut console, &mut line);
                         continue;
                     }
                 }

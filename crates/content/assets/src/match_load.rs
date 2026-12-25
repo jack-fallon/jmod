@@ -217,10 +217,12 @@ fn start_match_load(
                 diag::warn!(World, "LAN map sharing: {error}");
             }
         }
-        let wants = sandbox::library_wants(map.as_ref());
+        let mut wants = sandbox::library_wants(map.as_ref());
         if !wants.is_empty() {
             sandbox::skins::wait_for_indexes(|| progress.is_canceled());
         }
+        let race = mission.as_deref().and_then(|zone| Some((zone, crate::snowrace::load(zone)?)));
+        wants.extend(race.iter().flat_map(|(zone, race)| crate::snowrace::library_wants(zone, race)));
         sandbox::skins::set_library(wants);
         let attach_map = match load_prepared_match(zone_ff, common_mp, progress).await {
             MatchLoadOutcome::Ready(prepared) => prepared,
@@ -232,6 +234,9 @@ fn start_match_load(
             let starts = mission_starts(mission, attach_map.clip.as_deref());
             if !starts.is_empty() {
                 attach_map.prepared_map.spawns = starts;
+            }
+            if let Some((_, race)) = &race {
+                crate::snowrace::place_flags(&mut attach_map, race);
             }
         } else if let Some((origin, yaw)) =
             asset_transport::chosen_level_start(&requested_zone_name(&zone))
@@ -255,6 +260,7 @@ fn start_match_load(
             }
         };
         render_frame::roof_map::set(sandbox::roof::build(&prepared));
+        crate::snowrace::set_current(race.map(|(_, race)| race));
         Ok(Some(PreparedMatchReady {
             prepared,
             request_id,
