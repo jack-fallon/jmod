@@ -1275,13 +1275,14 @@ pub fn decode_reflection_probe_cubemap(source: &AuthoredImage) -> Result<Image, 
         })
         .sum();
     let mut data = Vec::with_capacity(rgba_len);
-    let mut level_offset = 0;
-    for level in 0..levels {
-        let side = (size >> level).max(1);
-        let level_bytes = source_level_bytes[level as usize];
-        for face in 0..6 {
-            let start = face * face_bytes + level_offset;
-            let encoded = &source.payload[start..start + level_bytes];
+    // Face by face, each with its whole mip chain: the source's order, and the
+    // one `Image::data_order` uploads by default.
+    for face in source.payload.chunks_exact(face_bytes) {
+        let mut start = 0;
+        for level in 0..levels {
+            let side = (size >> level).max(1);
+            let encoded = &face[start..start + source_level_bytes[level as usize]];
+            start += encoded.len();
             match pixel_format {
                 PixelFormat::Bgra8 => {
                     for pixel in encoded.chunks_exact(4) {
@@ -1294,7 +1295,6 @@ pub fn decode_reflection_probe_cubemap(source: &AuthoredImage) -> Result<Image, 
                 _ => unreachable!("probe decoder admits only BGRA8, BC1 and BC3"),
             }
         }
-        level_offset += level_bytes;
     }
     let mut image = Image::new_uninit(
         Extent3d {

@@ -180,6 +180,7 @@ pub fn build_dxbc_pass_abi(
     vertex_type: u8,
     arguments: &[RuntimeArgumentBinding],
     custom_sampler_flags: u8,
+    t6_world: bool,
 ) -> Result<(PassProgramAbi, PassAbi), PassAbiRefusal> {
     let attributes = routed_attributes(decl, vertex_type)?;
     let mut vertex_inputs = Vec::new();
@@ -268,11 +269,8 @@ pub fn build_dxbc_pass_abi(
             // T6 lit shaders decode a probe as rgb / alpha. Other games'
             // probes (an MW2 map's) carry a small alpha, which blew the
             // reflection up into white chrome and magenta on BO2 guns; read
-            // as opaque. BO2's own maps look the same either way.
-            // JMOD_T6_PROBE_ALPHA=1 keeps the authored alpha (to compare).
-            SamplerSource::SurfaceReflectionProbe
-                if std::env::var_os("JMOD_T6_PROBE_ALPHA").is_none() =>
-            {
+            // as opaque.
+            SamplerSource::SurfaceReflectionProbe if !t6_world => {
                 Some(SampleAdapter {
                     slot,
                     opaque_alpha: true,

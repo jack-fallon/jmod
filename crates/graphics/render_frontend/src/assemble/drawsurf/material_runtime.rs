@@ -125,6 +125,7 @@ impl RuntimeProgramPort {
             vertex_type,
             &pass.arguments,
             pass.t5_custom_sampler_flags | pass.custom_sampler_flags,
+            catalog.t6_world,
         )
         .map_err(ProgramRegistryError::Abi)?;
         lowering.alpha_tests = super::sm3_wgsl::dxbc_alpha_tests();
@@ -1297,6 +1298,7 @@ fn build_sorted_material_table(
 pub fn capture_runtime_catalog(
     source: &assets::MaterialDefinitions,
     world_materials: &[bool],
+    t6_world: bool,
 ) -> RuntimeMaterialCatalog {
     let mut technique_sets = Vec::new();
     let mut vertex_decls = Vec::<(u32, RuntimeVertexDecl)>::new();
@@ -1651,6 +1653,7 @@ pub fn capture_runtime_catalog(
         .collect();
 
     RuntimeMaterialCatalog {
+        t6_world,
         generation_id: mint_material_generation_id(),
         materials,
         material_indices_by_name,

@@ -1123,6 +1123,7 @@ pub fn world_scene_from_draw(
     let runtime_material_catalog = crate::assemble::drawsurf::capture_runtime_catalog(
         &global_materials,
         &world_materials,
+        draw.t6_exposure.is_some(),
     );
     // CoD Online: where a look put on during the match finds its materials.
     assets::codol_looks::note_installed(

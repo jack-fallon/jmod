@@ -3102,6 +3102,52 @@ mod raw_dump {
                     println!("{zone}");
                     println!("  {:?}", asset_world::world_t6::exposure(&load, &asset.header));
                     println!("  {:?}", asset_world::world_t6::world_fog(&asset.header));
+                    if let Ok(out) = std::env::var("JMOD_T6_PROBES") {
+                        let ipaks = open_ipaks(std::path::Path::new(zone), &mut Vec::new());
+                        for image in load.assets.iter().filter(|a| a.ty == fastfile_t6::AssetType::Image && a.header[4] == 5) {
+                            let name = header_str(&load, &image.header, IMAGE_NAME).unwrap_or("?");
+                            println!("  CUBE {name} {}x{} {:?} streamed {}", u16::from_le_bytes([image.header[20], image.header[21]]), u16::from_le_bytes([image.header[22], image.header[23]]), image.image_data.as_ref().map(|d| (d.format, d.level_count, d.flags, d.payload.len())), image.header[IMAGE_STREAMED_PART_COUNT]);
+                            if let Ok(i) = decode_map_image(&load, image, &ipaks) {
+                                std::fs::write(format!("{out}/{}_{}.rgba", name.replace(['*', '/'], ""), i.width()), i.data.as_ref().unwrap()).unwrap();
+                            }
+                        }
+                    }
+                    if let Ok(points) = std::env::var("JMOD_T6_SOLID") {
+                        let clip = asset_world::world_t6::build_clip_collision(&load).unwrap();
+                        println!("  SOLID cmodels {} first {:?}", clip.cmodels.len(), clip.cmodels.get(1));
+                        for at in points.split_whitespace() {
+                            let at: Vec<f32> = at.split(',').map(|x| x.parse().unwrap()).collect();
+                            let map = clipmap_iw4::ClipMapRef { nodes: &clip.nodes, leaves: &clip.leaves, leafbrushes: &clip.leafbrushes, brushes: &clip.brushes };
+                            let m = &clip.mesh;
+                            let mesh = clipmap_iw4::ClipMeshRef {
+                                verts: &m.verts, tri_indices: &m.tri_indices, tri_edge_is_walkable: &m.tri_edge_is_walkable,
+                                tri_surface_flags: &m.tri_surface_flags, tri_content_flags: &m.tri_content_flags,
+                                aabb_trees: &m.aabb_trees, partitions: &m.partitions, borders: &m.borders, aabb_roots: &m.aabb_roots,
+                            };
+                            let at = [at[0], at[1], at[2]];
+                            let end = [at[0], at[1], at[2] - 2000.0];
+                            let ext = clipmap_iw4::TraceExtents::new(at, end, [-15.0, -15.0, 0.0], [15.0, 15.0, 70.0], 0x0281_0011);
+                            let (hit, by) = clipmap_iw4::trace_brush_and_mesh_with_winner(&map, &mesh, &ext, &|_| true);
+                            println!("  SOLID {at:?} {by:?} fraction {} start {} contents {:#x} normal {:?} lands {}", hit.fraction, hit.startsolid, hit.contents, hit.normal, at[2] - 2000.0 * hit.fraction);
+                            for &i in clip.leafbrushes.iter().collect::<std::collections::BTreeSet<_>>() {
+                                let brush = &clip.brushes[usize::from(i)];
+                                let inside = brush.planes.iter().all(|p| {
+                                    let reach = 15.0 * (p[0].abs() + p[1].abs()) + if p[2] < 0.0 { 70.0 * -p[2] } else { 0.0 };
+                                    p[0] * at[0] + p[1] * at[1] + p[2] * at[2] < p[3] + reach
+                                });
+                                if inside && brush.contents & 0x0281_0011 != 0 {
+                                    let bounds: Vec<f32> = brush.planes[..6].iter().map(|p| p[3]).collect();
+                                    let leaves = clip.leaves.iter().filter(|l| clip.leafbrushes[l.first_brush as usize..][..usize::from(l.num_brushes)].contains(&i)).count();
+                                    println!("      brush {i} contents {:#x} -mins/maxs {bounds:?} in {leaves} leaves", brush.contents);
+                                }
+                            }
+                        }
+                    }
+                    if std::env::var_os("JMOD_T6_SPAWNS").is_some() {
+                        for spawn in asset_world::dm_spawn_points_treyarch(asset_world::world_t6::entity_string(&load).unwrap()) {
+                            println!("  SPAWN {} {:?}", spawn.classname, spawn.origin);
+                        }
+                    }
                     for light in asset_world::world_t6::probe_lights(&load, &asset.header) {
                         println!("  light sun={} type={} color={:?} dir={:?}", light.is_sun, light.light_type, light.color, light.direction);
                     }

@@ -481,6 +481,9 @@ pub struct RuntimeMaterialCatalog {
     pub vertex_decls: Vec<(u32, RuntimeVertexDecl)>,
     pub sorted_materials: RuntimeSortedMaterialTable,
 
+    /// The map is BO2's own, so its reflection probes are HDR (rgb / alpha).
+    pub t6_world: bool,
+
     pub iw5_remap: Option<String>,
 
     pub t5_remap: Option<String>,
