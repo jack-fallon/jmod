@@ -351,6 +351,26 @@ fn packed_row_hash(arguments: &[&T6Argument]) -> Option<u32> {
     })
 }
 
+/// BO2's reflecting water marches its reflected ray across the resolved scene
+/// (`rayDistance`) with the world to clip matrix, whose rows the game leaves in
+/// `postFxControlC` to `F`. Left zero, the march divides nought by nought and
+/// the water draws black.
+fn screen_trace_row(name: &str, reflection: &Reflection) -> Option<u32> {
+    let row = match name {
+        "postFxControlC" => 0,
+        "postFxControlD" => 1,
+        "postFxControlE" => 2,
+        "postFxControlF" => 3,
+        _ => return None,
+    };
+    reflection
+        .constant_buffers
+        .iter()
+        .flat_map(|buffer| &buffer.variables)
+        .any(|v| v.name == "rayDistance")
+        .then_some(row)
+}
+
 fn constant_argument(
     stage: Stage,
     destination: u16,
@@ -420,7 +440,17 @@ fn constant_argument(
             literal_argument(stage, destination, Some([0; 4])),
         );
     };
-    match engine_value(name) {
+    let screen_trace = matches!(stage, Stage::Pixel)
+        .then(|| screen_trace_row(name, reflection))
+        .flatten();
+    let (value, first) = match screen_trace {
+        Some(matrix_row) => (
+            EngineValue::Code(iw4_code_const_index("TRANSPOSE_WORLD_VIEW_PROJECTION_MATRIX0")),
+            row.row - matrix_row,
+        ),
+        None => (engine_value(name), first),
+    };
+    match value {
         EngineValue::Material(name_hash) => (
             Tier::Stable,
             match stage {

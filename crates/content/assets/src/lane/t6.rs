@@ -3245,10 +3245,13 @@ mod shader_dump {
                         set.name, pass.pixel_name, pass.vertex_name
                     );
                     for (i, row) in abi.pixel_constants.iter().enumerate() {
-                        let name = pixel
-                            .reflection
-                            .constant_buffers
-                            .get(row.buffer as usize)
+                        // Bindings name their buffer; its place in the list is
+                        // not its slot.
+                        let slot = pixel.reflection.bindings.iter().find(|b| {
+                            format!("{:?}", b.kind) == "ConstantBuffer" && b.bind_point == row.buffer
+                        });
+                        let name = slot
+                            .and_then(|b| pixel.reflection.constant_buffers.iter().find(|c| c.name == b.name))
                             .and_then(|b| {
                                 b.variables.iter().find(|v| {
                                     (v.start_offset..v.start_offset + v.size.max(1))
@@ -3257,6 +3260,27 @@ mod shader_dump {
                             })
                             .map_or("?", |v| v.name.as_str());
                         text += &format!("// ps row {i}: cb{}[{}] {name}\n", row.buffer, row.row);
+                    }
+                    for (i, row) in abi.vertex_constants.iter().enumerate() {
+                        let name = vertex
+                            .reflection
+                            .bindings
+                            .iter()
+                            .find(|b| {
+                                format!("{:?}", b.kind) == "ConstantBuffer"
+                                    && b.bind_point == row.buffer
+                            })
+                            .and_then(|b| {
+                                vertex.reflection.constant_buffers.iter().find(|c| c.name == b.name)
+                            })
+                            .and_then(|b| {
+                                b.variables.iter().find(|v| {
+                                    (v.start_offset..v.start_offset + v.size.max(1))
+                                        .contains(&(row.row * 16))
+                                })
+                            })
+                            .map_or("?", |v| v.name.as_str());
+                        text += &format!("// vs row {i}: cb{}[{}] {name}\n", row.buffer, row.row);
                     }
                     for b in &pixel.reflection.bindings {
                         text += &format!("// {:?} {} = {}\n", b.kind, b.bind_point, b.name);
@@ -3286,6 +3310,7 @@ mod raw_dump {
     /// `JMOD_T6_ZONES=<a.ff,b.ff> JMOD_T6_RAW=<text>`: the raw files whose name
     /// holds the text, printed, and each map's exposure, fog and lights.
     /// `JMOD_T6_AT="x,y x,y"` lists the world surfaces above and below a point.
+    /// `JMOD_T6_SURFACES=<part>` says where the surfaces of such materials are.
     #[test]
     #[ignore = "reads the BO2 zones"]
     fn t6_raw_dump() {
@@ -3398,6 +3423,9 @@ mod raw_dump {
                         let at: Vec<f32> = at.split(',').map(|x| x.parse().unwrap()).collect();
                         surfaces_at(&load, asset, [at[0], at[1]]);
                     }
+                    if let Ok(part) = std::env::var("JMOD_T6_SURFACES") {
+                        surfaces_of(&load, asset, &part);
+                    }
                 }
                 if asset.ty != fastfile_t6::AssetType::RawFile
                     && asset.ty != fastfile_t6::AssetType::Script
@@ -3413,6 +3441,27 @@ mod raw_dump {
                 });
                 println!("== {name}\n{}", String::from_utf8_lossy(bytes.unwrap_or_default()));
             }
+        }
+    }
+
+    fn surfaces_of(load: &fastfile_t6::ZoneLoad, world: &fastfile_t6::LoadedAsset, part: &str) {
+        let view = fastfile_t6::world::WorldView::new(load, world).unwrap();
+        for surface in view.surfaces() {
+            let Some(name) = surface.material().and_then(|m| header_str(load, &m.header, 0)) else {
+                continue;
+            };
+            if !name.contains(part) {
+                continue;
+            }
+            let (mut low, mut high) = ([f32::MAX; 3], [f32::MIN; 3]);
+            for index in surface.local_indices().unwrap().as_chunks::<2>().0 {
+                let p = surface.vertex(u16::from_le_bytes(*index)).unwrap().position();
+                for i in 0..3 {
+                    low[i] = low[i].min(p[i]);
+                    high[i] = high[i].max(p[i]);
+                }
+            }
+            println!("  surface #{} {name} {low:.0?} to {high:.0?}", surface.ordinal());
         }
     }
 
