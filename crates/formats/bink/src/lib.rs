@@ -155,6 +155,11 @@ impl Bink {
         &self.header
     }
 
+    /// Leave the sound undecoded.
+    pub fn mute(&mut self) {
+        self.audio = None;
+    }
+
     pub fn next_frame(&mut self, audio: &mut Vec<f32>) -> Result<bool, Error> {
         let Some(&(offset, size)) = self.index.get(self.next) else {
             return Ok(false);

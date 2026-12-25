@@ -38,6 +38,7 @@ pub mod codol_text;
 pub mod codol_characters;
 pub mod codol_presets;
 pub mod codol_looks;
+pub mod level_stills;
 pub mod cross_camos;
 mod gun_camos;
 pub mod menu_theme_art;

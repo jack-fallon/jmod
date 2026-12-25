@@ -6,6 +6,7 @@ license.workspace = true
 description = "Asset lane orchestration, linking and conversion into engine objects."
 
 [dependencies]
+bink.workspace = true
 faith_move = { path = "../../../faith/faith_move" }
 skate-data = { path = "../../../skate/crates/skate-data" }
 render_material.workspace = true

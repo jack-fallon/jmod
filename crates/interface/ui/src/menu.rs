@@ -576,7 +576,8 @@ fn bump_shell_revision(
             .is_some_and(|value| value.is_changed());
     *last_bridge = bridge;
     *last_browser = browser;
-    if menus.is_changed()
+    if assets::level_stills::stills_arrived()
+        || menus.is_changed()
         || extras.class_phase.is_changed()
         || extras.class_status.is_changed()
         || extras.class_store.is_changed()

@@ -209,16 +209,107 @@ pub fn level_title(key: &str) -> Option<String> {
     Some(format!("{label}: {} - {base_title}", plain(mission.trim_end_matches('_'))))
 }
 
+/// Levels whose game ships no picture, the movie that shows them and how far
+/// into it (in thousandths) to look. A Spec Ops mission's movie is a painted
+/// view of its level, so a campaign level with a mission made on it uses that;
+/// the others open on a briefing.
+const LEVEL_MOVIES: &[(&str, &str, &str, u16)] = &[
+    ("iw3", "ac130", "ac130", 800),
+    ("iw3", "aftermath", "aftermath", 800),
+    ("iw3", "airlift", "airlift", 800),
+    ("iw3", "airplane", "airplane", 400),
+    ("iw3", "ambush", "ambush", 800),
+    ("iw3", "armada", "armada", 500),
+    ("iw3", "blackout", "blackout", 800),
+    ("iw3", "bog_a", "bog_a", 900),
+    ("iw3", "bog_b", "bog_b", 700),
+    ("iw3", "cargoship", "cargoship", 500),
+    ("iw3", "coup", "coup", 200),
+    ("iw3", "hunted", "hunted", 900),
+    ("iw3", "icbm", "icbm", 600),
+    ("iw3", "jeepride", "jeepride", 600),
+    ("iw3", "killhouse", "killhouse", 900),
+    ("iw3", "launchfacility_a", "launchfacility_a", 400),
+    ("iw3", "launchfacility_b", "launchfacility_b", 500),
+    ("iw3", "scoutsniper", "scoutsniper", 700),
+    ("iw3", "sniperescape", "sniperescape", 100),
+    ("iw3", "village_assault", "village_assault", 500),
+    ("iw3", "village_defend", "village_defend", 400),
+    ("iw4", "af_caves", "af_caves", 900),
+    ("iw4", "af_chase", "af_chase", 700),
+    ("iw4", "dcburning", "dcburning", 100),
+    ("iw4", "dcemp", "dcemp", 400),
+    ("iw4", "roadkill", "roadkill", 150),
+    ("iw4", "trainer", "so_killspree_trainer", 100),
+    ("iw4", "cliffhanger", "so_sabotage_cliffhanger", 100),
+    ("iw4", "airport", "so_escape_airport", 100),
+    ("iw4", "favela", "so_killspree_favela", 100),
+    ("iw4", "invasion", "so_chopper_invasion", 100),
+    ("iw4", "arcadia", "so_download_arcadia", 100),
+    ("iw4", "gulag", "so_showers_gulag", 100),
+    ("iw4", "contingency", "so_forest_contingency", 100),
+    ("iw4", "estate", "so_takeover_estate", 100),
+    ("iw4", "boneyard", "so_intel_boneyard", 100),
+    ("iw4", "favela_escape", "so_defuse_favela_escape", 100),
+    ("iw4", "oilrig", "so_takeover_oilrig", 100),
+    ("iw4", "so_ghillies", "so_hidden_so_ghillies", 100),
+    ("iw4", "co_hunted", "so_ac130_co_hunted", 100),
+    ("iw4", "so_bridge", "so_crossing_so_bridge", 100),
+    ("t5", "creek_1", "creek_1", 600),
+    ("t5", "cuba", "cuba", 800),
+    ("t5", "flashpoint", "flashpoint", 700),
+    ("t5", "fullahead", "fullahead", 500),
+    ("t5", "hue_city", "hue_city", 700),
+    ("t5", "int_escape", "int_escape", 400),
+    ("t5", "khe_sanh", "khe_sanh", 600),
+    ("t5", "kowloon", "kowloon", 700),
+    ("t5", "pentagon", "pentagon", 300),
+    ("t5", "pow", "pow", 100),
+    ("t5", "rebirth", "rebirth", 700),
+    ("t5", "river", "river", 800),
+    ("t5", "underwaterbase", "underwaterbase", 300),
+    ("t5", "vorkuta", "vorkuta", 200),
+    ("t5", "wmd", "wmd", 200),
+    ("t5", "wmd_sr71", "wmd_sr71", 400),
+    ("iw5", "castle", "castle", 600),
+    ("iw5", "innocent", "innocent", 750),
+    ("iw5", "paris_ac130", "paris_ac130", 900),
+    ("iw5", "prague_escape", "prague_escape", 550),
+    ("iw5", "hamburg", "so_escape_hamburg", 100),
+    ("iw5", "hijack", "so_milehigh_hijack", 100),
+    ("iw5", "london", "so_timetrial_london", 100),
+    ("iw5", "rescue_2", "so_assault_rescue_2", 100),
+    ("iw5", "berlin", "so_ied_berlin", 100),
+    ("iw5", "dubai", "so_rooftop_dubai_specops", 100),
+    ("iw5", "dubai_specops", "so_rooftop_dubai_specops", 100),
+    ("iw5", "dam_specops", "so_support_dam_specops", 100),
+    ("iw5", "intro", "so_infiltrate_intro", 100),
+    ("iw5", "ny_harbor", "so_zodiac2_ny_harbor", 100),
+    ("iw5", "ny_manhattan", "so_nyse_ny_manhattan", 100),
+    ("iw5", "paris_a", "so_killspree_paris_a", 100),
+    ("iw5", "paris_b", "so_jeep_paris_b", 100),
+    ("iw5", "payback", "so_littlebird_payback", 100),
+    ("iw5", "prague", "so_stealth_prague", 100),
+    ("iw5", "warlord", "so_stealth_warlord", 100),
+    ("iw5", "so_deltacamp", "so_deltacamp", 100),
+];
+
 /// The loading-screen picture a level's own game ships for it, as a UI
-/// material key; a Spec Ops mission shows its level's. Most campaign levels
-/// open with a movie instead and have none.
+/// material key, or a still of the movie it opens with
+/// (`movie:iw4:so_showers_gulag_load:100`).
 pub fn level_picture(key: &str) -> Option<String> {
     if let Some(zone) = key.strip_prefix("codol:") {
         return Some(format!("codol:material/{}", crate::codol::map_picture(zone)));
     }
     level_kind(key)?;
     let (game, stem) = key.split_once(':')?;
+    if let Some((_, _, movie, at)) =
+        LEVEL_MOVIES.iter().find(|(g, level, _, _)| *g == game && *level == stem)
+    {
+        return Some(format!("movie:{game}:{movie}_load:{at}"));
+    }
     let image = match (game, stem) {
+        ("t4", "ber3b") => "mission_screen_ber3b".to_owned(),
         ("t4", "mak") => "loadscreen_sp_makin".to_owned(),
         ("t4", "nazi_zombie_prototype") => "loadscreen_zombie1".to_owned(),
         ("t4", zone) => match zone.strip_prefix("nazi_") {
@@ -228,9 +319,7 @@ pub fn level_picture(key: &str) -> Option<String> {
         ("t5", "zombietron") => "loadscreen_zombie_deadops".to_owned(),
         ("t5", zone) => format!("loadscreen_{}", zone.replace("_cod5_", "_")),
         ("iw4" | "iw5", zone) if known_title(game, zone).is_none() => {
-            let base = base_candidates(zone)
-                .find(|base| base.starts_with("mp_") || known_title(game, base).is_some())?;
-            format!("preview_{base}")
+            return Some(format!("movie:{game}:{zone}_load:100"));
         }
         (_, zone) => format!("loadscreen_{zone}"),
     };
@@ -355,6 +444,22 @@ mod tests {
         assert_eq!(
             level_picture("codol:mp_dome").as_deref(),
             Some("codol:material/loadscreen_mp_dome")
+        );
+    }
+
+    #[test]
+    fn levels_without_a_picture_show_their_movie() {
+        assert_eq!(
+            level_picture("iw4:gulag").as_deref(),
+            Some("movie:iw4:so_showers_gulag_load:100")
+        );
+        assert_eq!(
+            level_picture("iw5:so_rescue_hijack").as_deref(),
+            Some("movie:iw5:so_rescue_hijack_load:100")
+        );
+        assert_eq!(
+            level_picture("t4:ber3b").as_deref(),
+            Some("t4:material/mission_screen_ber3b")
         );
     }
 

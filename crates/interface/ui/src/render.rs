@@ -824,7 +824,7 @@ pub(crate) fn warm_screen_images(
     cache: &mut MenuImageCache,
 ) {
     let source = |stem: &str| {
-        if stem.contains(":material/") {
+        if stem.contains(":material/") || stem.starts_with("movie:") {
             installed_games.or(games)
         } else {
             games
@@ -912,6 +912,24 @@ impl MenuImageCache {
         let Some(games) = games else {
             return;
         };
+        // A level with no picture of its own shows a still of its movie.
+        if stem.starts_with("movie:") {
+            match assets::level_stills::level_still(games, stem) {
+                assets::level_stills::Still::Pending => {}
+                assets::level_stills::Still::Missing(error) => {
+                    diag::info!(Ui, "menu: still `{stem}`: {error}");
+                    self.missing.push(stem.to_owned());
+                }
+                assets::level_stills::Still::Ready { width, height, rgba } => {
+                    self.handles.insert(
+                        stem.to_owned(),
+                        images.add(rgba_ui_image(width, height, rgba.as_ref().clone())),
+                    );
+                    self.sizes.insert(stem.to_owned(), (width, height));
+                }
+            }
+            return;
+        }
 
         let image_name = catalog.material_image(stem).unwrap_or(stem);
         match assets::decode_ui_image(games, image_name) {

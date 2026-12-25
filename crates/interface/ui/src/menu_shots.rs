@@ -43,6 +43,8 @@ pub(crate) struct MenuShotMachine {
     step: usize,
     wait: u32,
     capture_pending: bool,
+    /// The open page waited for movie stills, which it has yet to draw.
+    stills: bool,
     /// When the tour began waiting for the class catalog.
     catalog_wait: Option<std::time::Instant>,
     /// 0: nothing yet, 1: screen opened, 2: picker opened, 3: captured.
@@ -132,14 +134,23 @@ pub(crate) fn run_menu_shots(
     if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "maps") {
         machine.step = 400;
     }
-    const MAP_SHOTS: [(&str, usize, usize); 7] = [
-        ("50-campaign", 7, 0),
-        ("51-campaign-2", 7, 1),
-        ("52-zombies", 8, 0),
-        ("53-spec-ops", 9, 0),
-        ("54-spec-ops-2", 9, 1),
-        ("55-nx1-campaign", 11, 0),
-        ("56-waw", 3, 0),
+    const MAP_SHOTS: [(&str, usize, usize); 16] = [
+        ("5-campaign-1", 7, 0),
+        ("5-campaign-2", 7, 1),
+        ("5-campaign-3", 7, 2),
+        ("5-campaign-4", 7, 3),
+        ("5-campaign-5", 7, 4),
+        ("5-campaign-6", 7, 5),
+        ("5-campaign-7", 7, 6),
+        ("5-campaign-8", 7, 7),
+        ("5-zombies-1", 8, 0),
+        ("5-zombies-2", 8, 1),
+        ("5-spec-ops-1", 9, 0),
+        ("5-spec-ops-2", 9, 1),
+        ("5-spec-ops-3", 9, 2),
+        ("5-spec-ops-4", 9, 3),
+        ("5-nx1-campaign", 11, 0),
+        ("5-waw", 3, 0),
     ];
     // `JMOD_MENU_SHOT_TOUR=ssx`: the main menu, then SSX's maps.
     if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "ssx") {
@@ -162,8 +173,17 @@ pub(crate) fn run_menu_shots(
             machine.capture_pending = true;
         }
         504 => machine.step = 48,
-        step @ 400..=413 => {
+        step @ 400..=431 => {
             let (name, tab, page) = MAP_SHOTS[(step - 400) / 2];
+            if step % 2 == 1 && assets::level_stills::stills_pending() {
+                machine.wait = MENU_SHOT_SETTLE;
+                machine.stills = true;
+                return;
+            }
+            if std::mem::take(&mut machine.stills) {
+                machine.wait = MENU_SHOT_SETTLE * 2;
+                return;
+            }
             if step % 2 == 0 {
                 stack.names = vec!["main".into(), "sandbox_maps".into()];
                 setup.map_tab = Some(tab);
@@ -177,17 +197,17 @@ pub(crate) fn run_menu_shots(
                 machine.capture_pending = true;
             }
         }
-        414 => {
+        432 => {
             stack.names = vec!["main".into(), "sandbox_maps".into()];
             machine.wait = MENU_SHOT_SETTLE;
-            machine.step = 415;
+            machine.step = 433;
         }
-        415 => {
+        433 => {
             capture_menu(&mut commands, dir, "57-sandbox-groups");
             machine.wait = MENU_SHOT_WRITE;
             machine.capture_pending = true;
         }
-        416 => machine.step = 48,
+        434 => machine.step = 48,
         300 => {
             setup.selected_mode = sim::HostGameModeSelection::from_token("gun").unwrap_or(setup.selected_mode);
             setup.selected_map = Some("iw4:mp_rust".into());

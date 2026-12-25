@@ -548,6 +548,7 @@ dependencies = [
  "async-lock",
  "bcdec_rs",
  "bevy",
+ "bink",
  "clipmap_iw4",
  "d3d9_sm3",
  "diag",
