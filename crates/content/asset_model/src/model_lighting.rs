@@ -519,6 +519,50 @@ pub fn neutral_light_grid_sample(grid: &GridView<'_>) -> Result<SampledLighting,
     })
 }
 
+type PackedShell = (
+    [u8; LIGHT_GRID_COLORS_BYTE_COUNT],
+    lighting_iw4::LightGridCompressedColor,
+    [u8; MODEL_LIGHTING_TILE_BYTES],
+);
+
+fn pack_linear_shell(linear: &[[f32; 3]; 56], t6: bool) -> Option<PackedShell> {
+    let tile = linear_light_grid_tile(linear, 0xff, t6);
+    let mut colors = [0u8; LIGHT_GRID_COLORS_BYTE_COUNT];
+    for (out, value) in colors.chunks_exact_mut(3).zip(linear) {
+        out.copy_from_slice(&value.map(|value| linear_light_grid_channel(value, t6)));
+    }
+    let compressed = light_grid_compress_colors(&colors, 0xff)?;
+    Some((colors, compressed, tile))
+}
+
+/// Puts the light BO2 baked for a placed model over the grid's: `colors_index`
+/// is the row its static model names. The grid's nearest points are often under
+/// the floor, where they are black, which blackened anything lying on it.
+pub fn use_t6_model_light(
+    grid: &OwnedLightGrid,
+    colors_index: u16,
+    sample: &mut SmodelLightingSample,
+) -> bool {
+    if grid.color_encoding != LightGridColorEncoding::T6Coefficients {
+        return false;
+    }
+    let Some((colors, compressed, tile)) = grid
+        .view()
+        .colors_row(u32::from(colors_index))
+        .and_then(fastfile_t6::light_grid::decode_coefficients)
+        .and_then(|rows| {
+            let linear = fastfile_t6::light_grid::directional_colors(&rows);
+            pack_linear_shell(&linear, true)
+        })
+    else {
+        return false;
+    };
+    sample.colors = colors;
+    sample.tile_rgba = tile;
+    sample.packed_lighting = [compressed.r, compressed.g, compressed.b, 0xff];
+    true
+}
+
 fn sample_light_grid_at(
     grid: &GridView<'_>,
     pos: [f32; 3],
@@ -687,15 +731,7 @@ fn sample_light_grid_at(
             }
         }
         let t6 = grid.color_encoding == LightGridColorEncoding::T6Coefficients;
-        let tile = linear_light_grid_tile(&linear, 0xff, t6);
-
-        let mut colors = [0u8; LIGHT_GRID_COLORS_BYTE_COUNT];
-        for (out, value) in colors.chunks_exact_mut(3).zip(linear) {
-            out.copy_from_slice(&value.map(|value| linear_light_grid_channel(value, t6)));
-        }
-        let compressed =
-            light_grid_compress_colors(&colors, 0xff).ok_or(BlockedReason::TruncatedZoneData)?;
-        (colors, compressed, tile)
+        pack_linear_shell(&linear, t6).ok_or(BlockedReason::TruncatedZoneData)?
     } else {
         let mut colors = [0u8; LIGHT_GRID_COLORS_BYTE_COUNT];
         match path {

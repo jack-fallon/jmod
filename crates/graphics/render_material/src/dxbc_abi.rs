@@ -207,7 +207,22 @@ pub fn build_dxbc_pass_abi(
             attribute.layout.offset = vd::T6_MODEL_LIGHTING_OFFSET;
             attribute.layout.decl_type = vd::D3dDeclType::UByte4N;
         }
-        vertex_inputs.push(vertex_input(&attribute, element.register, vertex_type));
+        let mut input = vertex_input(&attribute, element.register, vertex_type);
+        if decl.family == crate::vertex_layout::VertexLayoutFamily::T6
+            && vertex_type == vd::PACKED_VERTEX_TYPE
+        {
+            // Baked light shares its word with the bitangent sign
+            // (`asset_model::write_t6_model_lighting`).
+            let a = format!("attribute_{}", attribute.location);
+            if semantic == BAKED_LIGHTING {
+                input.expression = format!(
+                    "vec4<f32>({a}.xyz, clamp((round({a}.w * 255.0) % 128.0 - 1.0) / 125.0, 0.0, 1.0))"
+                );
+            } else if semantic.usage == vd::D3DDECLUSAGE_POSITION {
+                input.expression = format!("vec4<f32>({a}.xyz, sign({a}.w))");
+            }
+        }
+        vertex_inputs.push(input);
         used_attributes.push(attribute);
     }
 
@@ -259,6 +274,9 @@ pub fn build_dxbc_pass_abi(
         .iter()
         .enumerate()
         .filter_map(|(slot, binding)| match binding.source {
+            // The shaders take light tiles in 32nds. BO2's own maps store them
+            // so; every other game's tile is a quarter.
+            source if source == model_lighting && t6_world => None,
             source if source == model_lighting => Some(SampleAdapter {
                 slot,
                 opaque_alpha: false,

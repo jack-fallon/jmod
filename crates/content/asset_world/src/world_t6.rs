@@ -1007,13 +1007,13 @@ pub fn apply_static_model_vertex_lighting(
     world: &LoadedAsset,
     placements: &mut [Option<crate::StaticModelPlacement>],
     meshes: &mut Vec<crate::ModelMesh>,
-) -> Result<(usize, usize, usize), String> {
+) -> Result<(Vec<usize>, usize, usize), String> {
     if placements.is_empty() {
-        return Ok((0, 0, 0));
+        return Ok((Vec::new(), 0, 0));
     }
     let rows = Reader::ptr(&world.header, 876)?;
     let reader = Reader(load);
-    let mut lit_placements = 0;
+    let mut lit_placements = Vec::new();
     let mut lit_lods = 0;
     let mut invalid_lods = 0;
     for (slot, placement) in placements.iter_mut().enumerate() {
@@ -1057,9 +1057,70 @@ pub fn apply_static_model_vertex_lighting(
         }
         placement.mesh = meshes.len();
         meshes.push(mesh);
-        lit_placements += 1;
+        lit_placements.push(slot);
     }
     Ok((lit_placements, lit_lods, invalid_lods))
+}
+
+/// Gives each placed model the light baked for it. Models a script places (the
+/// slots past the world's own) keep the light grid's.
+pub fn apply_static_model_light(
+    load: &ZoneLoad,
+    world: &LoadedAsset,
+    grid: &asset_model::OwnedLightGrid,
+    samples: &mut [asset_model::SmodelLightingSample],
+) -> Result<usize, String> {
+    let count = Reader::word(&world.header, 784)? as usize;
+    if count == 0 {
+        return Ok(0);
+    }
+    let rows = Reader::ptr(&world.header, 876)?;
+    let reader = Reader(load);
+    let mut own = 0;
+    for sample in samples.iter_mut().filter(|sample| sample.authored_slot < count) {
+        let row = rows.at(sample.authored_slot as u32 * 152 + 70);
+        let bytes = reader.bytes(row, 2)?;
+        let index = u16::from_le_bytes([bytes[0], bytes[1]]);
+        own += usize::from(asset_model::use_t6_model_light(grid, index, sample));
+    }
+    Ok(own)
+}
+
+/// Settles the baked light of `slots` (each has its own mesh) with the light
+/// tile sampled where the model stands.
+pub fn settle_static_model_vertex_lighting(
+    grid: &asset_model::OwnedLightGrid,
+    slots: &[usize],
+    placements: &[Option<crate::StaticModelPlacement>],
+    meshes: &mut [crate::ModelMesh],
+    samples: &mut [asset_model::SmodelLightingSample],
+) {
+    let Some(sh) = asset_model::t6_grid_ambient_sh(grid) else {
+        return;
+    };
+    let slots: std::collections::HashSet<_> = slots.iter().copied().collect();
+    for sample in samples {
+        if !slots.contains(&sample.authored_slot) {
+            continue;
+        }
+        let Some(placement) = &placements[sample.authored_slot] else {
+            continue;
+        };
+        let baked = asset_model::T6BakedLight::settle(sh, &mut sample.tile_rgba);
+        for vertex in meshes[placement.mesh]
+            .lod_surfaces
+            .iter_mut()
+            .flatten()
+            .flat_map(|surface| &mut surface.packed_vertices)
+        {
+            let word = u32::from_le_bytes([vertex[24], vertex[25], vertex[26], vertex[27]]);
+            let n = asset_model::unpack_unit_vec(word);
+            let normal = core::array::from_fn(|c| {
+                (0..3).map(|axis| placement.axis[axis][c] * n[axis]).sum::<f32>()
+            });
+            baked.apply(vertex, normal);
+        }
+    }
 }
 
 pub fn static_model_placements(

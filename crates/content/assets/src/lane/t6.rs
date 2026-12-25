@@ -2342,7 +2342,8 @@ impl ZoneLane for T6Lane {
                     &mut static_model_meshes,
                 )?;
             report.push(format!(
-                "T6 static model vertex lighting: placements={vertex_lit} lods={vertex_lit_lods} invalid_lods={invalid_vertex_lit_lods}"
+                "T6 static model vertex lighting: placements={} lods={vertex_lit_lods} invalid_lods={invalid_vertex_lit_lods}",
+                vertex_lit.len()
             ));
             let script_model_count = script_models.len();
             let dedicated_demolition = script_models.iter().any(|model| {
@@ -2589,7 +2590,7 @@ impl ZoneLane for T6Lane {
             let light_grid = asset_world::world_t6::light_grid(&load, world_asset)
                 .map_err(|e| report.push(format!("T6 light grid: {e}")))
                 .ok();
-            let smodel_lighting_samples = match &light_grid {
+            let mut smodel_lighting_samples = match &light_grid {
                 Some(grid) => super::helpers::smodel_lighting_samples(
                     &mut report,
                     grid,
@@ -2602,6 +2603,25 @@ impl ZoneLane for T6Lane {
                 ),
                 None => Vec::new(),
             };
+            if let Some(grid) = &light_grid {
+                let own = asset_world::world_t6::apply_static_model_light(
+                    &load,
+                    world_asset,
+                    grid,
+                    &mut smodel_lighting_samples,
+                )?;
+                report.push(format!(
+                    "T6 static model light: {own} of {} models use their own",
+                    smodel_lighting_samples.len()
+                ));
+                asset_world::world_t6::settle_static_model_vertex_lighting(
+                    grid,
+                    &vertex_lit,
+                    &static_model_instances,
+                    &mut static_model_meshes,
+                    &mut smodel_lighting_samples,
+                );
+            }
             let reflection_probe_images =
                 super::helpers::decode_reflection_probes(&mut report, &draw, &materials);
             // The map's own fog; its art script mostly repeats a template's.
@@ -3097,6 +3117,28 @@ mod raw_dump {
         for zone in std::env::var("JMOD_T6_ZONES").unwrap().split(',') {
             let image = asset_transport::open_t6_zone(zone).unwrap();
             let (load, _) = fastfile_t6::load_zone(schema().unwrap(), &image.bytes, |_, _| true);
+            // Part of a material's name: its technique set, constants and textures.
+            if let Ok(part) = std::env::var("JMOD_T6_MATERIAL") {
+                for m in load.assets.iter().filter(|a| a.ty == fastfile_t6::AssetType::Material) {
+                    let name = header_str(&load, &m.header, 0).unwrap_or("?");
+                    if !name.contains(&part) { continue; }
+                    let Some(set) = m.field(MATERIAL_TECHNIQUE_SET).map(|i| &load.assets[i]) else {
+                        println!("  MATERIAL {name}: no set of its own");
+                        continue;
+                    };
+                    println!("  MATERIAL {name} set {:?} states {:?}", header_str(&load, &set.header, 0), &m.header[MATERIAL_STATE_BITS_ENTRY..MATERIAL_STATE_BITS_ENTRY + 36]);
+                    let rows = |count: usize, table: usize, size: u32| {
+                        let table = decode_ptr(header_u32(&m.header, table).unwrap());
+                        (0..u32::from(m.header[count])).filter_map(|i| load.blocks.bytes(table?.at(i * size), size as usize).ok()).map(<[u8]>::to_vec).collect::<Vec<_>>()
+                    };
+                    for c in rows(MATERIAL_CONSTANT_COUNT, MATERIAL_CONSTANT_TABLE, MATERIAL_CONSTANT_DEF) {
+                        println!("    const {} {:?}", String::from_utf8_lossy(&c[4..16]), c[16..].as_chunks::<4>().0.iter().map(|v| f32::from_le_bytes(*v)).collect::<Vec<_>>());
+                    }
+                    for t in rows(MATERIAL_TEXTURE_COUNT, MATERIAL_TEXTURE_TABLE, MATERIAL_TEXTURE_DEF) {
+                        println!("    tex {:#x} {}..{} semantic {}", u32::from_le_bytes(t[..4].try_into().unwrap()), t[4] as char, t[5] as char, t[7]);
+                    }
+                }
+            }
             for asset in &load.assets {
                 if asset.ty == fastfile_t6::AssetType::GfxWorld {
                     println!("{zone}");
@@ -3109,6 +3151,22 @@ mod raw_dump {
                             println!("  CUBE {name} {}x{} {:?} streamed {}", u16::from_le_bytes([image.header[20], image.header[21]]), u16::from_le_bytes([image.header[22], image.header[23]]), image.image_data.as_ref().map(|d| (d.format, d.level_count, d.flags, d.payload.len())), image.header[IMAGE_STREAMED_PART_COUNT]);
                             if let Ok(i) = decode_map_image(&load, image, &ipaks) {
                                 std::fs::write(format!("{out}/{}_{}.rgba", name.replace(['*', '/'], ""), i.width()), i.data.as_ref().unwrap()).unwrap();
+                            }
+                        }
+                    }
+                    // "x,y,z,r": the models placed within r of a point.
+                    if let Ok(near) = std::env::var("JMOD_T6_MODELS") {
+                        let near: Vec<f32> = near.split(',').map(|x| x.parse().unwrap()).collect();
+                        let mut names = Vec::new();
+                        let placed = asset_world::world_t6::static_model_placements(&load, asset, |slot| {
+                            names.push(load.asset_in(asset, slot).and_then(|m| header_str(&load, &m.header, 0)).unwrap_or("?"));
+                            Some(0)
+                        }).unwrap();
+                        let origins = asset_world::world_t6::static_model_lighting_origins(&load, asset).unwrap();
+                        for (slot, at) in origins {
+                            let Some(p) = &placed[slot] else { continue };
+                            if (0..3).all(|a| (p.origin[a] - near[a]).abs() < near[3]) {
+                                println!("  MODEL {} at {:?} lit from {at:?} light {} probe {}", names[slot], p.origin, p.primary_light_index, p.reflection_probe_index);
                             }
                         }
                     }
