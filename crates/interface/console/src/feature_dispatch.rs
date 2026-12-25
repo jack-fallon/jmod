@@ -1598,6 +1598,7 @@ fn retail_menu_name(name: &str) -> Option<&str> {
         "appearance" | "outfits" | "look" if !diag::edition::is_future_warfare() => Some("appearance"),
         "player" | "profile" | "playercard" => Some("player"),
         "player_cards" | "player_emblems" | "player_prestige" => Some(name),
+        "codol_spec_ops" | "codol_zombies" if diag::edition::is_cod_online() => Some(name),
         "game_mode_select"
         | "game_bot_select"
         | "multiplayer"

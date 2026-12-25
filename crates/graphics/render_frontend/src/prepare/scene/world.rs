@@ -154,6 +154,8 @@ pub struct WorldScene {
     pub runtime_material_catalog: std::sync::Arc<crate::assemble::drawsurf::RuntimeMaterialCatalog>,
 
     pub exact_material_images: Vec<Option<std::sync::Arc<Image>>>,
+    /// Each camo's average colour, by its picture's place.
+    pub camo_flats: std::collections::HashMap<usize, Image>,
     pub common_profile_id: u64,
     pub products_id: u64,
     pub exact_material_common: Vec<bool>,
@@ -679,6 +681,7 @@ impl WorldScene {
                 crate::assemble::drawsurf::RuntimeMaterialCatalog::default(),
             ),
             exact_material_images: Vec::new(),
+            camo_flats: Default::default(),
             common_profile_id: 0,
             products_id: 0,
             exact_material_common: Vec::new(),
@@ -777,6 +780,7 @@ impl WorldScene {
                 crate::assemble::drawsurf::RuntimeMaterialCatalog::default(),
             ),
             exact_material_images: Vec::new(),
+            camo_flats: Default::default(),
             common_profile_id: 0,
             products_id: 0,
             exact_material_common: Vec::new(),
@@ -1035,7 +1039,12 @@ impl WorldScene {
                     .get(cell)
                     .map(|v| v.as_slice())
                     .unwrap_or(&[]);
-                lighting_iw4::nearest_reflection_probe_in_cell_list(origins, list, origin)
+                // BO2 lists no probes for some cells; probe 0 there is black.
+                if list.is_empty() {
+                    lighting_iw4::nearest_reflection_probe_skip_0(origins, origin)
+                } else {
+                    lighting_iw4::nearest_reflection_probe_in_cell_list(origins, list, origin)
+                }
             }
         }
     }
@@ -1115,6 +1124,11 @@ pub fn world_scene_from_draw(
         &global_materials,
         &world_materials,
     );
+    // CoD Online: where a look put on during the match finds its materials.
+    assets::codol_looks::note_installed(
+        runtime_material_catalog.generation_id.0,
+        &global_materials,
+    );
     let asset_ref = assets::AssetRefDumpCensus::from_catalog(&global_materials);
 
     let exact_material_images = global_materials
@@ -1170,6 +1184,7 @@ pub fn world_scene_from_draw(
         let slots: BTreeSet<usize> = global_materials
             .materials
             .iter()
+            .filter(|material| !material.deferred)
             .flat_map(|material| material.textures.iter())
             .filter_map(|texture| texture.image)
             .collect();
@@ -1213,6 +1228,7 @@ pub fn world_scene_from_draw(
         let mut bound: BTreeSet<usize> = global_materials
             .materials
             .iter()
+            .filter(|material| !material.deferred)
             .flat_map(|material| material.textures.iter())
             .filter_map(|texture| texture.image)
             .collect();

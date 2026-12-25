@@ -162,9 +162,9 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
     s.push(XFILE_BLOCK_VIRTUAL)?;
     let mut found = Streamed {
         weap_def: Some(p.at(DEF)),
-        gun_xmodel_name: None,
+        gun_xmodel_names: [None; 16],
         hand_xmodel_name: None,
-        world_model_name: None,
+        world_model_names: [None; 16],
         projectile_model_name: None,
         rocket_model_name: None,
         sound_names: WeaponSoundNames::default(),
@@ -176,6 +176,7 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
         alternate_weapon_name: None,
         kill_icon_name: None,
         dpad_icon_name: None,
+        inline_reticle_names: [None; 3],
     };
     found.sound_names.notetrack_sound_keys = Some(p.at(NOTETRACKS));
     found.sound_names.notetrack_sound_values = Some(p.at(NOTETRACKS + NOTETRACK_LIST));
@@ -202,8 +203,8 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
             Field::Asset(AssetType::XModel) => {
                 let model = follow_xmodel_ptr(s, links, slot)?;
                 match place {
-                    Place::Gun => found.gun_xmodel_name = model,
-                    Place::World => found.world_model_name = model,
+                    Place::Gun => found.gun_xmodel_names[0] = model,
+                    Place::World => found.world_model_names[0] = model,
                     Place::Def(0x08) => found.hand_xmodel_name = model,
                     Place::Def(0x420) => found.projectile_model_name = model,
                     _ => {}
@@ -215,6 +216,10 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
                 match place {
                     Place::Complete(0x48) => found.kill_icon_name = icon(),
                     Place::Complete(0x4c) => found.dpad_icon_name = icon(),
+                    // The first weapon to use a crosshair carries it.
+                    Place::Def(0x120) if fresh => found.inline_reticle_names[0] = icon(),
+                    Place::Def(0x124) if fresh => found.inline_reticle_names[1] = icon(),
+                    Place::Def(0x308) if fresh => found.inline_reticle_names[2] = icon(),
                     _ => {}
                 }
             }
@@ -439,13 +444,26 @@ pub enum CodolWeaponField {
     /// An offset in MW2's WeaponDef.
     Def(usize),
     /// An animation: list 0 (the gun), 1 (right hand) or 2 (left hand), and
-    /// MW2's slot in it.
+    /// MW2's slot in it. The two after MW2's last are the quick reloads
+    /// (`weap_anim_extra`).
     Anim { list: usize, slot: usize },
 }
 
 /// MW2's place of CoD Online weapon field `field`, or `None` for one MW2
 /// has no place for.
 pub fn codol_weapon_field(field: usize) -> Option<CodolWeaponField> {
+    // The quick reloads (a full magazine, an empty one), which take the
+    // slots jmod adds after MW2's.
+    if (ANIM_SETS..CODOL_NOTETRACKS).contains(&field) {
+        let list = (field - ANIM_SETS) / ANIM_SET;
+        match (field - ANIM_SETS) % ANIM_SET / 4 {
+            9 => return Some(CodolWeaponField::Anim { list, slot: sz::WEAPON_ANIM_COUNT }),
+            11 => {
+                return Some(CodolWeaponField::Anim { list, slot: sz::WEAPON_ANIM_COUNT + 1 });
+            }
+            _ => {}
+        }
+    }
     match place(field)? {
         Place::Complete(off) => Some(CodolWeaponField::Complete(off)),
         Place::Def(off) => Some(CodolWeaponField::Def(off)),

@@ -734,6 +734,7 @@ pub fn install_prepared_fpv_plan(
     plan: &mut FpvDrawPlan,
     geometry: &crate::anim::fpv_rig::PreparedFpvGeometry,
     lighting_handle: u32,
+    camo: Option<&crate::anim::fpv_prepared::FpvCamo>,
 ) {
     geometry.write_indices(&mut plan.indices);
     plan.surface_ranges.clear();
@@ -741,6 +742,13 @@ pub fn install_prepared_fpv_plan(
         .extend_from_slice(&geometry.surface_ranges);
     plan.materials.clear();
     plan.materials.extend_from_slice(&geometry.materials);
+    if let Some(camo) = camo {
+        for (material, authored) in plan.materials.iter_mut().zip(&geometry.authored) {
+            if let Some(worn) = camo.get(authored) {
+                material.clone_from(worn);
+            }
+        }
+    }
     plan.draws.clear();
     plan.draws.extend_from_slice(&geometry.draws);
     plan.decoded_n = geometry.dest_n;

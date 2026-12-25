@@ -41,6 +41,11 @@ pub struct ClassRow {
     pub killstreaks: [String; 3],
     pub attachments: [Vec<String>; 2],
     pub perks: [String; 3],
+    pub wildcard: String,
+    /// The second perk a Greed wildcard gives.
+    pub extra_perk: String,
+    /// What the primary and the secondary wear.
+    pub camos: [String; 2],
     pub deathstreak: String,
 }
 
@@ -195,32 +200,7 @@ fn append_lock_reason(reason: &mut Option<String>, item: String) {
 }
 
 pub fn perk_catalog_id(reference: &str) -> Option<u32> {
-    const PERKS: &[&str] = &[
-        "specialty_bulletdamage",
-        "specialty_fastreload",
-        "specialty_coldblooded",
-        "specialty_lightweight",
-        "specialty_scavenger",
-        "specialty_hardline",
-        "specialty_heartbreaker",
-        "specialty_marathon",
-        "specialty_explosivedamage",
-        "specialty_extendedmelee",
-        "specialty_bulletaccuracy",
-        "specialty_bling",
-        "specialty_onemanarmy",
-        "specialty_localjammer",
-        "specialty_detectexplosive",
-        "specialty_pistoldeath",
-        "specialty_longersprint",
-        "specialty_blindeye",
-        "specialty_paint",
-        "specialty_quickdraw",
-        "specialty_flakjacket",
-        "specialty_quieter",
-        "specialty_fastadsmove",
-    ];
-    PERKS
+    sim::CLASS_CATALOG_REFERENCES
         .iter()
         .position(|perk| perk.eq_ignore_ascii_case(reference))
         .map(|index| index as u32 + 1)
@@ -299,6 +279,9 @@ pub fn perk_runtime_contract(catalog_id: u32) -> Option<PerkRuntimeContract> {
         22 => Some(PerkRuntimeContract::PortExact {
             rust_owner: "audio::footstep_aliases",
         }),
+        24..=32 => Some(PerkRuntimeContract::PortExact {
+            rust_owner: "sim::perk_bits_from_class_catalog (CoD Online)",
+        }),
         _ => None,
     }
 }
@@ -347,12 +330,19 @@ pub fn project_class(
     combat: &[sim::WeaponCombatFacts],
     equipment: &[sim::EquipmentRuntimeFacts],
 ) -> AuthoritativeClassProjection {
-    let rules = assets::LoadoutRules::for_class(&row.perks[0]);
+    let rules_for = |slot: usize| {
+        assets::LoadoutRules::for_gun(
+            row.perks.iter().chain([&row.extra_perk]).map(String::as_str),
+            &row.wildcard,
+            slot == 1,
+        )
+    };
     let mut lock_reason = None;
     let no_attachments = Vec::new();
     let mut ids = [0u32; 4];
     for (slot, id) in ids.iter_mut().enumerate() {
         let attachments = row.attachments.get(slot).unwrap_or(&no_attachments);
+        let rules = rules_for(slot);
         match resolve_class_weapon(weapons, &row.weapons[slot], attachments, rules) {
             Ok(resolved) => *id = resolved,
             Err(reason) if is_missing_dependency(&reason) => {
@@ -374,8 +364,15 @@ pub fn project_class(
         row.weapons[3].as_str(),
     ];
     let mut def = sim::ClassDef::primary_secondary(sim::ClassId(class_id), 1, ids[0], ids[1]);
+    def.camos =
+        std::array::from_fn(|gun| assets::camo_number(&row.camos[gun]));
     def.lethal = ids[2];
     def.tactical = ids[3];
+    def.extra_offhand = match row.wildcard.as_str() {
+        "wildcard_danger_close" => sim::ExtraOffhand::Lethal,
+        "wildcard_tactician" => sim::ExtraOffhand::Tactical,
+        _ => sim::ExtraOffhand::None,
+    };
     for (slot, name) in def.streaks.iter_mut().zip(&row.killstreaks) {
         if name.is_empty() || name == "none" {
             continue;
@@ -389,7 +386,7 @@ pub fn project_class(
         }
     }
     if !row.equipment.is_empty() {
-        match resolve_class_weapon(weapons, &row.equipment, &no_attachments, rules) {
+        match resolve_class_weapon(weapons, &row.equipment, &no_attachments, rules_for(2)) {
             Ok(id)
                 if equipment
                     .get(id as usize)
@@ -416,6 +413,7 @@ pub fn project_class(
         row.perks[0].as_str(),
         row.perks[1].as_str(),
         row.perks[2].as_str(),
+        row.extra_perk.as_str(),
     ];
     // jmod has no deathstreaks: only Future Warfare's NX1 classes keep one.
     let deathstreak = if diag::edition::is_future_warfare() {
@@ -1351,7 +1349,7 @@ fn preflight_match_install(
     let bodies = assets::PreparedBodies(prepared.bodies);
     let projectile_meshes = assets::PreparedProjectileMeshes(prepared.projectile_meshes);
     let xmodel_walk = std::mem::take(&mut prepared.xmodel_walk);
-    let xanims = PreparedXAnims(prepared.xanims);
+    let xanims = PreparedXAnims(std::sync::Arc::new(prepared.xanims));
     let death = PreparedDestructibleDeath(std::mem::take(&mut prepared.destructible_death));
     log_destructible_death_assets(&death);
     let player_anim_sources = prepared.player_anim_sources;
@@ -1383,7 +1381,10 @@ fn preflight_match_install(
             &faction_zone,
         );
     }
-    let strings = std::mem::take(&mut prepared.strings);
+    let mut strings = std::mem::take(&mut prepared.strings);
+    if diag::edition::is_cod_online() {
+        prepared_map.facts.team_settings = assets::codol_characters::team_settings(&mut strings);
+    }
     let kind = match match_kind(zone, mode_selection) {
         Ok(kind) => kind,
         Err(gap) => {
@@ -2535,6 +2536,9 @@ pub(crate) fn bootstrap_class_rows(host: Option<&HostClassLoadouts>) -> Vec<Clas
             equipment: slot.equipment.clone(),
             killstreaks: slot.killstreaks.clone(),
             perks: slot.perks.clone(),
+            wildcard: slot.wildcard.clone(),
+            extra_perk: slot.extra_perk.clone(),
+            camos: slot.camos.clone(),
             deathstreak: slot.deathstreak.clone(),
         })
         .collect()

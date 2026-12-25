@@ -171,7 +171,16 @@ const T6_FOG_NAMES: [&str; 6] = [
 ];
 pub use render_material::CODE_T6_REFLECTION_SH;
 
+/// The values BO2 sets for each gun's camo, which jmod keeps in that gun's
+/// camo material instead; zero draws the gun plain.
+/// `weaponParam2`: where a pattern sits (x, y), its scale and its strength.
+pub const T6_CAMO_PATTERN_HASH: u32 = 0x7765_7032;
+/// `weaponParam6` and `7`: how a whole-material camo tiles, and how much of
+/// the gun's own shine and bumps it keeps.
+pub const T6_CAMO_MATERIAL_HASHES: [u32; 2] = [0x7765_7036, 0x7765_7037];
+
 enum EngineValue {
+    Material(u32),
     Code(Option<u16>),
     Literal([f32; 4]),
 }
@@ -239,6 +248,9 @@ fn engine_value(name: &str) -> EngineValue {
         "heroLightingG" => Literal([0.0, 1.0, 0.0, 0.0]),
         "heroLightingB" => Literal([0.0, 0.0, 1.0, 0.0]),
         "weaponParam0" => Literal([0.0, 0.0, 0.0, 1.0]),
+        "weaponParam2" => EngineValue::Material(T6_CAMO_PATTERN_HASH),
+        "weaponParam6" => EngineValue::Material(T6_CAMO_MATERIAL_HASHES[0]),
+        "weaponParam7" => EngineValue::Material(T6_CAMO_MATERIAL_HASHES[1]),
         "gridLightingCoordsAndVis" => Code(Some(render_material::CODE_T6_GRID_COORDS_AND_VIS)),
         "lightingLookupScale" => code("LIGHTING_LOOKUP_SCALE"),
         "reflectionLightingSH0" => Code(Some(CODE_T6_REFLECTION_SH[0])),
@@ -316,6 +328,13 @@ fn material_arguments_in_row(
         .collect()
 }
 
+/// How far an argument reaches: a value that starts a row owns all of it,
+/// one packed further in only its own bytes.
+fn covered_bytes(argument: &T6Argument) -> u32 {
+    let size = u32::from(argument.size);
+    if argument.offset % 16 == 0 { size.max(16) } else { size }
+}
+
 fn packed_row_hash(arguments: &[&T6Argument]) -> Option<u32> {
     const FNV_OFFSET: u32 = 0x811c_9dc5;
     const FNV_PRIME: u32 = 0x0100_0193;
@@ -368,7 +387,7 @@ fn constant_argument(
         [material_kind, literal_kind, code_kind].contains(&a.kind)
             && u32::from(a.buffer) == row.buffer
             && u32::from(a.offset) / 16 <= row.row
-            && row.row * 16 < u32::from(a.offset) + u32::from(a.size).max(16)
+            && row.row * 16 < u32::from(a.offset) + covered_bytes(a)
     });
     match covering {
         Some(a) if a.kind == material_kind => {
@@ -402,6 +421,19 @@ fn constant_argument(
         );
     };
     match engine_value(name) {
+        EngineValue::Material(name_hash) => (
+            Tier::Stable,
+            match stage {
+                Stage::Vertex => OwnedShaderArgument::MaterialVertexConstant {
+                    destination,
+                    name_hash,
+                },
+                Stage::Pixel => OwnedShaderArgument::MaterialPixelConstant {
+                    destination,
+                    name_hash,
+                },
+            },
+        ),
         EngineValue::Literal(value) => (
             Tier::Stable,
             literal_argument(stage, destination, Some(value.map(f32::to_bits))),
@@ -932,6 +964,15 @@ impl MaterialCatalog {
                 }
             }
         }
+        constants.extend(
+            [T6_CAMO_PATTERN_HASH].into_iter().chain(T6_CAMO_MATERIAL_HASHES).map(|name_hash| {
+                crate::MaterialConstant {
+                    name_hash,
+                    name: *b"weaponParam\0",
+                    literal: [0.0; 4],
+                }
+            }),
+        );
         let mut material = self.materials.get(donor)?.clone();
         material.name = AssetRef::Real(name.to_owned());
         material.namespace = crate::AssetNamespace::T6;
@@ -1028,4 +1069,25 @@ fn pixel_reads_znear(pixel: &Shader) -> Result<bool, String> {
         .map_err(|e| e.to_string())?
         .into_iter()
         .any(|row| variable_at(&pixel.reflection, row).is_some_and(|(name, _)| name == "zNear")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_value_packed_into_a_row_does_not_reach_the_next() {
+        let packed = |offset, size| T6Argument {
+            kind: argument_type::MATERIAL_PIXEL_CONST,
+            offset,
+            size,
+            buffer: 2,
+            def: 0,
+            literal: None,
+        };
+        // Diamond's sparkle wash ends row 7; its tint is row 8.
+        assert_eq!(covered_bytes(&packed(120, 4)), 4);
+        assert_eq!(covered_bytes(&packed(128, 4)), 16);
+        assert_eq!(covered_bytes(&packed(0, 64)), 64);
+    }
 }

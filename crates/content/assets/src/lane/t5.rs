@@ -797,6 +797,9 @@ impl ZoneLane for T5Lane {
 
         let mut materials = sink.materials;
 
+        if !diag::edition::is_cod_online() && !diag::edition::is_future_warfare() {
+            crate::gun_camos::want_bo1_camo_images(&mut materials);
+        }
         let mut pending_images = None;
         if decode_color_maps {
             let stage = progress.begin_scoped(StageId::Images, "common_mp", None);

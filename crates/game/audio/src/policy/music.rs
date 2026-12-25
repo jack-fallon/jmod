@@ -136,6 +136,11 @@ fn bind_faction_prefixes(
     host.bound_zone = Some(identity.zone.clone());
     host.allies_prefix = None;
     host.axis_prefix = None;
+    if let Some((allies, axis)) = codol_prefixes() {
+        host.allies_prefix = Some(allies);
+        host.axis_prefix = Some(axis);
+        return;
+    }
     let allies = table.lookup_col(&host.faction_allies, gamemode_iw4::FACTION_VOICE_PREFIX_COL);
     let axis = table.lookup_col(&host.faction_axis, gamemode_iw4::FACTION_VOICE_PREFIX_COL);
     if !allies.is_empty() {
@@ -759,11 +764,32 @@ fn compose_alias(allies: Option<&str>, axis: Option<&str>, alias: &Alias) -> Opt
     }
 }
 
+/// CoD Online always has the same two sides, whatever the map: their voice
+/// prefixes. `None` in the other editions.
+fn codol_prefixes() -> Option<(String, String)> {
+    diag::edition::is_cod_online().then(|| {
+        let side = |axis| sound_iw4::codol_voice_prefix(axis).to_owned();
+        (side(false), side(true))
+    })
+}
+
+/// The announcer's line in this edition; `None` where he has none.
+fn announcer_line(line: &'static str) -> Option<&'static str> {
+    if diag::edition::is_cod_online() {
+        sound_iw4::codol_announcer_line(line)
+    } else {
+        Some(line)
+    }
+}
+
 pub(crate) fn voice_prefixes_for_zone(
     catalog: Option<&assets::MenuCatalog>,
     bank: Option<&crate::SoundBank>,
     identity: &frame::LaunchIdentity,
 ) -> (Option<String>, Option<String>) {
+    if let Some((allies, axis)) = codol_prefixes() {
+        return (Some(allies), Some(axis));
+    }
     let Some(catalog) = catalog else {
         return (None, None);
     };
@@ -838,7 +864,10 @@ pub(crate) fn match_script_alias_names(
                 "captureflag",
                 "headquarters",
                 TDM_DIALOG_LINE,
-            ] {
+            ]
+            .into_iter()
+            .filter_map(announcer_line)
+            {
                 push(format!("{prefix}{VOICE_INFIX}{line}"));
             }
         }
@@ -851,6 +880,9 @@ pub(crate) fn match_script_alias_names(
                 }
             }
             Recipe::Dialog { line, .. } if announcer => {
+                let Some(line) = announcer_line(line) else {
+                    continue;
+                };
                 for prefix in [allies_prefix, axis_prefix].into_iter().flatten() {
                     push(format!("{prefix}{VOICE_INFIX}{line}"));
                 }
@@ -858,12 +890,9 @@ pub(crate) fn match_script_alias_names(
             Recipe::Dialog { .. } | Recipe::Voice { .. } | Recipe::SuspenseInit => {}
         }
     }
-    if announcer {
+    if announcer && let Some(line) = announcer_line(gamemode_iw4::GAMETYPE_DIALOG_LINE) {
         for prefix in [allies_prefix, axis_prefix].into_iter().flatten() {
-            push(format!(
-                "{prefix}{VOICE_INFIX}{}",
-                gamemode_iw4::GAMETYPE_DIALOG_LINE
-            ));
+            push(format!("{prefix}{VOICE_INFIX}{line}"));
         }
     }
     names
@@ -880,6 +909,19 @@ pub(crate) fn match_voice_alias_names(
             names.push(name);
         }
     };
+    if diag::edition::is_cod_online() {
+        for prefix in [allies_prefix, axis_prefix].into_iter().flatten() {
+            for voice in sound_iw4::CODOL_MEN.iter().chain(&sound_iw4::CODOL_WOMEN) {
+                for stem in sound_iw4::BATTLECHATTER_STEMS
+                    .iter()
+                    .chain([&sound_iw4::CODOL_STEM_DEATH])
+                {
+                    push(format!("{prefix}{voice}{stem}"));
+                }
+            }
+        }
+        return names;
+    }
     for prefix in [allies_prefix, axis_prefix].into_iter().flatten() {
         for stem in sound_iw4::BATTLECHATTER_STEMS {
             push(format!("{prefix}{}{stem}", sound_iw4::BATTLECHATTER_INFIX));
@@ -913,8 +955,16 @@ fn queue_local(
         // Future Warfare has no announcer: MW2's leader dialog (`<team>1mc_*`)
         // stays silent there.
         Alias::Voice { .. } if diag::edition::is_future_warfare() => {}
+        Alias::Voice { line, .. } if announcer_line(line).is_none() => {}
         Alias::TeamMusic { .. } | Alias::Voice { .. } => {
-            let Some(name) = compose_alias(allies_prefix, axis_prefix, alias) else {
+            let alias = match *alias {
+                Alias::Voice { team, line } => Alias::Voice {
+                    team,
+                    line: announcer_line(line).unwrap_or(line),
+                },
+                alias => alias,
+            };
+            let Some(name) = compose_alias(allies_prefix, axis_prefix, &alias) else {
                 diag::warn!(
                     Audio,
                     "audio: team music or voice prefix is unavailable (typed gap)"

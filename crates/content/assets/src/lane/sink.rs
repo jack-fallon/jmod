@@ -1267,7 +1267,8 @@ impl AssetSink for CommonWalkSink {
 impl CommonWalkSink {
     /// Reads the surfaces a CoD Online gun model's LODs name from the
     /// install's model packs into `shared_surfaces`. True when the model
-    /// is a CoD Online view or world gun, so its capture should look there.
+    /// is a CoD Online view or world gun or a projectile, so its capture
+    /// should look there.
     fn stream_codol_surfaces(&mut self, stream: &ZoneStream<'_>) -> bool {
         let Some(files) = self.codol_models.as_ref().filter(|_| stream.is_codol()) else {
             return false;
@@ -1281,7 +1282,8 @@ impl CommonWalkSink {
         if !matches!(
             asset_model::model_kind(name),
             Some(asset_model::ModelKind::Fpv | asset_model::ModelKind::WorldWeapon)
-        ) {
+        ) && !name.trim_start_matches(',').starts_with("projectile_")
+        {
             return false;
         }
         for lod in 0..4 {
@@ -1359,7 +1361,7 @@ impl AssetLinkSink for CommonWalkSink {
             self.world_weapons
                 .capture_with_shared(stream, &self.materials, shared);
             self.projectile_meshes
-                .capture_unclassified(stream, &self.materials);
+                .capture_unclassified(stream, &self.materials, shared);
             self.models.capture(stream);
             self.fx_models.capture(stream, &self.materials);
         }

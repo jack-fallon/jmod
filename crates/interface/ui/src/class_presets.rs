@@ -176,15 +176,9 @@ const CODOL_DEFAULTS: [ClassPreset; 5] = [
         equipment: "iw4:weapon/claymore_mp",
 
         perks: &[
-            PerkPreset {
-                reference: "specialty_fastreload",
-            },
-            PerkPreset {
-                reference: "specialty_bulletdamage",
-            },
-            PerkPreset {
-                reference: "specialty_bulletaccuracy",
-            },
+            perk("specialty_flakjacket"),
+            perk("specialty_scavenger"),
+            perk("specialty_marathon"),
         ],
         deathstreak: "specialty_copycat",
     },
@@ -199,15 +193,9 @@ const CODOL_DEFAULTS: [ClassPreset; 5] = [
         equipment: "iw4:weapon/claymore_mp",
 
         perks: &[
-            PerkPreset {
-                reference: "specialty_marathon",
-            },
-            PerkPreset {
-                reference: "specialty_lightweight",
-            },
-            PerkPreset {
-                reference: "specialty_heartbreaker",
-            },
+            perk("specialty_lightweight"),
+            perk("specialty_fasthands"),
+            perk("specialty_heartbreaker"),
         ],
         deathstreak: "specialty_finalstand",
     },
@@ -222,12 +210,9 @@ const CODOL_DEFAULTS: [ClassPreset; 5] = [
         equipment: "iw4:weapon/c4_mp",
 
         perks: &[
-            PerkPreset {
-                reference: "specialty_scavenger",
-            },
-            PerkPreset {
-                reference: "specialty_explosivedamage",
-            },
+            perk("specialty_flakjacket"),
+            perk("specialty_scavenger"),
+            perk("specialty_tacticalmask"),
         ],
         deathstreak: "specialty_combathigh",
     },
@@ -243,15 +228,9 @@ const CODOL_DEFAULTS: [ClassPreset; 5] = [
         equipment: "iw4:weapon/claymore_mp",
 
         perks: &[
-            PerkPreset {
-                reference: "specialty_bling",
-            },
-            PerkPreset {
-                reference: "specialty_coldblooded",
-            },
-            PerkPreset {
-                reference: "specialty_localjammer",
-            },
+            perk("specialty_ghost"),
+            perk("specialty_codol_coldblooded"),
+            perk("specialty_awareness"),
         ],
         deathstreak: "specialty_copycat",
     },
@@ -266,12 +245,9 @@ const CODOL_DEFAULTS: [ClassPreset; 5] = [
         equipment: "iw4:weapon/claymore_mp",
 
         perks: &[
-            PerkPreset {
-                reference: "specialty_scavenger",
-            },
-            PerkPreset {
-                reference: "specialty_bulletdamage",
-            },
+            perk("specialty_hardline"),
+            perk("specialty_toughness"),
+            perk("specialty_dexterity"),
         ],
         deathstreak: "specialty_copycat",
     },

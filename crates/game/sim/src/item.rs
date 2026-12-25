@@ -42,6 +42,8 @@ pub struct DroppedItem {
     pub clip_l: i32,
     pub stock: i32,
     pub scavenger: bool,
+    /// What the gun wore when it was dropped.
+    pub camo: u8,
 }
 
 pub fn g_random(seed: &mut u32) -> f32 {
@@ -325,6 +327,10 @@ fn push_dropped_item(
         .expect("G_Spawn exhausted dynamic entity slots for dropped item")
         .number();
     let state = init_item_state(entnum, weapon, pos, apos, owner);
+    let camo = u32::try_from(owner)
+        .ok()
+        .and_then(|owner| world.client_meta(ClientId(owner)))
+        .map_or(0, |meta| meta.camo_of(weapon));
     world.push_dropped_item(DroppedItem {
         state,
         origin,
@@ -333,6 +339,7 @@ fn push_dropped_item(
         clip_l,
         stock,
         scavenger,
+        camo,
     });
     entnum
 }
@@ -641,6 +648,11 @@ fn grab_number(world: &mut FrameWorld, walker: ClientId, number: i32) {
             .retain(|id| next.weapons.contains(&(*id as i32)));
         meta.set_ammo(weapon, clip, stock);
         meta.mirror_held_ammo(next.weapon);
+        if !already_has {
+            meta.set_camo(weapon, item.camo);
+        }
+        meta.weapon_camos
+            .retain(|(id, _)| next.weapons.contains(&(*id as i32)));
     }
     let picked_offhand = world
         .equipment_facts_for(weapon)

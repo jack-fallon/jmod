@@ -67,7 +67,39 @@ pub struct T6Content {
     pub hands: Option<String>,
     pub techsets: BTreeMap<String, asset_material::t6_techset::T6TechniqueSet>,
     pub melee: Option<asset_game::T6Melee>,
+    pub camos: T6Camos,
     pub report: Vec<String>,
+}
+
+/// How the captured guns and attachments wear their camos.
+#[derive(Default)]
+pub struct T6Camos {
+    /// The camo asset each gun material follows.
+    pub asset_of: BTreeMap<String, String>,
+    pub assets: BTreeMap<String, T6GunCamos>,
+    pub images: BTreeMap<String, Arc<Image>>,
+    /// The materials gold, diamond and their like put on a gun.
+    pub materials: BTreeMap<String, T6NativeMaterial>,
+}
+
+#[derive(Default)]
+pub struct T6GunCamos {
+    pub patterns: Vec<Option<T6CamoPattern>>,
+    /// For each such camo, what each of the gun's materials becomes.
+    pub swaps: Vec<BTreeMap<String, T6CamoSwap>>,
+}
+
+pub struct T6CamoPattern {
+    pub solid: String,
+    pub pattern: String,
+    pub offset: [f32; 2],
+    pub scale: f32,
+}
+
+pub struct T6CamoSwap {
+    pub worn: String,
+    pub replace: u16,
+    pub constants: [f32; 8],
 }
 
 impl T6Content {
@@ -83,6 +115,18 @@ impl T6Content {
         }
         for (name, techset) in other.techsets {
             self.techsets.entry(name).or_insert(techset);
+        }
+        for (name, camo) in other.camos.asset_of {
+            self.camos.asset_of.entry(name).or_insert(camo);
+        }
+        for (name, camos) in other.camos.assets {
+            self.camos.assets.entry(name).or_insert(camos);
+        }
+        for (name, image) in other.camos.images {
+            self.camos.images.entry(name).or_insert(image);
+        }
+        for (name, material) in other.camos.materials {
+            self.camos.materials.entry(name).or_insert(material);
         }
         self.sound_names.extend(other.sound_names);
         self.note_sounds.extend(other.note_sounds);
@@ -254,8 +298,15 @@ fn capture_sounds(
     content.report.extend(report);
 }
 
-fn patch_zone(common: &Path, report: &mut Vec<String>) -> Option<fastfile_t6::ZoneLoad> {
-    let path = common.with_file_name("patch_mp.ff");
+/// The zone with the later camo packs in it. BO2 loads it over its patch.
+const CAMO_PACK_ZONE: &str = "common_patch_mp.ff";
+
+fn patch_zone(
+    common: &Path,
+    name: &str,
+    report: &mut Vec<String>,
+) -> Option<fastfile_t6::ZoneLoad> {
+    let path = common.with_file_name(name);
     let image = match asset_transport::open_t6_zone(&path) {
         Ok(image) => image,
         Err(error) => {
@@ -1103,6 +1154,7 @@ fn attachment_rest(offset: [f32; 3], angles: [f32; 3]) -> (bevy::math::Quat, bev
 fn capture_content(
     load: &fastfile_t6::ZoneLoad,
     others: &[fastfile_t6::ZoneLoad],
+    camo_packs: Option<&fastfile_t6::ZoneLoad>,
     ipaks: &[asset_transport::IPak],
 ) -> T6Content {
     use fastfile_t6::weapon::{WeaponView, def};
@@ -1122,6 +1174,7 @@ fn capture_content(
     let mut wanted: BTreeMap<String, (bool, bool, &'static str)> = BTreeMap::new();
     let mut placements: BTreeMap<String, ([f32; 3], [f32; 3])> = BTreeMap::new();
     let mut copies: BTreeMap<String, (String, Option<String>)> = BTreeMap::new();
+    let mut camo_of: BTreeMap<String, String> = BTreeMap::new();
     for asset in &load.assets {
         let Some(weapon) = WeaponView::new(load, asset) else {
             continue;
@@ -1130,6 +1183,15 @@ fn capture_content(
             continue;
         };
 
+        let camo = weapon.def_loaded_asset_name(def::CAMO).map(asset_game::t6_model_name);
+        for name in [
+            weapon.def_asset_array_name(def::GUN_XMODEL, 0),
+            weapon.def_asset_array_name(def::WORLD_MODEL, 0),
+        ] {
+            if let Some((name, camo)) = name.zip(camo.as_ref()) {
+                camo_of.entry(asset_game::t6_model_name(name)).or_insert(camo.clone());
+            }
+        }
         for (name, view) in [
             (weapon.def_asset_array_name(def::GUN_XMODEL, 0), true),
             (weapon.def_asset_array_name(def::WORLD_MODEL, 0), false),
@@ -1150,7 +1212,13 @@ fn capture_content(
                         .map(move |placed| (placed, view))
                 })
                 .chain(asset_game::t6_attachment_ads_model(unique).map(|placed| (placed, true)));
+            let camo = unique
+                .asset_field_name(fastfile_t6::weapon::unique::CAMO)
+                .map(asset_game::t6_model_name);
             for (placed, view) in placed {
+                if let Some(camo) = &camo {
+                    camo_of.entry(placed.copy.clone()).or_insert(camo.clone());
+                }
                 placements.insert(placed.copy.clone(), (placed.offset, placed.angles));
                 wanted
                     .entry(placed.copy.clone())
@@ -1247,6 +1315,13 @@ fn capture_content(
                     .count();
                 content.materials.insert(material_name.clone(), capture);
             }
+            if let Some((material_name, camo)) = material_name.as_ref().zip(camo_of.get(&name)) {
+                content
+                    .camos
+                    .asset_of
+                    .entry(material_name.clone())
+                    .or_insert(camo.clone());
+            }
             surface_materials.push(material_name);
         }
         if hands {
@@ -1260,6 +1335,10 @@ fn capture_content(
             stand_in,
         });
     }
+    if wears_camos() {
+        let zones: Vec<_> = zones.iter().copied().chain(camo_packs).collect();
+        capture_camos(&zones, ipaks, &mut native_textures, &mut content);
+    }
     content.report.push(format!(
         "t6 content: {} models ({failed} failed), {} materials, {decoded} colour, normal and specular maps decoded, {missing} missing; {} image packages",
         content.models.len(),
@@ -1267,6 +1346,150 @@ fn capture_content(
         ipaks.len()
     ));
     content
+}
+
+/// Only jmod's own edition offers BO2's camos.
+fn wears_camos() -> bool {
+    !diag::edition::is_cod_online() && !diag::edition::is_future_warfare()
+}
+
+/// Reads the camo assets the captured materials follow, and the images and
+/// materials of the camos jmod offers.
+fn capture_camos(
+    zones: &[&fastfile_t6::ZoneLoad],
+    ipaks: &[asset_transport::IPak],
+    decoded: &mut DecodedTextures,
+    content: &mut T6Content,
+) {
+    use asset_game::Bo2Camo;
+    use fastfile_t6::weapon_camo::WeaponCamoView;
+    let bare = |name: &str| name.trim_start_matches(',').to_owned();
+    let wanted: std::collections::BTreeSet<String> =
+        content.camos.asset_of.values().cloned().collect();
+    // A patch zone has the same asset with more camos in it.
+    let mut found: BTreeMap<String, (&fastfile_t6::ZoneLoad, WeaponCamoView)> = BTreeMap::new();
+    let size = |view: &WeaponCamoView| view.sets().len() + view.materials().len();
+    for zone in zones {
+        for asset in &zone.assets {
+            let Some(view) = WeaponCamoView::new(zone, asset) else {
+                continue;
+            };
+            let Some(name) = view.name().filter(|name| wanted.contains(*name)) else {
+                continue;
+            };
+            if found.get(name).is_none_or(|(_, had)| size(had) < size(&view)) {
+                found.insert(name.to_owned(), (zone, view));
+            }
+        }
+    }
+    let offered = asset_game::camos_of(asset_core::AssetNamespace::T6)
+        .iter()
+        .filter_map(|camo| asset_game::bo2_camo(camo.number));
+    let (mut patterns, mut swaps) = (Vec::new(), Vec::new());
+    for camo in offered {
+        match camo {
+            Bo2Camo::Pattern(index) => patterns.push(index),
+            Bo2Camo::Material(index) => swaps.push(index),
+        }
+    }
+    let mut images = std::collections::BTreeSet::new();
+    let mut materials = std::collections::BTreeSet::new();
+    for (name, (zone, view)) in found {
+        let image_name = |image: Option<&fastfile_t6::LoadedAsset>| {
+            header_str(zone, &image?.header, IMAGE_NAME).map(bare)
+        };
+        let material_name = |slot| {
+            header_str(zone, &view.material_at(slot)?.header, 0).map(bare)
+        };
+        let mut gun = T6GunCamos::default();
+        for (index, set) in view.sets().into_iter().enumerate() {
+            let pattern = patterns.contains(&index).then(|| {
+                Some(T6CamoPattern {
+                    solid: image_name(set.solid)?,
+                    pattern: image_name(set.pattern)?,
+                    offset: set.offset,
+                    scale: set.scale,
+                })
+            });
+            let pattern = pattern.flatten();
+            if let Some(pattern) = &pattern {
+                images.extend([pattern.solid.clone(), pattern.pattern.clone()]);
+            }
+            gun.patterns.push(pattern);
+        }
+        for (index, groups) in view.materials().into_iter().enumerate() {
+            let mut swap = BTreeMap::new();
+            for group in groups.iter().filter(|_| swaps.contains(&index)) {
+                for &(base, worn) in &group.pairs {
+                    let Some((base, worn)) = material_name(base).zip(material_name(worn)) else {
+                        continue;
+                    };
+                    materials.insert(worn.clone());
+                    swap.insert(
+                        base,
+                        T6CamoSwap {
+                            worn,
+                            replace: group.replace,
+                            constants: group.constants,
+                        },
+                    );
+                }
+            }
+            gun.swaps.push(swap);
+        }
+        content.camos.assets.insert(name, gun);
+    }
+    for zone in zones {
+        for asset in &zone.assets {
+            match asset.ty {
+                fastfile_t6::AssetType::Image if asset.header[4] != 0 => {
+                    let Some(name) = header_str(zone, &asset.header, IMAGE_NAME).map(bare) else {
+                        continue;
+                    };
+                    if images.remove(&name) {
+                        match decode_map_image(zone, asset, ipaks) {
+                            Ok(image) => {
+                                content.camos.images.insert(name, Arc::new(image));
+                            }
+                            Err(error) => {
+                                content.report.push(format!("t6 camo image {name}: {error}"));
+                            }
+                        }
+                    }
+                }
+                fastfile_t6::AssetType::Material => {
+                    let Some(name) = header_str(zone, &asset.header, 0)
+                        .filter(|name| !name.starts_with(',') && materials.remove(*name))
+                    else {
+                        continue;
+                    };
+                    let nowhere = fastfile_t6::Ptr { block: 0, offset: 0 };
+                    if let Some(native) = capture_native(
+                        zone,
+                        zones,
+                        nowhere,
+                        asset,
+                        ColourMapAlpha::Gloss,
+                        ipaks,
+                        decoded,
+                        &mut content.techsets,
+                        &mut content.report,
+                    ) {
+                        content.camos.materials.insert(name.to_owned(), native);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    content.report.push(format!(
+        "t6 camos: {} guns and attachments, {} pattern images ({} in no zone read), {} materials ({} in no zone read)",
+        content.camos.assets.len(),
+        content.camos.images.len(),
+        images.len(),
+        content.camos.materials.len(),
+        materials.len()
+    ));
 }
 
 const FX_ELEM_DEF: u32 = 292;
@@ -1358,6 +1581,7 @@ fn native_material_seed(
         textures: Vec::new(),
         constants: Vec::new(),
         zone: asset_core::ZoneOwner::from_zone_path(path),
+        deferred: false,
     });
     Ok(seed)
 }
@@ -1745,7 +1969,7 @@ fn map_teams(
     String,
 > {
     use asset_core::{AssetKey, AssetKind, AssetNamespace};
-    let patch = patch_zone(path, report).ok_or("T6 map table zone missing")?;
+    let patch = patch_zone(path, "patch_mp.ff", report).ok_or("T6 map table zone missing")?;
     let table = patch
         .assets
         .iter()
@@ -2532,13 +2756,16 @@ impl ZoneLane for T6Lane {
         }
         let captured = catalog.len();
         let content_stage = progress.begin_scoped(StageId::CommonAssets, "t6_content", None);
-        let patch = patch_zone(path, &mut report);
+        let patch = patch_zone(path, "patch_mp.ff", &mut report);
         let ipaks = open_ipaks(path, &mut report);
         let others: Vec<_> = patch
             .into_iter()
             .chain(hands_zone(path, &mut report))
             .collect();
-        let mut content = capture_content(&load, &others, &ipaks);
+        let camo_packs = wears_camos()
+            .then(|| patch_zone(path, CAMO_PACK_ZONE, &mut report))
+            .flatten();
+        let mut content = capture_content(&load, &others, camo_packs.as_ref(), &ipaks);
         capture_xanims(&load, &others, &mut content);
         let icon_loads: Vec<_> = others.iter().chain(std::iter::once(&load)).collect();
         let icons = capture_weapon_icons(path, &icon_loads, &ipaks, &mut report);

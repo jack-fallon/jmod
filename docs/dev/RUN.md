@@ -45,7 +45,8 @@ Unnamed captures get unique filenames in `Screenshots`.
 `map spawn class give attach name kill damage move tp look nudge press hold
 release bind bot wait mark record stoprecord clip demo dump screenshot ui disconnect quit
 finish_run`
-plus the debug `force_match_start` / `showpos`. `quit` leaves now and abandons
+plus the debug `force_match_start` / `showpos`, and `ps3` / `x360` / `pchud` /
+`autohud` for the HUD's button prompts. `quit` leaves now and abandons
 whatever screenshot was queued or half-written; `finish_run` is the scripted
 ending that waits for those files first. `disconnect` leaves the session, not
 just the world — it also leaves the room, or closes it when hosting, and works
@@ -62,3 +63,9 @@ received plus its own presented state; `demo LATEST` plays it back.
 * `give` takes a namespace: `give t5:weapon/psg1_acog`, `give iw5:weapon/msr`.
 * custom classes live in `Settings/Profile/classes.txt` (one tab-separated
   row per class); delete it to get the presets back.
+
+## Pictures without a visible window
+
+`JMOD_OFFSCREEN=1` draws the game into a texture of its own, so `screenshot` works with the screen
+locked or the window covered. Nothing shows in the window. Frame rates read there are not the
+player's.

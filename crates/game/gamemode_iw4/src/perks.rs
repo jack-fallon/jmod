@@ -205,7 +205,8 @@ pub fn cac_modified_damage(
         CacDamageMeans::Explosive if inherits_perks && attacker_has_explosive_damage => {
             damage_add = percent_of(damage, PERK_EXPLOSIVE_DAMAGE_PERCENT);
         }
-        CacDamageMeans::Explosive if victim_has_flakjacket => {
+        // A thrown blade arrives as a projectile but is no explosion.
+        CacDamageMeans::Explosive if victim_has_flakjacket && !weapon_is_throwingknife => {
             damage_add = -percent_of(damage, 100 - FLAKJACKET_DAMAGE_PERCENT);
         }
         _ => {}
@@ -225,6 +226,14 @@ fn percent_of(damage: i32, percent: i32) -> i32 {
 #[cfg(test)]
 mod pro_tests {
     use super::is_mw2_killstreak_weapon;
+
+    #[test]
+    fn flak_jacket_does_not_stop_a_throwing_knife() {
+        use super::{CacDamageMeans::Explosive, cac_modified_damage};
+        let hit = |knife| cac_modified_damage(135, Explosive, false, false, false, false, true, knife);
+        assert_eq!(hit(true), 135);
+        assert!(hit(false) < 100);
+    }
 
     #[test]
     fn killstreak_weapons_match_mw2_list() {

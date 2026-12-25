@@ -510,7 +510,7 @@ fn outcome_panel(
                 };
                 team_name(gone).map_or_else(
                     || loc("MP_ENEMIES_ELIMINATED", "Enemies Eliminated"),
-                    |name| format!("{name} Eliminated"),
+                    |name| assets::codol_text::tr("&&1 Eliminated").replace("&&1", &name),
                 )
             }
         }
@@ -615,7 +615,8 @@ fn spectating_caption(
     Some(outcome_text(
         surface,
         font,
-        format!("Spectating {name}  [Fire] next  [Aim] previous"),
+        assets::codol_text::tr("Spectating &&1  [Fire] next  [Aim] previous")
+            .replace("&&1", name),
         430.0,
         0.6,
         [1.0; 4],

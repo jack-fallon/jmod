@@ -549,6 +549,7 @@ pub(crate) fn apply_flashbang_blast(
         } else {
             duration_ms
         };
+        let duration_ms = masked_shock_ms(ps, duration_ms);
         ps.shellshock_index = HOST_SHOCK_FLASHBANG_MP;
         ps.shellshock_time = time_ms;
         ps.shellshock_duration = duration_ms;
@@ -615,8 +616,17 @@ pub(crate) fn tick_delayed_concussion(world: &mut FrameWorld, tick: Tick) {
         };
         ps.shellshock_index = HOST_SHOCK_CONCUSSION_GRENADE_MP;
         ps.shellshock_time = time_ms;
-        ps.shellshock_duration = row.duration_ms;
+        ps.shellshock_duration = masked_shock_ms(ps, row.duration_ms);
         ps.pm_flags |= playerstate_iw4::pm_flags::SHELLSHOCKED;
+    }
+}
+
+/// CoD Online's Tactical Mask: a flash or stun lasts 40% as long.
+fn masked_shock_ms(ps: &playerstate_iw4::PlayerState, duration_ms: i32) -> i32 {
+    if ps.perks[1] & crate::match_state::PERK1_TACTICALMASK != 0 {
+        duration_ms * 2 / 5
+    } else {
+        duration_ms
     }
 }
 
@@ -673,6 +683,12 @@ fn paint_victim(world: &mut FrameWorld, tick: Tick, attacker: ClientId, victim: 
         .player(attacker)
         .is_some_and(|ps| ps.perks[1] & crate::match_state::PERK1_PAINT != 0);
     if !paints || world.weapon_script_name(weapon).starts_with("killstreak_") {
+        return;
+    }
+    if world
+        .player(victim)
+        .is_some_and(|ps| ps.perks[1] & crate::match_state::PERK1_HARDWIRED != 0)
+    {
         return;
     }
     let quieter = world
@@ -746,7 +762,7 @@ pub(crate) fn apply_damage_attempt(
         .client_meta(intent.attacker)
         .and_then(|m| m.loadout.as_ref())
         .map(|loadout| loadout.perks)
-        .unwrap_or([0; 3]);
+        .unwrap_or_default();
     let inherits_perks = world
         .combat_facts_for(intent.weapon)
         .map(|facts| facts.inherits_perks)
@@ -760,6 +776,12 @@ pub(crate) fn apply_damage_attempt(
             gamemode_iw4::CacDamageMeans::Other
         }
     };
+    // Thrown blades: the throwing knife, and other games' like BO2's tomahawk.
+    let blade = gamemode_iw4::cac_weapon_is_throwingknife(world.weapon_script_name(intent.weapon))
+        || (matches!(intent.source, crate::DamageSource::Projectile(_))
+            && world
+                .equipment_facts_for(intent.weapon)
+                .is_some_and(|facts| facts.is_throwing_knife() || facts.retrievable));
     let amount = gamemode_iw4::cac_modified_damage(
         incoming,
         means,
@@ -775,7 +797,7 @@ pub(crate) fn apply_damage_attempt(
         world
             .player(intent.target)
             .is_some_and(|ps| ps.perks[1] & crate::match_state::PERK1_FLAKJACKET != 0),
-        gamemode_iw4::cac_weapon_is_throwingknife(world.weapon_script_name(intent.weapon)),
+        blade,
     );
     // Danger Close Pro: the attacker's killstreak explosives hit players
     // twice as hard (`cac_modified_damage`, killstreak weapons inherit no

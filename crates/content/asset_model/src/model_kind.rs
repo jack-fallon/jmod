@@ -43,6 +43,19 @@ fn is_codol_view_part(name: &str) -> bool {
     name.ends_with("_vmgun")
 }
 
+/// The same parts as other players and dropped guns show them
+/// (`mag_default_ak47ncm_blk`, `red_ak_ssncm_blk`).
+fn is_codol_world_part(name: &str) -> bool {
+    const PARTS: [&str; 19] = [
+        "sto", "gri", "rai", "mag", "iro", "for", "muz", "bar", "sco", "the", "hbs", "bip", "eot",
+        "red", "sra", "aco", "gre", "las", "sho",
+    ];
+    name.ends_with("_blk")
+        && name
+            .split_once('_')
+            .is_some_and(|(head, _)| PARTS.contains(&head))
+}
+
 pub fn model_kind(name: &str) -> Option<ModelKind> {
     if name.starts_with("viewmodel_")
         || name.starts_with("viewhands_")
@@ -51,7 +64,9 @@ pub fn model_kind(name: &str) -> Option<ModelKind> {
         || is_codol_view_part(name)
     {
         Some(ModelKind::Fpv)
-    } else if name.starts_with("weapon_") || name.starts_with("wea_") || is_t5_world_weapon(name)
+    } else if name.starts_with("weapon_") || name.starts_with("wea_")
+        || is_t5_world_weapon(name)
+        || is_codol_world_part(name)
     {
         Some(ModelKind::WorldWeapon)
     } else if name.starts_with("mp_body_")
@@ -87,6 +102,8 @@ mod tests {
         assert_eq!(model_kind("wea_usp_usp_blk_vmgun"), Some(ModelKind::Fpv));
         assert_eq!(model_kind("mag_default_rpgncm_blk_vmgun"), Some(ModelKind::Fpv));
         assert_eq!(model_kind("wea_usp_usp_blk"), Some(ModelKind::WorldWeapon));
+        assert_eq!(model_kind("mag_default_ak47ncm_blk"), Some(ModelKind::WorldWeapon));
+        assert_eq!(model_kind("fja_sweater_blk"), None);
         assert_eq!(model_kind("t5_weapon_coltpython_rh"), Some(ModelKind::Fpv));
         assert_eq!(model_kind("t5_weapon_coltpython_lh"), Some(ModelKind::Fpv));
         assert_eq!(model_kind("t5_weapon_law_stow"), None);

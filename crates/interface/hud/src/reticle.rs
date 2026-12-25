@@ -10,7 +10,7 @@ use hud_iw4::{
 };
 use movement_iw4::mantle_is_weapon_inactive;
 use net::{
-    CgFrameClock, CgViewweaponAim, ClientCmdTemplate, LocalPresentClient, PresentedSnapshot,
+    CgFrameClock, ClientCmdTemplate, LocalPresentClient, PresentedSnapshot,
 };
 use playerstate_iw4::{
     CgIsThirdPersonViewInputs, KillCamMode, PlayerState, cg_is_third_person_view,
@@ -172,7 +172,6 @@ pub(crate) fn update_reticle(
     mut gaps: ResMut<HudPresentationGaps>,
     mut ads_latch: ResMut<ReticleAdsLatch>,
     mut spread_latch: ResMut<ReticleSpreadLatch>,
-    aim: Res<CgViewweaponAim>,
     cg_clock: Res<CgFrameClock>,
     mut quads: Query<(&ReticleQuad, &mut Node, &mut ImageNode, &mut UiTransform)>,
     life: (
@@ -370,14 +369,12 @@ pub(crate) fn update_reticle(
 
     let scale = PresentationScale::from_window(surface.width(), surface.height());
     let factor = scale.factor(ScaleClass::ProjectionBound);
+    // The crosshair stays at the centre of the view, where shots go. It does
+    // not follow `CgViewweaponAim`: that is the gun's own direction while
+    // aiming down sights, so the crosshair jumped off centre with the gun's
+    // sway as each aim began and ended. Only scope overlays (`iris`) use it.
     let cx = scale.width() * 0.5;
     let cy = scale.height() * 0.5;
-
-    let xhair_px = if aim.live {
-        (aim.xhair_x * factor, aim.xhair_y * factor)
-    } else {
-        (0.0, 0.0)
-    };
 
     // A T6 weapon's own crosshair is a BO2 UI image; the rest, and a T6
     // one BO2 has no picture for, read the content namespace's.
@@ -422,7 +419,7 @@ pub(crate) fn update_reticle(
     if !crosshair.is_retail() {
         hide_all(&mut quads);
         let [r, g, b] = crosshair.rgb();
-        let (ox, oy) = (cx + xhair_px.0, cy + xhair_px.1);
+        let (ox, oy) = (cx, cy);
         let spread = (gap_v[0] * 0.5).max(0.0);
         let rects = crosshair.rects(spread);
         for (rect, mut node, mut color) in custom_rects.iter_mut() {
@@ -466,8 +463,8 @@ pub(crate) fn update_reticle(
             Some(_) => (-(gap_v[0] * factor), 0.0, 3),
         };
         adopt_display(&mut node, Display::Flex);
-        node.left = Val::Px(cx + xhair_px.0 + dx - size * 0.5);
-        node.top = Val::Px(cy + xhair_px.1 + dy - size * 0.5);
+        node.left = Val::Px(cx + dx - size * 0.5);
+        node.top = Val::Px(cy + dy - size * 0.5);
         node.width = Val::Px(size);
         node.height = Val::Px(size);
         xform.rotation = Rot2::degrees(f32::from(turns) * 90.0);

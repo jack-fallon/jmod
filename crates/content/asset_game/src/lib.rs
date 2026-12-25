@@ -21,6 +21,7 @@ mod fx_model_catalog;
 mod graph_support;
 mod impact_fx_catalog;
 mod localize;
+mod codol_perks;
 mod nx1_perks;
 mod lochit;
 mod menu_catalog;
@@ -30,6 +31,7 @@ mod penetration;
 mod tracer_catalog;
 mod weapon_anim_dispatch;
 mod weapon_animations;
+mod weapon_camo;
 mod weapon_catalog;
 mod weapon_families;
 mod team_t6;
@@ -43,6 +45,9 @@ pub use arena::*;
 pub use attachment_hide::*;
 pub use codol_items::*;
 pub use cac_stats::*;
+pub use codol_perks::{
+    CODOL_PERKS, CodolPerk, CodolPerkSlot, codol_perk, codol_perk_row, codol_perks_from_mw2, codol_slot_references, mw2_wildcard_desc,
+};
 pub use nx1_perks::*;
 pub use fpv_assembly::*;
 pub use fx_catalog::*;
@@ -58,6 +63,7 @@ pub use penetration::*;
 pub use tracer_catalog::*;
 pub use weapon_anim_dispatch::*;
 pub use weapon_animations::*;
+pub use weapon_camo::{Bo2Camo, bo1_camo_images, bo2_camo, camo_material, camo_material_namespace, Camo, CamoModels, CamoSwap, camo_by_key, camo_by_number, camo_by_reference, camo_number, camos_of, camo_games, camo_wire, camo_slot_place, CAMO_SLOTS, CamoTable, NO_CAMO};
 pub use weapon_catalog::*;
 pub use weapon_families::*;
 

@@ -379,35 +379,32 @@ fn paint_stock(
     }
 }
 
+/// The ammo warning to show for the gun in hand.
+pub(crate) fn low_ammo(
+    ps: &PlayerState,
+    ammo: &WeaponbarAmmo,
+) -> Option<hud_iw4::LowAmmoWarningKind> {
+    cg_draw_player_weapon_low_ammo_warning(LowAmmoWarningQuery {
+        pm_type: ps.pm_type,
+        e_flags: ps.e_flags,
+        weapon: ps.weapon,
+        ammo_counter_clip: ammo.ammo_counter_clip,
+        weaponstate: [ps.weaponstate_primary, ps.weaponstate_secondary],
+        hands: if ammo.dual { 2 } else { 1 },
+        clip: [ammo.clip?, ammo.clip_alt.unwrap_or(0)],
+        clip_size: ammo.clip_size,
+        stock: ammo.stock?,
+        threshold: ammo.low_ammo_warning_threshold,
+        clip_only: ammo.clip_only,
+    })
+}
+
 fn paint_low_ammo(
     state: &OwnerDrawState<'_>,
     args: &OwnerDrawArgs<'_>,
     frame: &mut ChromeFrame,
 ) -> OwnerDrawPaint {
-    let Some(ammo) = state.ammo.as_ref() else {
-        return OwnerDrawPaint::Painted;
-    };
-    let Some(clip) = ammo.clip else {
-        return OwnerDrawPaint::Painted;
-    };
-    let Some(stock) = ammo.stock else {
-        return OwnerDrawPaint::Painted;
-    };
-    let hands = if ammo.dual { 2 } else { 1 };
-    let clip_alt = ammo.clip_alt.unwrap_or(0);
-    let Some(kind) = cg_draw_player_weapon_low_ammo_warning(LowAmmoWarningQuery {
-        pm_type: state.ps.pm_type,
-        e_flags: state.ps.e_flags,
-        weapon: state.ps.weapon,
-        ammo_counter_clip: ammo.ammo_counter_clip,
-        weaponstate: [state.ps.weaponstate_primary, state.ps.weaponstate_secondary],
-        hands,
-        clip: [clip, clip_alt],
-        clip_size: ammo.clip_size,
-        stock,
-        threshold: ammo.low_ammo_warning_threshold,
-        clip_only: ammo.clip_only,
-    }) else {
+    let Some(kind) = state.ammo.as_ref().and_then(|ammo| low_ammo(state.ps, ammo)) else {
         return OwnerDrawPaint::Painted;
     };
     let Some(table) = args.assets.localize else {
@@ -467,7 +464,7 @@ fn paint_weapon_name(
     }
 }
 
-fn cg_selected_weapon_index(ps: &PlayerState, selected: u32) -> u32 {
+pub(crate) fn cg_selected_weapon_index(ps: &PlayerState, selected: u32) -> u32 {
     let owned = i32::try_from(selected)
         .is_ok_and(|weapon| weapon != 0 && bg_player_weapons_find_slot(&ps.weapons, weapon) >= 0);
     if owned { selected } else { ps.weapon }
@@ -593,7 +590,7 @@ fn weapon_lock_view(
     }
 }
 
-fn ammo_hud_hidden(ps: &PlayerState) -> bool {
+pub(crate) fn ammo_hud_hidden(ps: &PlayerState) -> bool {
     (ps.e_flags & EFLAGS_HIDE_AMMO_HUD) != 0 || (ps.weap_flags & WEAPFLAGS_HIDE_AMMO_HUD) != 0
 }
 

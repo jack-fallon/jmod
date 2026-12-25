@@ -1917,6 +1917,9 @@ fn apply_configuration_change(
     meta.set_ammo(to, next_clip0, next_stock);
     meta.set_quick_reload_ready(from, true);
     meta.set_quick_reload_ready(to, quick_reload_ready);
+    let camo = meta.camo_of(from);
+    meta.set_camo(from, 0);
+    meta.set_camo(to, camo);
     meta.mirror_held_ammo(to);
     meta.weapon_shot_count = 0;
     meta.burst_latch = false;
@@ -1974,7 +1977,7 @@ fn apply_give_weapon(
     // has no NX1 files, so it never hands out an NX1-only streak).
     if let Some(streak) = gamemode_iw4::killstreaks::Killstreak::for_weapon(
         world.weapon_script_name(weapon),
-        diag::edition::is_future_warfare(),
+        crate::killstreaks::streak_set(),
     ) {
         world.client_meta_mut(id).owned_streaks.insert(0, streak);
         crate::killstreaks::sync_inventory(world, id);
@@ -2106,6 +2109,7 @@ fn apply_give_weapon(
     let meta = world.client_meta_mut(id);
     if replaced {
         meta.ammo_by_weapon.retain(|row| row.0 != outgoing);
+        meta.set_camo(outgoing, 0);
         meta.set_quick_reload_ready(outgoing, true);
     }
     meta.set_ammo(weapon, clip, stock);
@@ -2326,6 +2330,8 @@ fn apply_class_def(
         tactical: def.tactical,
         equipment: def.equipment,
         perks: def.perks,
+        extra_offhand: def.extra_offhand,
+        camos: def.camos,
         streaks: def.streaks,
     };
 
@@ -2763,7 +2769,10 @@ fn resolve_pending_spawns(world: &mut FrameWorld, tick: Tick) {
         );
         ps.perk_slots = [0; 8];
         for id in loadout.perks {
-            if let Some(slot) = crate::match_state::perk_slot_from_class_catalog(id) {
+            // A Greed's second perk (the last) leaves its tier's place to the first.
+            if let Some(slot) = crate::match_state::perk_slot_from_class_catalog(id)
+                && ps.perk_slots[slot] == 0
+            {
                 ps.perk_slots[slot] = crate::match_state::perk_table_code_from_class_catalog(id);
             }
         }
@@ -2834,11 +2843,16 @@ fn resolve_pending_spawns(world: &mut FrameWorld, tick: Tick) {
         };
         let lethal_ammo = world
             .offhand_loadout_row(loadout.lethal)
-            .map(crate::equipment::EquipmentRuntimeFacts::spawn_clip_count)
+            .map(|eq| {
+                eq.spawn_clip_count() + i32::from(loadout.extra_offhand == crate::ExtraOffhand::Lethal)
+            })
             .unwrap_or(0);
         let tactical_ammo = world
             .offhand_loadout_row(loadout.tactical)
-            .map(crate::equipment::EquipmentRuntimeFacts::spawn_clip_count)
+            .map(|eq| {
+                eq.spawn_clip_count()
+                    + i32::from(loadout.extra_offhand == crate::ExtraOffhand::Tactical)
+            })
             .unwrap_or(0);
         let equipment_ammo = world
             .offhand_loadout_row(loadout.equipment)
@@ -2897,6 +2911,8 @@ fn resolve_pending_spawns(world: &mut FrameWorld, tick: Tick) {
             meta.item_use_entity = None;
             meta.clear_ammo_inventory();
             meta.set_ammo(loadout.primary, clip, stock);
+            meta.set_camo(loadout.primary, loadout.camos[0]);
+            meta.set_camo(loadout.secondary, loadout.camos[1]);
             if loadout.secondary != 0 {
                 let sec = weapon_iw4::spawn_weapon_hand(loadout.secondary, &secondary_facts);
                 let sec_stock = if extra_ammo

@@ -527,13 +527,17 @@ pub(crate) fn update_scoreboard(
         .unwrap_or_else(|| "jmod".to_owned());
     draw.text(LIST_X, 455.0, 365.0, 0.3, false, &server, WHITE);
     if let Some(identity) = identity.as_ref() {
+        let map = diag::edition::is_cod_online()
+            .then(|| assets::codol_text::map_name(&identity.zone))
+            .flatten()
+            .unwrap_or_else(|| identity.zone.clone());
         draw.text(
             LIST_X + 370.0,
             455.0,
             130.0,
             0.3,
             false,
-            &identity.zone,
+            &map,
             WHITE,
         );
     }

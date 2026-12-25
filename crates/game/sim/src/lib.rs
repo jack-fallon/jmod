@@ -27,7 +27,7 @@ pub const RIDE_LOOK_UNIT_DEG: f32 = 0.05;
 
 pub use killstreaks::{
     CRATE_MODEL_KIND, CRATE_TAKEN, LITTLE_BIRD_MODEL_KIND, PAVELOW_MODEL_KIND, UAV_MODEL_KIND,
-    model_source as killstreak_model_source,
+    model_source as killstreak_model_source, streak_set,
 };
 mod mantle_xanim;
 pub mod voxel;
@@ -148,16 +148,16 @@ pub use input::{
 };
 pub use mantle_xanim::MantleXAnimBind;
 pub use match_state::{
-    PERK1_SITREP, CLASS_CATALOG_BLING, CLASS_CATALOG_COLD_BLOODED, CLASS_CATALOG_DANGER_CLOSE,
+    PERK1_AWARENESS, PERK1_GHOST, PERK1_HARDWIRED, PERK1_SITREP, PERK1_TOUGHNESS, CLASS_CATALOG_BLING, CLASS_CATALOG_COLD_BLOODED, CLASS_CATALOG_DANGER_CLOSE,
     CLASS_CATALOG_LIGHTWEIGHT, CLASS_CATALOG_MARATHON, CLASS_CATALOG_NINJA,
     CLASS_CATALOG_SCAVENGER, CLASS_CATALOG_SCRAMBLER, CLASS_CATALOG_SLEIGHT_OF_HAND,
-    CLASS_CATALOG_STEADY_AIM, CLASS_CATALOG_STOPPING_POWER, CarePackage, ClassDef,
+    CLASS_CATALOG_STEADY_AIM, CLASS_CATALOG_STOPPING_POWER, CarePackage, ClassDef, ClassPerks, ExtraOffhand, CLASS_CATALOG_REFERENCES, class_catalog_reference,
     ClassRejectReason, ClientLifecycle, ClientSnapshotMeta, ConfigurationChangeRejectReason,
     DroppedItemAmmo, EntityEventPayload, EntityEventRecord, EventAudience, EventRecord,
     GiveRejectReason, HealthRegenCensus, InputReceipt, ItemPickupRecord, KillcamHud, LoadoutSpec,
     BombRun, EmpBlast, GunnerRide, MatchEndReason, NukeCountdown, PaveLow, PelletFxRecord, RemoteMissile, RngDebugMeta, SIM_EVENT_ROSTER,
     LOCATION_SELECT_AIRSTRIKE, LOCATION_SELECT_HARRIER, LOCATION_SELECT_NONE, LOCATION_SELECT_STEALTH_BOMBER, LOCATION_SELECT_STEP, RIDE_VIEW_AC130, RIDE_VIEW_CHOPPER_GUNNER, RIDE_VIEW_OTHER, RIDE_VIEW_PREDATOR,
-    SimEvent, SimEventRow, SnapshotMeta, UNRELIABLE_SIM_EVENT_COUNT, Uav, class_catalog_has,
+    SimEvent, SimEventRow, SnapshotMeta, UNRELIABLE_SIM_EVENT_COUNT, Uav, CLASS_CATALOG_HARDLINE, class_catalog_has,
     class_catalog_radar_jam_e_flags, perk_bits_from_class_catalog, sim_event_is_reliable,
 };
 pub use player_anim_script::{

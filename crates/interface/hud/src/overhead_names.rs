@@ -304,12 +304,22 @@ fn update_overhead_names(
             OVERHEAD_FAR_DISTANCE_DEFAULT,
             OVERHEAD_FAR_SCALE_DEFAULT,
         );
-        let scale =
-            r_normalized_text_scale(font.pixel_height, OVERHEAD_NAME_SIZE_DEFAULT * distance);
-        let rank_scale =
-            r_normalized_text_scale(font.pixel_height, OVERHEAD_RANK_SIZE_DEFAULT * distance);
+        // CoD Online's names are smaller, with the rank level at their height.
+        let codol = crate::codol_hud::active();
+        let (name_size, rank_size) = if codol {
+            let size = OVERHEAD_NAME_SIZE_DEFAULT * 0.7;
+            (size, size)
+        } else {
+            (OVERHEAD_NAME_SIZE_DEFAULT, OVERHEAD_RANK_SIZE_DEFAULT)
+        };
+        let scale = r_normalized_text_scale(font.pixel_height, name_size * distance);
+        let rank_scale = r_normalized_text_scale(font.pixel_height, rank_size * distance);
         let x = (pixel.x - crate::chrome::r_text_width(font, &name) as f32 * scale * 0.5).round();
-        let mut color = name_color(local_meta.client_state_team, team);
+        let mut color = if codol {
+            crate::codol_hud::name_color(local_meta.client_state_team, team)
+        } else {
+            name_color(local_meta.client_state_team, team)
+        };
         color[3] = alpha;
         let mut text_runs = vec![(name, x, pixel.y.round(), scale, color)];
         if let Some((icon, icon_namespace, level)) = catalog
@@ -319,7 +329,8 @@ fn update_overhead_names(
             let text_size = font.pixel_height as f32 * scale;
             let icon_size = OVERHEAD_ICON_SIZE_DEFAULT * text_size;
             let level_width = crate::chrome::r_text_width(font, level) as f32 * rank_scale;
-            let icon_x = x - level_width - icon_size - 2.0 * distance;
+            let gap = if codol { text_size * 0.3 } else { 0.0 };
+            let icon_x = x - level_width - icon_size - 2.0 * distance - gap;
             list.cmds.push(Draw2dCmd {
                 x: icon_x,
                 y: pixel.y.round() - (icon_size + text_size) * 0.5,
@@ -341,7 +352,11 @@ fn update_overhead_names(
             text_runs.push((
                 level.to_owned(),
                 icon_x + icon_size,
-                pixel.y.round() + font.pixel_height as f32 * rank_scale * 0.25,
+                if codol {
+                    pixel.y.round()
+                } else {
+                    pixel.y.round() + font.pixel_height as f32 * rank_scale * 0.25
+                },
                 rank_scale,
                 [1.0, 1.0, 1.0, alpha],
             ));

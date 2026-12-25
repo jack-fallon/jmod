@@ -100,10 +100,14 @@ pub(crate) fn update(
                 .ok_or_else(|| "KEY_UNBOUND localization missing".to_owned())?;
             let what = match package.contents {
                 gamemode_iw4::killstreaks::CrateContents::Ammo => "Ammo",
-                gamemode_iw4::killstreaks::CrateContents::Streak(streak) => streak.title(),
+                gamemode_iw4::killstreaks::CrateContents::Streak(streak) => {
+                    streak.title(sim::streak_set())
+                }
             };
             return Ok(Some((
-                format!("Hold ^3{bind}^7 for {what}"),
+                assets::codol_text::tr("Hold ^3&&1^7 for &&2")
+                    .replace("&&1", bind)
+                    .replace("&&2", &assets::codol_text::shown(what)),
                 "jmod_care_package".to_owned(),
                 None,
             )));
@@ -138,7 +142,7 @@ pub(crate) fn update(
                 )
             } else {
                 (
-                    format!("Hold ^3{bind}^7 to Operate Doors"),
+                    assets::codol_text::tr("Hold ^3&&1^7 to Operate Doors").replace("&&1", bind),
                     "MP_HOLD_TO_OPERATE_DOORS",
                 )
             };
@@ -212,18 +216,23 @@ pub(crate) fn update(
             .0
             .text(key)
             .ok_or_else(|| format!("missing {key}"))?;
-        let name_key = weapons
-            .0
-            .display_name_key_of(weapon)
-            .ok_or_else(|| format!("weapon {weapon}: display name missing"))?;
-        let name = weapons
-            .0
-            .identity_namespace_of(weapon)
-            .map_or_else(
-                || strings.0.text(name_key),
-                |ns| strings.0.text_in(ns, name_key),
-            )
-            .ok_or_else(|| format!("missing {name_key}"))?;
+        let name = match crate::weapon_name::codol_name(&weapons.0, weapon) {
+            Some(name) => name,
+            None => {
+                let name_key = weapons
+                    .0
+                    .display_name_key_of(weapon)
+                    .ok_or_else(|| format!("weapon {weapon}: display name missing"))?;
+                weapons
+                    .0
+                    .identity_namespace_of(weapon)
+                    .map_or_else(
+                        || strings.0.text(name_key),
+                        |ns| strings.0.text_in(ns, name_key),
+                    )
+                    .ok_or_else(|| format!("missing {name_key}"))?
+            }
+        };
         let text = format!("{} {}", template.replace("&&1", bind), name);
         let (image, ratio) = weapons
             .0

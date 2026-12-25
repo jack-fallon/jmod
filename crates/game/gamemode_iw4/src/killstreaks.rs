@@ -35,12 +35,34 @@ pub enum Killstreak {
     Emp,
     /// MW2: kills everyone ten seconds later and ends the game.
     Nuke,
+    /// CoD Online: mortar shells scattered around a spot on the map.
+    MortarTeam,
+    /// CoD Online: twice the shells over a wider spot.
+    AdvancedMortarTeam,
+    /// CoD Online: enemies stay on the minimap, moving as they move.
+    OrbitalVsat,
+    // CoD Online's below are listed but not built yet.
+    RcXd,
+    HunterKiller,
+    SamTurret,
+    AttackDogs,
+    Juggernaut,
+}
+
+/// Whose killstreaks a match runs: which are offered, what each costs and
+/// what it is called.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StreakSet {
+    Mw2,
+    /// NX1's, for Future Warfare.
+    Nx1,
+    CodOnline,
 }
 
 impl Killstreak {
     /// Every streak, MW2's first (so a laptop shared with an NX1 stand-in
     /// resolves to MW2's streak in jmod).
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 26] = [
         Self::Uav,
         Self::Airdrop,
         Self::CounterUav,
@@ -59,6 +81,14 @@ impl Killstreak {
         Self::RemoteMortar,
         Self::Exosuit,
         Self::NightRaven,
+        Self::MortarTeam,
+        Self::AdvancedMortarTeam,
+        Self::OrbitalVsat,
+        Self::RcXd,
+        Self::HunterKiller,
+        Self::SamTurret,
+        Self::AttackDogs,
+        Self::Juggernaut,
     ];
 
     /// The streaks the class editor offers in jmod: MW2's set in its menu
@@ -92,33 +122,63 @@ impl Killstreak {
         Self::HelicopterFlares,
     ];
 
-    /// The streaks this edition offers.
+    /// CoD Online's killstreaks, cheapest first.
+    pub const COD_ONLINE: [Self; 20] = [
+        Self::Uav,
+        Self::RcXd,
+        Self::CounterUav,
+        Self::HunterKiller,
+        Self::SamTurret,
+        Self::Airdrop,
+        Self::PredatorMissile,
+        Self::Sentry,
+        Self::PrecisionAirstrike,
+        Self::MortarTeam,
+        Self::AttackHelicopter,
+        Self::ChopperGunner,
+        Self::AdvancedMortarTeam,
+        Self::OrbitalVsat,
+        Self::HelicopterFlares,
+        Self::AttackDogs,
+        Self::Juggernaut,
+        Self::Ac130,
+        Self::Emp,
+        Self::Nuke,
+    ];
+
+    /// The streaks a set offers.
     #[must_use]
-    pub fn offered(future_warfare: bool) -> &'static [Self] {
-        if future_warfare { &Self::FUTURE_WARFARE } else { &Self::JMOD }
+    pub fn offered(set: StreakSet) -> &'static [Self] {
+        match set {
+            StreakSet::Mw2 => &Self::JMOD,
+            StreakSet::Nx1 => &Self::FUTURE_WARFARE,
+            StreakSet::CodOnline => &Self::COD_ONLINE,
+        }
     }
 
+    /// Kills in a row that earn it.
     #[must_use]
-    pub const fn kills(self) -> i32 {
+    pub const fn kills(self, set: StreakSet) -> i32 {
+        if matches!(set, StreakSet::CodOnline) {
+            match self {
+                Self::Airdrop => return 5,
+                Self::ChopperGunner => return 7,
+                Self::Ac130 => return 12,
+                _ => {}
+            }
+        }
         match self {
-            Self::Uav => 3,
-            Self::Airdrop => 4,
-            Self::CounterUav => 4,
-            Self::Sentry => 5,
-            Self::PredatorMissile => 5,
-            Self::PrecisionAirstrike => 6,
-            Self::Harrier => 7,
-            Self::AttackHelicopter => 7,
-            Self::EmergencyAirdrop => 8,
-            Self::HelicopterFlares => 9,
-            Self::StealthBomber => 9,
-            Self::ChopperGunner => 11,
-            Self::Ac130 => 11,
+            Self::Uav | Self::RcXd => 3,
+            Self::Airdrop | Self::CounterUav | Self::HunterKiller | Self::SamTurret => 4,
+            Self::Sentry | Self::PredatorMissile => 5,
+            Self::PrecisionAirstrike | Self::MortarTeam => 6,
+            Self::Harrier | Self::AttackHelicopter | Self::RemoteMortar | Self::NightRaven => 7,
+            Self::EmergencyAirdrop | Self::AdvancedMortarTeam | Self::OrbitalVsat => 8,
+            Self::HelicopterFlares | Self::StealthBomber | Self::Exosuit => 9,
+            Self::AttackDogs => 10,
+            Self::ChopperGunner | Self::Ac130 | Self::Juggernaut => 11,
             Self::Emp => 15,
             Self::Nuke => 25,
-            Self::RemoteMortar => 7,
-            Self::Exosuit => 9,
-            Self::NightRaven => 7,
         }
     }
 
@@ -146,6 +206,13 @@ impl Killstreak {
             // For NX1's killstreak_ares_mp, likewise absent.
             Self::Exosuit => "killstreak_emp_mp",
             Self::NightRaven => "killstreak_helicopter_minigun_mp",
+            // CoD Online has no Harrier, Stealth Bomber or Emergency Airdrop:
+            // their laptops call these.
+            Self::MortarTeam => "killstreak_stealth_airstrike_mp",
+            Self::AdvancedMortarTeam => "killstreak_harrier_airstrike_mp",
+            Self::OrbitalVsat => "killstreak_nuke_mp",
+            // Not built: nothing hands these out.
+            Self::RcXd | Self::HunterKiller | Self::SamTurret | Self::AttackDogs | Self::Juggernaut => "",
         }
     }
 
@@ -170,6 +237,14 @@ impl Killstreak {
             Self::RemoteMortar => "remote_mortar_pickup",
             Self::Exosuit => "exosuit_pickup",
             Self::NightRaven => "lockseekdie_pickup",
+            Self::MortarTeam => "mortar_pickup",
+            Self::AdvancedMortarTeam => "mortar_advanced_pickup",
+            Self::OrbitalVsat => "sr71_pickup",
+            Self::RcXd => "rcbomb_pickup",
+            Self::HunterKiller => "missile_drone_pickup",
+            Self::SamTurret => "sam_turret_pickup",
+            Self::AttackDogs => "dogs_pickup",
+            Self::Juggernaut => "juggernaut_pickup",
         }
     }
 
@@ -195,12 +270,27 @@ impl Killstreak {
             Self::RemoteMortar => "remote_mortar",
             Self::Exosuit => "exosuit",
             Self::NightRaven => "lockseekdie",
+            Self::MortarTeam => "mortar",
+            Self::AdvancedMortarTeam => "mortar_advanced",
+            Self::OrbitalVsat => "sr71",
+            Self::RcXd => "rcbomb",
+            Self::HunterKiller => "missile_drone",
+            Self::SamTurret => "sam_turret",
+            Self::AttackDogs => "dogs",
+            Self::Juggernaut => "juggernaut",
         }
     }
 
     /// MW2's English name, for jmod's class editor.
     #[must_use]
-    pub const fn title(self) -> &'static str {
+    pub const fn title(self, set: StreakSet) -> &'static str {
+        if matches!(set, StreakSet::CodOnline) {
+            match self {
+                Self::Uav => return "UAV Recon",
+                Self::Nuke => return "M.O.A.B.",
+                _ => {}
+            }
+        }
         match self {
             Self::Uav => "UAV",
             Self::Airdrop => "Care Package",
@@ -220,6 +310,14 @@ impl Killstreak {
             Self::RemoteMortar => "Remote Mortar",
             Self::Exosuit => "Exosuit",
             Self::NightRaven => "Night Raven",
+            Self::MortarTeam => "Mortar Team",
+            Self::AdvancedMortarTeam => "Advanced Mortar Team",
+            Self::OrbitalVsat => "Orbital VSAT",
+            Self::RcXd => "RC-XD",
+            Self::HunterKiller => "Hunter Killer Drone",
+            Self::SamTurret => "SAM Turret",
+            Self::AttackDogs => "Attack Dogs",
+            Self::Juggernaut => "Juggernaut",
         }
     }
 
@@ -245,6 +343,14 @@ impl Killstreak {
             Self::RemoteMortar => "Remotely control the UAV's laser targeting for 3 rods.",
             Self::Exosuit => "Step into the Ares Juggernaut.",
             Self::NightRaven => "Cluster bombs with homing capability.",
+            Self::MortarTeam => "Call mortar shells down on a spot on the map.",
+            Self::AdvancedMortarTeam => "A longer, wider mortar barrage.",
+            Self::OrbitalVsat => "Shows enemies on the minimap as they move.",
+            Self::RcXd => "Drive a car bomb into the enemy.",
+            Self::HunterKiller => "A thrown drone that seeks out an enemy.",
+            Self::SamTurret => "A turret that shoots down enemy aircraft.",
+            Self::AttackDogs => "A pack of dogs that hunts the enemy.",
+            Self::Juggernaut => "Wear heavy armor and carry a machine gun.",
         }
     }
 
@@ -267,6 +373,14 @@ impl Killstreak {
             Self::Ac130 => "specialty_ac130",
             Self::Emp => "specialty_emp",
             Self::Nuke => "specialty_nuke",
+            Self::MortarTeam => "codol:material/specialty_mortar_shell_crate",
+            Self::AdvancedMortarTeam => "codol:material/specialty_mortarshell_crate",
+            Self::OrbitalVsat => "codol:material/specialty_spy_sat_crate",
+            Self::RcXd => "codol:material/specialty_rcbomb_crate",
+            Self::HunterKiller => "codol:material/specialty_predator_missile",
+            Self::SamTurret => "codol:material/hud_ks_sam_turret",
+            Self::AttackDogs => "codol:material/specialty_dogs_crate",
+            Self::Juggernaut => "codol:material/specialty_blastshield",
         }
     }
 
@@ -276,7 +390,16 @@ impl Killstreak {
     /// business and count as ready here.
     #[must_use]
     pub const fn ready(self) -> bool {
-        !matches!(self, Self::Emp | Self::Nuke)
+        !matches!(
+            self,
+            Self::Emp
+                | Self::Nuke
+                | Self::RcXd
+                | Self::HunterKiller
+                | Self::SamTurret
+                | Self::AttackDogs
+                | Self::Juggernaut
+        )
     }
 
     /// Streaks that are NX1's alone: the Exosuit hands out NX1's Ares
@@ -294,11 +417,11 @@ impl Killstreak {
 
     /// The streak a laptop or marker weapon calls in this edition.
     #[must_use]
-    pub fn for_weapon(weapon: &str, future_warfare: bool) -> Option<Self> {
-        Self::offered(future_warfare)
-            .iter()
-            .copied()
-            .find(|s| s.weapon() == weapon)
+    pub fn for_weapon(weapon: &str, set: StreakSet) -> Option<Self> {
+        let calls = |s: &Self| !weapon.is_empty() && s.weapon() == weapon;
+        // A laptop two streaks share calls the one that is built.
+        let mut offered = Self::offered(set).iter().copied();
+        offered.clone().find(|s| s.ready() && calls(s)).or_else(|| offered.find(calls))
     }
 
     #[must_use]
@@ -322,6 +445,14 @@ impl Killstreak {
             Self::Ac130 => 15,
             Self::Emp => 16,
             Self::Nuke => 17,
+            Self::MortarTeam => 18,
+            Self::AdvancedMortarTeam => 19,
+            Self::OrbitalVsat => 20,
+            Self::RcXd => 21,
+            Self::HunterKiller => 22,
+            Self::SamTurret => 23,
+            Self::AttackDogs => 24,
+            Self::Juggernaut => 25,
         }
     }
 
@@ -346,6 +477,14 @@ impl Killstreak {
             15 => Self::Ac130,
             16 => Self::Emp,
             17 => Self::Nuke,
+            18 => Self::MortarTeam,
+            19 => Self::AdvancedMortarTeam,
+            20 => Self::OrbitalVsat,
+            21 => Self::RcXd,
+            22 => Self::HunterKiller,
+            23 => Self::SamTurret,
+            24 => Self::AttackDogs,
+            25 => Self::Juggernaut,
             _ => return None,
         })
     }
@@ -357,6 +496,22 @@ pub const DEFAULT_LOADOUT: [Killstreak; 4] = [
     Killstreak::PredatorMissile,
     Killstreak::HelicopterFlares,
 ];
+
+/// CoD Online's default streaks: its three slots.
+pub const COD_ONLINE_DEFAULT_LOADOUT: [Killstreak; 3] = [
+    Killstreak::Uav,
+    Killstreak::PredatorMissile,
+    Killstreak::HelicopterFlares,
+];
+
+/// The streaks a class that picked none runs.
+#[must_use]
+pub fn default_loadout(set: StreakSet) -> &'static [Killstreak] {
+    match set {
+        StreakSet::CodOnline => &COD_ONLINE_DEFAULT_LOADOUT,
+        StreakSet::Mw2 | StreakSet::Nx1 => &DEFAULT_LOADOUT,
+    }
+}
 
 // NX1 `_rodsofgod.gsc`: the camera rides 6500 units out along (4000, 0,
 // 3000) from the UAV rig; three rods, two seconds apart, each landing a
@@ -420,26 +575,27 @@ pub fn earned(
     count: i32,
     last_earned: Option<Killstreak>,
     modifier: i32,
+    set: StreakSet,
 ) -> impl Iterator<Item = (Killstreak, i32)> + '_ {
-    let floor = last_earned.map_or(i32::MIN, Killstreak::kills);
+    let floor = last_earned.map_or(i32::MIN, |s| s.kills(set));
     let mut sorted = [None; Killstreak::ALL.len()];
     for (slot, streak) in sorted.iter_mut().zip(loadout) {
         *slot = Some(*streak);
     }
-    sorted.sort_unstable_by_key(|s| s.map_or(i32::MAX, Killstreak::kills));
+    sorted.sort_unstable_by_key(|s| s.map_or(i32::MAX, |s| s.kills(set)));
     sorted
         .into_iter()
         .flatten()
-        .take_while(move |s| s.kills() + modifier <= count)
-        .filter(move |s| s.kills() > floor)
-        .map(move |s| (s, (s.kills() + modifier).max(count)))
+        .take_while(move |s| s.kills(set) + modifier <= count)
+        .filter(move |s| s.kills(set) > floor)
+        .map(move |s| (s, (s.kills(set) + modifier).max(count)))
 }
 
 #[must_use]
-pub fn is_buzzkill(loadout: &[Killstreak], victim_count: i32, modifier: i32) -> bool {
+pub fn is_buzzkill(loadout: &[Killstreak], victim_count: i32, modifier: i32, set: StreakSet) -> bool {
     loadout
         .iter()
-        .any(|s| s.kills() + modifier == victim_count + 1)
+        .any(|s| s.kills(set) + modifier == victim_count + 1)
 }
 
 pub const UAV_DURATION_MS: u32 = 30_000;
@@ -608,10 +764,30 @@ pub const MW2_CRATE_WEIGHTS: [(CrateContents, u32); 13] = [
     (CrateContents::Streak(Killstreak::Emp), 1),
 ];
 
+/// CoD Online's crate: the built streaks of its own set.
+pub const COD_ONLINE_CRATE_WEIGHTS: [(CrateContents, u32); 13] = [
+    (CrateContents::Ammo, 17),
+    (CrateContents::Streak(Killstreak::Uav), 17),
+    (CrateContents::Streak(Killstreak::CounterUav), 15),
+    (CrateContents::Streak(Killstreak::Sentry), 12),
+    (CrateContents::Streak(Killstreak::PredatorMissile), 12),
+    (CrateContents::Streak(Killstreak::PrecisionAirstrike), 11),
+    (CrateContents::Streak(Killstreak::MortarTeam), 11),
+    (CrateContents::Streak(Killstreak::AttackHelicopter), 7),
+    (CrateContents::Streak(Killstreak::AdvancedMortarTeam), 6),
+    (CrateContents::Streak(Killstreak::OrbitalVsat), 6),
+    (CrateContents::Streak(Killstreak::HelicopterFlares), 5),
+    (CrateContents::Streak(Killstreak::ChopperGunner), 3),
+    (CrateContents::Streak(Killstreak::Ac130), 3),
+];
+
 #[must_use]
-pub fn crate_contents(roll: u32, future_warfare: bool) -> CrateContents {
-    let weights: &[(CrateContents, u32)] =
-        if future_warfare { &CRATE_WEIGHTS } else { &MW2_CRATE_WEIGHTS };
+pub fn crate_contents(roll: u32, set: StreakSet) -> CrateContents {
+    let weights: &[(CrateContents, u32)] = match set {
+        StreakSet::Nx1 => &CRATE_WEIGHTS,
+        StreakSet::Mw2 => &MW2_CRATE_WEIGHTS,
+        StreakSet::CodOnline => &COD_ONLINE_CRATE_WEIGHTS,
+    };
     let total: u32 = weights.iter().map(|(_, w)| w).sum();
     let mut pick = roll % total;
     for &(contents, weight) in weights {
@@ -776,6 +952,20 @@ pub const AIRSTRIKE_BOMB_DAMAGE: [f32; 2] = [200.0, 40.0];
 pub const AIRSTRIKE_DROP: f32 = 3_000.0;
 pub const AIRSTRIKE_DROP_SPEED: f32 = 6_000.0;
 
+/// CoD Online's Mortar Team: shells a third of a second apart, each landing
+/// anywhere within `spread` of the spot. The numbers are jmod's own.
+pub const MORTAR_SHELLS: u8 = 12;
+pub const MORTAR_SPREAD: f32 = 500.0;
+pub const ADVANCED_MORTAR_SHELLS: u8 = 24;
+pub const ADVANCED_MORTAR_SPREAD: f32 = 750.0;
+pub const MORTAR_GAP_MS: i32 = 330;
+pub const MORTAR_RADIUS: f32 = 260.0;
+pub const MORTAR_DAMAGE: [f32; 2] = [180.0, 40.0];
+
+/// CoD Online's Orbital VSAT: 45 s, enemies refreshed four times a second.
+pub const ORBITAL_VSAT_DURATION_MS: i32 = 45_000;
+pub const ORBITAL_VSAT_SWEEP_MS: i32 = 250;
+
 /// MW2 Counter-UAV: 30 s.
 pub const COUNTER_UAV_DURATION_MS: i32 = 30_000;
 /// MW2 EMP: 60 s.
@@ -803,7 +993,7 @@ pub const GUNNER_ROUND_SPEED: f32 = 9_000.0;
 
 #[cfg(test)]
 mod jmod_set_tests {
-    use super::Killstreak;
+    use super::{CrateContents, Killstreak, StreakSet, crate_contents, default_loadout};
 
     #[test]
     fn jmod_offers_mw2s_fifteen_and_nothing_of_nx1s() {
@@ -812,8 +1002,34 @@ mod jmod_set_tests {
             assert!(!streak.needs_nx1(), "{streak:?}");
         }
         for nx1 in [Killstreak::RemoteMortar, Killstreak::NightRaven, Killstreak::Exosuit] {
-            assert!(!Killstreak::offered(false).contains(&nx1));
-            assert!(Killstreak::offered(true).contains(&nx1));
+            assert!(!Killstreak::offered(StreakSet::Mw2).contains(&nx1));
+            assert!(Killstreak::offered(StreakSet::Nx1).contains(&nx1));
+        }
+    }
+
+    #[test]
+    fn cod_online_lists_its_own_streaks_cheapest_first() {
+        let set = StreakSet::CodOnline;
+        let kills: [i32; 20] = Killstreak::COD_ONLINE.map(|s| s.kills(set));
+        assert_eq!(kills, [3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 7, 7, 8, 8, 9, 10, 11, 12, 15, 25]);
+        assert_eq!(Killstreak::Airdrop.kills(StreakSet::Mw2), 4);
+        for gone in [Killstreak::Harrier, Killstreak::StealthBomber, Killstreak::EmergencyAirdrop] {
+            assert!(!Killstreak::offered(set).contains(&gone));
+        }
+        // Every built streak is called by its own laptop, and neither the
+        // defaults nor a crate hands out one that is not built.
+        for streak in Killstreak::COD_ONLINE.into_iter().filter(|s| s.ready()) {
+            assert_eq!(Killstreak::for_weapon(streak.weapon(), set), Some(streak));
+        }
+        assert!(default_loadout(set).iter().all(|s| s.ready()));
+        for roll in 0..200 {
+            if let CrateContents::Streak(streak) = crate_contents(roll, set) {
+                assert!(streak.ready() && Killstreak::offered(set).contains(&streak));
+            }
+        }
+        for streak in Killstreak::ALL {
+            assert_eq!(Killstreak::from_wire_tag(streak.wire_tag()), Some(streak));
+            assert_eq!(Killstreak::from_name(streak.name()), Some(streak));
         }
     }
 }
@@ -822,7 +1038,7 @@ mod jmod_set_tests {
 mod once_per_life_tests {
     extern crate std;
     use super::{
-        AirdropPose, DEFAULT_LOADOUT, FLY_HEIGHT_OVER_SITE, Killstreak, airdrop_pose,
+        AirdropPose, DEFAULT_LOADOUT, FLY_HEIGHT_OVER_SITE, Killstreak, StreakSet, airdrop_pose,
         airdrop_ready_ms, earned, streak_modifier,
     };
     use std::{vec, vec::Vec};
@@ -833,7 +1049,7 @@ mod once_per_life_tests {
         let mut last = None;
         let mut got = Vec::new();
         for count in 1..=kills {
-            for (streak, _) in earned(loadout, count, last, streak_modifier(hardline)) {
+            for (streak, _) in earned(loadout, count, last, streak_modifier(hardline), StreakSet::Mw2) {
                 last = Some(streak);
                 got.push((count, streak));
             }

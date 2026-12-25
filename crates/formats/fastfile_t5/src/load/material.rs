@@ -360,7 +360,9 @@ pub(super) fn load_image(s: &mut ZoneStream<'_>) -> Result<()> {
     let map_type = s.u8_at(p, 4)?;
     let semantic = s.u8_at(p, 5)?;
     let category = s.u8_at(p, 6)?;
-    let use_srgb_reads = s.u8_at(p, 7)? != 0;
+    // MW2 keeps its sRGB flag in byte 7; in BO1 that byte says the pixels load
+    // late. BO1's shaders square the colours they read, so none is sRGB.
+    let use_srgb_reads = false;
     let width = s.u16_at(p, 20)?;
     let height = s.u16_at(p, 22)?;
     let depth = s.u16_at(p, 24)?;

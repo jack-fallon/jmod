@@ -470,21 +470,28 @@ const WARDROBE_ZONES: usize = 6;
 /// those other players wore when last seen, up to [`WARDROBE_ZONES`] zones.
 pub(crate) fn publish_appearance_wardrobe(
     store: Res<SessionClassStore>,
+    mode: Option<Res<sim::HostGameModeSelection>>,
     presented: Res<PresentedSnapshot>,
     local: Res<LocalPresentClient>,
     mut seen: Local<Vec<u32>>,
     mut published: Local<Option<Vec<String>>>,
     mut bot_picks: Local<Option<(u32, Vec<u32>)>>,
 ) {
-    // CoD Online: this player's looks are built by the next load, the
-    // side's own look giving first person its arms (FFA's when it has none).
+    // CoD Online: this player's looks, built by the next load or put on in
+    // the match under way (`assets::codol_looks`).
     if diag::edition::is_cod_online() {
-        let ids: Vec<Option<u32>> = store
-            .look
-            .iter()
-            .map(|key| assets::codol_characters::register_look(key))
-            .collect();
-        assets::codol_characters::set_local_looks(ids[0].or(ids[2]), ids[1].or(ids[2]));
+        let picks = std::array::from_fn(|side| {
+            assets::codol_characters::register_look(&store.look[side])
+        });
+        assets::codol_characters::set_local_looks(
+            picks,
+            presented
+                .snapshot()
+                .map(|snap| snap.meta.kind)
+                .or_else(|| mode.as_deref().map(|mode| mode.kind()))
+                .or_else(|| Some(sim::host_game_mode_kind()))
+                .map(|kind| !kind.is_team()),
+        );
     }
     if let Some(snap) = presented.snapshot() {
         for (holder, outfit) in &snap.meta.appearances {

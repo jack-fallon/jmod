@@ -50,9 +50,6 @@ pub const CODOL_RANKS: [&str; 22] = [
     "1stlt1", "capt1", "maj1", "ltcol1", "col1", "bgen1", "majgen1", "ltgen1", "gen1", "comm",
 ];
 
-/// CoD Online's prestige badges, `cardicon_prestige_1` to `_10`.
-pub const CODOL_PRESTIGES: i32 = 10;
-
 /// A CoD Online calling card's picture, by its place in [`CODOL_CARDS`].
 pub fn codol_card(index: u32) -> Option<String> {
     let name = CODOL_CARDS.get(index as usize)?;
@@ -65,12 +62,9 @@ pub fn codol_emblem(index: u32) -> Option<String> {
     Some(material("codol", &format!("pci_{name}_item_icon")))
 }
 
-/// CoD Online's icon for an MW2 rank icon name (`rank_pvt1`), or its
-/// prestige badge when `prestige` is 1 to 10.
-pub fn codol_rank_icon(mw2_icon: &str, prestige: i32) -> Option<String> {
-    if (1..=CODOL_PRESTIGES).contains(&prestige) {
-        return Some(material("codol", &format!("cardicon_prestige_{prestige}")));
-    }
+/// CoD Online's icon for an MW2 rank icon name (`rank_pvt1`). It has no
+/// prestige; the `cardicon_prestige_*` pictures in its files are leftovers.
+pub fn codol_rank_icon(mw2_icon: &str) -> Option<String> {
     let rank = mw2_icon.strip_prefix("rank_")?;
     let rank = if rank.starts_with("comm") { "comm" } else { rank };
     CODOL_RANKS
@@ -78,14 +72,17 @@ pub fn codol_rank_icon(mw2_icon: &str, prestige: i32) -> Option<String> {
         .then(|| material("codol", &format!("cardicon_rank_{rank}")))
 }
 
-/// Every card, emblem, rank and prestige picture CoD Online's player card
+/// Every card, emblem and rank picture CoD Online's player card
 /// draws, by IWD image name.
 fn codol_card_art() -> Vec<String> {
     let cards = CODOL_CARDS.iter().map(|name| format!("pcb_{name}_item_icon"));
     let emblems = CODOL_EMBLEMS.iter().map(|name| format!("pci_{name}_item_icon"));
     let ranks = CODOL_RANKS.iter().map(|name| format!("cardicon_rank_{name}"));
-    let prestiges = (1..=CODOL_PRESTIGES).map(|level| format!("cardicon_prestige_{level}"));
-    cards.chain(emblems).chain(ranks).chain(prestiges).collect()
+    // The camo picker's pictures, too.
+    let camos = crate::camos_of(asset_core::AssetNamespace::Codol)
+        .iter()
+        .filter_map(|camo| camo.image.strip_prefix("theme_ui/codol/").map(str::to_owned));
+    cards.chain(emblems).chain(ranks).chain(camos).collect()
 }
 
 /// The images each game's theme draws, by IWD image name.
@@ -153,6 +150,64 @@ pub fn material(prefix: &str, image: &str) -> String {
 /// Zones each game's `main` folder is found from; the first one present wins.
 const ANCHOR_ZONES: [&str; 3] = ["code_post_gfx_mp", "ui_mp", "common_mp"];
 
+/// The zones BO2 keeps its camo pictures in: the packs' with the menus, the
+/// game's own with the start-up images.
+const T6_CAMO_ZONES: [&str; 3] = ["code_post_gfx_mp", "patch_ui_mp", "patch_mp"];
+
+/// The camo picker's pictures of every installed game. BO2's come from its
+/// zones; the others' from IWDs.
+pub fn load_camo_art() -> (Vec<ZoneUiImage>, Vec<String>) {
+    use asset_core::AssetNamespace as N;
+    let mut images = Vec::new();
+    let mut report = Vec::new();
+    let root = match asset_transport::games_root_from_env() {
+        Ok(root) => root,
+        Err(error) => return (images, vec![format!("camo art: {error}")]),
+    };
+    for namespace in [N::Iw3, N::Iw5, N::T5, N::T6, N::Codol] {
+        let prefix = namespace.as_str();
+        let names: Vec<&str> = crate::camos_of(namespace)
+            .iter()
+            .filter_map(|camo| camo.image.strip_prefix("theme_ui/")?.strip_prefix(prefix)?.strip_prefix('/'))
+            .collect();
+        if names.is_empty() {
+            continue;
+        }
+        if namespace == N::T6 {
+            let (more, lines) = load_t6(&root, &T6_CAMO_ZONES, &names);
+            images.extend(more);
+            report.extend(lines);
+            continue;
+        }
+        let main = ANCHOR_ZONES.iter().find_map(|zone| {
+            let found = asset_transport::find_zone_file(&root, &format!("{prefix}:{zone}")).ok()?;
+            asset_material::game_main_for_zone(&found.path).ok()
+        });
+        let Some(main) = main else {
+            report.push(format!("camo art: {prefix} is not installed"));
+            continue;
+        };
+        let mut found = 0;
+        for name in &names {
+            let Ok(Some((width, height, rgba))) = asset_material::decode_ui_image_from_main(&main, name) else {
+                continue;
+            };
+            found += 1;
+            let material = material(prefix, name);
+            images.push(ZoneUiImage {
+                material: material.clone(),
+                image: material,
+                width,
+                height,
+                rgba: Arc::new(rgba),
+                source: "camo",
+            });
+        }
+        report.push(format!("camo art: {prefix} {found} of {}", names.len()));
+    }
+    (images, report)
+}
+
 /// Decodes one game's theme images. Returns the images found and a report
 /// line per image or failure.
 pub fn load(prefix: &str) -> (Vec<ZoneUiImage>, Vec<String>) {
@@ -166,7 +221,7 @@ pub fn load(prefix: &str) -> (Vec<ZoneUiImage>, Vec<String>) {
         Err(error) => return (images, vec![format!("menu theme art: {error}")]),
     };
     if prefix == "t6" {
-        return load_t6(&root, names);
+        return load_t6(&root, &T6_UI_ZONES, names);
     }
     let main = ANCHOR_ZONES.iter().find_map(|zone| {
         let found = asset_transport::find_zone_file(&root, &format!("{prefix}:{zone}")).ok()?;
@@ -209,10 +264,14 @@ pub fn load(prefix: &str) -> (Vec<ZoneUiImage>, Vec<String>) {
 /// the zones and, when streamed, from the image packages beside them.
 const T6_UI_ZONES: [&str; 2] = ["ui_mp", "patch_ui_mp"];
 
-fn load_t6(root: &asset_transport::GamesRoot, names: &[&str]) -> (Vec<ZoneUiImage>, Vec<String>) {
+fn load_t6(
+    root: &asset_transport::GamesRoot,
+    zones: &[&str],
+    names: &[&str],
+) -> (Vec<ZoneUiImage>, Vec<String>) {
     let mut images = Vec::new();
     let mut report = Vec::new();
-    for zone in T6_UI_ZONES {
+    for zone in zones {
         let Ok(found) = asset_transport::find_zone_file(root, &format!("t6:{zone}")) else {
             report.push(format!("menu theme art: t6 {zone}: no zone"));
             continue;

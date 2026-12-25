@@ -653,6 +653,52 @@ impl SoundCatalog {
             .copied()
     }
 
+    /// Makes `from`'s sounds answer to `game`'s names too: a sound of both
+    /// games plays `from`'s. `keep` (lower case) names the ones that stay, and
+    /// a sound of `from` with no file of its own leaves `game`'s in place.
+    /// `game`'s sounds matching `drop` go even where `from` has none. Returns
+    /// how many now play `from`'s.
+    pub(crate) fn stand_in(
+        &mut self,
+        from: AssetNamespace,
+        game: AssetNamespace,
+        keep: &std::collections::HashSet<String>,
+        drop: impl Fn(&str) -> bool,
+    ) -> usize {
+        let has_file = |row: &CapturedAlias| {
+            !row.is_null_file()
+                && (row.loaded.bound_index().is_some()
+                    || row
+                        .streamed
+                        .as_ref()
+                        .is_some_and(|(_, name)| !name.is_empty()))
+        };
+        let own: Vec<(String, usize)> = self
+            .by_alias_ci
+            .iter()
+            .filter(|((ns, name), index)| {
+                let rows = &self.sounds[**index].aliases;
+                *ns == from
+                    && !keep.contains(name)
+                    && !rows.is_empty()
+                    && rows.iter().all(has_file)
+            })
+            .map(|((_, name), index)| (name.clone(), *index))
+            .collect();
+        let replaced: std::collections::HashSet<&str> =
+            own.iter().map(|(name, _)| name.as_str()).collect();
+        let gone = |name: &str| replaced.contains(name) || (!keep.contains(name) && drop(name));
+        self.by_alias
+            .retain(|(ns, name), _| *ns != game || !gone(&name.to_ascii_lowercase()));
+        self.by_alias_ci
+            .retain(|(ns, name), _| *ns != game || !gone(name));
+        let count = own.len();
+        for (name, index) in own {
+            self.by_alias_ci.insert((game, name), index);
+        }
+        count
+    }
+
     pub fn index_by_name(&self, alias: &str) -> Option<usize> {
         self.index_in(AssetNamespace::Iw4, alias)
     }
@@ -951,7 +997,9 @@ impl SoundCatalog {
     ) -> Option<(AssetNamespace, String, String)> {
         let sound = self.sound_in(ns, alias)?;
         let row = sound.aliases.get(variant)?;
-        self.streamed_from_row(ns, row)
+        // Its own game's files: another game's sound may answer to this name
+        // (`stand_in`).
+        self.streamed_from_row(ns_of(sound.game), row)
     }
 
     pub fn streamed_for_variant_at(
@@ -1667,5 +1715,56 @@ impl AssetLinkSink for SoundCatalog {
             zone: self.capture_zone,
         });
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sound(game: ZoneGame, name: &str, file: &str) -> CapturedSound {
+        CapturedSound {
+            name: name.into(),
+            game,
+            aliases: vec![CapturedAlias {
+                streamed: (!file.is_empty()).then(|| ("dir".into(), file.into())),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn another_games_sounds_answer_to_the_same_names() {
+        let mut catalog = SoundCatalog::default();
+        for (game, name, file) in [
+            (ZoneGame::Iw4, "UK_1mc_draw", "mw2"),
+            (ZoneGame::Iw4, "UK_1mc_tactical", "mw2"),
+            (ZoneGame::Iw4, "step", "map"),
+            (ZoneGame::Iw4, "hum", "mw2"),
+            (ZoneGame::Codol, "uk_1mc_draw", "codol"),
+            (ZoneGame::Codol, "step", "codol"),
+            (ZoneGame::Codol, "hum", ""),
+        ] {
+            catalog.register_sound(sound(game, name, file));
+        }
+        let keep = std::collections::HashSet::from(["step".to_owned()]);
+        let count = catalog.stand_in(AssetNamespace::Codol, AssetNamespace::Iw4, &keep, |name| {
+            name.contains("1mc_")
+        });
+        assert_eq!(count, 1);
+        let plays = |name: &str| {
+            catalog
+                .streamed_for_variant(AssetNamespace::Iw4, name, 0)
+                .map(|(ns, _, file)| (ns, file))
+        };
+        // Its own file, from its own game's packs, under either spelling.
+        let codol = Some((AssetNamespace::Codol, "codol".to_owned()));
+        assert_eq!(plays("UK_1mc_draw"), codol);
+        assert_eq!(plays("uk_1mc_draw"), codol);
+        // MW2's own line goes; the map's sound and one without a file stay.
+        assert_eq!(plays("UK_1mc_tactical"), None);
+        assert_eq!(plays("step"), Some((AssetNamespace::Iw4, "map".into())));
+        assert_eq!(plays("hum"), Some((AssetNamespace::Iw4, "mw2".into())));
     }
 }

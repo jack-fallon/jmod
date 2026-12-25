@@ -10,9 +10,26 @@ use crate::{ZoneGame, ZoneMemory, open_zone};
 pub struct LocalizeCatalog {
     entries: HashMap<String, String>,
     by_namespace: HashMap<(asset_core::AssetNamespace, String), String>,
+    /// Another language's texts by upper-case key, read before MW2's and CoD
+    /// Online's own.
+    language: Option<&'static HashMap<String, String>>,
 }
 
 impl LocalizeCatalog {
+    /// Shows MW2's and CoD Online's strings in another language; `None` for
+    /// their own.
+    pub fn set_language(&mut self, texts: Option<&'static HashMap<String, String>>) {
+        self.language = texts;
+    }
+
+    fn in_language(&self, namespace: asset_core::AssetNamespace, key: &str) -> Option<&str> {
+        use asset_core::AssetNamespace::{Codol, Iw4};
+        matches!(namespace, Iw4 | Codol)
+            .then(|| self.language?.get(key))
+            .flatten()
+            .map(String::as_str)
+    }
+
     pub fn ingest(&mut self, namespace: asset_core::AssetNamespace, name: &str, raw: &[u8]) {
         if name.is_empty() {
             return;
@@ -33,7 +50,9 @@ impl LocalizeCatalog {
         {
             return self.text_in(asset.namespace, &asset.name);
         }
-        self.entries.get(&key.to_uppercase()).map(String::as_str)
+        let key = key.to_uppercase();
+        self.in_language(asset_core::AssetNamespace::Iw4, &key)
+            .or_else(|| self.entries.get(&key).map(String::as_str))
     }
 
     /// `key` as `namespace` defines it, else as the first game defining it.
@@ -41,19 +60,24 @@ impl LocalizeCatalog {
     /// Tomahawk and T6's Combat Axe).
     pub fn text_in(&self, namespace: asset_core::AssetNamespace, key: &str) -> Option<&str> {
         let key = key.to_uppercase();
-        self.by_namespace
-            .get(&(namespace, key.clone()))
-            .or_else(|| self.entries.get(&key))
-            .map(String::as_str)
+        self.in_language(namespace, &key).or_else(|| {
+            self.by_namespace
+                .get(&(namespace, key.clone()))
+                .or_else(|| self.entries.get(&key))
+                .map(String::as_str)
+        })
     }
 
     pub fn text_asset(&self, key: &asset_core::AssetKey) -> Option<&str> {
         if key.kind != asset_core::AssetKind::Localize {
             return None;
         }
-        self.by_namespace
-            .get(&(key.namespace, key.name.to_uppercase()))
-            .map(String::as_str)
+        let name = key.name.to_uppercase();
+        self.in_language(key.namespace, &name).or_else(|| {
+            self.by_namespace
+                .get(&(key.namespace, name.clone()))
+                .map(String::as_str)
+        })
     }
 
     pub fn absorb_in_namespace(
@@ -126,6 +150,8 @@ struct LocalizeSink {
     catalog: LocalizeCatalog,
     walked: usize,
     sound: Option<asset_audio::ZoneSoundCapture>,
+    /// CoD Online's zones hold GBK text.
+    gbk: bool,
 }
 
 impl AssetLinkSink for LocalizeSink {
@@ -150,7 +176,12 @@ impl AssetLinkSink for LocalizeSink {
     }
 
     fn capture_localize(&mut self, name: &str, value: &[u8]) -> ZoneResult<()> {
-        self.catalog.insert(name, &decode_localized_text(value));
+        let text = if self.gbk {
+            encoding_rs::GBK.decode_without_bom_handling(value).0.into_owned()
+        } else {
+            decode_localized_text(value)
+        };
+        self.catalog.insert(name, &text);
         Ok(())
     }
 
@@ -186,6 +217,15 @@ impl fastfile_iw4::AssetSink for LocalizeSink {
 }
 
 pub fn load_localize_catalog(path: &Path) -> Result<LocalizeCatalog, String> {
+    load_iw4_strings(path, false)
+}
+
+/// A CoD Online zone's strings, which are Chinese.
+pub fn load_localize_catalog_codol(path: &Path) -> Result<LocalizeCatalog, String> {
+    load_iw4_strings(path, true)
+}
+
+fn load_iw4_strings(path: &Path, gbk: bool) -> Result<LocalizeCatalog, String> {
     let image = open_zone(path).map_err(|e| e.to_string())?;
     let header = image.header().map_err(|e| e.to_string())?;
     let mut memory = ZoneMemory::for_header(&header);
@@ -196,6 +236,7 @@ pub fn load_localize_catalog(path: &Path) -> Result<LocalizeCatalog, String> {
             asset_audio::ZoneGame::Iw4,
             "localize",
         ),
+        gbk,
         ..Default::default()
     };
     let walk = load_zone(&mut stream, &mut sink);
@@ -370,7 +411,7 @@ pub fn load_localize_catalog_t6(path: &Path) -> Result<LocalizeCatalog, String> 
     Ok(catalog)
 }
 
-const LOCALIZE_CACHE_FORMAT: u32 = 1;
+const LOCALIZE_CACHE_FORMAT: u32 = 2;
 const LOCALIZE_CACHE_MAGIC: u32 = 0x4c_4f_43_31;
 
 fn localize_cache_key(path: &Path) -> Option<String> {
@@ -450,7 +491,8 @@ pub fn load_localize_catalog_in_lane(path: &Path) -> Result<LocalizeCatalog, Str
         return Ok(hit);
     }
     let catalog = match asset_transport::zone_game_for_path(path) {
-        Some(ZoneGame::Iw4 | ZoneGame::Codol) | None => load_localize_catalog(path),
+        Some(ZoneGame::Iw4) | None => load_localize_catalog(path),
+        Some(ZoneGame::Codol) => load_localize_catalog_codol(path),
         Some(ZoneGame::Iw5) => load_localize_catalog_iw5(path),
         Some(ZoneGame::T5) => load_localize_catalog_t5(path),
         Some(ZoneGame::T6) => load_localize_catalog_t6(path),

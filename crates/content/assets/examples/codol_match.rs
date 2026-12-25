@@ -53,6 +53,16 @@ fn main() {
     );
     println!("spawns: {}", prepared.prepared_map.spawns.len());
     println!("gaps: {:?}", prepared.prepared_map.gaps);
+    let mut kinds = std::collections::BTreeMap::<&str, usize>::new();
+    for spawn in &prepared.prepared_map.spawns {
+        *kinds.entry(&spawn.classname).or_default() += 1;
+    }
+    println!("spawn kinds: {kinds:?}");
+    for spawn in &prepared.prepared_map.spawns {
+        if spawn.classname == "mp_dm_spawn" {
+            println!("ffa spawn {:?} yaw {}", spawn.origin, spawn.angles[1]);
+        }
+    }
     for spawn in prepared.prepared_map.spawns.iter().take(3) {
         println!("spawn {} at {:?}", spawn.classname, spawn.origin);
     }

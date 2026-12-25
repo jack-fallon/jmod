@@ -3,6 +3,7 @@ mod blood;
 mod button_glyphs;
 mod button_icons;
 mod chrome;
+mod codol_hud;
 mod combat_extras;
 mod compass;
 mod draw2d;

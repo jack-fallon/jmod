@@ -121,7 +121,7 @@ fn cg_entity_event_sound(
 ) {
     let event = sound.event.event;
     if event == EntityEventKind::SOUND_ALIAS {
-        play_cs_sound_alias(&sound.event, adopted.as_deref(), &mut play);
+        play_cs_sound_alias(&sound.event, adopted.as_deref(), local.0, &mut play);
         return;
     }
     if event == EntityEventKind::SOUND_ALIAS_AS_MASTER {
@@ -236,6 +236,7 @@ fn cg_entity_event_sound(
 fn play_cs_sound_alias(
     payload: &net::DispatchedEntityEvent,
     adopted: Option<&net::LastAdoptedSnapshot>,
+    local: sim::ClientId,
     play: &mut MessageWriter<crate::AliasCommand>,
 ) {
     let index = u8::try_from(payload.payload.event_parm).unwrap_or(0);
@@ -247,6 +248,13 @@ fn play_cs_sound_alias(
         );
         return;
     };
+    // The match only knows the voice's side; the look is this player's own.
+    let hers = (diag::edition::is_cod_online()
+        && payload.payload.number == local.0 as i32
+        && assets::codol_looks::is_woman(alias.starts_with("ab_")))
+    .then(|| sound_iw4::codol_woman_line(&alias))
+    .flatten();
+    let alias = hers.unwrap_or(alias);
     play.write(crate::AliasCommand::Play(PlayAlias {
         namespace: assets::AssetNamespace::Iw4,
         alias,
@@ -321,6 +329,12 @@ fn cg_movement_sound(
         EntityEventKind::FOOTSTEP_PRONE => StepGait::Prone,
         _ => unreachable!("footstep arm is only the four EV_FOOTSTEP_* values plus EV_JUMP"),
     };
+    // CoD Online's Awareness: an enemy's steps sound from half as far away,
+    // so louder, and from the same direction.
+    let origin_inches = origin_inches.map(|at| match awareness_ear(&presented, local.0, identity.client()) {
+        Some(ear) => std::array::from_fn(|i| ear[i] + (at[i] - ear[i]) * 0.5),
+        None => at,
+    });
     let surface_flags = u32::from(sound.event.payload.surf_type) << 20;
     let (alias, fallback) = footstep_aliases(gait, surface_flags, player_view, quieter);
     footsteps.write(Footstep {
@@ -335,6 +349,21 @@ fn cg_movement_sound(
         origin_inches,
         snd_ent: Some(u32::from(identity.number())),
     });
+}
+
+/// Where `local` listens from, when it has Awareness and `walker` is its
+/// enemy.
+fn awareness_ear(
+    presented: &PresentedSnapshot,
+    local: sim::ClientId,
+    walker: Option<sim::ClientId>,
+) -> Option<[f32; 3]> {
+    let ps = presented
+        .player(local)
+        .filter(|ps| ps.perks[1] & sim::PERK1_AWARENESS != 0)?;
+    let meta = &presented.snapshot()?.meta;
+    let team = |id| meta.for_client(id).map_or(0, |m| m.client_state_team);
+    (!meta.kind.is_team() || team(walker?) != team(local)).then_some(ps.origin)
 }
 
 pub(crate) fn register_entity_event_audio(app: &mut App) {

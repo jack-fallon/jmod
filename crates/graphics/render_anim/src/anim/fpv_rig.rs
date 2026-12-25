@@ -32,6 +32,8 @@ pub struct FpvMaterialAdmission {
     /// surface's walk-local material index is not unique across walks: the
     /// AK47's receiver once found an MW3 P90 magazine's row under it.
     pub by_authored: HashMap<usize, u32>,
+    /// The session material index of each row.
+    pub authored: Vec<usize>,
     verdicts: HashMap<usize, Vec<(usize, FpvSurfaceVerdict)>>,
 }
 
@@ -285,6 +287,8 @@ pub struct PreparedFpvGeometry {
     pub index_n: usize,
     pub surface_ranges: Vec<(u32, u32)>,
     pub materials: Vec<SmodelPassMaterial>,
+    /// The session material index of each of `materials`.
+    pub authored: Vec<usize>,
     pub draws: Vec<FpvSurfaceDraw>,
     pub dest_n: usize,
     pub packed_ok: bool,
@@ -368,6 +372,7 @@ impl PreparedFpvRig {
             index_n: 0,
             surface_ranges: Vec::new(),
             materials: Vec::new(),
+            authored: Vec::new(),
             draws: Vec::new(),
             dest_n: 0,
             packed_ok: true,
@@ -405,6 +410,7 @@ impl PreparedFpvRig {
                 let material_index = *material_key.entry(surface.material).or_insert_with(|| {
                     let index = geometry.materials.len() as u32;
                     geometry.materials.push(material.clone());
+                    geometry.authored.push(admission.authored[surface.material as usize]);
                     index
                 });
                 geometry.draws.push(FpvSurfaceDraw {

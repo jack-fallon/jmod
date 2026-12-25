@@ -531,6 +531,31 @@ pub(crate) fn compose(
 pub const ENVIRONMENTS: [&str; 4] = ["urb", "des", "arc", "woo"];
 const SIDES: [(&str, bool); 2] = [("tf", false), ("sc", true)];
 
+/// The two sides' names, badges and colors: every CoD Online match is Task
+/// Force against Shadow Company, whichever map it is on. The names go into
+/// `strings`, where the scoreboard and the match screens look them up.
+pub fn team_settings(strings: &mut crate::LocalizeCatalog) -> crate::MapTeamSettings {
+    use asset_core::{AssetKey, AssetKind, AssetNamespace::Codol};
+    let mut side = |key: &str, name: &str, badge: &str| {
+        strings.ingest(Codol, key, name.as_bytes());
+        (
+            AssetKey::new(Codol, AssetKind::Localize, key).ok(),
+            AssetKey::new(Codol, AssetKind::Material, badge).ok(),
+        )
+    };
+    let (allies_name, allies) = side("CODOL_TASK_FORCE", "Task Force", "faction_128_taskforce141");
+    let (axis_name, axis) = side("CODOL_SHADOW_COMPANY", "Shadow Company", "faction_128_arab");
+    crate::MapTeamSettings {
+        allies_color: Some([0.12, 0.26, 0.42]),
+        axis_color: Some([0.42, 0.10, 0.10]),
+        allies_name,
+        axis_name,
+        allies,
+        axis,
+        ..Default::default()
+    }
+}
+
 /// The slots a character wears, base first (its first part gives the
 /// skeleton its bind pose and LOD distances), and the item a rig prefers.
 const WORN: [&str; 8] = ["fja", "fpa", "hea", "han", "boo", "ves", "bar", "heg"];
@@ -654,9 +679,10 @@ struct Row {
 }
 
 impl Row {
-    /// Whether a man of `side` may wear it, on `environment` when given.
-    fn fits(&self, side: &str, environment: Option<&str>) -> bool {
-        matches!(self.gender.as_str(), "m" | "s")
+    /// Whether a man (`m`) or woman (`f`) of `side` may wear it, on
+    /// `environment` when given.
+    fn fits(&self, gender: &str, side: &str, environment: Option<&str>) -> bool {
+        (self.gender == gender || self.gender == "s")
             && (self.side == side || self.side == "ss")
             && environment.is_none_or(|env| self.environment == env || self.environment == "sss")
     }
@@ -665,6 +691,20 @@ impl Row {
 /// The slots a look may leave empty, and the choice that does.
 pub const OPTIONAL: [&str; 4] = ["heg", "ves", "eye", "bar"];
 pub const NONE: &str = "none";
+
+/// The slot of a look that says who wears it, and the choice for a woman
+/// (a look without one is a man's).
+pub const GENDER: &str = "gen";
+pub const WOMAN: &str = "gen_f";
+
+/// `f` when `items` choose a woman, else `m`.
+fn gender_of(items: &[String]) -> &'static str {
+    if items.iter().any(|item| item == WOMAN) {
+        "f"
+    } else {
+        "m"
+    }
+}
 
 /// Everything a character can be put together from: the part tables and
 /// the captured parts, kept so a player's own look can be built on any map.
@@ -734,12 +774,12 @@ impl Wardrobe {
         self.rows.get(slot).map_or(&[], Vec::as_slice)
     }
 
-    /// The items `side` may choose for `slot`, in the table's order
-    /// (zombie items left out).
-    pub fn items(&self, slot: &str, side: &str) -> Vec<String> {
+    /// The items a man or woman of `side` may choose for `slot`, in the
+    /// table's order (zombie items left out).
+    pub fn items(&self, slot: &str, side: &str, gender: &str) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         for row in self.rows(slot) {
-            if row.fits(side, None)
+            if row.fits(gender, side, None)
                 && !row.item.starts_with(&format!("{slot}_zm"))
                 && !out.contains(&row.item)
             {
@@ -754,7 +794,7 @@ impl Wardrobe {
     fn part(
         &self,
         slot: &str,
-        side: &str,
+        (gender, side): (&str, &str),
         environment: &str,
         choice: Option<&str>,
         prefer: &dyn Fn(&Row) -> bool,
@@ -762,13 +802,13 @@ impl Wardrobe {
         let fitting = || {
             self.rows(slot)
                 .iter()
-                .filter(|row| row.fits(side, Some(environment)))
+                .filter(|row| row.fits(gender, side, Some(environment)))
         };
         if let Some(item) = choice {
             if let Some(row) = fitting().find(|row| row.item == item).or_else(|| {
                 self.rows(slot)
                     .iter()
-                    .find(|row| row.item == item && row.fits(side, None))
+                    .find(|row| row.item == item && row.fits(gender, side, None))
             }) {
                 return Some(row);
             }
@@ -778,10 +818,11 @@ impl Wardrobe {
             .or_else(|| fitting().next())
     }
 
-    /// The parts a man of `side` wears on `environment`, with `choices`
-    /// (items, or `<slot>_none` to leave an optional slot empty) over the
+    /// The parts a soldier of `side` wears on `environment`, with `choices`
+    /// ([`WOMAN`], items, or `<slot>_none` to leave an optional slot empty) over the
     /// first that fit. The rig follows the vest's family, an assault one.
     fn outfit(&self, side: &str, environment: &str, choices: &[String]) -> Vec<&Row> {
+        let who = (gender_of(choices), side);
         let chosen = |slot: &str| {
             choices
                 .iter()
@@ -813,7 +854,7 @@ impl Wardrobe {
                         .as_deref()
                         .is_none_or(|family| row.item.contains(family))
             };
-            if let Some(row) = self.part(slot, side, environment, choice, &prefer) {
+            if let Some(row) = self.part(slot, who, environment, choice, &prefer) {
                 out.push(row);
             }
         }
@@ -821,9 +862,8 @@ impl Wardrobe {
         if !out.iter().any(|row| row.item.starts_with("bar_"))
             && chosen("bar").is_none()
             && out.iter().any(|row| row.item.starts_with("ves_"))
-            && let Some(row) = self.part("bar", side, environment, None, &|row| {
-                row.item.contains(RIG)
-            })
+            && let Some(row) =
+                self.part("bar", who, environment, None, &|row| row.item.contains(RIG))
         {
             out.push(row);
         }
@@ -975,14 +1015,14 @@ pub(crate) fn look_preview_body(
     Ok((skel, keys, materials))
 }
 
-/// The items `side` (`tf` or `sc`) may choose for `slot`, once CoD Online's
-/// parts have been read; `None` before.
-pub fn menu_items(slot: &str, side: &str) -> Option<Vec<String>> {
+/// The items `look`'s wearer may choose for `slot`, once CoD Online's parts
+/// have been read; `None` before.
+pub fn menu_items(slot: &str, look: &Look) -> Option<Vec<String>> {
     let wardrobe = MENU_WARDROBE
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone()?;
-    Some(wardrobe.items(slot, side))
+    Some(wardrobe.items(slot, &look.side, gender_of(&look.items)))
 }
 
 /// The slots the Character screen offers, in its order, with their names.
@@ -1041,6 +1081,23 @@ impl Look {
             .map(String::as_str)
     }
 
+    /// Whether a woman wears it.
+    pub fn is_woman(&self) -> bool {
+        gender_of(&self.items) == "f"
+    }
+
+    /// This look on a woman or a man, keeping the choices `can_wear` allows
+    /// (slot, item) once changed.
+    pub fn worn_by(&self, woman: bool, can_wear: impl Fn(&Self, &str, &str) -> bool) -> Self {
+        let mut out = self.with(GENDER, woman.then_some(WOMAN));
+        let bare = out.clone();
+        out.items.retain(|item| {
+            let slot = item.split_once('_').map_or("", |(slot, _)| slot);
+            slot == GENDER || item.ends_with(&format!("_{NONE}")) || can_wear(&bare, slot, item)
+        });
+        out
+    }
+
     /// This look with `item` in `slot` (`None` back to the default).
     pub fn with(&self, slot: &str, item: Option<&str>) -> Self {
         let mut out = self.clone();
@@ -1060,8 +1117,11 @@ impl Look {
 
 /// Looks seen this run (newest first), by outfit ID: the loader builds them.
 static LOOKS: std::sync::Mutex<Vec<(u32, Look)>> = std::sync::Mutex::new(Vec::new());
-/// The local player's looks for Allies and Axis: their first-person arms.
-static LOCAL_LOOKS: std::sync::Mutex<[Option<u32>; 2]> = std::sync::Mutex::new([None, None]);
+/// The local player's looks for Allies, Axis and free-for-all, and whether
+/// the match they are in, or about to be, is free-for-all (`None` when not
+/// known yet).
+static LOCAL_LOOKS: std::sync::Mutex<([Option<u32>; 3], Option<bool>)> =
+    std::sync::Mutex::new(([None; 3], None));
 /// The most looks one map builds.
 const MAX_LOOKS: usize = 12;
 
@@ -1085,18 +1145,44 @@ pub fn register_look(key: &str) -> Option<u32> {
     Some(id)
 }
 
-/// The looks this player wears on Allies and on Axis, for first person.
-pub fn set_local_looks(allies: Option<u32>, axis: Option<u32>) {
-    *LOCAL_LOOKS.lock().unwrap_or_else(|e| e.into_inner()) = [allies, axis];
+/// The looks this player wears on Allies, on Axis and in free-for-all
+/// (`free_for_all`: whether the match under way or up next is one).
+pub fn set_local_looks(picks: [Option<u32>; 3], free_for_all: Option<bool>) {
+    *LOCAL_LOOKS.lock().unwrap_or_else(|e| e.into_inner()) = (picks, free_for_all);
 }
 
-fn looks() -> Vec<(u32, Look)> {
+/// Every look this player may show in the match under way.
+pub(crate) fn local_picks() -> [Option<u32>; 3] {
+    LOCAL_LOOKS.lock().unwrap_or_else(|e| e.into_inner()).0
+}
+
+/// The wardrobe and its materials, once read.
+pub(crate) fn read_wardrobe() -> Option<(Arc<Wardrobe>, Arc<crate::MaterialCatalog>)> {
+    let wardrobe = MENU_WARDROBE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()?;
+    let materials = MENU_MATERIALS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()?;
+    Some((wardrobe, materials))
+}
+
+pub(crate) fn looks() -> Vec<(u32, Look)> {
     LOOKS.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// A built look's body and arms names.
 pub fn look_body_name(id: u32) -> String {
     format!("mp_body_complete_codol_look_{id:08x}")
+}
+
+/// The environment in a character's name ([`character_name`]).
+pub(crate) fn environment_of(name: &str) -> Option<&'static str> {
+    let rest = name.strip_prefix("mp_body_complete_codol_")?;
+    let tag = rest.split('_').nth(2)?;
+    ENVIRONMENTS.into_iter().find(|known| *known == tag)
 }
 
 fn look_arms_name(id: u32) -> String {
@@ -1113,9 +1199,20 @@ pub(crate) fn build_looks(
     environment: &str,
     report: &mut Vec<String>,
 ) -> Vec<(u32, bool, Keyed, Option<Keyed>)> {
+    build_these(wardrobe, environment, &looks(), report)
+}
+
+/// [`build_looks`] for `wanted` alone.
+pub(crate) fn build_these(
+    wardrobe: &Wardrobe,
+    environment: &str,
+    wanted: &[(u32, Look)],
+    report: &mut Vec<String>,
+) -> Vec<(u32, bool, Keyed, Option<Keyed>)> {
     let mut check = ComposeCheck::default();
     let mut out = Vec::new();
-    for (id, look) in looks() {
+    for (id, look) in wanted {
+        let id = *id;
         let rows = wardrobe.outfit(&look.side, environment, &look.items);
         let body = match wardrobe.body(&look_body_name(id), &rows, &mut check) {
             Ok(body) => body,
@@ -1155,9 +1252,17 @@ pub(crate) fn look_material_names(
     names
 }
 
-/// The local player's look for each side (`[allies, axis]`), when built.
+/// The look whose arms the local player's first person wears on each side
+/// (`[allies, axis]`): free-for-all's on both in such a match, the side's
+/// own in a team match, and before the kind of match is known the side's or
+/// free-for-all's.
 pub(crate) fn local_looks() -> [Option<u32>; 2] {
-    *LOCAL_LOOKS.lock().unwrap_or_else(|e| e.into_inner())
+    let (picks, free_for_all) = *LOCAL_LOOKS.lock().unwrap_or_else(|e| e.into_inner());
+    match free_for_all {
+        Some(true) => [picks[2]; 2],
+        Some(false) => [picks[0], picks[1]],
+        None => [picks[0].or(picks[2]), picks[1].or(picks[2])],
+    }
 }
 
 /// What [`build`] makes.
@@ -1236,7 +1341,7 @@ pub(crate) fn build(
                         return Some((*class, *word, row));
                     }
                     // A vest family without this class's rig: the base one.
-                    let base = wardrobe.part("bar", side, environment, None, &|row| {
+                    let base = wardrobe.part("bar", ("m", side), environment, None, &|row| {
                         row.item.contains(word) && row.item.starts_with("bar_base")
                     })?;
                     base.item
@@ -1322,6 +1427,8 @@ mod tests {
             Some("SHADOW COMPANY (WOODLAND)")
         );
         assert_eq!(character_label("mp_body_us_army_assault_a"), None);
+        assert_eq!(environment_of(&name), Some("woo"));
+        assert_eq!(environment_of(&look_body_name(7)), None);
         assert_eq!(
             character_label(&format!("{name}_lmg")).as_deref(),
             Some("SHADOW COMPANY (WOODLAND, LMG)")
@@ -1339,6 +1446,17 @@ mod tests {
         assert_eq!(look.item("fja"), Some("fja_ghost"));
         assert_eq!(look.with("fja", None).item("fja"), None);
         assert!(Look::parse("codol:zm:fja_x").is_none());
+        // A woman's look keeps what she can wear, and leads its key.
+        let hers = look
+            .with("heg", Some("heg_none"))
+            .worn_by(true, |_, _, item| item == "fja_ghost");
+        assert_eq!(hers.key(), "codol:tf:gen_f,heg_none,fja_ghost");
+        assert_eq!(Look::parse(&hers.key()), Some(hers.clone()));
+        assert!(hers.is_woman() && !look.is_woman());
+        assert_eq!(
+            hers.worn_by(false, |_, _, _| true).key(),
+            "codol:tf:heg_none,fja_ghost"
+        );
         let id = register_look(&look.key()).unwrap();
         assert!(outfits::is_known(id));
         assert!(outfits::host_permits(id, true, false));
@@ -1347,6 +1465,23 @@ mod tests {
             character_label(&look_body_name(id)).as_deref(),
             Some("MY LOOK")
         );
+    }
+
+    #[test]
+    fn items_fit_their_wearer() {
+        let row = |gender: &str, side: &str, environment: &str| Row {
+            item: String::new(),
+            gender: gender.into(),
+            side: side.into(),
+            environment: environment.into(),
+            model: String::new(),
+            view: String::new(),
+        };
+        assert!(row("f", "tf", "sss").fits("f", "tf", Some("urb")));
+        assert!(!row("f", "tf", "sss").fits("m", "tf", Some("urb")));
+        assert!(!row("m", "ss", "sss").fits("f", "tf", None));
+        assert!(row("s", "ss", "des").fits("f", "sc", None));
+        assert!(!row("s", "ss", "des").fits("f", "sc", Some("urb")));
     }
 
     #[test]

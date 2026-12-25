@@ -34,7 +34,12 @@ mod createfx {
 mod discover;
 pub mod game_fonts;
 pub mod codol_font;
+pub mod codol_text;
 pub mod codol_characters;
+pub mod codol_presets;
+pub mod codol_looks;
+pub mod cross_camos;
+mod gun_camos;
 pub mod menu_theme_art;
 pub mod minecraft_map;
 pub mod minecraft_setup;
@@ -241,6 +246,7 @@ pub use cac_stats::{
     primary_sniper_keys, weapon_preview,
 };
 pub use cac_stats::{
+    CODOL_PERKS, CodolPerk, CodolPerkSlot, codol_perk, codol_perk_row, codol_perks_from_mw2, codol_slot_references, mw2_wildcard_desc,
     NX1_PERKS, Nx1CacSlot, Nx1Perk, nx1_perk, nx1_perk_row, nx1_perk_text, nx1_slot_references,
 };
 pub use clip_collision::{
@@ -310,7 +316,7 @@ pub use lighting_iw4::MODEL_LIGHTING_TILE_BYTES;
 pub use loading_screen::{LoadingPreviewSource, LoadingScreen};
 pub use localize::{
     LocalizeCatalog, MP_LOCALIZED_ZONES, decode_localized_text, load_localize_catalog,
-    load_localize_catalog_in_lane, load_localize_catalog_iw5, load_localize_catalog_t5,
+    load_localize_catalog_codol, load_localize_catalog_in_lane, load_localize_catalog_iw5, load_localize_catalog_t5,
     load_mp_localized_strings,
 };
 pub use map_entities::{
@@ -369,7 +375,7 @@ pub use menu_catalog::{
     ITEM_TYPE_BUTTON, ITEM_TYPE_TEXT, MenuCatalog, MenuDef, MenuItem, MenuRect, MenuSetLocalVar,
     UI_MENU_ZONES, ZoneUiImage, load_menu_catalog, load_ui_menu_catalog, ui_games_root,
 };
-pub use asset_transport::{LevelKind, level_and_mission, level_kind, level_picture, level_title, list_levels, list_sp_maps, sp_map_title};
+pub use asset_transport::{LevelKind, codol_mission_title, level_and_mission, level_kind, level_picture, level_title, list_levels, list_sp_maps, sp_map_title};
 
 /// NX1 campaign levels for Sandbox, offered once the NX1 donor map is
 /// installed as well.
@@ -424,11 +430,12 @@ pub use playeranim_parse::{
 pub use plugin::AssetPlugin;
 
 pub use asset_game::{
+    Camo, CamoModels, CamoSwap, NO_CAMO, Bo2Camo, bo1_camo_images, bo2_camo, camo_material, camo_material_namespace, camo_by_key, camo_by_number, camo_by_reference, camo_number, camos_of, camo_games, camo_wire, camo_slot_place, CAMO_SLOTS, CamoTable,
     AttachmentChoice, AttachmentOption, CodolGunItems, CodolItemTables, CodolPart, CodolSlot,
     ConfigurationRefusal, FamilyKey, FamilySlot, LoadoutRules, codol_part_caption,
     is_codol_item_table, is_codol_part_built,
     ResolvedConfiguration, WeaponFamilies, WeaponFamily, WeaponSelection, attachment_withheld,
-    extra_weapon_caption, extra_weapon_group, is_t5_extra_weapon, not_a_loadout_choice,
+    codol_gun_caption, codol_needs_lock_on, extra_weapon_caption, extra_weapon_group, is_t5_extra_weapon, not_a_loadout_choice,
 };
 pub use map_load_process::MapLoadProcess;
 pub use prepared::{
@@ -556,6 +563,7 @@ pub use asset_material::t6_techset::{
     CODE_T6_FOG, CODE_T6_GRID_SH, CODE_T6_HDR_CONTROL_0, CODE_T6_HDR_CONTROL_1, CODE_T6_REFLECTION_SH,
     CODE_T6_SKY_COLOR_MULTIPLIER,
 };
+pub use asset_material::{average_image, grey_undercoat};
 pub use asset_material::{material_alpha_test, t5_smodel_camera_emits};
 
 pub mod image_handles;

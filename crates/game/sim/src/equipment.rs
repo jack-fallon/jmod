@@ -482,6 +482,7 @@ pub(crate) fn advance_placed(world: &mut FrameWorld, tick: Tick) {
                 // (MW2 `_weapons.gsc` claymoreDetonation).
                 let delay = if world.client_meta(victim).and_then(|m| m.loadout.as_ref()).is_some_and(|l| {
                     crate::match_state::class_catalog_has(l.perks, crate::match_state::CLASS_CATALOG_SCRAMBLER)
+                        || crate::match_state::class_catalog_has(l.perks, crate::match_state::CLASS_CATALOG_ENGINEER)
                 }) {
                     gamemode_iw4::DELAYMINE_DELAY_MS
                 } else {

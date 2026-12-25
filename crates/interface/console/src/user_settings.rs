@@ -82,6 +82,15 @@ pub(crate) fn consume_menu_binding(
         view.revision = view.revision.wrapping_add(1);
         return;
     }
+    // Backspace or Delete takes the action's buttons away.
+    if keys.any_just_pressed([KeyCode::Backspace, KeyCode::Delete]) {
+        binds.clear_command(id);
+        pending.id = None;
+        pending.armed = false;
+        view.listening = None;
+        view.revision = view.revision.wrapping_add(1);
+        return;
+    }
     let button = keys
         .get_just_pressed()
         .copied()
@@ -93,10 +102,10 @@ pub(crate) fn consume_menu_binding(
                 .copied()
                 .map(BindButton::Mouse)
                 .next()
-        });
+        })
+        .or_else(|| crate::binds::wheel_turned().map(BindButton::Wheel));
     let Some(button) = button else { return };
-    binds.clear_command(id);
-    binds.set(button, id);
+    binds.add(button, id);
     pending.id = None;
     pending.armed = false;
     view.listening = None;
@@ -107,14 +116,15 @@ pub(crate) fn sync_binding_view(binds: Res<KeyBinds>, mut view: ResMut<ui::Bindi
     if !binds.is_changed() {
         return;
     }
-    let mut chords = std::collections::BTreeMap::<u32, Vec<String>>::new();
-    for (button, id) in binds.iter_all() {
-        chords.entry(id).or_default().push(display_button(button));
-    }
+    let ids: std::collections::BTreeSet<u32> = binds.iter_all().map(|(_, id)| id).collect();
     view.chords.clear();
-    for (id, mut names) in chords {
-        names.sort();
-        names.dedup();
+    for id in ids {
+        let names: Vec<String> = binds
+            .names(id)
+            .iter()
+            .filter_map(|name| crate::binds::parse_button_name(name)?.first().copied())
+            .map(crate::binds::button_label)
+            .collect();
         view.chords.insert(id, names.join(" OR "));
     }
     view.revision = view.revision.wrapping_add(1);

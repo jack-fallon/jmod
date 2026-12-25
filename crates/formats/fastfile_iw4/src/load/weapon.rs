@@ -36,9 +36,9 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
 
     let (
         weap_def,
-        gun_xmodel_name,
+        gun_xmodel_names,
         hand_xmodel_name,
-        world_model_name,
+        world_model_names,
         projectile_model_name,
         rocket_model_name,
         sound_names,
@@ -49,9 +49,9 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
             s.note_offset(q);
             (
                 Some(s.resolve_alias(q)),
+                [None; 16],
                 None,
-                None,
-                None,
+                [None; 16],
                 None,
                 None,
                 WeaponSoundNames::default(),
@@ -76,9 +76,9 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
         }
         _ => (
             None,
+            [None; 16],
             None,
-            None,
-            None,
+            [None; 16],
             None,
             None,
             WeaponSoundNames::default(),
@@ -130,9 +130,9 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
         p,
         Streamed {
             weap_def,
-            gun_xmodel_name,
+            gun_xmodel_names,
             hand_xmodel_name,
-            world_model_name,
+            world_model_names,
             projectile_model_name,
             rocket_model_name,
             sound_names,
@@ -144,6 +144,7 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
             alternate_weapon_name,
             kill_icon_name,
             dpad_icon_name,
+            inline_reticle_names: [None; 3],
         },
     )?;
 
@@ -429,9 +430,9 @@ fn load_weapon_def(
     ai_vs_player_knots: usize,
 ) -> Result<(
     Ptr,
+    ModelNames,
     Option<Ptr>,
-    Option<Ptr>,
-    Option<Ptr>,
+    ModelNames,
     Option<Ptr>,
     Option<Ptr>,
     WeaponSoundNames,
@@ -624,60 +625,61 @@ fn follow_string_array(
     }
 }
 
+/// The names of a record's 16 models of one part (a gun or its world copy):
+/// the plain one first, then one a camo.
+type ModelNames = [Option<Ptr>; 16];
+
 fn follow_xmodel_array(
     s: &mut ZoneStream<'_>,
     links: &mut dyn AssetLinkSink,
     p: Ptr,
     field: usize,
-) -> Result<Option<Ptr>> {
+) -> Result<ModelNames> {
+    let mut names: ModelNames = [None; 16];
     match s.ptr_at(p, field)? {
-        ZonePtr::Null => Ok(None),
+        ZonePtr::Null => {}
         ZonePtr::Offset(q) => {
             s.note_offset(q);
             let arr = s.resolve_alias(q);
-
-            if let Some(name) = links.xmodel_name_ptr(arr) {
-                return Ok(Some(name));
-            }
-            Ok(match s.ptr_at(arr, 0)? {
-                ZonePtr::Offset(m) => {
+            for (i, name) in names.iter_mut().enumerate() {
+                let slot = arr.at(i * s.pointer_bytes());
+                *name = links.xmodel_name_ptr(slot);
+                if name.is_none()
+                    && let Ok(ZonePtr::Offset(m)) = s.ptr_at(slot, 0)
+                {
                     let body = s.resolve_alias(m);
-                    links
+                    *name = links
                         .xmodel_name_ptr(body)
-                        .or_else(|| links.xmodel_name_ptr(m))
+                        .or_else(|| links.xmodel_name_ptr(m));
                 }
-                _ => None,
-            })
+            }
         }
         _ => {
             if !s.begin_body(p.at(field))? {
-                return Ok(None);
+                return Ok(names);
             }
             let arr = s.alloc_load(4, s.pointer_bytes() * 16)?;
-            let mut first_name = None;
-            for i in 0..16 {
+            for (i, name) in names.iter_mut().enumerate() {
                 let slot = arr.at(i * s.pointer_bytes());
                 let loaded = load_asset_at_observed(s, AssetType::XModel, slot, links)?;
-                if i == 0 {
-                    first_name = if loaded {
-                        s.xmodel().and_then(|g| g.name)
-                    } else {
-                        match s.ptr_at(slot, 0)? {
-                            ZonePtr::Offset(q) => {
-                                let body = s.resolve_alias(q);
-                                links
-                                    .xmodel_name_ptr(body)
-                                    .or_else(|| links.xmodel_name_ptr(q))
-                                    .or_else(|| links.xmodel_name_ptr(slot))
-                            }
-                            _ => None,
+                *name = if loaded {
+                    s.xmodel().and_then(|g| g.name)
+                } else {
+                    match s.ptr_at(slot, 0)? {
+                        ZonePtr::Offset(q) => {
+                            let body = s.resolve_alias(q);
+                            links
+                                .xmodel_name_ptr(body)
+                                .or_else(|| links.xmodel_name_ptr(q))
+                                .or_else(|| links.xmodel_name_ptr(slot))
                         }
-                    };
-                }
+                        _ => None,
+                    }
+                };
             }
-            Ok(first_name)
         }
     }
+    Ok(names)
 }
 
 pub(super) fn follow_xmodel_ptr(
@@ -751,9 +753,9 @@ fn read_f32_array<const N: usize>(
 /// same geometry from an MW2-shaped WeaponCompleteDef at `p`.
 pub(super) struct Streamed {
     pub weap_def: Option<Ptr>,
-    pub gun_xmodel_name: Option<Ptr>,
+    pub gun_xmodel_names: [Option<Ptr>; 16],
     pub hand_xmodel_name: Option<Ptr>,
-    pub world_model_name: Option<Ptr>,
+    pub world_model_names: [Option<Ptr>; 16],
     pub projectile_model_name: Option<Ptr>,
     pub rocket_model_name: Option<Ptr>,
     pub sound_names: WeaponSoundNames,
@@ -765,14 +767,16 @@ pub(super) struct Streamed {
     pub alternate_weapon_name: Option<Ptr>,
     pub kill_icon_name: Option<Ptr>,
     pub dpad_icon_name: Option<Ptr>,
+    /// See `WeaponGeometry::inline_reticle_names`.
+    pub inline_reticle_names: [Option<Ptr>; 3],
 }
 
 pub(super) fn record_geometry(s: &mut ZoneStream<'_>, p: Ptr, streamed: Streamed) -> Result<()> {
     let Streamed {
         weap_def,
-        gun_xmodel_name,
+        gun_xmodel_names,
         hand_xmodel_name,
-        world_model_name,
+        world_model_names,
         projectile_model_name,
         rocket_model_name,
         sound_names,
@@ -784,6 +788,7 @@ pub(super) fn record_geometry(s: &mut ZoneStream<'_>, p: Ptr, streamed: Streamed
         alternate_weapon_name,
         kill_icon_name,
         dpad_icon_name,
+        inline_reticle_names,
     } = streamed;
     let name = match s.ptr_at(p, 0)? {
         ZonePtr::Offset(q) => Some(s.resolve_alias(q)),
@@ -1034,15 +1039,18 @@ pub(super) fn record_geometry(s: &mut ZoneStream<'_>, p: Ptr, streamed: Streamed
         },
         kill_icon_name,
         dpad_icon_name,
+        inline_reticle_names,
         dpad_icon_ratio: s.i32_at(p, s.layout(0x2c, 64))?,
         motion_tracker: s.u8_at(p, s.layout(112, 152))? != 0,
         proj_trail_slot: authored_material_slot(s, weap_def, s.layout(0x44c, 1488))?,
         proj_beacon_slot: authored_material_slot(s, weap_def, s.layout(0x450, 1496))?,
         proj_ignition_slot: authored_material_slot(s, weap_def, s.layout(0x46c, 1528))?,
         reticle_center_size_at_0x128: body_facts.reticle_center_size_at_0x128,
-        gun_xmodel_name,
+        gun_xmodel_name: gun_xmodel_names[0],
+        gun_xmodel_names,
         hand_xmodel_name,
-        world_model_name,
+        world_model_name: world_model_names[0],
+        world_model_names,
         projectile_model_name,
         rocket_model_name,
         sz_xanims,

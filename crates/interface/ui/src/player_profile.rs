@@ -245,6 +245,10 @@ fn load_profile(
         Ok(_) => diag::warn!(Ui, "player: {} is not a profile; using defaults", path.display()),
         Err(_) => diag::info!(Ui, "player: no saved profile; using defaults"),
     }
+    // CoD Online has no prestige; an older profile may hold one.
+    if diag::edition::is_cod_online() {
+        loaded.prestige = 0;
+    }
     loaded.loaded = true;
     file.path = Some(path);
     *profile = loaded;
@@ -367,12 +371,12 @@ fn apply_player_intents(
                 profile.title = (seed % titles) as u32;
                 profile.icon = icons.get((mix(seed ^ 1) % icons.len().max(1) as u64) as usize).copied().unwrap_or(0);
                 profile.rank = (mix(seed ^ 2) % (PROFILE_MAX_RANK as u64 + 1)) as i32;
-                // CoD Online has one set of badges, drawn as MW2's numbers.
-                let styles = if diag::edition::is_cod_online() { 1 } else { frame::profile::PRESTIGE_STYLES.len() as u64 };
+                let styles = frame::profile::PRESTIGE_STYLES.len() as u64;
                 let style = (mix(seed ^ 4) % styles) as usize;
                 let levels = frame::profile::PRESTIGE_STYLES[style].levels as u64;
                 let level = (mix(seed ^ 3) % (levels + 1)) as i32;
-                profile.prestige = if level == 0 { 0 } else { style as i32 * 100 + level };
+                // CoD Online has no prestige.
+                profile.prestige = if level == 0 || diag::edition::is_cod_online() { 0 } else { style as i32 * 100 + level };
             }
         }
     }

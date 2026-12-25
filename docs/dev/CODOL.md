@@ -243,11 +243,30 @@ Create-a-Class offers one part per first-person model, so of parts that
 share one (the M4's `gre_m203he` and `for_greswatm203`) only the first in
 the table is offered, with its own record.
 
-Left out (counted in the report line `CoD Online parts: ... attachment
-records: N changes applied, M left out; K under-barrel weapons`): `[%]`,
-sway and view kick, damage ranges, the `tag_up` sight bone (field 0x3c,
-CoD Online only), booleans (kind 6), the D-pad icon and `[r]` on fields
-other than animations (the heartbeat sensor's weapon).
+Also applied (2026-12-22): damage range and lowest damage, idle movement,
+sway, gun and view kick, aim-in and aim-out times (0x950, 0x954: seconds,
+kept by jmod as a rate), damage by hit location, `[%] x` (grows by the
+fraction `x`), `[fr]` (as `[r]`), the suppressed flag (0xbda: the shot stays
+off enemy minimaps) and the heartbeat sensor (0xbed), whose screen jmod's
+MW2 motion tracker draws. Dual magazines (0xbc7, quick reload times 0x5cc,
+0x5d8, 0x5e0, 0x5e8, animation slots 9 and 11) fill jmod's quick reload,
+but no zone or pack holds the dual magazine models, so the parts are not
+offered and this is untested.
+
+Left out (listed by field in the report line `CoD Online parts without a
+world model: ... record changes left out: ...`): the `tag_up` sight bone
+(field 0x3c, CoD Online only), lasers (0xbf7), thermal sights (0xbe6), the
+variable zoom's second step (0x948), the D-pad icon and fire rumble.
+
+**Other players and the ground (2026-12-22).** World part models
+(`mag_default_ak47ncm_blk`) are world guns to `model_kind`; before, only
+`wea_` bodies were, and every other player's gun lacked its magazine, stock
+and optic. Projectile models (`projectile_rpg7`) stream their surfaces from
+the model packs as guns do: 183 of 187 weapons have theirs (26 before). The
+M14 EBR's world body lacks the bones for bipods, optics and side rails, so
+those parts show only in first person. Checked on `mp_rust_long`: M4, AK-47,
+USP and RPG in others' hands, `m4+sra_hbs` on the ground, its sensor
+screen, an RPG kill.
 
 Checked in game on `mp_rust_long` (2026-12-20): `ak47+red_ak` and
 `m4+red_normal` aim through the red dot (plain `ak47` through its iron
@@ -276,6 +295,19 @@ Earlier, looks only: USP (iron sights, suppressor), M4
   slots are followed to the pointer they hold while the zone is read
   (`codol_slot_target`); the HUD then finds the material by name in
   CoD Online's namespace or MW2's.
+
+- **AA12, AT4, M79, frag, semtex, C4, claymore, throwing knife
+  (2026-12-22):** each was the first weapon in the file to use its
+  crosshair, so it carries the material inside itself and its slot holds no
+  pointer to follow. The loader now keeps those names
+  (`WeaponGeometry::inline_reticle_names`).
+- **Crosshair off centre (all editions, 2026-12-22):** the hip crosshair
+  followed `CgViewweaponAim`, the gun's own direction while aiming, so it
+  jumped with the gun's sway as each aim began and ended. It now stays at
+  the centre of the view (`hud/src/reticle.rs`); only scope overlays follow
+  the gun.
+- MW3's under-barrel launchers and shotguns name no crosshair in their
+  files; `fill_missing_reticles` gives them MW2's.
 
 ### Sounds
 
@@ -418,8 +450,7 @@ every CoD Online gun was silent.
   first, a launcher last); Random draws from them too.
 - **Only CoD Online's things everywhere (2026-12-20):**
   - Player card: the calling cards (35 `pcb_*_item_icon`), emblems (27
-    `pci_*_item_icon`), rank icons (`cardicon_rank_*`) and the 10 prestige
-    badges (`cardicon_prestige_N`) are CoD Online's own, read from the IWDs
+    `pci_*_item_icon`), and rank icons (`cardicon_rank_*`) are CoD Online's own, read from the IWDs
     (`menu_theme_art::CODOL_*`, `codol_card`, `codol_emblem`,
     `codol_rank_icon`). CoD Online has no card title table, so cards carry
     no title. The kill card in a match swaps MW2's pictures the same way
@@ -517,6 +548,11 @@ every CoD Online gun was silent.
       the menu's wardrobe in an urban environment, and its colour maps are
       decoded from CoD Online's archives for that look alone. SPIN: ON/OFF
       is the same saved setting as MW2's.
+    - Presets (2026-12-22): the PRESET row steps through whole characters
+      (15 Task Force, 14 Shadow Company, men and women) from
+      `assets::codol_presets`, built around items the game names alike. One
+      whose items the installed game lacks is left out. Some items are in
+      the tables without a model (`eye_combat`, `fpa_basic`, `heg_techno`).
     - Favourites: FAVORITE: YES/NO keeps the look worn on that side in
       jmod's favourites list (`outfit_catalog::toggle_favourite`, the same
       file), and a FAVORITES row steps through the side's kept looks,
@@ -524,8 +560,19 @@ every CoD Online gun was silent.
     - The default soldiers' rig now follows the vest's family too
       (Shadow Company: IOTV), a class without that family's rig wearing
       the base one (`bar_baseshield`).
-  - Open: no female or zombie
-    characters; a look picked mid-match waits for the next map; looks are men's only.
+  - Women (2026-12-22): the SOLDIER row picks MAN or WOMAN. A woman's look
+    starts with the pseudo item `gen_f` (`codol:tf:gen_f,hea_eve,...`) and
+    is built from the parts tagged `f`, first-person arms included.
+  - New looks during a match (2026-12-22): a map load joins the whole
+    wardrobe's materials to the map, those no look uses marked `deferred`
+    (their images are not decoded). When a pick has stood for a moment,
+    `prepare/scene/look_change.rs` has a worker build the body and arms
+    (`assets::codol_looks`), bind them to the installed materials and decode
+    their images, then swaps them in; the log says `look change: ...` with
+    the number of unbound materials, which should be 0. Prepared team kits
+    carry over (`PreparedRemoteKits::carry_to`). The held gun is hidden
+    while its hands are prepared again (about half a second).
+  - Open: no zombie characters.
 - **Chinese or English (2026-12-20):** the main menu's top-right button
   switches language (`GameSettings::codol_chinese`, saved as
   `codol_language=zh|en`). The Chinese labels follow CoD Online's own menu
@@ -545,9 +592,160 @@ every CoD Online gun was silent.
   reproduced (give, fire, aim, reload, melee, grenade, parts; Sandbox and a
   bot match): pipelines build on a pool, sounds are queued at match start
   and textures upload before spawn. The log should name it next time.
+- **Effects (2026-12-22):** an FxElemDef is 260 bytes, 8 more than MW2's.
+  The loader stepped by that but the effect catalog by MW2's 252, so every
+  effect with more than one element read garbage from the second on. One
+  garbage count (805 million particles in `props/credit_card_touchpad_exp`)
+  froze the game when a prop was destroyed (21 s on mp_boomtown).
+  `fastfile_iw4::{fx_elem_def_size, mw2_elem_type}` are now shared by both,
+  and one element never spawns more than the pool holds. Element types,
+  proven by the 389 effects MW2 also has: 2 rotated sprite and 4 line are
+  new, 3 is MW2's tail (2), and 5 up is MW2's + 2.
+- **Minimaps:** no map names its picture in a script jmod reads, so none had
+  a minimap. `MapCompassSource::use_own_picture` takes `compass_map_<map>`, or
+  the name without its endings; five more use another name
+  (`CODOL_RENAMED`). The six zombies maps have none.
+- **Weapon records share an address:** every CoD Online weapon unpacks to the
+  same place, so sharing sounds and effects between records "at the same
+  address" (right for MW2) gave empty slots another gun's: the Ranger's shot
+  on the last round of a magazine. CoD Online entries carry no address now.
+- **Fire type 5** is the Ranger's double barrel, a shot per pull.
+- **Names:** `codol_gun_caption` names guns whose own name is missing, shared
+  or wrong for the model (`tar21` is the MTAR-X; `tavor` the real TAR-21).
+  SCAR SAPR, Type 95, SPBC, FF58 and M14 EBR have no body of their own in the
+  files and borrow an older model. Lock-on launchers (Stinger, Javelin) are
+  left out of every list until jmod has lock-on (`codol_needs_lock_on`).
+- **Teams:** every match is Task Force (allies) against Shadow Company
+  (axis), on any map. `codol_characters::team_settings` gives their names,
+  badges (`faction_128_taskforce141`, `faction_128_arab`) and colors to the
+  scoreboard, the spawn splash and the end-of-match screen.
+- **Prestige:** CoD Online has none. Its ten `cardicon_prestige_N` pictures
+  are leftovers (seven of MW2's size, three newer medals), so this edition
+  has no Prestige row and its bots wear no badges.
 - **Check a map headless:** `cargo run --release -p assets --example codol_match -- <install> <map>`
   (or `--mw2-dir <mw2 zone.ff>` for the MW2 version), which prints the
   world/collision/spawn report and traces down from three spawns.
+
+### Perks and killstreaks (2026-12-22)
+
+- `asset_game/src/codol_perks.rs` is the one table of perks and wildcards:
+  tier, name, text, picture, and `ready`. The class editor greys what is not
+  `ready` (`class_setup::option_ready`), so building one means writing its
+  rule and flipping that word.
+- A class has one wildcard, in jmod and CoD Online (not Future Warfare).
+  `ClassSlotState::has_row` says which rows it adds or takes away, and
+  `settle` drops what a change no longer allows. The class file gets two more
+  fields (wildcard, Greed perk) only for a class that has one.
+- In a match a Greed's perk is the fourth of `sim::ClassPerks`, and Danger
+  Close and Tactician are `ExtraOffhand`: one more of that grenade, none of
+  the other.
+- `LoadoutRules::for_gun` holds the Gunfighters. CoD Online guns go from two
+  attachments to three, each trio being a prepared configuration (3706 in
+  all). The other games' guns come with two at most, so in jmod a Gunfighter
+  gives the second without Bling.
+- The perks are ids 24 to 32 of the class catalog (`match_apply.rs`) and bits
+  in `ps.perks` (`sim/src/match_state.rs`, `PERK1_GHOST` and on).
+- Killstreaks: `gamemode_iw4::killstreaks::StreakSet` says which edition's
+  list, costs and names apply; `sim::streak_set()` is the running one. Three
+  streaks have no laptop of their own: Mortar Team borrows the Stealth
+  Bomber's, Advanced Mortar Team the Harrier's and Orbital VSAT the nuke's.
+- Classes saved with MW2's perks move over when read
+  (`codol_perks_from_mw2`), and the file is saved again with them.
+- `levels.rs` `CODOL_MISSIONS` lists the MW2 levels in Sandbox's Campaign tab.
+
+## In-match HUD
+
+The CoD Online edition draws its own HUD (`hud/src/codol_hud/`). The 2014
+files still carry an MW2-shaped one (`codohud.gfx` only holds the scoreboard,
+chat and pause screens), so the layout follows pictures of the later game; the
+fonts (`assets::codol_font::HudFace`: FZLanTingHei, FZZongYi and Agency FB
+from its font movie), weapon, perk, killstreak and map icons are CoD Online's.
+
+- `mod.rs::update` runs after the MW2 HUD systems and replaces the quads they
+  set in `HudTessPass`; they keep the state and decide when to hide. The
+  other editions and Minecraft's HUD are untouched.
+- `paint.rs` places everything on a 2000x1125 layout that keeps its distance
+  to the screen's edges, and rasterises one glyph atlas per face and size.
+- Assists are not shown: the sim does not count them.
+- Five guns name only their class for an icon; `gun_picture` has theirs.
+- With a controller, prompts and the ready killstreak show its buttons; the
+  grenade slots show keys only. The HUD's text is English in both languages.
+
+The language button is in the main menu and the pause menu
+(`screens/cod_online.rs::switches_language`) and names the other language in
+its own letters.
+
+## Placeholder spawns
+
+Tunisia, Jardin, Quad, AWP Arena, Boomtown, Offshore and Mideast were made for
+some modes only and hold one placeholder spawn for each of the others, often
+outside the map: players fell out of the world and died.
+`asset_world::dm_spawn_points_codol` gives those modes the map's real spawns.
+Modes that need objects the map lacks still do not start (Capture the Flag on
+Offshore: no flags).
+
+Jardin, Tunisia, AWP Arena and Quad have real spawns for the two sides only,
+in a cluster at each end. Their modes that spawn anywhere (Free-for-all, Team
+Deathmatch, Domination) get up to 24 spots spread over the ground a player can
+walk between the ends (`spread_spawns`): on the minimap, not far off the way
+between the sides, out of hurt triggers and AWP Arena's radiation, each facing
+its longest open view. `codol_match` prints a map's Free-for-all spawns;
+`codol_zone --entities <dir>` writes a map's entity text.
+
+## Buttons and prompts
+
+An action holds two buttons (`KeyBinds::add`); a third starts it over and
+Backspace clears it. The mouse wheel binds as `mwheelup` / `mwheeldown`: a
+notch is one press, and so is a trackpad swipe. Binds keep the order they were
+given in, also in `settings.cfg`. Prompts name a keyboard key before a mouse
+button (`KeyBinds::prompt_name`). In the PS3 and Xbox 360 styles they show the
+button the chosen layout gives the action (`pad_glyph`), for grenades too.
+This is shared by all three editions.
+
+## Voices, music and ambience
+
+`CODOL_SOUND_ZONES` (`asset_audio/src/sound_load.rs`) load after MW2's sounds, and 2,585 of CoD
+Online's stand in for MW2's of the same name (`sound_catalog.rs`, `stand_in`): soldiers, announcer,
+music, interface. They are Chinese in both languages: its files hold no English ones.
+Female characters speak with its female lines (`codol_looks::is_woman`). It recorded no mode names,
+so none is announced. Where it has no sound of a name, MW2's plays.
+
+Ambience was far too loud on every map in every edition: see `game/audio/src/ambient.rs`.
+
+## Chinese in a match
+
+`assets/src/codol_text.rs`, on when `codol_language=zh`:
+
+- CoD Online's own string zones (GBK) answer for MW2's string names (`LocalizeCatalog::set_language`).
+- `OWN_TEXTS` holds the Chinese of text jmod writes itself: add a line there for a new English text,
+  and draw it through `tr` or `shown`. `OWN_STRINGS` overrides a string by name.
+- Fonts: MW2's have no Chinese, so `hud/src/font_swap.rs` adds the letters a frame needs from CoD
+  Online's Hei font.
+- Still English: gun names, bot names, console and Sandbox tools, and maps CoD Online never named
+  (Quad, Jardin).
+
+## MW2 pieces left in this edition
+
+Compared by model on 2026-12-23. CoD Online keeps its own copy of MW2's grenades, C4, Claymore,
+throwing knife, killstreak laptop and Stinger, and each model it holds has the same vertex count and
+size as MW2's, so swapping the shapes would change nothing (textures and projectiles were not
+compared). Really MW2's or another game's:
+
+- throwing knife's world model, base hands under a character with none, some reticles, sounds CoD
+  Online has no version of, hide lists of one-piece guns
+- Combat Axe (BO2)
+- bots' callsign card numbers and the layout of the card for whoever earned something
+
+Its files hold weapon records and models for Bouncing Betty, Nova Gas (`tabun_gas_mp`), EMP Grenade
+and Scrambler, and a record for the RC-XD (its models were not found loaded). They are greyed out in the menus until their rules are written.
+
+## Kill card
+
+`codol_hud::kill_card` draws "You Killed" and "Killed By" from CoD Online's
+calling cards, emblems and rank icons, laid out to match the rest of its HUD.
+Its layout is jmod's own: the files hold no kill card. Bots carry MW2's card
+numbers, which wrap around CoD Online's shorter lists. The top right card of
+whoever earned something is still MW2's, with CoD Online's pictures.
 
 ## Next steps
 
@@ -556,18 +754,19 @@ every CoD Online gun was silent.
    parts, and Create-a-Class offers their parts as attachments (see "Gun
    parts and attachments"); a part's attachment record now applies (see
    "What parts do"), under-barrel launchers and shotguns included. Open:
-   sway/kick/damage ranges, the heartbeat sensor;
-   world (third-person) parts, world guns and the RPG's rocket are
-   unchecked; one-piece guns borrowed MW2's hide lists, which
+   sway/kick/damage ranges; one-piece guns borrowed MW2's hide lists, which
    are now used only with `JMOD_CODOL_ONE_PIECE_GUNS=1`.
 4. **Sounds:** map sounds play; gun sounds play CoD Online's own aliases
    (`JMOD_AUDIO_TRACE=1` shows `codol:weap_ak47_fire_plr`).
 6. **mp_rust:** CoD Online's own Rust is `mp_rust_long`; the 165-asset
    `mp_rust.ff` shows MW2's Rust.
 5. **Menus:** the main menu has CoD Online's look (see "Main menu").
-   Open: the 3D lobby room behind it, map pictures in the pickers (they
-   show "no picture"), Spec Ops missions and Zombies rules, the other
-   screens (lobby, class, options) in its style.
+   The pickers show CoD Online's own loading pictures and map names
+   (`asset_transport::codol::{map_title, map_picture}`), and the shared
+   screens (lobby, map picker, game setup, class, options, pause) take its
+   look and Chinese text from `screens/cod_online.rs::dress`. Open: Spec
+   Ops missions and Zombies rules; a few maps (`zm_theater_sh`, most
+   `coop_*`) have no picture. The lobby stays 2D.
 
 ## Sources and licence
 

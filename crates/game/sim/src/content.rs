@@ -192,6 +192,10 @@ fn hash_classes(h: &mut Digest, classes: &[ClassDef]) {
         for id in c.perks {
             h.u32(id);
         }
+        h.u32(c.extra_offhand as u32);
+        for camo in c.camos {
+            h.u32(u32::from(camo));
+        }
         h.bytes(c.deathstreak.as_bytes());
         h.bool(c.locked);
     }

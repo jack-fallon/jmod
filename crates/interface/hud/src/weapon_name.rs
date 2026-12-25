@@ -12,6 +12,11 @@ pub(crate) fn localized_weapon_name(
         gaps.raise(GapCause::NameNoWeaponCatalog);
         return None;
     };
+    if let Some(name) = codol_name(&weapons.0, viewmodel_index) {
+        gaps.clear(HudGap::WeaponDisplayName);
+        gaps.clear(HudGap::LocalizedText);
+        return Some(name.to_owned());
+    }
     let Some(key) = weapons.0.display_name_key_of(viewmodel_index) else {
         gaps.raise(GapCause::NameNoDisplayNameKey { viewmodel_index });
         return None;
@@ -50,4 +55,11 @@ pub(crate) fn localized_weapon_name(
             None
         }
     }
+}
+
+/// jmod's name for a CoD Online gun that needs one.
+pub(crate) fn codol_name(weapons: &assets::WeaponRegistry, id: u32) -> Option<&'static str> {
+    (weapons.identity_namespace_of(id) == Some(assets::AssetNamespace::Codol))
+        .then(|| assets::codol_gun_caption(weapons.name_of(id)))
+        .flatten()
 }

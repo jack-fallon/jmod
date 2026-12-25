@@ -100,10 +100,18 @@ pub struct FpvWeaponTable {
     guns: Vec<Option<FpvMeshIndex>>,
     slots: Vec<[FpvWeaponSlot; 2]>,
     alternate_slots: HashMap<(u32, u32), [FpvWeaponSlot; 2]>,
+    camos: HashMap<(assets::AssetNamespace, u8), FpvCamo>,
     census: FpvPreparationCensus,
 }
 
+/// What one camo draws in place of a gun's materials, by session material.
+pub type FpvCamo = HashMap<usize, SmodelPassMaterial>;
+
 impl FpvWeaponTable {
+    pub fn camo(&self, namespace: assets::AssetNamespace, number: u8) -> Option<&FpvCamo> {
+        self.camos.get(&(namespace, number))
+    }
+
     pub fn census(&self) -> FpvPreparationCensus {
         self.census
     }
@@ -181,6 +189,7 @@ struct FpvPreparationJob {
     next_model: usize,
     admission: FpvMaterialAdmission,
     image_cache: HashMap<u32, Handle<Image>>,
+    camos: HashMap<(assets::AssetNamespace, u8), FpvCamo>,
 
     layouts_queue: Vec<(usize, Option<[u32; 6]>)>,
     next_layout: usize,
@@ -245,11 +254,6 @@ fn admit_surface(
     admission: &mut FpvMaterialAdmission,
     image_cache: &mut HashMap<u32, Handle<Image>>,
 ) -> FpvSurfaceVerdict {
-    use lighting_iw4::{
-        MODEL_LIGHTING_INV_ATLAS_WIDTH, MODEL_LIGHTING_VOLUME_W, model_lighting_inv_image_height,
-        model_lighting_lookup_scale,
-    };
-
     let edge = entry
         .material_edges
         .get(surface_index)
@@ -285,6 +289,36 @@ fn admit_surface(
     {
         return refused(present_name, "surface carries no authored material");
     }
+    admit_material(
+        global,
+        images,
+        bound,
+        present_name,
+        lighting,
+        admission,
+        image_cache,
+    )
+}
+
+/// The admission row of session material `bound`, admitting it when it is
+/// not in yet.
+fn admit_material(
+    global: &RuntimeMaterialCatalog,
+    images: &[Option<Handle<Image>>],
+    bound: usize,
+    present_name: &str,
+    lighting: &WorldModelLightingAtlas,
+    admission: &mut FpvMaterialAdmission,
+    image_cache: &mut HashMap<u32, Handle<Image>>,
+) -> FpvSurfaceVerdict {
+    let refused = |material: &str, cause: &'static str| FpvSurfaceVerdict::Refused {
+        material: material.to_owned(),
+        cause,
+    };
+    use lighting_iw4::{
+        MODEL_LIGHTING_INV_ATLAS_WIDTH, MODEL_LIGHTING_VOLUME_W, model_lighting_inv_image_height,
+        model_lighting_lookup_scale,
+    };
     if let Some(&row) = admission.by_authored.get(&bound) {
         return FpvSurfaceVerdict::Admitted(row);
     }
@@ -369,6 +403,7 @@ fn admit_surface(
     let row = admission.materials.len() as u32;
     admission.materials.push(material);
     admission.by_authored.insert(bound, row);
+    admission.authored.push(bound);
     FpvSurfaceVerdict::Admitted(row)
 }
 
@@ -432,6 +467,7 @@ impl FpvPreparationJob {
             models,
             next_model: 0,
             admission: FpvMaterialAdmission::default(),
+            camos: HashMap::new(),
             image_cache: HashMap::new(),
             layouts_queue,
             next_layout: 0,
@@ -490,6 +526,7 @@ impl FpvPreparationJob {
         lighting: &WorldModelLightingAtlas,
     ) {
         let Some(&order) = self.models.get(self.next_model) else {
+            self.admit_camos(tess, lighting);
             self.stage = FpvPreparationStage::Layout;
             return;
         };
@@ -514,6 +551,83 @@ impl FpvPreparationJob {
             self.admission.record(order, verdicts);
         }
         self.tick();
+    }
+
+    /// The materials each camo puts on the guns admitted above.
+    fn admit_camos(&mut self, tess: &TessMaterials, lighting: &WorldModelLightingAtlas) {
+        let weapons = Arc::clone(&self.owner.weapons);
+        let mut wanted: HashMap<(assets::AssetNamespace, &str), Option<usize>> = HashMap::new();
+        for (namespace, _, swap) in weapons.camo_swaps() {
+            for name in swap.iter().flat_map(|(plain, worn)| [plain, worn]) {
+                wanted.insert((assets::camo_material_namespace(namespace), name.as_str()), None);
+            }
+        }
+        if wanted.is_empty() {
+            return;
+        }
+        // jmod's own copies (`gun@camo`) can be another game's material.
+        let mut copies: HashMap<&str, usize> = HashMap::new();
+        for (index, material) in tess.catalog.materials.iter().enumerate() {
+            let name = material.name.as_str();
+            if let Some(slot) = wanted.get_mut(&(material.namespace, name)) {
+                slot.get_or_insert(index);
+            }
+            if name.contains('@') {
+                copies.entry(name).or_insert(index);
+            }
+        }
+        let mut missing = 0;
+        let mut first_missing = String::new();
+        for (namespace, number, swap) in weapons.camo_swaps() {
+            let at = |name: &str| {
+                wanted
+                    .get(&(assets::camo_material_namespace(namespace), name))
+                    .copied()
+                    .flatten()
+                    .or_else(|| copies.get(name).copied())
+            };
+            let mut worn_by = FpvCamo::new();
+            for (plain, worn) in swap {
+                let Some(plain) = at(plain).filter(|p| self.admission.by_authored.contains_key(p))
+                else {
+                    continue;
+                };
+                let verdict = at(worn).map(|index| {
+                    admit_material(
+                        &tess.catalog,
+                        tess.material_images.as_ref(),
+                        index,
+                        worn,
+                        lighting,
+                        &mut self.admission,
+                        &mut self.image_cache,
+                    )
+                });
+                match verdict {
+                    Some(FpvSurfaceVerdict::Admitted(row)) => {
+                        worn_by.insert(plain, self.admission.materials[row as usize].clone());
+                    }
+                    refused => {
+                        missing += 1;
+                        if first_missing.is_empty() {
+                            let cause = match refused {
+                                Some(FpvSurfaceVerdict::Refused { cause, .. }) => cause,
+                                _ => "not in the session catalog",
+                            };
+                            first_missing = format!(" (first: {worn}: {cause})");
+                        }
+                    }
+                }
+            }
+            if !worn_by.is_empty() {
+                self.camos.insert((namespace, number), worn_by);
+            }
+        }
+        diag::info!(
+            Fpv,
+            "camos: {} ready in first person, {missing} materials missing{first_missing}",
+            self.camos.len()
+        );
     }
 
     fn lay_out_next(&mut self, fpv: &FpvMeshCatalog) {
@@ -922,6 +1036,7 @@ impl FpvPreparationJob {
             guns: self.guns,
             slots: self.slots,
             alternate_slots: self.alternate_slots,
+            camos: self.camos,
             census,
         };
         (self.owner, table)
@@ -943,6 +1058,7 @@ fn refused_table(
         guns: Vec::with_capacity(weapon_n as usize + 1),
         slots: Vec::with_capacity(weapon_n as usize + 1),
         alternate_slots: HashMap::new(),
+        camos: HashMap::new(),
         census: FpvPreparationCensus::default(),
     };
     for id in 0..=weapon_n {

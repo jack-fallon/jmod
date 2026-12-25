@@ -107,8 +107,11 @@ pub(crate) fn spawn_retail_shell(
                 "MPUI_{}",
                 identity.zone.trim_start_matches("mp_").to_uppercase()
             );
+            let codol = diag::edition::is_cod_online()
+                .then(|| assets::codol_text::map_name(&identity.zone))
+                .flatten();
             match_info.map = assets::sandbox::layout::sandbox_map_name(&identity.zone)
-                .map_or_else(|| loc.text(&key).unwrap_or(&identity.zone).to_owned(), |name| {
+                .map_or_else(|| codol.as_deref().or_else(|| loc.text(&key)).unwrap_or(&identity.zone).to_owned(), |name| {
                     name.replace('_', " ").to_uppercase()
                 });
             let icons = paint.team_settings.as_deref().map(|icons| icons.0.clone());
@@ -136,12 +139,12 @@ pub(crate) fn spawn_retail_shell(
             })
         });
         if let Some(snapshot) = paint.presented.as_deref().and_then(|p| p.snapshot()) {
-            match_info.mode = snapshot.meta.kind.display_name().to_owned();
+            match_info.mode = assets::codol_text::tr(snapshot.meta.kind.display_name()).to_owned();
             match_info.team_mode = snapshot.meta.kind.is_team();
             match_info.sandbox = snapshot.meta.kind == gamemode_iw4::GameModeKind::Sandbox;
             match_info.gun_game = paint.mode.as_deref().is_some_and(|mode| mode.is_gun_game());
             if match_info.gun_game {
-                match_info.mode = "Gun Game".to_owned();
+                match_info.mode = assets::codol_text::tr("Gun Game").to_owned();
             }
             let objective = match snapshot.meta.kind.token() {
                 "dm" => Some("OBJECTIVES_DM"),
@@ -930,11 +933,12 @@ pub(crate) fn handle_menu_back(
     mut bindings: ResMut<crate::BindingView>,
     mut scratch: ResMut<ClassSetupScratch>,
     loadout: Res<ClassLoadoutCatalog>,
-    (mut focus, editor, presented, mode): (
+    (mut focus, editor, presented, mode, on_screen): (
         ResMut<crate::nav::Focus>,
         Option<Res<frame::EditorMode>>,
         Res<net::PresentedSnapshot>,
         Option<Res<sim::HostGameModeSelection>>,
+        Query<&crate::nav::Focusable>,
     ),
 ) {
     let Some(catalog) = catalog else {
@@ -986,6 +990,13 @@ pub(crate) fn handle_menu_back(
         focus.widget = None;
         return;
     }
+    let camo_focused = focus
+        .widget
+        .as_deref()
+        .is_some_and(crate::class_setup::is_camo_button);
+    left |= camo_focused
+        && (native_gamepad.just_pressed(frame::GAMEPAD_DPAD_LEFT)
+            || gamepad.is_some_and(|pad| pad.just_pressed(GamepadButton::DPadLeft)));
     let class_left = left
         && stack.names.last().map(String::as_str) == Some("class_setup")
         && !scratch.is_picker();
@@ -1022,6 +1033,15 @@ pub(crate) fn handle_menu_back(
                 apply_cac_intent(&mut scratch, &loadout, &UiIntent::CacCancelEdit);
                 if let Some(target) = target {
                     focus.widget = Some(target);
+                }
+                return;
+            }
+            // Left on an Edit Camo goes back to its gun.
+            if class_left && camo_focused {
+                let rows: Vec<String> = on_screen.iter().map(|row| row.id.clone()).collect();
+                let at = focus.widget.as_deref().unwrap_or_default();
+                if let Some(gun) = crate::class_setup::gun_row_of(at, &rows) {
+                    focus.widget = Some(gun);
                 }
                 return;
             }

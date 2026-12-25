@@ -366,6 +366,10 @@ impl Plugin for ConsolePlugin {
             .init_resource::<crate::sandbox_menu::PadInjection>()
             .init_resource::<crate::sandbox_menu::SkinChoice>()
             .add_systems(
+                PreUpdate,
+                crate::binds::read_wheel.after(bevy::input::InputSystems),
+            )
+            .add_systems(
                 Update,
                 (
                     crate::sandbox_menu::route_sandbox_commands.after(ConsoleDispatchSet),
@@ -725,43 +729,27 @@ fn publish_client_action_input(
     prompt.pad |= *FORCE_PAD_PROMPTS;
     // The HUD Style can pin keys (PC) or a console's buttons over the device.
     let shows_pad = settings.hud_shows_pad(prompt.pad);
-    let prompt_key = (shows_pad, settings.hud_prompt_style());
-    let prompt_changed = prompt.last != Some(prompt_key);
-    prompt.last = Some(prompt_key);
-    if shows_pad {
-        if prompt_changed {
-            // The HUD draws the chosen console's button icon for each glyph.
-            let [use_button, up, down, left, right, jump] = frame::PROMPT_GLYPHS;
-            hud_input.use_key = Some(use_button.to_string());
-            hud_input.action_slot_keys =
-                [up, down, left, right].map(|glyph| Some(glyph.to_string()));
-            hud_input.jump_key = Some(jump.to_string());
-        }
-    } else if prompt_changed || binds.is_changed() || hud_input.use_key.is_none() {
-        hud_input.jump_key = None;
-        hud_input.use_key = binds
-            .iter()
-            .filter(|(button, _)| {
-                matches!(
-                    binds.binding_name(*button),
-                    Some("+activate" | "+usereload")
-                )
-            })
-            .map(|(button, _)| crate::binds::display_button(button).to_uppercase())
-            .min();
-    }
-    if !shows_pad
-        && (prompt_changed
-            || binds.is_changed()
-            || hud_input.action_slot_keys.iter().all(Option::is_none))
-    {
-        hud_input.action_slot_keys = core::array::from_fn(|index| {
-            binds
-                .iter()
-                .filter(|(_, id)| *id == 15 + index as u32 * 2)
-                .map(|(button, _)| crate::binds::display_button(button).to_uppercase())
-                .min()
-        });
+    let prompt_key = (shows_pad, settings.hud_prompt_style(), settings.pad_layout);
+    if prompt.last != Some(prompt_key) || (binds.is_changed() && !shows_pad) {
+        prompt.last = Some(prompt_key);
+        // The key bound to any of these commands, or the glyph of the
+        // controller button the chosen layout gives them, which the HUD
+        // draws as the console's icon.
+        let name = |ids: &[u32]| {
+            if shows_pad {
+                pad_glyph(settings.pad_layout, ids).map(String::from)
+            } else {
+                binds.prompt_name(ids)
+            }
+        };
+        hud_input.use_key = name(&[USE_RELOAD_COMMAND, ACTIVATE_COMMAND]);
+        hud_input.reload_key = name(&[RELOAD_COMMAND, USE_RELOAD_COMMAND]);
+        hud_input.jump_key = shows_pad.then(|| name(&[GOSTAND_COMMAND])).flatten();
+        hud_input.grenade_keys = [name(&[FRAG_COMMAND]), name(&[SMOKE_COMMAND])];
+        hud_input.action_slot_keys = core::array::from_fn(|index| name(&[15 + index as u32 * 2]));
+        hud_input.command_keys = (1..input_iw4::INPUT_COMMAND_NAMES.len() as u32)
+            .filter_map(|id| Some((input_iw4::command_name(id)?, name(&[id])?)))
+            .collect();
     }
     out.gamepad_move = [0.0; 2];
     out.gamepad_look = [0.0; 2];
@@ -865,6 +853,13 @@ fn publish_client_action_input(
     };
     let inputs = BindInputs::new(&keys, mouse_source);
     for (button, id) in binds.iter() {
+        // The wheel moves the prop being carried instead.
+        if matches!(button, crate::binds::BindButton::Wheel(_))
+            && inputs.mouse.pressed(MouseButton::Left)
+            && presented.alive_player(local.0).is_some_and(|ps| ps.weapon == 0)
+        {
+            continue;
+        }
         let key_num = host_keynum(button);
         if key_num >= input_iw4::KEY_COUNT {
             continue;
@@ -963,7 +958,7 @@ fn publish_client_action_input(
 #[derive(Default)]
 struct PromptDevice {
     pad: bool,
-    last: Option<(bool, u8)>,
+    last: Option<(bool, u8, u8)>,
 }
 
 /// Falls back to window events for the rest of the session if the window
@@ -1041,6 +1036,7 @@ const GOSTAND_COMMAND: u32 = 25;
 const GAMEPAD_RELOAD_TAP_MSEC: i32 = 250;
 const USE_RELOAD_COMMAND: u32 = 11;
 const RELOAD_COMMAND: u32 = 51;
+const ACTIVATE_COMMAND: u32 = 49;
 
 /// Bit indices of `GAMEPAD_ACTIONS` rows in `GameplayGamepadState::held`.
 const GAMEPAD_LEFT_TRIGGER_INDEX: u32 = 5;
@@ -1099,6 +1095,37 @@ fn pad_layout_command(layout: u8, button: GamepadButton, default: u32) -> u32 {
         GamepadButton::South if bumper_jumper => SMOKE_COMMAND,
         _ => default,
     }
+}
+
+/// The prompt glyph of the controller button that gives one of `ids` in
+/// `layout`. X reloads with the command that also uses things.
+fn pad_glyph(layout: u8, ids: &[u32]) -> Option<char> {
+    let [west, up, down, left, right, south] = frame::PROMPT_GLYPHS;
+    let [rb, lb, rt, lt, east, north, rs, ls] = frame::MORE_PROMPT_GLYPHS;
+    let glyph = |button| {
+        Some(match button {
+            GamepadButton::West => west,
+            GamepadButton::DPadUp => up,
+            GamepadButton::DPadDown => down,
+            GamepadButton::DPadLeft => left,
+            GamepadButton::DPadRight => right,
+            GamepadButton::South => south,
+            GamepadButton::RightTrigger => rb,
+            GamepadButton::LeftTrigger => lb,
+            GamepadButton::RightTrigger2 => rt,
+            GamepadButton::LeftTrigger2 => lt,
+            GamepadButton::East => east,
+            GamepadButton::North => north,
+            GamepadButton::RightThumb => rs,
+            GamepadButton::LeftThumb => ls,
+            _ => return None,
+        })
+    };
+    GAMEPAD_ACTIONS.iter().find_map(|&(button, default)| {
+        ids.contains(&pad_layout_command(layout, button, default))
+            .then(|| glyph(button))
+            .flatten()
+    })
 }
 
 /// Raw left and right sticks to (movement right/forward, look right/up, look

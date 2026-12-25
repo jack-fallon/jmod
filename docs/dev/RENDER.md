@@ -76,3 +76,14 @@ Known issues, still open:
 - Graphics settings: no texture-quality, anisotropy, MSAA, specular or normal-map options.
   AF is the retail 4x table, MSAA is Bevy's camera default (4x), and the windowed size is
   set in physical pixels (1600x900 is small on a Retina display).
+
+## Static models: black plants and missing columns (CoD Online's Jardin)
+
+- Zones share techniques between shader sets. Whether a set takes model lighting was read only
+  from the set that held the technique's body, so later sets that shared it drew black or not at
+  all (79 materials on Jardin). `capture_technique_set` now also asks the resolved slots.
+- Every lit static model needs an entry in the model lighting atlas. Maps with more than
+  `CROWDED_MAP_SMODELS` (4096) get a bigger one; before, models past the end were left out
+  ("atlas full" in the log). A big atlas is not cached per vertex, at about 3% CPU on Jardin.
+- CoD Online's vision files name settings by number (`vision.rs`, `numbered_setting`).
+- Not read yet: the ground light colour saved with some of Jardin's plants.

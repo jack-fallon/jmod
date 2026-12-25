@@ -83,6 +83,18 @@ fn main() {
                     }
                 }
             }
+            if ty == fastfile_iw4::AssetType::Weapon
+                && std::env::var_os("WEAP_CAMO").is_some()
+                && let Some(g) = s.weapon()
+            {
+                let text = |p: Option<fastfile_iw4::Ptr>| p.and_then(|p| s.cstr(p).ok()).unwrap_or("-");
+                println!(
+                    "CAMO {} view={} world={}",
+                    text(g.name),
+                    g.gun_xmodel_names.map(text).join(","),
+                    g.world_model_names.map(text).join(",")
+                );
+            }
             loaded += 1;
         }
         let end = if s.cursor() == image.bytes.len() {

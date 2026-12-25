@@ -22,6 +22,7 @@ pub use envelope::{
     MAGIC_AUTH_HEADER, MAGIC_IW4X, MAGIC_SIGNED, MAGIC_UNSIGNED, Signing, ZONE_VERSION_PC,
     decode_iw4x_stream, parse_file_header,
 };
+pub use load::{fx_elem_def_size, mw2_elem_type};
 pub use load::weapon_codol::{
     CODOL_WEAPON_ATTACH, CodolAttachOverride, CodolAttachment, CodolWeaponField,
     codol_weapon_field, load_codol_asset_at, load_codol_asset_with,

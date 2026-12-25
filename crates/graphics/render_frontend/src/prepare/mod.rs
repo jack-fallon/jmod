@@ -92,10 +92,20 @@ impl Plugin for RenderPreparePlugin {
             .add_systems(
                 Update,
                 (
+                    crate::prepare::scene::look_change::change_looks.after(spawn_world_finish),
+                    crate::prepare::scene::camo_slots::fill_camo_slots
+                        .after(crate::prepare::scene::look_change::change_looks),
+                ),
+            )
+            .add_systems(
+                Update,
+                (
                     arm_world_spawn_on_install.before(spawn_world),
                     spawn_world,
                     spawn_world_finish.after(spawn_world),
-                    render_anim::prepare_fpv_compositions.after(spawn_world_finish),
+                    render_anim::prepare_fpv_compositions
+                        .after(spawn_world_finish)
+                        .after(crate::prepare::scene::look_change::change_looks),
                     render_anim::prepare_model_materials.after(spawn_world_finish),
                     crate::assemble::drawsurf::tess::glass::apply_cg_glass_tess
                         .after(spawn_world)

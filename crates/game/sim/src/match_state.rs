@@ -100,6 +100,31 @@ impl ConfigurationChangeRejectReason {
     }
 }
 
+/// A class's perks as catalog ids: one a tier, then the second one of a tier
+/// that a Greed wildcard gives.
+pub type ClassPerks = [u32; 4];
+
+/// The grenade slot a wildcard gives one more of: Danger Close or Tactician.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ExtraOffhand {
+    #[default]
+    None = 0,
+    Lethal = 1,
+    Tactical = 2,
+}
+
+impl ExtraOffhand {
+    pub fn from_u8(value: u8) -> Option<Self> {
+        Some(match value {
+            0 => Self::None,
+            1 => Self::Lethal,
+            2 => Self::Tactical,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LoadoutSpec {
     pub class_id: ClassId,
@@ -113,7 +138,11 @@ pub struct LoadoutSpec {
     /// The dpad-up item (claymore, C4, tactical insertion), 0 for none.
     pub equipment: u32,
 
-    pub perks: [u32; 3],
+    pub perks: ClassPerks,
+    pub extra_offhand: ExtraOffhand,
+    /// The camos of the primary and the secondary, 0 for none
+    /// (`assets::Camo::number`, in the gun's own game).
+    pub camos: [u8; 2],
 
     /// Picked killstreaks as wire tags (`killstreaks::NO_STREAK_TAG` empty).
     pub streaks: [u8; 3],
@@ -421,6 +450,9 @@ pub struct ClientSnapshotMeta {
 
     pub ammo_by_weapon: Vec<(u32, i32, i32)>,
 
+    /// The camo of each gun carried that wears one.
+    pub weapon_camos: Vec<(u32, u8)>,
+
     pub taped_mag_spent: Vec<u32>,
     pub ammo_recharge: Vec<(u32, weapon_iw4::AmmoRechargeState)>,
 
@@ -596,6 +628,8 @@ pub struct BombRun {
     pub remaining: u8,
     pub radius: f32,
     pub damage: [f32; 2],
+    /// Mortar shells land anywhere this far around `next`; 0 for bombs.
+    pub spread: f32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -674,6 +708,7 @@ pub struct DroppedItemAmmo {
     pub clip_l: i32,
     pub stock: i32,
     pub scavenger: i32,
+    pub camo: u8,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -759,6 +794,8 @@ pub struct ClientMatchState {
 
     pub(crate) ammo_by_weapon: Vec<(u32, i32, i32)>,
 
+    pub(crate) weapon_camos: Vec<(u32, u8)>,
+
     pub(crate) taped_mag_spent: Vec<u32>,
     pub(crate) ammo_recharge: Vec<(u32, weapon_iw4::AmmoRechargeState)>,
 
@@ -793,6 +830,8 @@ pub struct ClientMatchState {
 
     pub owned_streaks: Vec<gamemode_iw4::killstreaks::Killstreak>,
     pub radar_until_ms: i32,
+    /// An Orbital VSAT keeps this player's radar refreshing until then.
+    pub vsat_until_ms: i32,
     pub last_combat_weapon: u32,
     pub remote_missile: Option<RemoteMissile>,
     /// Choosing where a location killstreak lands: `LOCATION_SELECT_*`,
@@ -866,6 +905,16 @@ pub struct ClientMatchState {
     pub(crate) player_card_nameplate: u32,
 }
 
+impl ClientSnapshotMeta {
+    /// What `weapon` wears in this player's hands, 0 for nothing.
+    pub fn camo_of(&self, weapon: u32) -> u8 {
+        self.weapon_camos
+            .iter()
+            .find(|(w, _)| *w == weapon)
+            .map_or(0, |(_, camo)| *camo)
+    }
+}
+
 impl ClientMatchState {
     /// Who has damaged this player this life, with the level time of their
     /// first hit.
@@ -897,6 +946,20 @@ impl ClientMatchState {
         self.ammo_by_weapon.push((weapon, clip, stock));
     }
 
+    pub(crate) fn camo_of(&self, weapon: u32) -> u8 {
+        self.weapon_camos
+            .iter()
+            .find(|(w, _)| *w == weapon)
+            .map_or(0, |(_, camo)| *camo)
+    }
+
+    pub(crate) fn set_camo(&mut self, weapon: u32, camo: u8) {
+        self.weapon_camos.retain(|(w, _)| *w != weapon);
+        if weapon != 0 && camo != 0 {
+            self.weapon_camos.push((weapon, camo));
+        }
+    }
+
     pub(crate) fn quick_reload_ready(&self, weapon: u32) -> bool {
         !self.taped_mag_spent.contains(&weapon)
     }
@@ -910,6 +973,7 @@ impl ClientMatchState {
 
     pub(crate) fn clear_ammo_inventory(&mut self) {
         self.ammo_by_weapon.clear();
+        self.weapon_camos.clear();
         self.taped_mag_spent.clear();
         self.ammo_recharge.clear();
         self.ammo_clip = 0;
@@ -963,6 +1027,7 @@ impl ClientMatchState {
             remote_missile: self.remote_missile,
             location_select: self.location_select,
             ammo_by_weapon: self.ammo_by_weapon.clone(),
+            weapon_camos: self.weapon_camos.clone(),
             taped_mag_spent: self.taped_mag_spent.clone(),
             ammo_recharge: self.ammo_recharge.clone(),
             weapon_shot_count: self.weapon_shot_count,
@@ -1007,6 +1072,7 @@ impl ClientMatchState {
         self.remote_missile = meta.remote_missile;
         self.location_select = meta.location_select;
         self.ammo_by_weapon = meta.ammo_by_weapon.clone();
+        self.weapon_camos = meta.weapon_camos.clone();
         self.taped_mag_spent = meta.taped_mag_spent.clone();
         self.ammo_recharge = meta.ammo_recharge.clone();
         self.weapon_shot_count = meta.weapon_shot_count;
@@ -1041,7 +1107,11 @@ pub struct ClassDef {
     pub lethal: u32,
     pub tactical: u32,
     pub equipment: u32,
-    pub perks: [u32; 3],
+    pub perks: ClassPerks,
+    pub extra_offhand: ExtraOffhand,
+    /// The camos of the primary and the secondary, 0 for none
+    /// (`assets::Camo::number`, in the gun's own game).
+    pub camos: [u8; 2],
     pub streaks: [u8; 3],
 
     pub deathstreak: String,
@@ -1060,7 +1130,9 @@ impl ClassDef {
             lethal: 0,
             tactical: 0,
             equipment: 0,
-            perks: [0; 3],
+            perks: [0; 4],
+            extra_offhand: ExtraOffhand::None,
+            camos: [0; 2],
             streaks: [gamemode_iw4::killstreaks::NO_STREAK_TAG; 3],
             deathstreak: String::new(),
             locked: false,
@@ -1071,6 +1143,43 @@ impl ClassDef {
         [self.primary, self.secondary, self.lethal, self.tactical]
     }
 }
+
+/// The perk each catalog id stands for, id 1 first.
+pub const CLASS_CATALOG_REFERENCES: &[&str] = &[
+    "specialty_bulletdamage",
+    "specialty_fastreload",
+    "specialty_coldblooded",
+    "specialty_lightweight",
+    "specialty_scavenger",
+    "specialty_hardline",
+    "specialty_heartbreaker",
+    "specialty_marathon",
+    "specialty_explosivedamage",
+    "specialty_extendedmelee",
+    "specialty_bulletaccuracy",
+    "specialty_bling",
+    "specialty_onemanarmy",
+    "specialty_localjammer",
+    "specialty_detectexplosive",
+    "specialty_pistoldeath",
+    "specialty_longersprint",
+    "specialty_blindeye",
+    "specialty_paint",
+    "specialty_quickdraw",
+    "specialty_flakjacket",
+    "specialty_quieter",
+    "specialty_fastadsmove",
+    // CoD Online's own.
+    "specialty_ghost",
+    "specialty_fasthands",
+    "specialty_hardwire",
+    "specialty_toughness",
+    "specialty_awareness",
+    "specialty_dexterity",
+    "specialty_engineer",
+    "specialty_tacticalmask",
+    "specialty_codol_coldblooded",
+];
 
 pub const CLASS_CATALOG_STOPPING_POWER: u32 = 1;
 pub const CLASS_CATALOG_SLEIGHT_OF_HAND: u32 = 2;
@@ -1096,6 +1205,18 @@ pub const CLASS_CATALOG_FLAK_JACKET: u32 = 21;
 pub const CLASS_CATALOG_DEAD_SILENCE: u32 = 22;
 pub const CLASS_CATALOG_STALKER: u32 = 23;
 
+// CoD Online's own perks.
+pub const CLASS_CATALOG_GHOST: u32 = 24;
+pub const CLASS_CATALOG_FAST_HANDS: u32 = 25;
+pub const CLASS_CATALOG_HARD_WIRED: u32 = 26;
+pub const CLASS_CATALOG_TOUGHNESS: u32 = 27;
+pub const CLASS_CATALOG_AWARENESS: u32 = 28;
+pub const CLASS_CATALOG_DEXTERITY: u32 = 29;
+pub const CLASS_CATALOG_ENGINEER: u32 = 30;
+pub const CLASS_CATALOG_TACTICAL_MASK: u32 = 31;
+/// CoD Online's Cold-Blooded only hides the name; its Ghost hides from UAVs.
+pub const CLASS_CATALOG_CODOL_COLD_BLOODED: u32 = 32;
+
 /// NX1 perk bits in `PlayerState::perks[1]`, clear of the retail ones
 /// (automantle is 0x2), so prediction and the server read the same flags.
 pub const PERK1_LONGERSPRINT: u32 = 1 << 8;
@@ -1107,22 +1228,42 @@ pub const PERK1_PAINT: u32 = 1 << 13;
 pub const PERK1_SITREP: u32 = 1 << 14;
 /// Commando (Pro): longer melee reach and no falling damage.
 pub const PERK1_EXTENDEDMELEE: u32 = 1 << 15;
+/// CoD Online's Ghost: not shown by a UAV.
+pub const PERK1_GHOST: u32 = 1 << 16;
+/// Fast Hands: guns change at the quick speed.
+pub const PERK1_FASTHANDS: u32 = 1 << 17;
+/// Hard Wired: Counter-UAVs, EMPs and Recon do nothing.
+pub const PERK1_HARDWIRED: u32 = 1 << 18;
+/// Toughness: the view kicks less when hit.
+pub const PERK1_TOUGHNESS: u32 = 1 << 19;
+/// Awareness: enemy footsteps sound closer.
+pub const PERK1_AWARENESS: u32 = 1 << 20;
+/// Dexterity: the gun is back up sooner after a sprint.
+pub const PERK1_DEXTERITY: u32 = 1 << 21;
+/// Tactical Mask: flashes and stuns wear off sooner.
+pub const PERK1_TACTICALMASK: u32 = 1 << 22;
 /// `perk_extendedMeleeRange`: Commando's melee reach (the default is 64).
 pub const EXTENDED_MELEE_RANGE: f32 = 176.0;
 
+/// The perk a catalog id stands for.
 #[must_use]
-pub fn class_catalog_has(perks: [u32; 3], catalog_id: u32) -> bool {
+pub fn class_catalog_reference(id: u32) -> Option<&'static str> {
+    CLASS_CATALOG_REFERENCES.get((id as usize).checked_sub(1)?).copied()
+}
+
+#[must_use]
+pub fn class_catalog_has(perks: ClassPerks, catalog_id: u32) -> bool {
     perks.iter().any(|&id| id == catalog_id)
 }
 
 #[must_use]
-pub fn perk_bits_from_class_catalog(perks: [u32; 3]) -> [u32; 2] {
+pub fn perk_bits_from_class_catalog(perks: ClassPerks) -> [u32; 2] {
     let mut bits = [0u32; 2];
     for id in perks {
         // With every perk unlocked, each carries its Pro upgrade as MW2's class
         // scripts give it: Sleight of Hand Pro aims faster and Cold-Blooded Pro
         // hides the name from enemies.
-        if id == CLASS_CATALOG_COLD_BLOODED {
+        if matches!(id, CLASS_CATALOG_COLD_BLOODED | CLASS_CATALOG_CODOL_COLD_BLOODED) {
             bits[1] |= playerstate_iw4::PERK1_SPYGAME;
         }
         bits[0] |= match id {
@@ -1139,6 +1280,7 @@ pub fn perk_bits_from_class_catalog(perks: [u32; 3]) -> [u32; 2] {
             CLASS_CATALOG_MARATHON => movement_iw4::PERK_MARATHON | movement_iw4::PERK_FASTMANTLE,
             CLASS_CATALOG_STEADY_AIM => weapon_iw4::PERK_BULLETACCURACY,
             CLASS_CATALOG_DEAD_SILENCE => playerstate_iw4::PERK_QUIETER,
+            CLASS_CATALOG_DEXTERITY => movement_iw4::PERK_FASTMANTLE,
             _ => 0,
         };
         bits[1] |= match id {
@@ -1148,7 +1290,14 @@ pub fn perk_bits_from_class_catalog(perks: [u32; 3]) -> [u32; 2] {
             CLASS_CATALOG_QUICKDRAW => PERK1_QUICKDRAW,
             CLASS_CATALOG_FLAK_JACKET => PERK1_FLAKJACKET,
             CLASS_CATALOG_STALKER => PERK1_FASTADSMOVE,
-            CLASS_CATALOG_SITREP => PERK1_SITREP,
+            CLASS_CATALOG_SITREP | CLASS_CATALOG_ENGINEER => PERK1_SITREP,
+            CLASS_CATALOG_GHOST => PERK1_GHOST,
+            CLASS_CATALOG_FAST_HANDS => PERK1_FASTHANDS,
+            CLASS_CATALOG_HARD_WIRED => PERK1_HARDWIRED,
+            CLASS_CATALOG_TOUGHNESS => PERK1_TOUGHNESS,
+            CLASS_CATALOG_AWARENESS => PERK1_AWARENESS,
+            CLASS_CATALOG_DEXTERITY => PERK1_DEXTERITY,
+            CLASS_CATALOG_TACTICAL_MASK => PERK1_TACTICALMASK,
             CLASS_CATALOG_COMMANDO => PERK1_EXTENDEDMELEE,
             _ => 0,
         };
@@ -1157,7 +1306,7 @@ pub fn perk_bits_from_class_catalog(perks: [u32; 3]) -> [u32; 2] {
 }
 
 #[must_use]
-pub fn class_catalog_radar_jam_e_flags(perks: [u32; 3]) -> u32 {
+pub fn class_catalog_radar_jam_e_flags(perks: ClassPerks) -> u32 {
     if class_catalog_has(perks, CLASS_CATALOG_SCRAMBLER) {
         playerstate_iw4::eflags::RADAR_JAM
     } else {
@@ -1196,5 +1345,21 @@ pub fn perk_slot_from_class_catalog(id: u32) -> Option<usize> {
         20 | 21 => Some(1),
         22 | 23 => Some(2),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod codol_perk_tests {
+    use super::*;
+
+    #[test]
+    fn every_cod_online_perk_sets_a_bit_of_its_own() {
+        let mut seen = Vec::new();
+        for id in CLASS_CATALOG_GHOST..=CLASS_CATALOG_CODOL_COLD_BLOODED {
+            let bits = perk_bits_from_class_catalog([id, 0, 0, 0]);
+            assert!(bits.iter().any(|word| *word != 0), "perk {id} does nothing");
+            assert!(!seen.contains(&bits), "perk {id} is another perk");
+            seen.push(bits);
+        }
     }
 }

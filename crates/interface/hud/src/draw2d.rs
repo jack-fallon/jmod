@@ -633,6 +633,7 @@ fn text_run_quads(
     let mut color = run_color;
     let mut out = Vec::new();
     let text = crate::button_icons::spell_missing(text);
+    crate::font_swap::want(font.pixel_height, &text);
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         if max_length_remaining == 0 {
@@ -716,6 +717,9 @@ fn text_run_quads(
         let Some(glyph) = font.glyph(letter) else {
             continue;
         };
+        if crate::font_swap::is_pending(glyph, letter) {
+            continue;
+        }
 
         let (decay_offset, advance) = if letter == orig_letter {
             (0.0, glyph.dx)

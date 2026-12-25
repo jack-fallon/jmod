@@ -159,7 +159,15 @@ fn spawn_widget(
         contain,
         widget.style.text_scale,
     );
+    // The language button's Chinese letters come from CoD Online's font.
+    let chinese_label = (label == assets::codol_font::CHINESE_LABEL)
+        .then(crate::font_choice::chinese_label_font)
+        .flatten();
+    let font = chinese_label.unwrap_or(font);
     let font_atlas = retail_font.and_then(|def| {
+        if chinese_label.is_some() {
+            return None;
+        }
         if widget.id.ends_with("/context_help") || crate::font_choice::custom_font_active() {
             return None;
         }
@@ -298,7 +306,8 @@ fn spawn_widget(
     }
     node.with_children(|row| {
         if widget.focusable {
-            spawn_selection_bar(row, bg_handle, widget.style.selection_outline);
+            let overhang = widget.style.selection_overhang / widget.rect.w.max(1.0);
+            spawn_selection_bar(row, bg_handle, widget.style.selection_outline, overhang);
         } else if let Some(handle) = bg_handle {
             let (image_w, image_h) = if widget.style.image_contain {
                 cache
@@ -388,6 +397,10 @@ fn spawn_widget(
                 let mut margin = match mode & 3 {
                     1 => UiRect::DEFAULT,
                     2 | 3 => UiRect::right(Val::Px((-widget.style.text_align_x * contain).max(0.0))),
+                    // CoD Online's rows line up under their titles.
+                    _ if diag::edition::is_cod_online() => {
+                        UiRect::left(Val::Px(8.0 + (widget.style.text_align_x * contain).max(0.0)))
+                    }
                     _ => UiRect::left(Val::Px(8.0)),
                 };
                 if mode & 0xc == 12 {
@@ -506,7 +519,7 @@ fn spawn_control_content(
     };
     let value_x = width
         * if matches!(widget.content, Content::Bind { .. }) {
-            0.72
+            0.62
         } else {
             0.48
         };
@@ -740,11 +753,11 @@ fn widget_label(loc: &LocalizeCatalog, widget: &Widget) -> String {
     }
 
     if !raw.starts_with('@') {
-        return raw.to_owned();
+        return assets::codol_text::shown(raw).into_owned();
     }
     let key = raw.trim_start_matches('@');
     match loc.text(key) {
-        Some(text) => text.to_owned(),
+        Some(text) => assets::codol_text::shown(text).into_owned(),
         None => {
             diag::warn!(Ui, "menu: missing localize key `{key}`");
             String::new()

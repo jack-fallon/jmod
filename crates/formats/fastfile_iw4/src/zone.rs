@@ -954,10 +954,13 @@ pub struct WeaponGeometry {
     pub display_name_at_0x8: Option<Ptr>,
 
     pub gun_xmodel_name: Option<Ptr>,
+    /// The gun model a camo: MW2 keeps 16, the plain one first.
+    pub gun_xmodel_names: [Option<Ptr>; 16],
 
     pub hand_xmodel_name: Option<Ptr>,
 
     pub world_model_name: Option<Ptr>,
+    pub world_model_names: [Option<Ptr>; 16],
 
     pub projectile_model_name: Option<Ptr>,
 
@@ -1118,6 +1121,11 @@ pub struct WeaponGeometry {
     pub reticle_side_material_slot: Option<Ptr>,
 
     pub overlay_material_slot: Option<Ptr>,
+
+    /// Names of the reticle centre, side and overlay materials streamed
+    /// inside the weapon itself (CoD Online only: its slots hold no pointer
+    /// to follow then).
+    pub inline_reticle_names: [Option<Ptr>; 3],
 
     pub hud_icon_slot: Option<Ptr>,
 

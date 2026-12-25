@@ -619,7 +619,7 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
         fpv: iw5_fpv,
         world_guns: iw5_world_guns,
         xanims: iw5_xanims,
-        materials: iw5_materials,
+        materials: mut iw5_materials,
         stats_tables: iw5_census_stats,
     } = bundle;
     let iw5_stats = match iw5_stats_walk {
@@ -783,6 +783,8 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     common_report.push(format!("BO1 campaign/zombies guns balanced: {balanced}, Pack-a-Punch matched to base: {pap_matched}"));
     let (balanced, pap_matched) = weapons.balance_sp_extras();
     common_report.push(format!("COD4/WaW/MW2/MW3 campaign/zombies guns balanced: {balanced}, WaW Pack-a-Punch matched to base: {pap_matched}"));
+    let filled = weapons.fill_missing_reticles();
+    common_report.push(format!("guns given MW2's crosshair for want of their own: {filled}"));
     let rays = weapons.match_ray_guns_to_waw();
     common_report.push(format!("Ray Guns matched to WaW's: {rays}"));
     let widened = weapons.widen_tight_sp_spread();
@@ -960,6 +962,22 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
             codol_prepared.alternates,
             codol_prepared.alternates_missing
         ));
+        common_report.push(format!(
+            "CoD Online parts without a world model: {}: {}; record changes left out: {}",
+            codol_prepared.world_missing.len(),
+            codol_prepared
+                .world_missing
+                .iter()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", "),
+            codol_prepared
+                .skipped_fields
+                .iter()
+                .map(|((field, value), n)| format!("{field:#x} {value} x{n}"))
+                .collect::<Vec<_>>()
+                .join("; ")
+        ));
     }
     common_report.push(format!(
         "T6 configurations: prepared={} refused={}",
@@ -967,9 +985,56 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     ));
     let pap = apply_pap_camo(&mut weapons, &mut fpv_meshes, &mut world_weapons, &mut material_seed);
     common_report.push(format!("pack-a-punch camo: {pap}"));
+    if diag::edition::is_cod_online() {
+        let codol = crate::AssetNamespace::Codol;
+        // A gold gun's colour map is near black: all its gold is in the
+        // specular map, which shows too faintly on its own, so that map
+        // doubles as the colour.
+        for material in &mut sp_extra_materials.materials {
+            if material.namespace != codol || !material.name.as_str().ends_with("_gld") {
+                continue;
+            }
+            let shine = material
+                .textures
+                .iter()
+                .find(|t| t.semantic == asset_material::TS_SPECULAR_MAP)
+                .and_then(|t| t.image);
+            if shine.is_some() {
+                for texture in &mut material.textures {
+                    if texture.semantic == asset_material::TS_COLOR_MAP {
+                        texture.image = shine;
+                    }
+                }
+            }
+        }
+        common_report.push(crate::gun_camos::name_camos(codol, &mut weapons, &fpv_meshes, &sp_extra_materials));
+    }
+    if !diag::edition::is_cod_online() && !diag::edition::is_future_warfare() {
+        use crate::AssetNamespace as N;
+        common_report.push(crate::gun_camos::copy_bo1_camos(&mut material_seed));
+        for (namespace, catalog) in [
+            (N::Iw3, &iw3_materials),
+            (N::Iw5, &iw5_materials),
+            (N::T5, &material_seed),
+            (N::T6, &material_seed),
+        ] {
+            common_report.push(crate::gun_camos::name_camos(namespace, &mut weapons, &fpv_meshes, catalog));
+        }
+    }
     weapons.resolve_fpv_mesh_edges(&fpv_meshes);
     weapons.resolve_fpv_hands(&fpv_meshes, &crate::BodyMeshCatalog::default());
     weapons.resolve_world_model_edges(&world_weapons);
+    common_report.push(crate::cross_camos::share_camos(
+        &mut weapons,
+        &fpv_meshes,
+        &world_weapons,
+        crate::cross_camos::Catalogs {
+            shared: &mut material_seed,
+            iw3: &mut iw3_materials,
+            iw5: &mut iw5_materials,
+            codol: &mut sp_extra_materials,
+        },
+    ));
 
     common_report.push(format!(
         "IW5 configurations: prepared={} refused={} {:?}",

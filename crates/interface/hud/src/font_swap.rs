@@ -4,7 +4,7 @@
 //! A font setting may instead name another Call of Duty game's retail font
 //! (`assets::game_fonts`); that one draws from its own glyph table and atlas.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, RwLock};
 
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
@@ -57,26 +57,98 @@ pub(crate) fn swapped(slot: FontSlot, font: &str) -> Option<Arc<FontDef>> {
         .cloned()
 }
 
+/// Chinese characters matches have drawn, by the font height they were drawn
+/// at. [`sync_hud_fonts`] adds them to that height's atlas.
+static WANTED: RwLock<Option<HashMap<i32, BTreeSet<char>>>> = RwLock::new(None);
+
+/// Asks for the characters of `text` that need the Chinese font.
+pub(crate) fn want(pixel_height: i32, text: &str) {
+    if !assets::codol_text::chinese() || text.is_ascii() {
+        return;
+    }
+    let wide = || text.chars().filter(|c| assets::codol_text::is_wide(*c));
+    let known = WANTED.read().is_ok_and(|wanted| {
+        wanted
+            .as_ref()
+            .and_then(|wanted| wanted.get(&pixel_height))
+            .is_some_and(|known| wide().all(|c| known.contains(&c)))
+    });
+    if !known
+        && let Ok(mut wanted) = WANTED.write()
+    {
+        wanted
+            .get_or_insert_default()
+            .entry(pixel_height)
+            .or_default()
+            .extend(wide());
+    }
+}
+
+/// Whether `glyph` only stands in for a Chinese `letter` whose atlas is made
+/// on the next frame.
+pub(crate) fn is_pending(glyph: &GlyphCapture, letter: u32) -> bool {
+    assets::codol_text::chinese()
+        && u32::from(glyph.letter) != letter
+        && char::from_u32(letter).is_some_and(assets::codol_text::is_wide)
+}
+
+fn wanted_count() -> usize {
+    WANTED
+        .read()
+        .ok()
+        .and_then(|wanted| Some(wanted.as_ref()?.values().map(BTreeSet::len).sum()))
+        .unwrap_or(0)
+}
+
+fn wanted_at(pixel_height: i32) -> Vec<char> {
+    WANTED
+        .read()
+        .ok()
+        .and_then(|wanted| Some(wanted.as_ref()?.get(&pixel_height)?.iter().copied().collect()))
+        .unwrap_or_default()
+}
+
+/// CoD Online's Chinese font, once its worker has rebuilt it.
+pub(crate) fn chinese_font() -> Option<&'static FontVec> {
+    static FONT: std::sync::OnceLock<Option<FontVec>> = std::sync::OnceLock::new();
+    if let Some(font) = FONT.get() {
+        return font.as_ref();
+    }
+    let bytes = assets::codol_font::chinese_menu_font_ready()?;
+    FONT.get_or_init(|| FontVec::try_from_vec(bytes.as_ref().clone()).ok())
+        .as_ref()
+}
+
 const FIRST: u32 = 0x20;
 const COUNT: u32 = 0x60;
 /// Atlas pixels per font pixel, for crisp glyphs when the HUD scales text up.
 const OVERSAMPLE: f32 = 2.0;
 
-/// Rasterize printable ASCII into an atlas with retail-shaped metrics.
-fn synthesize(font: &FontVec, pixel_height: i32, material: &str) -> (FontDef, Image) {
-    let scaled = font.as_scaled(PxScale::from(pixel_height as f32 * OVERSAMPLE));
-    let ascent = scaled.ascent();
+/// Rasterize printable ASCII into an atlas with retail-shaped metrics, and
+/// `wide`'s characters (in code order) from its font after it.
+fn synthesize(
+    font: &FontVec,
+    wide: Option<(&FontVec, &[char])>,
+    pixel_height: i32,
+    material: &str,
+) -> (FontDef, Image) {
     let cell = (pixel_height as f32 * OVERSAMPLE * 1.5).ceil() as u32 + 2;
-    let cols = 16u32;
-    let rows = COUNT.div_ceil(cols);
+    let (wide_font, wide) = wide.map_or((font, &[][..]), |(font, chars)| (font, chars));
+    let count = COUNT + wide.len() as u32;
+    let cols = if wide.is_empty() { 16u32 } else { 32 };
+    let rows = count.div_ceil(cols);
     let (width, height) = (cols * cell, rows * cell);
     let mut rgba = vec![0u8; (width * height * 4) as usize];
     for pixel in rgba.chunks_exact_mut(4) {
         pixel[..3].fill(255);
     }
-    let mut glyphs = Vec::with_capacity(COUNT as usize);
-    for index in 0..COUNT {
-        let letter = FIRST + index;
+    let mut glyphs = Vec::with_capacity(count as usize);
+    for index in 0..count {
+        let extra = index.checked_sub(COUNT).map(|i| wide[i as usize]);
+        let font = if extra.is_some() { wide_font } else { font };
+        let scaled = font.as_scaled(PxScale::from(pixel_height as f32 * OVERSAMPLE));
+        let ascent = scaled.ascent();
+        let letter = extra.map_or(FIRST + index, u32::from);
         let ch = char::from_u32(letter).unwrap_or(' ');
         let id = scaled.glyph_id(ch);
         let advance = scaled.h_advance(id) / OVERSAMPLE;
@@ -143,9 +215,44 @@ fn synthesize(font: &FontVec, pixel_height: i32, material: &str) -> (FontDef, Im
     (def, image)
 }
 
+/// Stands in for a font path: CoD Online's own HUD face for the text that
+/// keeps MW2's layout.
+const CODOL_TEXT: &str = "codol:text";
+const CODOL_TITLE: &str = "codol:title";
+
 fn load(path: &str) -> Option<FontVec> {
+    let codol = match path {
+        CODOL_TEXT => Some(0),
+        CODOL_TITLE => Some(1),
+        _ => None,
+    };
+    if let Some(face) = codol {
+        let bytes = assets::codol_font::hud_fonts_ready()?[face].clone();
+        return FontVec::try_from_vec(bytes).ok();
+    }
     let bytes = std::fs::read(path).ok()?;
     FontVec::try_from_vec_and_index(bytes, 0).ok()
+}
+
+/// Matches read in the language chosen for CoD Online: its own strings answer
+/// for MW2's names in Chinese.
+pub(crate) fn sync_match_language(
+    settings: Res<frame::GameSettings>,
+    strings: Option<ResMut<assets::PreparedLocalizedStrings>>,
+    mut applied: Local<Option<bool>>,
+) {
+    let texts = (diag::edition::is_cod_online() && settings.codol_chinese)
+        .then(assets::codol_text::chinese_strings)
+        .flatten();
+    assets::codol_text::set_chinese(texts.is_some());
+    let Some(mut strings) = strings else {
+        *applied = None;
+        return;
+    };
+    if *applied != Some(texts.is_some()) || strings.is_changed() {
+        *applied = Some(texts.is_some());
+        strings.bypass_change_detection().0.set_language(texts);
+    }
 }
 
 /// Rebuild the swaps when the font options or the menu catalog change.
@@ -154,7 +261,8 @@ pub(crate) fn sync_hud_fonts(
     catalog: Option<Res<MenuCatalog>>,
     mut hud_images: ResMut<HudImages>,
     mut images: ResMut<Assets<Image>>,
-    mut applied: Local<Option<(String, String, String, usize, usize, &'static str)>>,
+    mut applied: Local<Option<(String, String, String, usize, usize, &'static str, usize)>>,
+    mut made: Local<HashMap<(String, i32), (usize, Arc<FontDef>)>>,
 ) {
     let Some(catalog) = catalog else {
         return;
@@ -170,6 +278,23 @@ pub(crate) fn sync_hud_fonts(
     } else {
         settings.font_popups.clone()
     };
+    let mut fonts = [hud, scoreboard, popups];
+    let wide_font = assets::codol_text::chinese().then(chinese_font).flatten();
+    if (crate::codol_hud::active() || wide_font.is_some())
+        && assets::codol_font::hud_fonts_ready().is_some()
+    {
+        for (font, own) in fonts.iter_mut().zip([CODOL_TEXT, CODOL_TEXT, CODOL_TITLE]) {
+            // "The map's own font" is CoD Online's here. The other games'
+            // fonts have no Chinese.
+            if font.is_empty()
+                || font == assets::game_fonts::MAP_FONT_KEY
+                || (wide_font.is_some() && assets::game_fonts::is_game_font_key(font))
+            {
+                *font = own.to_owned();
+            }
+        }
+    }
+    let [hud, scoreboard, popups] = fonts;
     let wants_game_font = [&hud, &scoreboard, &popups]
         .iter()
         .any(|path| assets::game_fonts::is_game_font_key(path));
@@ -186,6 +311,7 @@ pub(crate) fn sync_hud_fonts(
         catalog.fonts.len(),
         if wants_game_font { game_fonts_loaded } else { 0 },
         map_prefix,
+        wide_font.map_or(0, |_| wanted_count() + 1),
     );
     if applied.as_ref() == Some(&key) {
         return;
@@ -256,15 +382,29 @@ pub(crate) fn sync_hud_fonts(
             continue;
         };
         for (name, def) in &catalog.fonts {
+            let wide = wide_font.map(|font| (font, wanted_at(def.pixel_height)));
+            let count = wide.as_ref().map_or(0, |(_, chars)| chars.len());
+            let key = (path.clone(), def.pixel_height);
+            if let Some((made_with, atlas)) = made.get(&key)
+                && *made_with == count
+            {
+                atlases.entry(key.clone()).or_insert_with(|| atlas.clone());
+            }
             let atlas = atlases
-                .entry((path.clone(), def.pixel_height))
+                .entry(key.clone())
                 .or_insert_with(|| {
                     let material = format!("iw4l_font/{}/{}", atlases_id(path), def.pixel_height);
-                    let (swapped, image) = synthesize(&font, def.pixel_height, &material);
+                    let (swapped, image) = synthesize(
+                        &font,
+                        wide.as_ref().map(|(font, chars)| (*font, chars.as_slice())),
+                        def.pixel_height,
+                        &material,
+                    );
                     hud_images.insert_runtime(&material, images.add(image));
                     Arc::new(swapped)
                 })
                 .clone();
+            made.insert(key, (count, atlas.clone()));
             swaps.insert((slot, name.to_ascii_lowercase()), atlas);
         }
     }

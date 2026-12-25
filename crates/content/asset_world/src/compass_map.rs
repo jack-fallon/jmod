@@ -71,6 +71,24 @@ impl MapCompassSource {
         }
     }
 
+    /// CoD Online's maps name no picture in a script jmod can read, but each
+    /// carries its own under the map's name.
+    pub fn use_own_picture(&mut self, zone: &str, materials: &MaterialCatalog) {
+        if self.decl.material.is_some() {
+            return;
+        }
+        let carried = |name: &str| {
+            materials.images.iter().any(|image| image.name.as_str() == name)
+                || materials.materials.iter().any(|material| material.name == name)
+        };
+        let renamed = CODOL_RENAMED.iter().find(|(map, _)| *map == zone);
+        let name = own_minimap(zone, carried).or_else(|| renamed.map(|(_, name)| (*name).to_owned()));
+        if let Some(name) = name {
+            self.decl.material = Some(name);
+            self.decl.script = Some("the map itself".to_owned());
+        }
+    }
+
     pub fn resolve(mut self, materials: &MaterialCatalog) -> MapCompassDeclaration {
         if let Some(name) = self.decl.material.as_deref() {
             self.decl.image = materials
@@ -90,6 +108,28 @@ impl MapCompassSource {
             self.decl.decoded = in_zone_pixels(materials, image_name);
         }
         self.decl
+    }
+}
+
+/// CoD Online maps whose picture is in its image packs under another name.
+const CODOL_RENAMED: [(&str, &str); 5] = [
+    ("mp_ambush_sh", "compass_map_mp_convoy"),
+    ("mp_crash_intro", "compass_map_mp_crash_sp"),
+    ("mp_crash_tropical", "compass_map_mp_crash_dlc"),
+    ("mp_district", "compass_map_mp_district_hh"),
+    ("mp_overgrown", "compass_map_mp_overgrown_dlc"),
+];
+
+/// The picture among `names` that belongs to the map `zone`: its own name,
+/// else the name without its endings (`mp_dome_sh` uses `mp_dome`'s).
+fn own_minimap(zone: &str, names: impl Fn(&str) -> bool) -> Option<String> {
+    let mut map = zone;
+    loop {
+        let name = format!("compass_map_{map}");
+        if names(&name) {
+            return Some(name);
+        }
+        map = map.rsplit_once('_')?.0;
     }
 }
 
@@ -215,6 +255,15 @@ fn quoted_after(script: &str, from: usize) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::setup_minimap_material;
+
+    #[test]
+    fn a_map_with_no_script_uses_its_own_picture() {
+        let carried = |name: &str| name == "compass_map_mp_dome" || name == "compass_map_mp_duga";
+        let own = |zone| super::own_minimap(zone, carried);
+        assert_eq!(own("mp_dome_sh").as_deref(), Some("compass_map_mp_dome"));
+        assert_eq!(own("mp_dome").as_deref(), Some("compass_map_mp_dome"));
+        assert_eq!(own("mp_boomtown"), None);
+    }
 
     #[test]
     fn regular_minimap_wins_over_wager() {

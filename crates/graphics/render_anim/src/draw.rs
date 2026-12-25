@@ -234,6 +234,8 @@ pub struct FpvDrawPlan {
     pub(crate) draws: Vec<FpvSurfaceDraw>,
     /// The draws were cut down to the hands alone.
     pub(crate) hands_only: bool,
+    /// The camo the gun's materials were exchanged for.
+    pub(crate) camo: u8,
 
     pub world_from_local: Mat4,
     pub lighting_handle: u32,

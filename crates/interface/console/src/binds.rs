@@ -75,28 +75,82 @@ pub const BINDABLE_KEYS: &[&str] = &[
     "mouse3",
     "mouse4",
     "mouse5",
+    "mwheelup",
+    "mwheeldown",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BindButton {
     Key(KeyCode),
     Mouse(MouseButton),
+    Wheel(WheelTurn),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WheelTurn {
+    Up,
+    Down,
+}
+
+/// How long after a press the wheel can press again. A trackpad keeps
+/// scrolling after the finger left it, so there it counts from the last
+/// movement: one swipe is one press.
+const WHEEL_PRESS_SECS: f32 = 0.12;
+
+/// The mouse wheel as two buttons, each held for the frame it turned in.
+#[derive(Debug, Clone, Copy, Default)]
+struct WheelButtons {
+    down: Option<WheelTurn>,
+    was: Option<WheelTurn>,
+    rest: f32,
+}
+
+static WHEEL: std::sync::RwLock<WheelButtons> = std::sync::RwLock::new(WheelButtons {
+    down: None,
+    was: None,
+    rest: 0.0,
+});
+
+/// Reads the wheel for this frame, before anything asks about binds.
+pub(crate) fn read_wheel(
+    scroll: bevy::prelude::Res<bevy::input::mouse::AccumulatedMouseScroll>,
+    time: bevy::prelude::Res<bevy::prelude::Time<bevy::time::Real>>,
+) {
+    let Ok(mut wheel) = WHEEL.write() else { return };
+    wheel.was = wheel.down.take();
+    wheel.rest = (wheel.rest - time.delta_secs()).max(0.0);
+    let y = scroll.delta.y;
+    let swiping = scroll.unit == bevy::input::mouse::MouseScrollUnit::Pixel;
+    if y != 0.0 && wheel.rest <= 0.0 && wheel.was.is_none() {
+        wheel.down = Some(if y > 0.0 { WheelTurn::Up } else { WheelTurn::Down });
+        wheel.rest = WHEEL_PRESS_SECS;
+    } else if y != 0.0 && swiping {
+        wheel.rest = WHEEL_PRESS_SECS;
+    }
+}
+
+/// The way the wheel turned this frame.
+pub(crate) fn wheel_turned() -> Option<WheelTurn> {
+    WHEEL.read().ok().and_then(|wheel| wheel.down)
 }
 
 pub struct BindInputs<'a> {
     pub keys: &'a ButtonInput<KeyCode>,
     pub mouse: &'a ButtonInput<MouseButton>,
+    wheel: WheelButtons,
 }
 
 impl<'a> BindInputs<'a> {
     pub fn new(keys: &'a ButtonInput<KeyCode>, mouse: &'a ButtonInput<MouseButton>) -> Self {
-        Self { keys, mouse }
+        let wheel = WHEEL.read().map(|wheel| *wheel).unwrap_or_default();
+        Self { keys, mouse, wheel }
     }
 
     pub fn pressed(&self, button: BindButton) -> bool {
         match button {
             BindButton::Key(key) => self.keys.pressed(key),
             BindButton::Mouse(btn) => self.mouse.pressed(btn),
+            BindButton::Wheel(turn) => self.wheel.down == Some(turn),
         }
     }
 
@@ -104,6 +158,7 @@ impl<'a> BindInputs<'a> {
         match button {
             BindButton::Key(key) => self.keys.just_pressed(key),
             BindButton::Mouse(btn) => self.mouse.just_pressed(btn),
+            BindButton::Wheel(turn) => self.wheel.down == Some(turn),
         }
     }
 
@@ -111,6 +166,7 @@ impl<'a> BindInputs<'a> {
         match button {
             BindButton::Key(key) => self.keys.just_released(key),
             BindButton::Mouse(btn) => self.mouse.just_released(btn),
+            BindButton::Wheel(turn) => self.wheel.was == Some(turn) && self.wheel.down != Some(turn),
         }
     }
 }
@@ -181,12 +237,19 @@ pub struct KeyBinds {
     map: HashMap<BindButton, u32>,
     /// Sandbox commands ([`SANDBOX_BIND_NAMES`]), beside the gameplay binds.
     sandbox: HashMap<BindButton, u32>,
+    /// Every bound button, oldest bind first: an action's first button is
+    /// the one it was given first.
+    order: Vec<BindButton>,
 }
+
+/// How many buttons the options menu gives one action.
+pub const BUTTONS_PER_ACTION: usize = 2;
 
 impl KeyBinds {
     pub fn apply_defaults(&mut self) {
         self.map.clear();
         self.sandbox.clear();
+        self.order.clear();
         let _ = self.apply_script(DEFAULT_CONTROLS);
         let _ = self.apply_script(DEFAULT_SANDBOX_CONTROLS);
     }
@@ -224,20 +287,67 @@ impl KeyBinds {
                 },
                 "unbindall" => {
                     self.map.clear();
+                    self.forget_unbound();
                     if echo_success {
                         output.push("unbindall".into());
                     }
                 }
                 // Saved settings clear the Sandbox binds apart: files from
                 // before them lack this line and keep the defaults.
-                "unbindsandbox" => self.sandbox.clear(),
+                "unbindsandbox" => {
+                    self.sandbox.clear();
+                    self.forget_unbound();
+                }
                 other => output.push(format!("unknown bind-script command `{other}`")),
             }
         }
         output
     }
 
+    /// Adds a button to an action from the options menu, keeping the one it
+    /// has. A third starts the action over with just the new one.
+    pub fn add(&mut self, button: BindButton, id: u32) {
+        let name = display_button(button);
+        let names = self.names(id);
+        if !names.contains(&name) && names.len() >= BUTTONS_PER_ACTION {
+            self.clear_command(id);
+        }
+        // Shift, Ctrl and Alt go by one name for both sides.
+        for button in parse_button_name(&name).unwrap_or_else(|| vec![button]) {
+            self.set(button, id);
+        }
+    }
+
+    /// The buttons an action has, by name, first bound first.
+    pub fn names(&self, id: u32) -> Vec<String> {
+        let map = if id >= SANDBOX_BIND_BASE { &self.sandbox } else { &self.map };
+        let mut names = Vec::new();
+        for button in self.order.iter().filter(|button| map.get(button) == Some(&id)) {
+            let name = display_button(*button);
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
+    /// The button a prompt names for any of these actions: a keyboard key
+    /// when there is one, else the mouse's.
+    pub fn prompt_name(&self, ids: &[u32]) -> Option<String> {
+        ids.iter()
+            .flat_map(|id| {
+                self.order
+                    .iter()
+                    .filter(move |button| self.map.get(button) == Some(id))
+            })
+            .min_by_key(|button| !matches!(button, BindButton::Key(_)))
+            .map(|button| button_label(*button))
+    }
+
     pub fn set(&mut self, button: BindButton, id: u32) {
+        if !self.order.contains(&button) {
+            self.order.push(button);
+        }
         if id >= SANDBOX_BIND_BASE {
             self.sandbox.insert(button, id);
         } else {
@@ -246,6 +356,7 @@ impl KeyBinds {
     }
 
     pub fn clear_button(&mut self, button: BindButton) -> bool {
+        self.order.retain(|bound| *bound != button);
         let sandbox = self.sandbox.remove(&button).is_some();
         self.map.remove(&button).is_some() || sandbox
     }
@@ -258,12 +369,21 @@ impl KeyBinds {
         };
         let before = map.len();
         map.retain(|_, bound| *bound != id);
-        map.len() != before
+        let cleared = map.len() != before;
+        self.forget_unbound();
+        cleared
     }
 
     pub fn clear_all(&mut self) {
+        self.order.clear();
         self.map.clear();
         self.sandbox.clear();
+    }
+
+    fn forget_unbound(&mut self) {
+        let (map, sandbox) = (&self.map, &self.sandbox);
+        self.order
+            .retain(|button| map.contains_key(button) || sandbox.contains_key(button));
     }
 
     /// Every button bound to a Sandbox command.
@@ -293,17 +413,7 @@ impl KeyBinds {
     }
 
     pub fn sandbox_lines(&self) -> Vec<String> {
-        let mut lines: Vec<String> = self
-            .sandbox
-            .iter()
-            .filter_map(|(button, id)| {
-                sandbox_bind_name(*id)
-                    .map(|name| format!("bind {} {name}", display_button(*button)))
-            })
-            .collect();
-        lines.sort();
-        lines.dedup();
-        lines
+        self.lines_of(&self.sandbox)
     }
 
     pub fn get(&self, button: BindButton) -> Option<u32> {
@@ -322,15 +432,20 @@ impl KeyBinds {
     }
 
     pub fn list_lines(&self) -> Vec<String> {
-        let mut lines: Vec<String> = self
-            .map
-            .iter()
-            .filter_map(|(button, id)| {
-                any_name(*id).map(|name| format!("bind {} {name}", display_button(*button)))
-            })
-            .collect();
-        lines.sort();
-        lines.dedup();
+        self.lines_of(&self.map)
+    }
+
+    /// `bind` lines, oldest bind first, so reading them back keeps the order.
+    fn lines_of(&self, map: &HashMap<BindButton, u32>) -> Vec<String> {
+        let mut lines = Vec::new();
+        for button in &self.order {
+            if let Some(name) = map.get(button).and_then(|id| any_name(*id)) {
+                let line = format!("bind {} {name}", display_button(*button));
+                if !lines.contains(&line) {
+                    lines.push(line);
+                }
+            }
+        }
         lines
     }
 
@@ -407,6 +522,8 @@ pub fn host_keynum(button: BindButton) -> usize {
         BindButton::Mouse(MouseButton::Back) => 183,
         BindButton::Mouse(MouseButton::Forward) => 184,
         BindButton::Mouse(_) => 185,
+        BindButton::Wheel(WheelTurn::Up) => 186,
+        BindButton::Wheel(WheelTurn::Down) => 187,
         BindButton::Key(key) => keycode_keynum(key),
     }
 }
@@ -564,6 +681,8 @@ pub fn parse_button_name(name: &str) -> Option<Vec<BindButton>> {
         "mouse3" | "mousemiddle" | "mmb" => BindButton::Mouse(MouseButton::Middle),
         "mouse4" => BindButton::Mouse(MouseButton::Back),
         "mouse5" => BindButton::Mouse(MouseButton::Forward),
+        "mwheelup" => BindButton::Wheel(WheelTurn::Up),
+        "mwheeldown" => BindButton::Wheel(WheelTurn::Down),
         _ => return None,
     };
     Some(vec![button])
@@ -582,6 +701,17 @@ pub fn display_button(button: BindButton) -> String {
         BindButton::Mouse(MouseButton::Back) => "MOUSE4".into(),
         BindButton::Mouse(MouseButton::Forward) => "MOUSE5".into(),
         BindButton::Mouse(other) => format!("{other:?}"),
+        BindButton::Wheel(WheelTurn::Up) => "MWHEELUP".into(),
+        BindButton::Wheel(WheelTurn::Down) => "MWHEELDOWN".into(),
+    }
+}
+
+/// A button's name for menus and prompts.
+pub fn button_label(button: BindButton) -> String {
+    match button {
+        BindButton::Wheel(WheelTurn::Up) => "WHEEL UP".into(),
+        BindButton::Wheel(WheelTurn::Down) => "WHEEL DOWN".into(),
+        other => display_button(other).to_uppercase(),
     }
 }
 
@@ -648,4 +778,79 @@ fn display_key(key: KeyCode) -> String {
         other => return format!("{other:?}"),
     }
     .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FRAG: u32 = 5;
+    const NEXT: u32 = 66;
+
+    #[test]
+    fn an_action_keeps_two_buttons_and_a_third_starts_over() {
+        let mut binds = KeyBinds::default();
+        binds.add(BindButton::Mouse(MouseButton::Middle), FRAG);
+        binds.add(BindButton::Key(KeyCode::KeyG), FRAG);
+        assert_eq!(binds.names(FRAG), ["MOUSE3", "g"]);
+        // A prompt names the key, whichever was bound first.
+        assert_eq!(binds.prompt_name(&[FRAG]).as_deref(), Some("G"));
+        binds.add(BindButton::Key(KeyCode::KeyT), FRAG);
+        assert_eq!(binds.names(FRAG), ["t"]);
+    }
+
+    #[test]
+    fn a_button_taken_for_another_action_leaves_the_first() {
+        let mut binds = KeyBinds::default();
+        binds.add(BindButton::Key(KeyCode::KeyG), FRAG);
+        binds.add(BindButton::Key(KeyCode::KeyG), NEXT);
+        assert!(binds.names(FRAG).is_empty());
+        assert_eq!(binds.names(NEXT), ["g"]);
+    }
+
+    #[test]
+    fn saved_binds_read_back_with_both_buttons_and_the_wheel() {
+        let mut binds = KeyBinds::default();
+        binds.add(BindButton::Key(KeyCode::Digit1), NEXT);
+        binds.add(BindButton::Wheel(WheelTurn::Down), NEXT);
+        binds.add(BindButton::Key(KeyCode::ShiftLeft), 59);
+        let mut read = KeyBinds::default();
+        let warnings = read.apply_config_script(&binds.list_lines().join("\n"));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(read.names(NEXT), ["1", "MWHEELDOWN"]);
+        assert_eq!(read.names(59), ["SHIFT"]);
+        assert_eq!(read.list_lines(), binds.list_lines());
+    }
+
+    #[test]
+    fn a_wheel_notch_is_one_press_and_so_is_a_swipe() {
+        use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollUnit};
+        use bevy::prelude::*;
+        let mut app = App::new();
+        app.init_resource::<AccumulatedMouseScroll>()
+            .init_resource::<Time<bevy::time::Real>>()
+            .add_systems(Update, read_wheel);
+        let mut frame = |unit, y: f32| {
+            app.world_mut()
+                .insert_resource(AccumulatedMouseScroll { unit, delta: Vec2::new(0.0, y) });
+            app.world_mut()
+                .resource_mut::<Time<bevy::time::Real>>()
+                .advance_by(std::time::Duration::from_millis(50));
+            app.update();
+            let (keys, mouse) = (ButtonInput::default(), ButtonInput::default());
+            let inputs = BindInputs::new(&keys, &mouse);
+            let down = BindButton::Wheel(WheelTurn::Down);
+            (inputs.just_pressed(down), inputs.just_released(down))
+        };
+        assert_eq!(frame(MouseScrollUnit::Line, -1.0), (true, false));
+        assert_eq!(frame(MouseScrollUnit::Line, 0.0), (false, true));
+        for _ in 0..3 {
+            assert_eq!(frame(MouseScrollUnit::Line, 0.0), (false, false));
+        }
+        assert_eq!(frame(MouseScrollUnit::Pixel, -9.0), (true, false));
+        assert_eq!(frame(MouseScrollUnit::Pixel, -6.0), (false, true));
+        for _ in 0..10 {
+            assert_eq!(frame(MouseScrollUnit::Pixel, -2.0), (false, false));
+        }
+    }
 }

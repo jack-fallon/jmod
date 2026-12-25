@@ -429,6 +429,10 @@ pub struct AuthoredMaterial {
     pub constants: Vec<MaterialConstant>,
 
     pub zone: crate::asset_graph::ZoneOwner,
+
+    /// Nothing on the map uses it yet: a load leaves the images only such
+    /// materials name undecoded, and they are filled in when something does.
+    pub deferred: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -708,9 +712,12 @@ impl MaterialCatalog {
         let canonical = incoming.name.clone();
         if let Some(index) = self.linkable_material_index(&incoming) {
             self.link_reused_materials = self.link_reused_materials.saturating_add(1);
+            // Used by the map after all: its images are decoded.
+            let deferred = self.materials[index].deferred && incoming.deferred;
             if AssetRef::incoming_owns_slot(&self.materials[index].name, &canonical) {
                 self.materials[index] = incoming;
             }
+            self.materials[index].deferred = deferred;
             index
         } else {
             let index = self.materials.len();
@@ -734,6 +741,7 @@ impl MaterialCatalog {
             && self.materials[index].name.is_real()
         {
             self.link_reused_materials = self.link_reused_materials.saturating_add(1);
+            self.materials[index].deferred &= incoming.deferred;
             index
         } else {
             self.link_material(incoming)
@@ -1737,6 +1745,7 @@ impl MaterialCatalog {
             textures,
             constants,
             zone: self.capture_zone,
+            deferred: false,
         }))
     }
 
@@ -1902,7 +1911,14 @@ impl MaterialCatalog {
             slots: geometry.technique_slots,
             scanned: geometry.technique_slots_scanned,
             technique0_flags: geometry.technique0_flags,
-            model_lighting_const: Some(geometry.uses_model_lighting_const),
+            // The zone walk only sees the techniques this set loads itself; one it shares with an
+            // earlier set (CoD Online's hedges) shows up in the graph alone.
+            model_lighting_const: Some(
+                geometry.uses_model_lighting_const
+                    || graph
+                        .as_ref()
+                        .is_some_and(|g| graph_slots_bind_model_lighting_const(&g.slots)),
+            ),
             max_pass_count: geometry.max_pass_count,
             pass_count_by_slot: geometry.pass_count_by_slot,
             graph,
@@ -2755,6 +2771,7 @@ impl MaterialCatalog {
                 textures,
                 constants,
                 zone: self.capture_zone,
+                deferred: false,
             }),
         )
     }
@@ -3081,6 +3098,7 @@ impl MaterialCatalog {
             textures,
             constants,
             zone: self.capture_zone,
+            deferred: false,
         }))
     }
 
@@ -3979,6 +3997,7 @@ impl MaterialCatalog {
             textures,
             constants,
             zone: self.capture_zone,
+            deferred: false,
         }))
     }
 

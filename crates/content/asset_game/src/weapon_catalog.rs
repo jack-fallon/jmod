@@ -172,6 +172,10 @@ pub struct WeaponBodyFacts {
 
     pub motion_tracker: bool,
 
+    /// Fires without showing on enemy minimaps (CoD Online's suppressors;
+    /// other games' are known by name).
+    pub silenced: bool,
+
     pub rifle_bullet: bool,
     pub inventory_type: i32,
     pub fire_type: i32,
@@ -524,6 +528,9 @@ pub struct CatalogWeapon {
     pub hand_xmodel: Option<String>,
 
     pub world_model: Option<String>,
+
+    /// The gun's models in each camo it lists (MW2).
+    pub camo_models: Vec<crate::CamoModels>,
 
     pub projectile_model: Option<String>,
 
@@ -1199,6 +1206,7 @@ impl CatalogWeapon {
         ads_move_speed_scale: f32,
     ) -> Self {
         Self {
+            camo_models: Vec::new(),
             namespace: crate::AssetNamespace::Iw4,
             name: name.into(),
             alternate_weapon: None,
@@ -1446,6 +1454,19 @@ impl WeaponCatalog {
             .and_then(|ptr| stream.cstr(ptr).ok())
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
+        let camo_model = |ptr: Option<Ptr>| {
+            ptr.and_then(|ptr| stream.cstr(ptr).ok())
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        let camo_models = (1..geometry.gun_xmodel_names.len())
+            .map(|camo| crate::CamoModels {
+                number: camo as u8,
+                view: camo_model(geometry.gun_xmodel_names[camo]),
+                world: camo_model(geometry.world_model_names[camo]),
+            })
+            .filter(|camo| camo.view.is_some() || camo.world.is_some())
+            .collect();
         let projectile_model = geometry
             .projectile_model_name
             .and_then(|ptr| stream.cstr(ptr).ok())
@@ -1469,6 +1490,7 @@ impl WeaponCatalog {
             .map(|arr| read_sz_xanims(stream, arr))
             .unwrap_or([const { None }; WEAPON_ANIM_SLOTS]);
         let hide_tags = read_hide_tags(stream, &self.strings, geometry.hide_tags);
+        let inline_name = |i: usize| inline_reticle_name(stream, geometry.inline_reticle_names[i]);
         self.entries.push(CatalogWeapon {
             namespace: self.capture_ns,
             alternate_weapon: geometry
@@ -1480,8 +1502,8 @@ impl WeaponCatalog {
                 .display_name_at_0x8
                 .and_then(|ptr| read_name(stream, ptr)),
             reticle: WeaponReticleAssets {
-                center_material: None,
-                side_material: None,
+                center_material: inline_name(0),
+                side_material: inline_name(1),
                 center_edge: AssetEdge::Absent,
                 side_edge: AssetEdge::Absent,
                 center_image: None,
@@ -1492,7 +1514,7 @@ impl WeaponCatalog {
                 side_authored: geometry.reticle_side_material_slot.is_some(),
             },
             hud_material_edges: WeaponHudMaterialEdges::default(),
-            overlay_material: None,
+            overlay_material: inline_name(2),
             overlay_image: None,
             reticle_center_slot: geometry
                 .reticle_center_material_slot
@@ -1540,6 +1562,7 @@ impl WeaponCatalog {
             projectile_fx: WeaponProjectileFx::default(),
             gun_xmodel,
             hand_xmodel,
+            camo_models,
             world_model,
             projectile_model,
             rocket_model,
@@ -1781,6 +1804,7 @@ impl WeaponCatalog {
                 penetrate_type: geometry.penetrate_type,
                 penetrate_multiplier: geometry.penetrate_multiplier,
                 motion_tracker: geometry.motion_tracker,
+                silenced: false,
                 rifle_bullet: geometry.rifle_bullet,
                 inventory_type: geometry.inventory_type,
                 fire_type: geometry.fire_type,
@@ -2273,6 +2297,7 @@ impl WeaponCatalog {
         let leftover_anim_overrides = leftover_iw5_anim_overrides(stream, &geometry);
         apply_leftover_default_anim_overrides(&mut sz_xanims, &leftover_anim_overrides);
         self.entries.push(CatalogWeapon {
+            camo_models: Vec::new(),
             namespace: self.capture_ns,
             alternate_weapon: geometry
                 .alternate_weapon_name
@@ -2405,6 +2430,7 @@ impl WeaponCatalog {
             .map(|arr| read_sz_xanims_t5(stream, arr))
             .unwrap_or([const { None }; WEAPON_ANIM_SLOTS]);
         self.entries.push(CatalogWeapon {
+            camo_models: Vec::new(),
             namespace: self.capture_ns,
             alternate_weapon: geometry
                 .alternate_weapon_name
@@ -2536,6 +2562,7 @@ impl WeaponCatalog {
             return;
         }
         self.entries.push(CatalogWeapon {
+            camo_models: Vec::new(),
             namespace: self.capture_ns,
             name: name.to_owned(),
             alternate_weapon: weapon
@@ -4825,6 +4852,13 @@ fn capture_iw5_body_facts(
     facts
 }
 
+/// The name of a reticle or overlay material streamed inside the weapon
+/// (`WeaponGeometry::inline_reticle_names`), without the stand-in comma.
+fn inline_reticle_name(stream: &ZoneStream<'_>, ptr: Option<Ptr>) -> Option<String> {
+    let name = read_name(stream, ptr?)?;
+    Some(name.trim_start_matches(',').to_owned()).filter(|name| !name.is_empty())
+}
+
 /// CoD Online streams a weapon as one record in the temporary block, whose
 /// slots the material catalog does not link; a slot that points back at a
 /// material loaded earlier is followed to that pointer, which it does link.
@@ -6133,6 +6167,7 @@ struct WeaponRow {
     fpv_assemblies: [Option<Result<crate::FpvSideAssemblies, String>>; 2],
 
     world_model: Option<String>,
+    camo_models: Vec<crate::CamoModels>,
 
     world_model_edge: AssetEdge<WorldWeaponSpace>,
 
@@ -6254,6 +6289,7 @@ impl Default for WeaponRow {
             fpv_mount_plan: None,
             fpv_assemblies: [None, None],
             world_model: None,
+            camo_models: Vec::new(),
             world_model_edge: AssetEdge::Absent,
             attachment_world_model_edges: Vec::new(),
             attachment_world_mounts: Vec::new(),
@@ -6340,6 +6376,8 @@ pub struct WeaponRegistry {
     item_groups: HashMap<(crate::AssetNamespace, String), String>,
 
     families: crate::WeaponFamilies,
+
+    camos: Arc<crate::weapon_camo::CamoTable>,
 
     alternate_fpv: HashMap<(u32, u32), [Option<Result<crate::FpvSideAssemblies, String>>; 2]>,
     fpv_clip_tracks: Arc<crate::FpvClipTracks>,
@@ -6495,17 +6533,22 @@ pub struct CodolPreparationCensus {
     /// shotgun), and those whose under-barrel weapon is not loaded.
     pub alternates: usize,
     pub alternates_missing: usize,
+    /// Parts drawn in first person whose world model is not loaded.
+    pub world_missing: std::collections::BTreeSet<String>,
+    /// The record changes left out: (field, value) -> times.
+    pub skipped_fields: std::collections::BTreeMap<(u32, String), usize>,
 }
 
 /// Applies a CoD Online attachment record to configuration `row`: its
 /// animations, fire sounds, muzzle flashes, scope overlay and the numbers
-/// jmod keeps (zoom, magazine, damage, spread, handling). Returns how many
-/// changes were applied and how many were left out.
+/// jmod keeps (zoom, magazine, damage and its range, spread, handling, idle
+/// movement, sway, kick). Returns how many changes were applied and which
+/// fields were left out.
 fn apply_codol_attachment(
     row: &mut WeaponRow,
     gun: &str,
     effects: &[crate::CodolAttachEffect],
-) -> (usize, usize) {
+) -> (usize, Vec<(u32, String)>) {
     use crate::CodolAttachValue as V;
     use fastfile_iw4::CodolWeaponField as F;
 
@@ -6514,16 +6557,77 @@ fn apply_codol_attachment(
         Int(&'a mut i32),
         /// Milliseconds, written in seconds by CoD Online.
         Ms(&'a mut i32),
+        /// A time in seconds that jmod keeps as its inverse, per
+        /// millisecond.
+        Rate(&'a mut f32),
     }
+    /// The magazines are taped in pairs (every other reload is a quick one).
+    const DUAL_MAG: usize = 0xbc7;
     // `<w>` in a record's names stands for the gun.
     let named = |text: &str| text.replace("<w>", gun).to_ascii_lowercase();
-    let (mut applied, mut skipped) = (0, 0);
+    let (mut applied, mut skipped) = (0, Vec::new());
+    let mut quick = row.facts.dual_mag.unwrap_or(weapon_iw4::DualMagTimes {
+        reload_ms: row.facts.reload_time_ms,
+        reload_empty_ms: row.facts.reload_empty_time_ms,
+        add_ms: row.facts.reload_add_time_ms,
+        empty_add_ms: row.facts.reload_add_time_ms,
+    });
+    let mut dual_mag = row.facts.dual_mag.is_some();
     for effect in effects {
         let Some(value) = effect.parsed() else {
             continue;
         };
+        // Fields only CoD Online has.
+        let own = match effect.field as usize {
+            DUAL_MAG => {
+                dual_mag = matches!(value, V::Set(x) if x != 0.0);
+                applied += 1;
+                continue;
+            }
+            0x5cc => Some(Num::Ms(&mut quick.reload_ms)),
+            0x5d8 => Some(Num::Ms(&mut quick.reload_empty_ms)),
+            0x5e0 => Some(Num::Ms(&mut quick.add_ms)),
+            0x5e4 => Some(Num::Ms(&mut row.facts.reload_empty_add_time_ms)),
+            0x5e8 => Some(Num::Ms(&mut quick.empty_add_ms)),
+            // Aiming in and out.
+            0x950 => Some(Num::Rate(&mut row.facts.ads_in_rate)),
+            0x954 => Some(Num::Rate(&mut row.facts.ads_out_rate)),
+            // Damage by hit location, kept inline.
+            at @ 0xa4c..=0xa98 => row
+                .facts
+                .location_damage_mult
+                .as_mut()
+                .map(|table| Num::Float(&mut table[(at - 0xa4c) / 4])),
+            _ => None,
+        };
+        let change = |target: Num<'_>| {
+            let apply = |old: f64| match value {
+                V::Set(x) => x,
+                V::Add(x) => old + x,
+                V::Scale(x) => old * x,
+                V::Grow(x) => old * (1.0 + x),
+                _ => old,
+            };
+            // A time of `old` milliseconds.
+            let time = |old: f64| (apply(old / 1000.0) * 1000.0).max(0.0);
+            match target {
+                Num::Float(v) => *v = apply(f64::from(*v)) as f32,
+                Num::Int(v) => *v = apply(f64::from(*v)).round() as i32,
+                Num::Ms(v) => *v = time(f64::from(*v)).round() as i32,
+                Num::Rate(v) if *v > 0.0 => {
+                    *v = (1.0 / time(1.0 / f64::from(*v)).max(1.0)) as f32;
+                }
+                Num::Rate(_) => {}
+            }
+        };
+        let number = matches!(value, V::Set(_) | V::Add(_) | V::Scale(_) | V::Grow(_));
+        if let Some(target) = own.filter(|_| number) {
+            change(target);
+            applied += 1;
+            continue;
+        }
         let Some(field) = fastfile_iw4::codol_weapon_field(effect.field as usize) else {
-            skipped += 1;
+            skipped.push((effect.field, effect.value.clone()));
             continue;
         };
         let done = match (field, value) {
@@ -6588,18 +6692,38 @@ fn apply_codol_attachment(
                     }
                     0x30c..=0x314 => {}
                     _ => {
-                        skipped += 1;
+                        skipped.push((effect.field, effect.value.clone()));
                         continue;
                     }
                 }
                 true
             }
-            (F::Complete(_) | F::Def(_), V::Set(_) | V::Add(_) | V::Scale(_)) => {
+            // Off enemy minimaps when it fires.
+            (F::Def(0x670), V::Set(x)) => {
+                row.facts.silenced = x != 0.0;
+                true
+            }
+            // The heartbeat sensor's screen.
+            (F::Def(0x682), V::Set(x)) => {
+                row.facts.motion_tracker = x != 0.0;
+                true
+            }
+            (F::Complete(_) | F::Def(_), _) if number => {
                 let facts = &mut row.facts;
                 let target = match field {
                     F::Complete(0x14) => Some(Num::Float(&mut facts.ads_zoom_fov)),
                     F::Complete(0x20) => Some(Num::Int(&mut facts.clip_size)),
                     F::Complete(0x30) => Some(Num::Float(&mut facts.penetrate_multiplier)),
+                    F::Complete(0x34) => {
+                        Some(Num::Float(&mut facts.kick.f_ads_view_kick_center_speed))
+                    }
+                    F::Complete(0x38) => {
+                        Some(Num::Float(&mut facts.kick.f_hip_view_kick_center_speed))
+                    }
+                    F::Complete(off @ (0x5c | 0x60)) => facts
+                        .ads_dof
+                        .as_mut()
+                        .map(|dof| Num::Float(&mut dof[(off - 0x5c) / 4])),
                     F::Complete(0x44) => Some(Num::Ms(&mut facts.alternate_raise_time_ms)),
                     F::Def(off) => match off {
                         0x21c => Some(Num::Int(&mut facts.max_ammo)),
@@ -6640,39 +6764,71 @@ fn apply_codol_attachment(
                         0x478 => Some(Num::Float(&mut facts.ads_crosshair_in_frac)),
                         0x47c => Some(Num::Float(&mut facts.ads_crosshair_out_frac)),
                         0x4c0 => Some(Num::Float(&mut facts.ads_spread)),
+                        0x598 => Some(Num::Int(&mut facts.min_damage)),
+                        0x330 => Some(Num::Float(&mut facts.ads_bob_factor_at_0x330)),
+                        0x334 => Some(Num::Float(&mut facts.ads_view_bob_mult_at_0x334)),
+                        0x36c => Some(Num::Float(&mut facts.idle.ads_idle_amount_at_0x36c)),
+                        0x370 => Some(Num::Float(&mut facts.idle.hip_idle_amount_at_0x370)),
+                        0x374 => Some(Num::Float(&mut facts.idle.ads_idle_speed_at_0x374)),
+                        0x378 => Some(Num::Float(&mut facts.idle.hip_idle_speed_at_0x378)),
+                        0x37c => Some(Num::Float(&mut facts.idle.idle_crouch_factor_at_0x37c)),
+                        0x380 => Some(Num::Float(&mut facts.idle.idle_prone_factor_at_0x380)),
+                        0x384 => Some(Num::Float(&mut facts.kick.gun_max_pitch)),
+                        0x388 => Some(Num::Float(&mut facts.kick.gun_max_yaw)),
+                        0x38c => Some(Num::Float(&mut facts.sway.sway_max_angle)),
+                        0x390 => Some(Num::Float(&mut facts.sway.sway_lerp_speed)),
+                        0x394 => Some(Num::Float(&mut facts.sway.sway_pitch_scale)),
+                        0x398 => Some(Num::Float(&mut facts.sway.sway_yaw_scale)),
+                        0x39c => Some(Num::Float(&mut facts.sway.sway_horiz_scale)),
+                        0x3a0 => Some(Num::Float(&mut facts.sway.sway_vert_scale)),
+                        0x3a4 => Some(Num::Float(&mut facts.sway.sway_shell_shock_scale)),
+                        0x3a8 => Some(Num::Float(&mut facts.sway.ads_sway_max_angle)),
+                        0x3ac => Some(Num::Float(&mut facts.sway.ads_sway_lerp_speed)),
+                        0x3b0 => Some(Num::Float(&mut facts.sway.ads_sway_pitch_scale)),
+                        0x3b4 => Some(Num::Float(&mut facts.sway.ads_sway_yaw_scale)),
+                        0x3b8 => Some(Num::Float(&mut facts.sway.ads_sway_horiz_scale)),
+                        0x3bc => Some(Num::Float(&mut facts.sway.ads_sway_vert_scale)),
+                        0x488 => Some(Num::Float(&mut facts.kick.ads_gun_kick_pitch_min)),
+                        0x48c => Some(Num::Float(&mut facts.kick.ads_gun_kick_pitch_max)),
+                        0x490 => Some(Num::Float(&mut facts.kick.ads_gun_kick_yaw_min)),
+                        0x494 => Some(Num::Float(&mut facts.kick.ads_gun_kick_yaw_max)),
+                        0x498 => Some(Num::Float(&mut facts.kick.ads_gun_kick_accel)),
+                        0x49c => Some(Num::Float(&mut facts.kick.ads_gun_kick_speed_max)),
+                        0x4a0 => Some(Num::Float(&mut facts.kick.ads_gun_kick_speed_decay)),
+                        0x4a4 => Some(Num::Float(&mut facts.kick.ads_gun_kick_static_decay)),
+                        0x4a8 => Some(Num::Float(&mut facts.kick.ads_view_kick_pitch_min)),
+                        0x4ac => Some(Num::Float(&mut facts.kick.ads_view_kick_pitch_max)),
+                        0x4b0 => Some(Num::Float(&mut facts.kick.ads_view_kick_yaw_min)),
+                        0x4b4 => Some(Num::Float(&mut facts.kick.ads_view_kick_yaw_max)),
+                        0x4cc => Some(Num::Float(&mut facts.kick.hip_gun_kick_pitch_min)),
+                        0x4d0 => Some(Num::Float(&mut facts.kick.hip_gun_kick_pitch_max)),
+                        0x4d4 => Some(Num::Float(&mut facts.kick.hip_gun_kick_yaw_min)),
+                        0x4d8 => Some(Num::Float(&mut facts.kick.hip_gun_kick_yaw_max)),
+                        0x4dc => Some(Num::Float(&mut facts.kick.hip_gun_kick_accel)),
+                        0x4e0 => Some(Num::Float(&mut facts.kick.hip_gun_kick_speed_max)),
+                        0x4e4 => Some(Num::Float(&mut facts.kick.hip_gun_kick_speed_decay)),
+                        0x4e8 => Some(Num::Float(&mut facts.kick.hip_gun_kick_static_decay)),
+                        0x4ec => Some(Num::Float(&mut facts.kick.hip_view_kick_pitch_min)),
+                        0x4f0 => Some(Num::Float(&mut facts.kick.hip_view_kick_pitch_max)),
+                        0x4f4 => Some(Num::Float(&mut facts.kick.hip_view_kick_yaw_min)),
+                        0x4f8 => Some(Num::Float(&mut facts.kick.hip_view_kick_yaw_max)),
+                        0x5a0 => Some(Num::Float(&mut facts.max_damage_range)),
+                        0x5a4 => Some(Num::Float(&mut facts.min_damage_range)),
                         _ => None,
                     },
                     _ => None,
                 };
-                let apply = |old: f64| match value {
-                    V::Set(x) => x,
-                    V::Add(x) => old + x,
-                    V::Scale(x) => old * x,
-                    _ => old,
-                };
-                let found = target.is_some();
-                match target {
-                    Some(Num::Float(v)) => *v = apply(f64::from(*v)) as f32,
-                    Some(Num::Int(v)) => *v = apply(f64::from(*v)).round() as i32,
-                    Some(Num::Ms(v)) => {
-                        let ms = match value {
-                            V::Scale(x) => f64::from(*v) * x,
-                            _ => apply(f64::from(*v) / 1000.0) * 1000.0,
-                        };
-                        *v = ms.round().max(0.0) as i32;
-                    }
-                    None => {}
-                }
-                found
+                target.map(change).is_some()
             }
             _ => false,
         };
         if done {
             applied += 1;
         } else {
-            skipped += 1;
+            skipped.push((effect.field, effect.value.clone()));
         }
     }
+    row.facts.dual_mag = dual_mag.then_some(quick);
     (applied, skipped)
 }
 
@@ -6835,16 +6991,80 @@ impl WeaponRegistry {
         bodies: &asset_model::BodyMeshCatalog,
         xanims: &crate::XAnimCatalog,
     ) -> FpvAssemblyCensus {
+        self.reresolve_fpv_hands_worn(fpv, bodies, xanims, None, None)
+    }
+
+    /// [`Self::reresolve_fpv_hands`] with the arms of a worn Sandbox body
+    /// (see [`WeaponBuild::resolve_fpv_hands_worn`]).
+    pub fn reresolve_fpv_hands_worn(
+        &mut self,
+        fpv: &crate::FpvMeshCatalog,
+        bodies: &asset_model::BodyMeshCatalog,
+        xanims: &crate::XAnimCatalog,
+        worn: Option<&str>,
+        worn_ns: Option<crate::AssetNamespace>,
+    ) -> FpvAssemblyCensus {
         let mut build = WeaponBuild {
             registry: std::mem::take(self),
             combat_slots: Vec::new(),
             family_tables: Vec::new(),
         };
-        build.resolve_fpv_hands(fpv, bodies);
+        build.resolve_fpv_hands_worn(fpv, bodies, worn, worn_ns);
         let census = build.resolve_fpv_assemblies(fpv, xanims);
         *self = build.registry;
         census
     }
+}
+
+impl WeaponRegistry {
+    /// The camos a gun can wear, its own game's first, in menu order.
+    pub fn camos_for(&self, weapon: u32) -> Vec<(crate::AssetNamespace, &'static crate::Camo)> {
+        let Some(row) = self.rows.get(weapon as usize) else {
+            return Vec::new();
+        };
+        let given = self.camos.numbers_for(row.namespace, &row.name);
+        std::iter::once(row.namespace)
+            .chain(crate::camo_games().filter(|game| *game != row.namespace))
+            .flat_map(|game| crate::camos_of(game).iter().map(move |camo| (game, camo)))
+            .filter(|(game, camo)| {
+                given.contains(&crate::camo_wire(*game, camo.number))
+                    || (*game == row.namespace
+                        && row.camo_models.iter().any(|models| models.number == camo.number))
+            })
+            .collect()
+    }
+
+    /// The materials `weapon` wears for camo `number`, as its place in the
+    /// swaps: a set of its own, or the slot another game's camo is shown in.
+    pub fn camo_worn(&self, weapon: u32, number: u8) -> Option<u8> {
+        self.camos
+            .worn(self.rows.get(weapon as usize)?.namespace, number)
+    }
+
+    /// What camo `number` swaps on `weapon`'s models.
+    pub fn camo_swap(&self, weapon: u32, number: u8) -> Option<&crate::CamoSwap> {
+        let worn = self.camo_worn(weapon, number)?;
+        self.camos.swap(self.rows.get(weapon as usize)?.namespace, worn)
+    }
+
+    /// The camo each slot shows now, 0 for none.
+    pub fn camo_slots(&self) -> [u8; crate::CAMO_SLOTS] {
+        self.camos.slots()
+    }
+
+    pub fn camo_swaps(&self) -> impl Iterator<Item = (crate::AssetNamespace, u8, &crate::CamoSwap)> {
+        self.camos.all()
+    }
+}
+
+/// A gun as [`WeaponBuild::class_guns`] lists it.
+pub struct ClassGun {
+    pub namespace: crate::AssetNamespace,
+    pub name: String,
+    pub view: Option<String>,
+    pub world: Option<String>,
+    /// A class can pick it, and it is a gun rather than a shield or launcher.
+    pub carried: bool,
 }
 
 impl WeaponBuild {
@@ -6979,7 +7199,8 @@ impl WeaponBuild {
         if items.is_empty() {
             return census;
         }
-        let dress = |row: &mut WeaponRow, gun: &crate::CodolGunItems, chosen: &[String]| {
+        let mut world_missing = std::collections::BTreeSet::new();
+        let mut dress = |row: &mut WeaponRow, gun: &crate::CodolGunItems, chosen: &[String]| {
             let part_built = row
                 .gun_xmodel
                 .as_deref()
@@ -6995,6 +7216,11 @@ impl WeaponBuild {
                 .filter(|part| !part.world_model.is_empty() && has_world(&part.world_model))
                 .map(|part| part.world_model.clone())
                 .collect();
+            world_missing.extend(
+                worn.iter()
+                    .filter(|part| has_view(&part.view_model) && !has_world(&part.world_model))
+                    .map(|part| format!("{} `{}`", part.item, part.world_model)),
+            );
             worn.len() - row.attachment_view_models.len()
         };
         for (base, gun) in items.guns() {
@@ -7045,7 +7271,10 @@ impl WeaponBuild {
                 let (applied, skipped) =
                     apply_codol_attachment(&mut row, &family.key.base, effects);
                 census.effects_applied += applied;
-                census.effects_skipped += skipped;
+                census.effects_skipped += skipped.len();
+                for left_out in skipped {
+                    *census.skipped_fields.entry(left_out).or_default() += 1;
+                }
             }
             prepared.push((
                 base_id,
@@ -7056,6 +7285,7 @@ impl WeaponBuild {
                 row,
             ));
         }
+        census.world_missing = world_missing;
         census.prepared = prepared.len();
         let first_configuration = self.registry.rows.len();
         for (base_id, selection, row) in prepared {
@@ -7287,6 +7517,7 @@ impl WeaponBuild {
             );
             self.registry.rows.push(alternate);
         }
+        self.fill_missing_reticles();
         self.registry.rebuild_name_maps();
         self.registry.revision = mint_weapon_revision();
         census
@@ -7502,6 +7733,48 @@ impl WeaponBuild {
             widened += 1;
         }
         widened
+    }
+
+    /// Guns of COD4, WaW and MW3 whose own files name no crosshair (MW3's
+    /// under-barrel launchers and shotguns, rockets) draw MW2's for the same
+    /// kind of weapon, told by the crosshair size they do keep. Returns how
+    /// many were given one.
+    pub fn fill_missing_reticles(&mut self) -> usize {
+        use crate::AssetNamespace as N;
+        let rows = &mut self.registry.rows;
+        let mut filled = 0;
+        for i in 1..rows.len() {
+            let row = &rows[i];
+            let (r, f) = (&row.reticle, &row.facts);
+            if !matches!(row.namespace, N::Iw3 | N::T4 | N::Iw5)
+                || r.center_image.is_some()
+                || r.side_image.is_some()
+                || f.hip_spread_stand_max <= 0.1
+                || f.overlay_reticle != 0
+                || f.offhand_class != 0
+                || ["shield", "projectile", "missile", "scavenger"].iter().any(|w| row.name.contains(w))
+            {
+                continue;
+            }
+            let donor = match (r.center_size, f.i_reticle_side_size) {
+                (128, _) => "gl",
+                (32, 24) => "rpg",
+                (3 | 4, 1..) => "m4",
+                _ => continue,
+            };
+            let Some(reticle) = rows
+                .iter()
+                .find(|row| row.namespace == N::Iw4 && normalize_weapon_name(&row.name) == donor)
+                .map(|row| row.reticle.clone())
+            else {
+                continue;
+            };
+            let center_size = rows[i].reticle.center_size;
+            rows[i].reticle = WeaponReticleAssets { center_size, ..reticle };
+            rows[i].own_reticle = false;
+            filled += 1;
+        }
+        filled
     }
 
     pub fn balance_sp_extras(&mut self) -> (usize, usize) {
@@ -8325,6 +8598,10 @@ impl WeaponBuild {
             .filter_map(|row| row.hand_xmodel.as_deref())
             .find(|name| fpv_model_edge(Some(name), crate::AssetNamespace::T5.content(), fpv).is_bound())
             .map(str::to_owned);
+        self.pair_camo_models(|namespace, name| {
+            let at = fpv_model_edge(Some(name), namespace, fpv).bound_index()?;
+            Some(fpv.get_at(at)?.material_keys.as_slice())
+        }, |camo| camo.view.as_deref(), |row| row.gun_xmodel.as_deref());
         for row in &mut self.registry.rows {
             row.gun_xmodel_edge =
                 fpv_model_edge(row.gun_xmodel.as_deref(), row.namespace.content(), fpv);
@@ -8712,7 +8989,120 @@ impl WeaponBuild {
         census
     }
 
+    /// Reads what each camo swaps from the guns' camo copies (`copy`) and
+    /// their plain models (`plain`).
+    fn pair_camo_models<'a>(
+        &mut self,
+        keys: impl Fn(crate::AssetNamespace, &str) -> Option<&'a [Option<crate::MaterialKey>]>,
+        copy: impl Fn(&crate::CamoModels) -> Option<&str>,
+        plain: impl Fn(&WeaponRow) -> Option<&str>,
+    ) {
+        let table = Arc::make_mut(&mut self.registry.camos);
+        for row in self.registry.rows.iter().filter(|row| !row.camo_models.is_empty()) {
+            let namespace = row.namespace.content();
+            let Some(plain) = plain(row).and_then(|name| keys(namespace, name)) else {
+                continue;
+            };
+            for camo in &row.camo_models {
+                if let Some(worn) = copy(camo).and_then(|name| keys(namespace, name)) {
+                    let number = crate::camo_wire(row.namespace, camo.number);
+                    table.pair(row.namespace, number, plain, worn);
+                }
+            }
+        }
+    }
+
+    /// A game's camos that are materials named after the plain ones:
+    /// `materials` are its material names, and `gun_materials` those of a
+    /// first-person model. A gun gets the camos its body has materials for.
+    /// Returns (materials, guns).
+    pub fn add_named_camos(
+        &mut self,
+        namespace: crate::AssetNamespace,
+        materials: &HashSet<&str>,
+        gun_materials: impl Fn(&str) -> Vec<String>,
+    ) -> (usize, usize) {
+        use crate::weapon_camo::camo_material;
+        let table = Arc::make_mut(&mut self.registry.camos);
+        let mut pairs = 0;
+        for camo in crate::camos_of(namespace) {
+            for plain in materials {
+                if let Some(worn) = camo_material(namespace, plain, camo)
+                    && materials.contains(worn.as_str())
+                {
+                    table.add(namespace, crate::camo_wire(namespace, camo.number), plain, &worn);
+                    pairs += 1;
+                }
+            }
+        }
+        let mut guns = 0;
+        for row in self.registry.rows.iter().filter(|row| row.namespace == namespace) {
+            let Some(model) = row.gun_xmodel.as_deref() else {
+                continue;
+            };
+            let worn = gun_materials(model);
+            let mut offered = false;
+            for camo in crate::camos_of(namespace) {
+                if worn.iter().any(|plain| {
+                    camo_material(namespace, plain, camo)
+                        .is_some_and(|name| materials.contains(name.as_str()))
+                }) {
+                    table.offer(namespace, &row.name, crate::camo_wire(namespace, camo.number));
+                    offered = true;
+                }
+            }
+            guns += usize::from(offered);
+        }
+        (pairs, guns)
+    }
+
+    pub fn camo_table(&self) -> &crate::CamoTable {
+        &self.registry.camos
+    }
+
+    pub fn camo_table_mut(&mut self) -> &mut crate::CamoTable {
+        Arc::make_mut(&mut self.registry.camos)
+    }
+
+    /// Every gun a class can carry: its place, its game and its two models.
+    pub fn class_guns(&self) -> Vec<ClassGun> {
+        use crate::CacAuthoredCategory as C;
+        (0..self.registry.rows.len() as u32)
+            .filter_map(|index| {
+                let row = &self.registry.rows[index as usize];
+                let group = self
+                    .registry
+                    .item_group_of(index)
+                    .and_then(crate::cac_category_from_item_group);
+                Some(ClassGun {
+                    namespace: row.namespace,
+                    name: row.name.clone(),
+                    view: row.gun_xmodel.clone(),
+                    world: row.world_model.clone(),
+                    carried: match group {
+                        Some(C::Riot | C::Projectile | C::Special) => false,
+                        Some(_) => true,
+                        // These games have no stats table to name a group.
+                        None => {
+                            matches!(
+                                row.namespace,
+                                crate::AssetNamespace::Codol
+                                    | crate::AssetNamespace::Iw3
+                                    | crate::AssetNamespace::T4
+                            ) && row.facts.inventory_type != 1
+                                && (0..=5).contains(&row.facts.weap_class)
+                        }
+                    },
+                })
+            })
+            .collect()
+    }
+
     pub fn resolve_world_model_edges(&mut self, catalog: &crate::WorldWeaponCatalog) {
+        self.pair_camo_models(|namespace, name| {
+            let at = world_model_edge(Some(name), namespace, catalog).bound_index()?;
+            Some(catalog.get_at(at)?.material_keys.as_slice())
+        }, |camo| camo.world.as_deref(), |row| row.world_model.as_deref());
         self.registry.world_catalog_identity = catalog.identity();
         for row in &mut self.registry.rows {
             row.world_model_edge =
@@ -8826,6 +9216,15 @@ impl WeaponBuild {
         mut entries: Vec<CatalogWeapon>,
         iw5_attachments: HashMap<String, Iw5ScopeRow>,
     ) -> Self {
+        // MW2's variants of a gun share one def, found by its address. CoD
+        // Online unpacks every gun at the same address and shares none: left
+        // in, each gun's empty slots filled from another's (the AK's last
+        // round fired the Ranger's sound).
+        for entry in &mut entries {
+            if entry.namespace == crate::AssetNamespace::Codol {
+                entry.weap_def = None;
+            }
+        }
         let mut gun_by_def: HashMap<(u8, u32), String> = HashMap::new();
         let mut hand_by_def: HashMap<(u8, u32), String> = HashMap::new();
         let mut world_by_def: HashMap<(u8, u32), String> = HashMap::new();
@@ -8942,6 +9341,9 @@ impl WeaponBuild {
                     if existing.hand_xmodel.is_none() {
                         existing.hand_xmodel = entry.hand_xmodel;
                     }
+                    if existing.camo_models.is_empty() {
+                        existing.camo_models = entry.camo_models;
+                    }
                     if existing.world_model.is_none() {
                         existing.world_model = entry.world_model;
                     }
@@ -9057,6 +9459,7 @@ impl WeaponBuild {
                 fpv_mount_plan: None,
                 fpv_assemblies: [None, None],
                 world_model: entry.world_model,
+                camo_models: entry.camo_models,
                 world_model_edge: AssetEdge::Absent,
                 attachment_world_model_edges: Vec::new(),
                 attachment_world_mounts: Vec::new(),
@@ -9119,6 +9522,7 @@ impl WeaponBuild {
             });
         }
         let mut registry = WeaponRegistry {
+            camos: Arc::default(),
             rows,
             world_catalog_identity: 0,
             iw5_attachments,
@@ -10469,13 +10873,17 @@ impl WeaponRegistry {
         let gun = row.gun_xmodel.as_deref()?.trim_start_matches(',');
         // A gun with parts chosen (`m4+red_reflex`) hides as its bare gun.
         let base = row.name.split('+').next().unwrap_or(&row.name);
+        // CoD Online's unfinished guns (SCAR SAPR, Type 95, SPBC, FF58, M14
+        // EBR) have their own names on another gun's model: the plainest
+        // MW2 weapon on that model hides its parts.
         self.rows
             .iter()
-            .find(|mw2| {
+            .filter(|mw2| {
                 mw2.namespace == crate::AssetNamespace::Iw4
-                    && mw2.name == base
-                    && mw2.gun_xmodel.as_deref() == Some(gun)
+                    && !mw2.hide_tags.is_empty()
+                    && mw2.gun_xmodel.as_deref().map(|m| m.trim_start_matches(',')) == Some(gun)
             })
+            .min_by_key(|mw2| (mw2.name != base, mw2.name.len()))
             .map(|mw2| mw2.hide_tags.as_slice())
     }
 

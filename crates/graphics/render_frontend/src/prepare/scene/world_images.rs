@@ -321,6 +321,17 @@ impl WorldImageUpload {
                 .collect(),
         );
         self.exact_images = std::mem::take(&mut scene.exact_material_images);
+        // The pixels leave with the upload, so this is the time to average.
+        scene.camo_flats = super::camo_slots::images_of(
+            &scene.runtime_material_catalog,
+            assets::cross_camos::PICTURES,
+        )
+        .filter_map(|(_, place)| {
+            let picture = self.exact_images.get(place)?.as_ref()?;
+            Some((place, assets::average_image(picture)?))
+        })
+        .collect();
+        super::camo_slots::undercoat(&scene.runtime_material_catalog, &mut self.exact_images);
         self.exact_common = std::mem::take(&mut scene.exact_material_common);
         self.exact_common.resize(self.exact_images.len(), false);
         self.common_profile_id = scene.common_profile_id;

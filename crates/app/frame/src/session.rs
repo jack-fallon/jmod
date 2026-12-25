@@ -357,6 +357,12 @@ pub struct HostClassSlot {
     /// The dpad-up item, empty for none.
     pub equipment: String,
     pub perks: [String; 3],
+    /// The wildcard (`wildcard_*`), or none, and the second perk a Greed gives.
+    pub wildcard: String,
+    pub extra_perk: String,
+    /// The camos of the primary and the secondary (`assets::Camo::key`), empty
+    /// for none.
+    pub camos: [String; 2],
     /// Killstreak table references; empty slots run the default set.
     pub killstreaks: [String; 3],
 
@@ -377,6 +383,9 @@ impl Default for HostClassLoadouts {
                     tactical: "iw4:weapon/flash_grenade_mp".into(),
                     equipment: String::new(),
                     killstreaks: Default::default(),
+                    wildcard: String::new(),
+                    extra_perk: String::new(),
+                    camos: Default::default(),
                     perks: [
                         "specialty_fastreload".into(),
                         "specialty_bulletdamage".into(),
@@ -395,6 +404,9 @@ impl Default for HostClassLoadouts {
                     equipment: String::new(),
                     killstreaks: Default::default(),
 
+                    wildcard: String::new(),
+                    extra_perk: String::new(),
+                    camos: Default::default(),
                     perks: [
                         "specialty_marathon".into(),
                         "specialty_lightweight".into(),
@@ -413,6 +425,9 @@ impl Default for HostClassLoadouts {
                     equipment: String::new(),
                     killstreaks: Default::default(),
 
+                    wildcard: String::new(),
+                    extra_perk: String::new(),
+                    camos: Default::default(),
                     perks: [
                         "specialty_scavenger".into(),
                         "specialty_explosivedamage".into(),
@@ -431,6 +446,9 @@ impl Default for HostClassLoadouts {
                     tactical: "iw4:weapon/smoke_grenade_mp".into(),
                     equipment: String::new(),
                     killstreaks: Default::default(),
+                    wildcard: String::new(),
+                    extra_perk: String::new(),
+                    camos: Default::default(),
                     perks: [
                         "specialty_bling".into(),
                         "specialty_coldblooded".into(),
@@ -449,6 +467,9 @@ impl Default for HostClassLoadouts {
                     equipment: String::new(),
                     killstreaks: Default::default(),
 
+                    wildcard: String::new(),
+                    extra_perk: String::new(),
+                    camos: Default::default(),
                     perks: [
                         "specialty_scavenger".into(),
                         "specialty_bulletdamage".into(),
@@ -468,6 +489,13 @@ pub struct HudInputView {
     pub action_slot_keys: [Option<String>; 4],
     /// The jump button's prompt glyph while a controller is in hand.
     pub jump_key: Option<String>,
+    /// The keys, or controller button glyphs, that throw the lethal and the
+    /// tactical grenade.
+    pub grenade_keys: [Option<String>; 2],
+    /// The key, or the controller button's glyph, that reloads.
+    pub reload_key: Option<String>,
+    /// The prompt for every other bound command, by name (`+melee`).
+    pub command_keys: std::collections::BTreeMap<&'static str, String>,
 }
 
 /// Authority navigation is prepared while the loading screen is still active.

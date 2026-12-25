@@ -216,8 +216,24 @@ pub fn sp_extra_weapons_enabled() -> bool {
     !std::env::var("JMOD_SP_WEAPONS").is_ok_and(|v| v == "0")
 }
 
-/// CoD Online's zones that hold its guns' sounds.
-const CODOL_GUN_SOUND_ZONES: [&str; 2] = ["common_mp", "common_gametype_mp"];
+/// CoD Online's zones that hold its guns' sounds, its Chinese announcers and
+/// its fighters' voices.
+const CODOL_SOUND_ZONES: [&str; 4] = [
+    "common_mp",
+    "common_gametype_mp",
+    "localized_common_mp",
+    "localized_common_gametype_mp",
+];
+
+/// MW2's announcers and its fighters' lines, all in English: CoD Online has
+/// its own, so a line it lacks stays silent there.
+fn is_mw2_voice(alias: &str) -> bool {
+    let rest = ["us_", "uk_", "ns_", "ru_", "pg_", "ab_"]
+        .iter()
+        .find_map(|faction| alias.strip_prefix(faction));
+    rest.is_some_and(|rest| rest.starts_with("1mc_") || rest.starts_with("1_"))
+        || alias.starts_with("generic_death_")
+}
 
 fn sound_sources(games: &GamesRoot, map: &Path) -> (Vec<SoundSource>, Vec<SoundSource>) {
     let runtime = |name: &'static str, merge, absent| SoundSource {
@@ -330,7 +346,7 @@ fn sound_sources(games: &GamesRoot, map: &Path) -> (Vec<SoundSource>, Vec<SoundS
     // A CoD Online map's guns keep their own namespace, and their sounds are
     // in CoD Online's common zones (MW2's same-named ones are the fallback).
     if crate::zone_game_for_path(map) == Some(ZoneGame::Codol) {
-        for zone in CODOL_GUN_SOUND_ZONES {
+        for zone in CODOL_SOUND_ZONES {
             after_map.push(donor(
                 AssetNamespace::Codol,
                 zone,
@@ -436,6 +452,17 @@ pub fn compose_sound_bank(
         catalog: before_map,
         gaps,
     };
+    let has_codol = after_map
+        .iter()
+        .any(|(source, _)| source.namespace == AssetNamespace::Codol);
+    let map_names = match &map {
+        Ok(map) if has_codol => map
+            .sounds
+            .iter()
+            .map(|sound| sound.name.to_ascii_lowercase())
+            .collect(),
+        _ => std::collections::HashSet::new(),
+    };
     match map {
         Ok(map) => {
             diag::info!(
@@ -460,6 +487,15 @@ pub fn compose_sound_bank(
         }
     }
     bank.catalog.finalize();
+    if has_codol && diag::edition::is_cod_online() {
+        let count = bank.catalog.stand_in(
+            AssetNamespace::Codol,
+            AssetNamespace::Iw4,
+            &map_names,
+            is_mw2_voice,
+        );
+        diag::info!(Zone, "sound bank: {count} of CoD Online's own sounds stand in for MW2's");
+    }
     for gap in &bank.gaps {
         diag::warn!(
             Zone,

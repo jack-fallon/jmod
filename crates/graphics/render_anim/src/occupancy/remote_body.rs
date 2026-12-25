@@ -49,6 +49,8 @@ pub struct RemotePlayer {
     pub client_state_team: i32,
     /// Which soldier they wear (the team's or a Sandbox skin).
     pub kit: crate::anim::remote_body::KitKey,
+    /// Their guns' camos, by weapon.
+    pub camos: [(u32, u8); 4],
 }
 
 #[derive(Component, Default)]
@@ -548,6 +550,10 @@ fn sync_remote_bodies(
             ffa_team,
             client_state_team,
             kit: kit_key,
+            camos: std::array::from_fn(|i| {
+                meta.and_then(|m| m.weapon_camos.get(i).copied())
+                    .unwrap_or_default()
+            }),
         };
         if remote.is_some() {
             commands.entity(entity).insert((pose, marker));
@@ -577,6 +583,8 @@ struct PendingBodySkin<'a> {
     /// A rigid mesh drawn with the body ([`ExternalBodyPose::weapon_mesh`]:
     /// the SSX board), in body-model space.
     extra: Option<(std::sync::Arc<crate::ExternalMesh>, Mat4)>,
+    /// What the gun's camo puts in place of its materials.
+    camo: Option<&'a assets::CamoSwap>,
 
     dest: CpuBodyGeom,
 }
@@ -1054,7 +1062,11 @@ impl<'a> RemotePoseFrame<'a> {
                     posed_players,
                 )?;
             }
-            let hash = hash_skin_matrices(&skin);
+            let worn = weapons.map_or(0, |weapons| {
+                super::camo::worn_camo_in(&remote.camos, &weapons.0, weapon)
+            });
+            // A camo changes no bone, but must be drawn afresh.
+            let hash = hash_skin_matrices(&skin).wrapping_add(u64::from(worn));
             let pose_same = pose_hashes.remember_pose_hash(persist_key, hash);
 
             let mut skin_models = bind_remote_skin_models(dobj, &model_set)?;
@@ -1081,6 +1093,7 @@ impl<'a> RemotePoseFrame<'a> {
                 }
                 RemoteSkinAction::Blend(mut job) => {
                     job.is_bot = remote.is_bot;
+                    job.camo = weapons.and_then(|weapons| weapons.0.camo_swap(weapon, worn));
                     job.extra = external.as_ref().and_then(|pose| pose.weapon_mesh.clone());
                     if skating {
                         job.skate = Some(self.skate);
@@ -1137,6 +1150,7 @@ fn remote_skin_action<'a>(
                 .map(|((skin, model), lod)| (skin, model, lod))
                 .collect(),
             extra: None,
+            camo: None,
             dest: CpuBodyGeom::default(),
         }),
     }
@@ -1384,6 +1398,7 @@ fn assemble_meshes(job: PendingBodySkin<'_>) -> Result<AssembledMeshes, String> 
             }
         }
     }
+    let gun_from = geom.surfaces.len();
     match (&job.gun, job.gun_lod) {
         (None, _) | (Some(_), None) => {}
         (Some(gun), Some(lod)) => {
@@ -1417,6 +1432,13 @@ fn assemble_meshes(job: PendingBodySkin<'_>) -> Result<AssembledMeshes, String> 
             &mut geom,
             true,
         )?;
+    }
+    if let Some(camo) = job.camo {
+        for surface in &mut geom.surfaces[gun_from..] {
+            if let Some(worn) = surface.name.as_deref().and_then(|name| camo.get(name)) {
+                surface.name = Some(worn.clone());
+            }
+        }
     }
     if let Some(skate) = job.skate {
         crate::skate::rig::board(skate, &mut geom)?;

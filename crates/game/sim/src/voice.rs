@@ -43,8 +43,19 @@ pub(crate) fn play_death_sound(world: &mut FrameWorld, tick: Tick, victim: Clien
     };
     let axis = world.pers_team_is_axis(victim);
     let n = random_int_range_1_8(world.voice_rng_mut());
-    let alias = death_voice_alias(axis, n);
+    let alias = if diag::edition::is_cod_online() {
+        codol_line(victim, axis, sound_iw4::CODOL_STEM_DEATH)
+    } else {
+        death_voice_alias(axis, n)
+    };
     push_play_sound(world, tick, EventAudience::All, victim, ps.origin, &alias);
+}
+
+/// A CoD Online fighter's line. Each keeps one of their side's two men's
+/// voices; a player dressed as a woman hears hers (the client swaps it).
+fn codol_line(speaker: ClientId, axis: bool, stem: &str) -> String {
+    let voice = sound_iw4::CODOL_MEN[speaker.0 as usize % sound_iw4::CODOL_MEN.len()];
+    format!("{}{voice}{stem}", sound_iw4::codol_voice_prefix(axis))
 }
 
 fn death_voice_alias(axis: bool, n: u32) -> String {
@@ -143,13 +154,17 @@ fn say_local_sound(world: &mut FrameWorld, tick: Tick, speaker: ClientId, stem: 
         return;
     }
     let axis = world.pers_team_is_axis(speaker);
-    let Some(prefix) = world.team_voice_prefix(axis).map(str::to_owned) else {
-        return;
+    let alias = if diag::edition::is_cod_online() {
+        codol_line(speaker, axis, stem)
+    } else {
+        let Some(prefix) = world.team_voice_prefix(axis) else {
+            return;
+        };
+        format!("{prefix}{}{stem}", sound_iw4::BATTLECHATTER_INFIX)
     };
     let Some(origin) = world.player(speaker).map(|ps| ps.origin) else {
         return;
     };
-    let alias = format!("{prefix}{}{stem}", sound_iw4::BATTLECHATTER_INFIX);
     let audience = play_sound_to_team_audience(world, speaker, axis);
     add_speaker(world, tick, speaker, axis);
     push_play_sound(world, tick, audience, speaker, origin, &alias);

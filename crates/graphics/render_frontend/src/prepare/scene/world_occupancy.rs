@@ -32,7 +32,7 @@ pub fn place(
     let model_lighting_atlas = if scene.light_grid.is_some() {
         lighting_iw4::model_lighting_atlas_dims_for(
             SMODEL_LIGHTING_MAX_CLIENT_VIEWS,
-            t6_smodel_atlas_floor(scene),
+            smodel_atlas_floor(scene),
         )
         .map(|dims| {
             crate::prepare::scene::model_lighting_atlas::WorldModelLightingAtlas::new(images, dims)
@@ -154,7 +154,7 @@ pub fn place(
         } else if !scene.smodel_lighting_samples.is_empty() {
             let dims = lighting_iw4::model_lighting_atlas_dims_for(
                 SMODEL_LIGHTING_MAX_CLIENT_VIEWS,
-                t6_smodel_atlas_floor(scene),
+                smodel_atlas_floor(scene),
             );
             diag::info!(
                 World,
@@ -341,17 +341,20 @@ pub fn place(
     commands.entity(host_id).add_child(lens_id);
 }
 
-/// How many static models the lighting atlas must hold. Only BO2 (T6)
-/// maps grow it past the retail size: their static models never take the
-/// cached-vertex path, whose 8-bit lighting coords address at most 256
+/// How many static models the lighting atlas must hold. A model without a
+/// tile is not drawn, so maps placing far more than MW2's grow it past the
+/// retail size: every BO2 (T6) map, and CoD Online's larger ones (Overwatch
+/// lost 889 models in one view). The rest stay at the retail size, which the
+/// cached-vertex path needs: its 8-bit lighting coords address at most 256
 /// atlas rows (MW2's mp_rust caches some and has 3356 lit samples).
-fn t6_smodel_atlas_floor(scene: &WorldScene) -> u32 {
+fn smodel_atlas_floor(scene: &WorldScene) -> u32 {
+    let samples = scene.smodel_lighting_samples.len() as u32;
     let t6 = scene.light_grid.as_ref().is_some_and(|grid| {
         grid.color_encoding == assets::LightGridColorEncoding::T6Coefficients
     });
-    if t6 {
-        scene.smodel_lighting_samples.len() as u32
-    } else {
-        0
-    }
+    if t6 || samples > CROWDED_MAP_SMODELS { samples } else { 0 }
 }
+
+/// Above this many lit static models, one view can hold more than the
+/// retail atlas does.
+const CROWDED_MAP_SMODELS: u32 = 4096;

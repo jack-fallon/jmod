@@ -415,7 +415,7 @@ fn cod4_has_zone_named(cod4_main: &Path, zone_ff: &Path) -> bool {
 
 fn requested_color_map_slots(catalog: &MaterialDefinitions) -> Vec<ImageRequest> {
     let mut requested = vec![None; catalog.images.len()];
-    for material in &catalog.materials {
+    for material in catalog.materials.iter().filter(|material| !material.deferred) {
         let alpha_test = catalog
             .agreed_alpha_test_cutoff(material)
             .is_some_and(|cutoff| cutoff.is_some());
@@ -1554,6 +1554,29 @@ pub fn decode_ui_image_from_main(
     }
 }
 
+/// An image of `main`'s packs as a texture for a model, with its mips, drawn
+/// as MW2's linear colour maps are.
+pub fn decode_texture_from_main(
+    main: &Path,
+    image_name: &str,
+    sampler_state: u8,
+) -> Result<Option<Image>, String> {
+    let index = IwdIndex::open(main)?;
+    let Some(mips) = index.decode(crate::AssetRef::bare_name(image_name)) else {
+        return Ok(None);
+    };
+    let mips = mips?;
+    let wrap = WrapRecipe {
+        sampler_state,
+        is_normal: false,
+        alpha_test_color: false,
+        force_linear: false,
+        use_srgb_reads: false,
+    };
+    let data = mips.packed.clone();
+    Ok(Some(wrap_mips(&mips, data, wrap)))
+}
+
 /// The `main/` directories a UI image is looked for in: the games root's
 /// before another title's (whose font atlases share the names), and within
 /// one title an already indexed directory first.
@@ -1579,6 +1602,8 @@ pub fn decode_map_preview(
     for stem in [
         format!("loadscreen_{map_name}"),
         format!("preview_{map_name}"),
+        // CoD Online names some pictures after another map.
+        asset_transport::codol::map_picture(map_name),
     ] {
         match index.decode(&stem).map(expand_top_level) {
             Some(Ok(image)) => return Ok(Some(image)),
@@ -2705,6 +2730,128 @@ pub fn decoded_image_top_level_rgba8(image: &Image) -> Result<(u32, u32, Vec<u8>
         format => return Err(format!("unsupported decoded image format {format:?}")),
     };
     Ok((width, height, pixels))
+}
+
+/// A one-pixel image of `image`'s average colour, for drawing unconverted.
+pub fn average_image(image: &Image) -> Option<Image> {
+    let (width, height, pixels) = decoded_image_top_level_rgba8(image).ok()?;
+    let count = u64::from(width) * u64::from(height);
+    let mut sum = [0u64; 4];
+    for pixel in pixels.chunks_exact(4) {
+        for (sum, value) in sum.iter_mut().zip(pixel) {
+            *sum += u64::from(*value);
+        }
+    }
+    (count > 0).then(|| solid_texture(sum.map(|sum| (sum / count) as u8), false))
+}
+
+/// A little under the shader's middle: MW2's own patterns are pale, made to go
+/// over dark guns.
+const UNDERCOAT: f32 = 0.42;
+
+/// A grey copy of `image` that keeps only its light and dark, around a middle.
+///
+/// MW2's detail shader draws `colour + detail - 0.5`, so over this a detail
+/// picture shows in its own colours, shaded by the original.
+pub fn grey_undercoat(image: &Image) -> Option<Image> {
+    let (width, height, pixels) = decoded_image_top_level_rgba8(image).ok()?;
+    if !width.is_multiple_of(4) || !height.is_multiple_of(4) {
+        return None;
+    }
+    let mut level: Vec<f32> = pixels
+        .chunks_exact(4)
+        .map(|p| (f32::from(p[0]) + f32::from(p[1]) * 2.0 + f32::from(p[2])) / 1020.0)
+        .collect();
+    let mean = level.iter().sum::<f32>() / level.len() as f32;
+    for value in &mut level {
+        *value = UNDERCOAT + (*value - mean).clamp(-0.25, 0.25);
+    }
+    let (mut w, mut h) = (width as usize, height as usize);
+    let mut levels = Vec::new();
+    loop {
+        levels.push(encode_grey_bc1(&level, w, h));
+        if w == 1 && h == 1 {
+            break;
+        }
+        let (next_w, next_h) = ((w / 2).max(1), (h / 2).max(1));
+        level = (0..next_w * next_h)
+            .map(|at| {
+                let (x, y) = (at % next_w * 2, at / next_w * 2);
+                let (x1, y1) = ((x + 1).min(w - 1), (y + 1).min(h - 1));
+                (level[y * w + x] + level[y * w + x1] + level[y1 * w + x] + level[y1 * w + x1])
+                    / 4.0
+            })
+            .collect();
+        (w, h) = (next_w, next_h);
+    }
+    let mips = DecodedMips::from_levels(width, height, MipStorage::Bc1, levels);
+    let wrap = WrapRecipe {
+        sampler_state: 0,
+        is_normal: false,
+        alpha_test_color: false,
+        force_linear: true,
+        use_srgb_reads: false,
+    };
+    let data = mips.packed.clone();
+    let mut grey = wrap_mips(&mips, data, wrap);
+    grey.sampler = image.sampler.clone();
+    Some(grey)
+}
+
+fn encode_grey_bc1(level: &[f32], width: usize, height: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(width.div_ceil(4) * height.div_ceil(4) * 8);
+    for block_y in (0..height).step_by(4) {
+        for block_x in (0..width).step_by(4) {
+            let texels: [f32; 16] = std::array::from_fn(|at| {
+                let x = (block_x + at % 4).min(width - 1);
+                let y = (block_y + at / 4).min(height - 1);
+                level[y * width + x]
+            });
+            let low = texels.iter().copied().fold(1.0, f32::min);
+            let high = texels.iter().copied().fold(0.0, f32::max);
+            // The larger end first, or the block has a clear colour.
+            let dark = ((low * 31.0).floor() as u16).min(30);
+            let light = ((high * 31.0).ceil() as u16).clamp(dark + 1, 31);
+            let grey = |end: u16| end << 11 | (end * 63 / 31) << 5 | end;
+            let mut indices = 0u32;
+            for (at, texel) in texels.iter().enumerate() {
+                let along = (texel * 31.0 - f32::from(dark)) / f32::from(light - dark);
+                // From dark to light the four colours are 1, 3, 2, 0.
+                let index = [1, 3, 2, 0][(along * 3.0).round().clamp(0.0, 3.0) as usize];
+                indices |= index << (at * 2);
+            }
+            out.extend(grey(light).to_le_bytes());
+            out.extend(grey(dark).to_le_bytes());
+            out.extend(indices.to_le_bytes());
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod undercoat_tests {
+    use super::*;
+
+    #[test]
+    fn an_undercoat_keeps_the_shading_around_the_middle() {
+        let mut pixels = Vec::new();
+        for y in 0..8 {
+            for _ in 0..8 {
+                let value = if y < 4 { 20 } else { 60 };
+                pixels.extend([value, value, value, 255]);
+            }
+        }
+        let mut source = solid_texture([0; 4], false);
+        source.texture_descriptor.size.width = 8;
+        source.texture_descriptor.size.height = 8;
+        source.data = Some(pixels);
+        let grey = grey_undercoat(&source).unwrap();
+        assert_eq!(grey.texture_descriptor.mip_level_count, 4);
+        let (_, _, out) = decoded_image_top_level_rgba8(&grey).unwrap();
+        let (dark, light) = (i32::from(out[0]), i32::from(out[out.len() - 4]));
+        assert!((dark - 87).abs() < 10 && (light - 127).abs() < 10, "{dark} {light}");
+        assert!(out.chunks_exact(4).all(|pixel| pixel[3] == 255));
+    }
 }
 
 fn decode_blocks(

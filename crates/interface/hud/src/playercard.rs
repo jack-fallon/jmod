@@ -55,12 +55,22 @@ pub(crate) struct PlayerCardCache {
     /// game's badge: the slot itself keeps only MW2's level.
     prestige: [i32; PLAYER_CARD_SCRIPT_SLOT_COUNT],
     broadcast: Option<(hud_iw4::SplashSlot, String)>,
+    /// The kill card CoD Online's HUD shows: its slot and when it opened.
+    kill_card: Option<(i32, i32)>,
+}
+
+/// Whoever the player killed or was killed by, for CoD Online's kill card.
+pub(crate) struct KillCard<'a> {
+    pub(crate) killed_by: bool,
+    pub(crate) player: &'a PlayerCardData,
+    pub(crate) age_ms: i32,
 }
 
 impl Default for PlayerCardCache {
     fn default() -> Self {
         Self {
             broadcast: None,
+            kill_card: None,
             slots: core::array::from_fn(|_| PlayerCardData::default()),
             prestige: [0; PLAYER_CARD_SCRIPT_SLOT_COUNT],
         }
@@ -76,6 +86,32 @@ impl PlayerCardCache {
 
     fn get(&self, slot: i32) -> Option<&PlayerCardData> {
         self.slots.get(slot as usize)
+    }
+
+    pub(crate) fn kill_card(&self) -> Option<KillCard<'_>> {
+        let (slot, opened) = self.kill_card?;
+        Some(KillCard {
+            killed_by: slot == hud_iw4::PLAYER_CARD_SLOT_KILLEDBY,
+            player: self.get(slot).filter(|player| !player.name_str().is_empty())?,
+            age_ms: (sys_milliseconds() as i32).saturating_sub(opened),
+        })
+    }
+
+    fn open_kill_card(&mut self, menu: i32, now_ms: i32) {
+        match menu {
+            hud_iw4::SCRIPT_MENU_YOUKILLED_DISPLAY => {
+                self.kill_card = Some((hud_iw4::PLAYER_CARD_SLOT_YOUKILLED, now_ms));
+            }
+            hud_iw4::SCRIPT_MENU_KILLEDBY_DISPLAY => {
+                self.kill_card = Some((hud_iw4::PLAYER_CARD_SLOT_KILLEDBY, now_ms));
+            }
+            hud_iw4::SCRIPT_MENU_KILLEDBY_HIDE => {
+                self.kill_card = self
+                    .kill_card
+                    .filter(|(slot, _)| *slot != hud_iw4::PLAYER_CARD_SLOT_KILLEDBY);
+            }
+            _ => {}
+        }
     }
 }
 
@@ -315,12 +351,14 @@ fn apply_card_slots(
 fn apply_open_menus(
     menus: &mut MessageReader<net::SvcOpenMenuCmd>,
     local_vars: &mut UiLocalVars,
+    cache: &mut PlayerCardCache,
     catalog: Option<&MenuCatalog>,
     exprs: &mut crate::expr_cache::MenuExprCache,
     ms: i32,
 ) {
     let host = OpenMenuHost { ms };
     for cmd in menus.read() {
+        cache.open_kill_card(cmd.cs_index, ms);
         let Some(name) = script_menu_name(cmd.cs_index) else {
             continue;
         };
@@ -376,7 +414,23 @@ fn foreign_badge(catalog: &MenuCatalog, cache: &PlayerCardCache, slot: i32, cmds
     }
 }
 
-/// CoD Online's kill card: MW2's card menu draws the background, emblem
+/// The slot of whoever a broadcast splash is about.
+const SPLASH_CARD_SLOT: i32 = 5;
+
+/// The pictures of CoD Online's calling card and emblem for a player's card
+/// numbers. Bots carry MW2's, which count further than CoD Online's do.
+pub(crate) fn codol_pictures(player: &PlayerCardData) -> [String; 2] {
+    use assets::menu_theme_art::{CODOL_CARDS, CODOL_EMBLEMS};
+    let pick = |names: &[&str], number: i32| {
+        names[number.unsigned_abs() as usize % names.len()].to_owned()
+    };
+    [
+        format!("pcb_{}_item_icon", pick(&CODOL_CARDS, player.title)),
+        format!("pci_{}_item_icon", pick(&CODOL_EMBLEMS, player.icon)),
+    ]
+}
+
+/// The card on a broadcast splash: MW2's card menu draws the background, emblem
 /// and rank icon named by MW2's tables; each is swapped for CoD Online's own
 /// picture of the same number (`assets::menu_theme_art`), read from its IWDs,
 /// and MW2's card title text is left out (its cards are pictures only).
@@ -402,13 +456,13 @@ fn codol_card(catalog: &MenuCatalog, cache: &PlayerCardCache, slot: i32, cmds: &
         .string_table("mp/rankIconTable.csv")
         .map(|table| table.lookup_col(&data.rank.to_string(), 1).to_owned())
         .unwrap_or_default();
-    let level = frame::profile::prestige_parts(stored).map_or(0, |(_, level)| level);
     // The swaps name images by their IWD names, without the theme prefix.
     let iwd_name = |material: Option<String>| material.map(|name| name.trim_start_matches("theme_ui/codol/").to_owned());
+    let [card, emblem] = codol_pictures(data);
     let swaps = [
-        (mw2_card, iwd_name(art::CODOL_CARDS.get(data.title as usize).map(|n| format!("pcb_{n}_item_icon")))),
-        (mw2_emblem, iwd_name(art::CODOL_EMBLEMS.get(data.icon as usize).map(|n| format!("pci_{n}_item_icon")))),
-        (mw2_rank, iwd_name(art::codol_rank_icon(&plain_rank, level))),
+        (mw2_card, Some(card)),
+        (mw2_emblem, Some(emblem)),
+        (mw2_rank, iwd_name(art::codol_rank_icon(&plain_rank))),
     ];
     let title_key = mw2_title_key.trim_start_matches('@');
     cmds.retain(|cmd| {
@@ -475,6 +529,7 @@ pub(crate) fn update_playercard(
     apply_open_menus(
         &mut messages.open_menus,
         &mut local_vars,
+        &mut cache,
         catalog.as_deref(),
         &mut exprs,
         now_ms,
@@ -523,8 +578,10 @@ pub(crate) fn update_playercard(
     }) {
         cache.broadcast = None;
     }
-    let live = local_vars.int("ui_show_youKilled") != 0
-        || local_vars.int("ui_show_killedBy") != 0
+    // CoD Online's HUD draws the kill card itself.
+    let own_kill_card = diag::edition::is_cod_online();
+    let live = !own_kill_card
+        && (local_vars.int("ui_show_youKilled") != 0 || local_vars.int("ui_show_killedBy") != 0)
         || cache.broadcast.is_some();
     if !live {
         gaps.clear(HudGap::PlayerCard);
@@ -564,6 +621,7 @@ pub(crate) fn update_playercard(
     let mut empty_paint = false;
     for menu_name in [PLAYERCARD_YOU_KILLED_MENU, PLAYERCARD_KILLED_BY_MENU]
         .into_iter()
+        .filter(|_| !own_kill_card)
         .chain(cache.broadcast.as_ref().map(|_| "playercard_splash"))
     {
         let Some(menu) = catalog.get(menu_name) else {
@@ -637,7 +695,7 @@ pub(crate) fn update_playercard(
         let slot = match menu_name {
             PLAYERCARD_KILLED_BY_MENU => Some(hud_iw4::PLAYER_CARD_SLOT_KILLEDBY),
             PLAYERCARD_YOU_KILLED_MENU => Some(hud_iw4::PLAYER_CARD_SLOT_YOUKILLED),
-            _ => None,
+            _ => own_kill_card.then_some(SPLASH_CARD_SLOT),
         };
         if let Some(slot) = slot {
             if diag::edition::is_cod_online() {

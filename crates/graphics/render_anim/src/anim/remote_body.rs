@@ -732,6 +732,24 @@ impl PreparedRemoteKits {
         })
     }
 
+    /// Whether these kits were prepared from `bodies` and `weapons`.
+    pub fn owner_is(&self, bodies: &assets::PreparedBodies, weapons: &assets::PreparedWeapons) -> bool {
+        self.owner.as_ref().is_some_and(|(b, w, _)| {
+            std::sync::Arc::ptr_eq(b, &bodies.0) && std::sync::Arc::ptr_eq(w, &weapons.0)
+        })
+    }
+
+    /// Keeps the teams' kits for new tables that hold the same soldiers and
+    /// guns, with outfits added; outfits are prepared again as they show.
+    pub fn carry_to(&mut self, bodies: &assets::PreparedBodies, weapons: &assets::PreparedWeapons) {
+        if let Some((held_bodies, held_weapons, _)) = &mut self.owner {
+            *held_bodies = std::sync::Arc::clone(&bodies.0);
+            *held_weapons = std::sync::Arc::clone(&weapons.0);
+            self.kits
+                .retain(|(key, _), _| *key == KitKey::team(key.axis));
+        }
+    }
+
     pub fn get(&self, key: KitKey, weapon: u32) -> Option<&PreparedRemoteKit> {
         self.kits.get(&(key, weapon))
     }

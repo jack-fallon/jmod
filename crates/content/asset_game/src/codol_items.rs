@@ -312,11 +312,13 @@ pub enum CodolAttachValue<'a> {
     Add(f64),
     /// `[*] x`: the field is multiplied by `x`.
     Scale(f64),
-    /// `[r] from to`: the field's current name with `from` replaced by
+    /// `[%] x`: grows by the fraction `x` (1 doubles, -0.9 leaves a tenth).
+    Grow(f64),
+    /// `[r] from to` (or `[fr]`): the field's current name with `from` replaced by
     /// `to` (`<w>` in either stands for the gun, as in
     /// `[r] <w> <w>_gl`: `viewmodel_m4_idle` becomes `viewmodel_m4_gl_idle`).
     Rewrite(&'a str, &'a str),
-    /// An operation jmod does not apply (`[%]`), or text it cannot read.
+    /// Text jmod cannot read.
     Other,
 }
 
@@ -337,7 +339,8 @@ impl CodolAttachEffect {
             "=" => number().map_or(CodolAttachValue::Other, CodolAttachValue::Set),
             "+" => number().map_or(CodolAttachValue::Other, CodolAttachValue::Add),
             "*" => number().map_or(CodolAttachValue::Other, CodolAttachValue::Scale),
-            "r" => match rest.split_once(char::is_whitespace) {
+            "%" => number().map_or(CodolAttachValue::Other, CodolAttachValue::Grow),
+            "r" | "fr" => match rest.split_once(char::is_whitespace) {
                 Some((from, to)) if !from.is_empty() && !to.trim().is_empty() => {
                     CodolAttachValue::Rewrite(from, to.trim())
                 }
@@ -587,7 +590,11 @@ mod tests {
             read("[r] <w> <w>_tactical"),
             Some("Rewrite(\"<w>\", \"<w>_tactical\")".into())
         );
-        assert_eq!(read("[%] -0.900"), Some("Other".into()));
+        assert_eq!(read("[%] -0.900"), Some("Grow(-0.9)".into()));
+        assert_eq!(
+            read("[fr] <w> <w>_acog"),
+            Some("Rewrite(\"<w>\", \"<w>_acog\")".into())
+        );
         assert_eq!(read(""), None);
     }
 }

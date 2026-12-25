@@ -19,7 +19,7 @@ use crate::images::HudImages;
 use crate::scorebar::sys_milliseconds;
 
 #[derive(Clone, Debug)]
-enum KillfeedLine {
+pub(crate) enum KillfeedLine {
     Obituary {
         start_ms: i32,
         icon: String,
@@ -45,7 +45,7 @@ enum KillfeedLine {
 }
 
 impl KillfeedLine {
-    fn start_ms(&self) -> i32 {
+    pub(crate) fn start_ms(&self) -> i32 {
         match self {
             Self::Obituary { start_ms, .. } | Self::Notify { start_ms, .. } => *start_ms,
         }
@@ -62,7 +62,7 @@ struct KillIconPick {
 
 #[derive(Resource, Default)]
 pub(crate) struct KillfeedWindow {
-    lines: VecDeque<KillfeedLine>,
+    pub(crate) lines: VecDeque<KillfeedLine>,
     seen: HashSet<u32>,
 }
 
@@ -107,6 +107,8 @@ fn pick_kill_icon(
     let (stem, namespace) = if let Some(reg) = weapons {
         let ns = reg.0.namespace_of(weapon).unwrap_or(chrome);
         if let Some(image) = reg.0.kill_icon_image_of(weapon) {
+            (image.to_owned(), ns)
+        } else if let Some(image) = crate::codol_hud::gun_picture(reg.0.name_of(weapon)) {
             (image.to_owned(), ns)
         } else if let Some(name) = reg.0.kill_icon_of(weapon) {
             (name.to_owned(), ns)

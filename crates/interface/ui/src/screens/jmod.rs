@@ -1140,9 +1140,13 @@ pub(super) fn map_picker(
     let counts: Vec<usize> = (0..MAP_TABS.len())
         .map(|index| maps.iter().filter(|map| map_tab_of(map) == index).count())
         .collect();
-    let shown: Vec<usize> = (0..MAP_TABS.len())
-        .filter(|&index| counts[index] > 0 || MAP_TABS[index].2)
-        .collect();
+    let shown: Vec<usize> = if diag::edition::is_cod_online() {
+        cod_online::map_tabs(&counts)
+    } else {
+        (0..MAP_TABS.len())
+            .filter(|&index| counts[index] > 0 || MAP_TABS[index].2)
+            .collect()
+    };
     let open = tab
         .filter(|tab| counts.get(*tab).is_some_and(|count| *count > 0))
         .or_else(|| selected.map(map_tab_of))
@@ -1563,6 +1567,12 @@ pub(super) fn ingame_options(info: Option<&InGameMenuInfo>) -> Screen {
             "Change Skin",
             vec![ScreenCmd::Emit(UiIntent::ChangeSkin)],
         ),
+        // CoD Online's looks go on during the match (`assets::codol_looks`).
+        (
+            "character",
+            "Character",
+            vec![ScreenCmd::Open(crate::appearance::SCREEN.into())],
+        ),
         (
             "change_team",
             "Change Team",
@@ -1589,6 +1599,7 @@ pub(super) fn ingame_options(info: Option<&InGameMenuInfo>) -> Screen {
         "change_team" => info.is_none_or(|info| info.team_mode),
         "choose_class" | "create_class" => info.is_none_or(|info| !info.sandbox && !info.gun_game),
         "change_skin" => info.is_some_and(|info| info.sandbox),
+        "character" => diag::edition::is_cod_online(),
         _ => true,
     })
     .enumerate()

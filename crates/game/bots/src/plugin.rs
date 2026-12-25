@@ -242,7 +242,8 @@ fn bot_player_card(seed: u64, client: u32, name: &str) -> (i32, i32, u32, u32) {
         })
         .map(|(style, _)| style)
         .collect();
-    let prestige = if mix(base ^ 2) % 2 == 0 {
+    // CoD Online has no prestige.
+    let prestige = if mix(base ^ 2) % 2 == 0 && !diag::edition::is_cod_online() {
         let style = styles[(mix(base ^ 5) % styles.len() as u64) as usize];
         let levels = frame::profile::PRESTIGE_STYLES[style].levels as u64;
         style as i32 * 100 + 1 + (mix(base ^ 6) % levels) as i32

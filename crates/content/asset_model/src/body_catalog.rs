@@ -141,6 +141,14 @@ impl std::ops::Deref for BodyMeshBuild {
 }
 
 impl BodyMeshBuild {
+    /// `catalog` open to additions again (a look put on during a match).
+    pub fn reopen(catalog: BodyMeshCatalog) -> Self {
+        Self {
+            catalog,
+            ..Self::default()
+        }
+    }
+
     pub fn publish(self) -> BodyMeshCatalog {
         self.catalog
     }
@@ -254,6 +262,16 @@ impl BodyMeshBuild {
     /// The kit whose arms this player's first person wears on a side.
     pub fn set_hands_kit(&mut self, axis: bool, kit: SoldierKit) {
         self.catalog.hands_kits[usize::from(axis)] = Some(kit);
+    }
+
+    /// Back to the team's own arms on a side.
+    pub fn clear_hands_kit(&mut self, axis: bool) {
+        self.catalog.hands_kits[usize::from(axis)] = None;
+    }
+
+    /// Adds a finished entry under its model's name, keeping the kits.
+    pub fn insert_bound(&mut self, entry: BodyMeshEntry) {
+        self.catalog.entries.insert(entry.skel.name.clone(), entry);
     }
 
     /// The kit worn for outfit `id`, built by the map itself.

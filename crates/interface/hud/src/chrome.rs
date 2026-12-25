@@ -642,6 +642,12 @@ pub(crate) fn r_text_width(font: &FontDef, text: &str) -> i32 {
     let mut width = 0i32;
     let mut max_width = 0i32;
     let text = crate::button_icons::spell_missing(text);
+    crate::font_swap::want(font.pixel_height, &text);
+    // The retail font has no Chinese: its stand-in is the one drawn.
+    let swap = (assets::codol_text::chinese() && text.chars().any(assets::codol_text::is_wide))
+        .then(|| crate::font_swap::swapped(crate::font_swap::FontSlot::Hud, &font.name))
+        .flatten();
+    let font = swap.as_deref().unwrap_or(font);
     let mut chars = text.chars().peekable();
     while let Some(letter) = next_letter(&mut chars) {
         if letter == 13 || letter == 10 {
