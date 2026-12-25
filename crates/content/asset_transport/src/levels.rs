@@ -128,6 +128,25 @@ const LEVELS: &[(&str, &str, LevelKind, &str)] = &[
     ("t5", "zombie_cod5_asylum", Zombies, "VERRUCKT"),
     ("t5", "zombie_cod5_sumpf", Zombies, "SHI NO NUMA"),
     ("t5", "zombie_cod5_factory", Zombies, "DER RIESE"),
+    ("t6", "angola", Campaign, "PYRRHIC VICTORY"),
+    ("t6", "angola_2", Campaign, "PYRRHIC VICTORY: PART 2"),
+    ("t6", "monsoon", Campaign, "CELERIUM"),
+    ("t6", "afghanistan", Campaign, "OLD WOUNDS"),
+    ("t6", "nicaragua", Campaign, "TIME AND FATE"),
+    ("t6", "pakistan", Campaign, "FALLEN ANGEL"),
+    ("t6", "pakistan_2", Campaign, "FALLEN ANGEL: PART 2"),
+    ("t6", "pakistan_3", Campaign, "FALLEN ANGEL: PART 3"),
+    ("t6", "karma", Campaign, "KARMA"),
+    ("t6", "karma_2", Campaign, "KARMA: PART 2"),
+    ("t6", "panama", Campaign, "SUFFER WITH ME"),
+    ("t6", "panama_2", Campaign, "SUFFER WITH ME: PART 2"),
+    ("t6", "panama_3", Campaign, "SUFFER WITH ME: PART 3"),
+    ("t6", "yemen", Campaign, "ACHILLES' VEIL"),
+    ("t6", "blackout", Campaign, "ODYSSEUS"),
+    ("t6", "la_1", Campaign, "CORDIS DIE"),
+    ("t6", "la_1b", Campaign, "CORDIS DIE: PART 2"),
+    ("t6", "la_2", Campaign, "CORDIS DIE: PART 3"),
+    ("t6", "haiti", Campaign, "JUDGMENT DAY"),
     ("t6", "zm_transit", Zombies, "TRANZIT"),
     ("t6", "zm_nuked", Zombies, "NUKETOWN ZOMBIES"),
     ("t6", "zm_highrise", Zombies, "DIE RISE"),
@@ -318,6 +337,23 @@ pub fn is_zombies_picture(material: &str) -> bool {
     T6_PICTURES.iter().any(|(_, picture)| *picture == material)
 }
 
+/// BO2's mission select picture of a campaign level: one for all its parts.
+fn mission_picture(zone: &str) -> String {
+    let mission = match zone.split_once('_').map_or(zone, |(mission, _)| mission) {
+        "afghanistan" => "afghan",
+        mission => mission,
+    };
+    format!("{mission}_missionselect")
+}
+
+/// The pictures of BO2's campaign levels, in its `frontend` zone.
+pub fn mission_pictures() -> impl Iterator<Item = String> {
+    LEVELS
+        .iter()
+        .filter(|(game, _, kind, _)| *game == "t6" && *kind == Campaign)
+        .map(|(_, zone, _, _)| mission_picture(zone))
+}
+
 /// The loading-screen picture a level's own game ships for it, as a UI
 /// material key, or a still of the movie it opens with
 /// (`movie:iw4:so_showers_gulag_load:100`).
@@ -340,7 +376,10 @@ pub fn level_picture(key: &str) -> Option<String> {
             Some(zombies) => format!("loadscreen_{zombies}"),
             None => format!("loadscreen_sp_{zone}"),
         },
-        ("t6", zone) => T6_PICTURES.iter().find(|(map, _)| *map == zone)?.1.to_owned(),
+        ("t6", zone) => match T6_PICTURES.iter().find(|(map, _)| *map == zone) {
+            Some((_, picture)) => (*picture).to_owned(),
+            None => mission_picture(zone),
+        },
         ("t5", "zombietron") => "loadscreen_zombie_deadops".to_owned(),
         ("t5", zone) => format!("loadscreen_{}", zone.replace("_cod5_", "_")),
         ("iw4" | "iw5", zone) if known_title(game, zone).is_none() => {
@@ -354,10 +393,13 @@ pub fn level_picture(key: &str) -> Option<String> {
 /// Where a level puts the player down when its own starts are of no use and
 /// nothing in it says so: origin and yaw. Scorched Earth opens on a strip of
 /// distant scenery with its own soldiers, ending at a drop; its street is
-/// where the `so_ied_berlin` mission starts.
+/// where the `so_ied_berlin` mission starts. Old Wounds has no start at all
+/// (its script places the player); this is the village its battle is fought
+/// from.
 pub fn chosen_level_start(key: &str) -> Option<([f32; 3], f32)> {
     match key {
         "iw5:berlin" => Some(([-640.0, 3632.0, 1.0], 15.0)),
+        "t6:afghanistan" => Some(([13293.0, -9995.0, -100.0], 0.0)),
         _ => None,
     }
 }

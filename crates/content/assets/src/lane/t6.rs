@@ -980,8 +980,9 @@ fn decode_map_image(
 
 const ICON_ZONES: [&str; 3] = ["code_post_gfx_mp.ff", "patch_ui_mp.ff", "ui_mp.ff"];
 
-/// The zones with the zombies maps' loading pictures.
-const ZOMBIES_PICTURE_ZONES: [&str; 6] = [
+/// The zones with the pictures of the campaign levels and zombies maps.
+const LEVEL_PICTURE_ZONES: [&str; 7] = [
+    "frontend.ff",
     "code_post_gfx_zm.ff",
     "dlczm0_load_zm.ff",
     "dlc1_load_zm.ff",
@@ -1038,10 +1039,13 @@ fn capture_weapon_icons(
         }
     }
     // Once, with the multiplayer zone.
-    let zombies = common.file_name().is_some_and(|name| name == "common_mp.ff");
+    let levels = common.file_name().is_some_and(|name| name == "common_mp.ff");
+    if levels {
+        wanted.extend(asset_transport::mission_pictures());
+    }
     let extra: Vec<_> = ICON_ZONES
         .iter()
-        .chain(ZOMBIES_PICTURE_ZONES.iter().filter(|_| zombies))
+        .chain(LEVEL_PICTURE_ZONES.iter().filter(|_| levels))
         .filter_map(|name| {
             let path = common.with_file_name(name);
             let image = match asset_transport::open_t6_zone(&path) {
@@ -1070,7 +1074,7 @@ fn capture_weapon_icons(
                 continue;
             };
             let presentation = name.starts_with("loadscreen_mp_")
-                || (zombies && asset_transport::is_zombies_picture(&name))
+                || (levels && asset_transport::is_zombies_picture(&name))
                 || name.starts_with("faction_")
                 || (name.starts_with("menu_mp_") && name.ends_with("_map_select_final"));
             if !wanted.remove(&name) && !presentation {
@@ -1999,17 +2003,31 @@ pub(crate) fn walk_soldier_donor_t6(
     })
 }
 
-fn is_zombies_zone(path: &Path) -> bool {
+/// Which part of BO2 a zone belongs to: each has shared zones of its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Multiplayer,
+    Zombies,
+    Campaign,
+}
+
+fn part_of(path: &Path) -> Part {
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-    stem.starts_with("zm_") || stem.contains("_zm")
+    if stem.starts_with("zm_") || stem.contains("_zm") {
+        Part::Zombies
+    } else if stem.starts_with("mp_") || stem.contains("_mp") {
+        Part::Multiplayer
+    } else {
+        Part::Campaign
+    }
 }
 
 /// The zones that define what a map or faction zone only names.
 fn shared_zone_names(path: &Path) -> [&'static str; 2] {
-    if is_zombies_zone(path) {
-        ["code_post_gfx_zm.ff", "common_zm.ff"]
-    } else {
-        ["code_post_gfx_mp.ff", "common_mp.ff"]
+    match part_of(path) {
+        Part::Multiplayer => ["code_post_gfx_mp.ff", "common_mp.ff"],
+        Part::Zombies => ["code_post_gfx_zm.ff", "common_zm.ff"],
+        Part::Campaign => ["code_post_gfx.ff", "common.ff"],
     }
 }
 
@@ -2214,7 +2232,6 @@ impl ZoneLane for T6Lane {
             let view = fastfile_t6::world::WorldView::new(&load, world_asset)
                 .map_err(|e| format!("T6 GfxWorld: {e:?}"))?;
             let ipaks = open_ipaks(path, &mut report);
-            let zombies = is_zombies_zone(path);
             let shared_loads = shared_zone_names(path)
                 .into_iter()
                 .map(|name| {
@@ -2678,9 +2695,11 @@ impl ZoneLane for T6Lane {
                 draw.stats.surfaces,
                 material_rows.len()
             ));
-            // Zombies has no factions: its teams wear MW2's.
-            let (team_settings, faction_loads, kits) =
-                if zombies { Default::default() } else { map_teams(path, &mut report)? };
+            // Only multiplayer has factions: elsewhere the teams wear MW2's.
+            let (team_settings, faction_loads, kits) = match part_of(path) {
+                Part::Multiplayer => map_teams(path, &mut report)?,
+                Part::Zombies | Part::Campaign => Default::default(),
+            };
             let bodies = capture_bodies(
                 path,
                 &faction_loads,
@@ -3296,6 +3315,12 @@ mod raw_dump {
                     }
                 }
             }
+            if std::env::var_os("JMOD_T6_NAMES").is_some() {
+                for asset in &load.assets {
+                    let at = if asset.ty == fastfile_t6::AssetType::Image { IMAGE_NAME } else { 0 };
+                    println!("  {:?} {}", asset.ty, header_str(&load, &asset.header, at).unwrap_or("?"));
+                }
+            }
             for asset in &load.assets {
                 if asset.ty == fastfile_t6::AssetType::GfxWorld {
                     println!("{zone}");
@@ -3357,6 +3382,9 @@ mod raw_dump {
                                 }
                             }
                         }
+                    }
+                    if std::env::var_os("JMOD_T6_ENTITIES").is_some() {
+                        println!("{}", asset_world::world_t6::entity_string(&load).unwrap());
                     }
                     if std::env::var_os("JMOD_T6_SPAWNS").is_some() {
                         for spawn in asset_world::dm_spawn_points_treyarch(asset_world::world_t6::entity_string(&load).unwrap()) {
