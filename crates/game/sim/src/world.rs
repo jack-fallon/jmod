@@ -545,6 +545,9 @@ pub struct SimState {
     /// Ticks counted for spreading resting props' support checks.
     pub(crate) sandbox_rest_round: u32,
     pub(crate) sandbox_tool_buttons: Vec<(ClientId, u32)>,
+    /// Clients whose Use press went to a car, and for how many more
+    /// milliseconds it may not also pick a prop up.
+    pub(crate) sandbox_use_spent: Vec<(ClientId, i32)>,
     pub(crate) sandbox_npc_requests: Vec<crate::sandbox::SandboxNpcRequest>,
     pub(crate) sandbox_npc_seq: u32,
     pub(crate) pave_lows: Vec<crate::match_state::PaveLow>,
@@ -730,6 +733,7 @@ impl Default for SimState {
             appearances: Vec::new(),
             sandbox_rest_round: 0,
             sandbox_tool_buttons: Vec::new(),
+            sandbox_use_spent: Vec::new(),
             sandbox_npc_requests: Vec::new(),
             sandbox_npc_seq: 0,
             pave_lows: Vec::new(),
@@ -864,6 +868,7 @@ impl SimState {
         self.sandbox_skins.clear();
         self.appearances.clear();
         self.sandbox_tool_buttons.clear();
+        self.sandbox_use_spent.clear();
         self.pave_lows.clear();
         self.uavs.clear();
         self.emp = None;

@@ -906,6 +906,16 @@ fn publish_client_action_input(
         }
     }
     out.scripted_ids = scripted_now;
+    if let Some(vehicle) = vehicle.as_deref_mut() {
+        // E's empty-handed pickup also holds Use, and is not for cars.
+        vehicle.use_held = out
+            .client
+            .kb
+            .activate
+            .down
+            .iter()
+            .any(|key| *key != 0 && *key != crate::sandbox_menu::HAND_USE_KEY);
+    }
 
     let (sx, sy) = scripted.take_mouse();
     let (rx, ry) = scripted.mouse_rate().unwrap_or((0.0, 0.0));

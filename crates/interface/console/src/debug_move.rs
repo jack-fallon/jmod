@@ -164,7 +164,7 @@ pub(crate) fn register_debug_move_commands(registry: &mut ConsoleRegistry) {
     registry.register(crate::CommandSpec::new("swing").usage("swing [on|off] - web swinging: Faith Runner with webs (hold right mouse, E or the right trigger), third person, falls never lethal"));
     registry.register(crate::CommandSpec::new("portalgun").usage("portalgun [on|off|clear|status|fire 0|1] - the portal gun: left click blue, right click orange, walk through one to come out of the other"));
     registry.register(crate::CommandSpec::new("vehicle").usage(
-        "vehicle [in|out|status|list|handling <handling.cfg name|auto>] - get in the nearest Sandbox vehicle (any vehicle_* prop) or out; E does the same. handling: the next car entered drives as that Vice City car",
+        "vehicle [in|out|status|list|handling <handling.cfg name|auto>] - get in the nearest Sandbox vehicle (any vehicle_* prop) or out; the Use key does the same. handling: the next car entered drives as that Vice City car",
     ));
     registry.register(crate::CommandSpec::new("vehicle_key").usage(
         "vehicle_key <forward|back|left|right|brake> <1|0> | off - hold a driving key for scripts",

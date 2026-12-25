@@ -1746,7 +1746,7 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
             line("Just Cause: Grapple + Parachute (on / off)", "grapple"),
             line("Portal Gun (on / off)", "portalgun"),
             line("Physics Gun", "sandbox physgun"),
-            line("Snowmobile (spawn; E to ride)", "sandbox prop vehicle_snowmobile"),
+            line("Snowmobile (spawn; Use to ride)", "sandbox prop vehicle_snowmobile"),
             line("Cliffhanger: Snowmobiles (map)", "sandbox map cliffhanger"),
             line("SSX Snowboarding (on / off)", "ssx"),
             line("Skidrow Run (map)", "map sandbox_skidrow_run"),
@@ -1982,7 +1982,7 @@ pub(crate) fn draw_spawn_menu(
             }
             Tab::Maps => "",
             Tab::Skins => "(loads): reloads the map  |  Third Person to see it",
-            Tab::Vehicles => "E drive / exit  |  W/S gas / brake  |  A/D steer  |  Space handbrake",
+            Tab::Vehicles => "Use key: drive / exit  |  W/S gas / brake  |  A/D steer  |  Space handbrake",
             _ => {
                 "Right-click weapon: primary / secondary  |  Z undo"
             }
@@ -2390,6 +2390,10 @@ pub(crate) fn carry_wheel(
     }
 }
 
+/// The empty-handed pickup's own source of Use. F, scripted input and the
+/// gamepad can hold Use independently, including when E is released.
+pub(crate) const HAND_USE_KEY: i32 = input_iw4::SCRIPT_KEYNUM + 1;
+
 /// E is pickup/drop with empty hands. With the physics gun equipped its
 /// existing rotation binding takes precedence.
 pub(crate) fn hand_grab_input(
@@ -2415,9 +2419,6 @@ pub(crate) fn hand_grab_input(
             s.meta.kind == gamemode_iw4::GameModeKind::Sandbox
                 && !s.meta.sandbox_physgun.contains(&local.0)
         });
-    // Give the contextual Use action its own source. F, scripted input and
-    // the gamepad can hold Use independently, including when E is released.
-    const HAND_USE_KEY: i32 = input_iw4::SCRIPT_KEYNUM + 1;
     let now = actions.now_msec;
     let frame = actions.frame_msec;
     if !can_grab || !keys.pressed(KeyCode::KeyE) {

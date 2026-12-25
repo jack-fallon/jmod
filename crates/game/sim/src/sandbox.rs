@@ -588,6 +588,10 @@ pub(crate) fn advance_tools(
         return;
     }
     let dt = (msec.max(1) as f32) / 1000.0;
+    world.sandbox_use_spent.retain_mut(|(_, left)| {
+        *left -= msec;
+        *left > 0
+    });
     for &(id, ref cmd) in cmds {
         let previous = world
             .sandbox_tool_buttons
@@ -614,7 +618,9 @@ pub(crate) fn advance_tools(
             continue;
         }
         let physgun = world.sandbox_physgun.contains(&id);
-        let use_pressed = pressed & (USE | USE_RELOAD) != 0;
+        let use_pressed = pressed & (USE | USE_RELOAD) != 0
+            && !world.external_motion.contains(&id)
+            && !world.sandbox_use_spent.iter().any(|(client, _)| *client == id);
         let (eye, forward) = view_ray(world, id);
         if let Some(index) = world
             .sandbox_grabs

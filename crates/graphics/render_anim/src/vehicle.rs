@@ -1,5 +1,5 @@
 //! Driving Sandbox vehicles: any `vehicle_*` prop (MW2's cars, trucks,
-//! Humvees, snowmobiles) becomes a car. E beside one gets in and out. Like
+//! Humvees, snowmobiles) becomes a car. Use beside one gets in and out. Like
 //! Skate and Faith Runner, it runs on the client that hosts the match: the
 //! player is under external motion and rides in the car, the car is its prop
 //! placed every frame (so everyone sees it drive), and the camera chases it,
@@ -89,6 +89,8 @@ struct Host {
     rolling: Vec<Car>,
     /// The rider's pose is set (a snowmobile): cleared on getting off.
     pose_set: bool,
+    /// Use was already down last frame.
+    use_was_held: bool,
 }
 
 /// IW4's player collision as the car's world, in metres.
@@ -138,9 +140,11 @@ fn update(
     let ps = authority.0.player(id).copied();
     let alive = ps.is_some_and(|p| p.pm_type == 0) && *screen == AppScreen::InGame;
     let other_mode = skate.active || faith.as_deref().is_some_and(|f| f.active);
+    let use_was_held = std::mem::replace(&mut host.use_was_held, mode.use_held);
+    let use_pressed = mode.use_held && !use_was_held;
     let toggle = std::mem::take(&mut mode.toggle_requested)
         || (!mode.input_blocked
-            && (keys.just_pressed(KeyCode::KeyE) || pad.just_pressed(frame::GAMEPAD_NORTH)));
+            && (use_pressed || pad.just_pressed(frame::GAMEPAD_NORTH)));
 
     let dt = time.delta_secs().min(0.05);
     roll_on(&mut host.rolling, authority, id, dt);
@@ -153,6 +157,7 @@ fn update(
     });
     if host.car.is_some() && (toggle || !alive || gone) {
         let car = host.car.take().expect("checked");
+        authority.0.spend_use(id);
         authority.0.set_external_motion(id, false);
         if alive && !gone {
             let clip = authority.0.player_clip_without_prop(id, Some(car.prop));
@@ -200,7 +205,7 @@ fn update(
         let wanted = mode.handling_request.clone();
         let Some(car) = nearest_vehicle(authority, ps.origin, &mut host.rolling, wanted.as_deref())
         else {
-            // E is also melee: say nothing when no car is near.
+            // Use does other things too: say nothing when no car is near.
             return;
         };
         diag::info!(
@@ -211,13 +216,14 @@ fn update(
             car.body.handling.id
         );
         mode.handling = car.body.handling.id.clone();
-        mode.status = "Driving: W/S gas and brake, A/D steer, Space handbrake, E get out".into();
+        mode.status = "Driving: W/S gas and brake, A/D steer, Space handbrake, Use get out".into();
         mode.rider_visible = car.snowmobile;
         // The camera starts behind the car.
         look.angles[1] = ((car.angles[1] - ps.delta_angles[1]) * ANGLE2SHORT) as i32;
         look.angles[0] = ((12.0 - ps.delta_angles[0]) * ANGLE2SHORT) as i32;
         host.car = Some(car);
         authority.0.set_external_motion(id, true);
+        authority.0.spend_use(id);
     }
     let Host { car, pose_set, .. } = &mut *host;
     let car = car.as_mut().expect("in a car");

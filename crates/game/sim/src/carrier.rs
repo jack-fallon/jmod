@@ -212,6 +212,15 @@ impl SimWorld {
         if enabled { self.frame().external_motion.insert(id); } else { self.frame().external_motion.remove(&id); }
     }
 
+    /// The Use press now on its way got `id` in or out of a car: it must not
+    /// also pick up the car, or whatever else is in front of them.
+    pub fn spend_use(&mut self, id: ClientId) {
+        const FOR_MSEC: i32 = 250;
+        let mut world = self.frame();
+        world.sandbox_use_spent.retain(|(client, _)| *client != id);
+        world.sandbox_use_spent.push((id, FOR_MSEC));
+    }
+
     pub fn set_origin(&mut self, id: ClientId, origin: [f32; 3]) -> bool {
         self.frame().set_origin(id, origin)
     }

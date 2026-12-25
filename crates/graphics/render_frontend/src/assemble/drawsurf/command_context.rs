@@ -406,6 +406,26 @@ fn produce_waw_height_fog(sources: &mut RuntimeCodeSources, fog: &assets::ExpFog
     sources.set_constant_rows(CODE_FOG, &[float4_bits(fog_row)]);
 }
 
+/// An exposed BO2 fog as the IW3 to IW5 materials read theirs: a screen
+/// colour with its brightness in it, and the density at the eye. Also returns
+/// 1 / half-height for [`produce_waw_height_fog`] (0: the same at any height).
+fn screen_space_fog(mut fog: assets::ExpFog, eye_z: f32) -> Option<(assets::ExpFog, f32)> {
+    let volume = fog.volumetric.take()?;
+    // BO2 fog colours are square roots of light, as its scene is.
+    let gain = volume.color_scale.max(0.0).sqrt();
+    let lit = |rgb: [f32; 3]| rgb.map(|c| (c * gain).min(1.0));
+    fog.color_rgb = lit(fog.color_rgb);
+    if let Some(sun) = &mut fog.sun {
+        sun.color_rgb = lit(sun.color_rgb);
+    }
+    if volume.halfway_height < 1.0 {
+        return Some((fog, 0.0));
+    }
+    let above = (eye_z - volume.base_height) / volume.halfway_height;
+    fog.halfway_dist *= above.clamp(-100f32.log2(), 30.0).exp2();
+    Some((fog, volume.halfway_height.recip()))
+}
+
 /// Fog constants for a map with no fog of its own: a campaign map sets its
 /// fog from its level script (`setExpFog`), which Sandbox does not run, and
 /// without these every fogged material was refused (drawn as the checkered
@@ -1025,9 +1045,32 @@ pub(crate) fn update_command_context_code_sources(
     let float_time_ms = cg_clock.map(|c| c.time()).unwrap_or(0);
     mat_frame.float_time = float_time_ms as f32 / 1000.0;
     let float_time = mat_frame.float_time;
+    // Walking into a room eases over to its exposure.
+    let t6_exposure = scene.as_ref().and_then(|s| s.t6_exposure.as_ref()).map(|exposure| {
+        let target = exposure.stops_at(eye.to_array());
+        let (now, at) = mat_frame.t6_exposure.unwrap_or((target, float_time));
+        let elapsed = float_time - at;
+        let step = if (0.0..1.0).contains(&elapsed) { elapsed } else { f32::INFINITY };
+        now + (target - now).clamp(-step, step)
+    });
+    mat_frame.t6_exposure = t6_exposure.map(|stops| (stops, float_time));
+    // What the map's final pass reads back (see `produce_t6_frame_consts`).
+    let light_exposure = t6_exposure.map(|stops| 0.25 * (-stops).exp2());
     let mut waw_inv_half_height = None;
     let sampled_fog = fog.as_ref().map(|fog| {
         let mut fog = fog.sample(float_time_ms);
+        // Fog set by hand on a BO2 map (the Environment panel) is a screen
+        // colour, so BO2's own materials must not expose it again.
+        if let Some(exposure) = light_exposure
+            && fog.volumetric.is_none()
+        {
+            fog.volumetric = Some(assets::VolFog {
+                halfway_height: 0.0,
+                base_height: 0.0,
+                color_scale: exposure.recip(),
+                distance_fog: false,
+            });
+        }
         if let Some(height) = fog.volumetric.filter(|volume| volume.distance_fog) {
             fog.volumetric = None;
             // WaW's `setVolFog` colour is the same gamma-space colour as
@@ -1077,13 +1120,20 @@ pub(crate) fn update_command_context_code_sources(
         &prepared.parms,
     );
     let world0 = world_transpose_rows_from_set3d(begun.set_3d.world);
+    // Other games' materials read a BO2 map's fog at its exposure.
+    let exposed_fog = light_exposure.zip(sampled_fog).map(|(exposure, mut fog)| {
+        if let Some(volume) = &mut fog.volumetric {
+            volume.color_scale *= exposure;
+        }
+        fog
+    });
     match produce_top_pair_command_context(
         &mut mat_frame.code_sources,
         clip_from_world,
         view,
         eye,
         world0,
-        sampled_fog.as_ref(),
+        exposed_fog.as_ref().or(sampled_fog.as_ref()),
         fog_dvars.enabled,
     ) {
         Ok(()) => {}
@@ -1096,6 +1146,12 @@ pub(crate) fn update_command_context_code_sources(
         (waw_inv_half_height, sampled_fog.as_ref(), fog_dvars.enabled)
     {
         produce_waw_height_fog(&mut mat_frame.code_sources, fog, inv_half_height);
+    }
+    if let Some((fog, inv_half_height)) = exposed_fog.and_then(|fog| screen_space_fog(fog, eye.z)) {
+        let _ = produce_frame_fog(&mut mat_frame.code_sources, &fog, fog_dvars.enabled);
+        if fog_dvars.enabled {
+            produce_waw_height_fog(&mut mat_frame.code_sources, &fog, inv_half_height);
+        }
     }
     if let Ok(camera) = cameras.single()
         && let (Some(rt), Some(vp)) = (
@@ -1125,19 +1181,9 @@ pub(crate) fn update_command_context_code_sources(
             );
         }
     }
-    // Walking into a room eases over to its exposure.
-    let t6_exposure = scene.as_ref().and_then(|s| s.t6_exposure.as_ref()).map(|exposure| {
-        let target = exposure.stops_at(eye.to_array());
-        let (now, at) = mat_frame.t6_exposure.unwrap_or((target, float_time));
-        let elapsed = float_time - at;
-        let step = if (0.0..1.0).contains(&elapsed) { elapsed } else { f32::INFINITY };
-        now + (target - now).clamp(-step, step)
-    });
-    mat_frame.t6_exposure = t6_exposure.map(|stops| (stops, float_time));
-    // What the map's final pass reads back (see `produce_t6_frame_consts`).
     mat_frame
         .code_sources
-        .expose_light(t6_exposure.map(|stops| 0.25 * (-stops).exp2()));
+        .expose_light(light_exposure);
     if let Some(light) = dir_light.as_deref() {
         let _ = produce_dir_primary_light(&mut mat_frame.code_sources, light);
     }

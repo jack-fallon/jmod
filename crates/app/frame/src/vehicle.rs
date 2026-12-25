@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-/// Driving a Sandbox vehicle: any `vehicle_*` prop. E beside one gets in
+/// Driving a Sandbox vehicle: any `vehicle_*` prop. Use beside one gets in
 /// (and out again), or the `vehicle` command; `render_anim::vehicle` drives
 /// the car, the player in it and the chase camera while it is active.
 #[derive(Resource, Default)]
@@ -18,8 +18,10 @@ pub struct VehicleMode {
     /// Cars got out of while moving, rolling on: prop and pose, drawn from
     /// here like the driven one.
     pub rolling: Vec<(u32, ([f32; 3], [f32; 3]))>,
-    /// Get in (the nearest vehicle) or out, as E does.
+    /// Get in (the nearest vehicle) or out, as Use does.
     pub toggle_requested: bool,
+    /// The key bound to Use is down.
+    pub use_held: bool,
     /// Console or a menu open: the driving keys are not ours.
     pub input_blocked: bool,
     /// The chase camera while active, and its vertical field of view in
