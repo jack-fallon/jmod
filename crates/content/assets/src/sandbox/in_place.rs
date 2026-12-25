@@ -430,7 +430,7 @@ fn intersect(a: [f32; 4], b: [f32; 4], c: [f32; 4]) -> Option<[f32; 3]> {
 }
 
 /// The collision tree's leaves a box reaches.
-fn leaves_touching(clip: &ClipCollision, lo: [f32; 3], hi: [f32; 3]) -> Vec<usize> {
+pub(super) fn leaves_touching(clip: &ClipCollision, lo: [f32; 3], hi: [f32; 3]) -> Vec<usize> {
     let mut out = Vec::new();
     if clip.nodes.is_empty() {
         out.extend(0..clip.leaves.len());

@@ -40,6 +40,31 @@ pub struct Trimmed {
     pub removed: usize,
     /// Brushes cut into columns of different heights.
     pub split: usize,
+    /// Brushes of moving objects, which are not part of the world.
+    pub moving: usize,
+}
+
+/// Which brushes the world's own tree reaches (all, for a map with none).
+/// The leaf table alone is not enough: BO2 lists its moving objects' brushes
+/// in a leaf no node leads to.
+fn world_brushes(clip: &ClipCollision) -> Vec<bool> {
+    let whole = clip.leaves.is_empty() || clip.nodes.is_empty();
+    let mut out = vec![whole; clip.brushes.len()];
+    if whole {
+        return out;
+    }
+    let everywhere = [1.0e9_f32; 3];
+    for leaf in super::in_place::leaves_touching(clip, everywhere.map(|v| -v), everywhere) {
+        let Some(leaf) = clip.leaves.get(leaf) else { continue };
+        let first = leaf.first_brush as usize;
+        let list = clip.leafbrushes.get(first..first + usize::from(leaf.num_brushes));
+        for &index in list.unwrap_or_default() {
+            if let Some(held) = out.get_mut(usize::from(index)) {
+                *held = true;
+            }
+        }
+    }
+    out
 }
 
 /// Cuts every player-clip-only brush of `clip` down to the drawn geometry
@@ -53,8 +78,18 @@ pub fn trim(
     // columns are consecutive, listed in `columns` as (brush, first, count).
     let mut targets: Vec<(usize, [f32; 3], [f32; 3])> = Vec::new();
     let mut columns: Vec<(usize, usize, usize)> = Vec::new();
-    for (index, brush) in clip.brushes.iter().enumerate() {
+    let mut report = Trimmed::default();
+    let in_world = world_brushes(clip);
+    for (index, brush) in clip.brushes.iter_mut().enumerate() {
         if brush.contents & CONTENTS_PLAYERCLIP == 0 || brush.contents & OTHER_PLAYER_SOLID != 0 {
+            continue;
+        }
+        if !in_world[index] {
+            // A moving object's brush stands round the map's origin, not
+            // where it is: what is drawn there says nothing about it, and
+            // cut into columns it would fill the middle of the map.
+            brush.contents &= !CONTENTS_PLAYERCLIP;
+            report.moving += 1;
             continue;
         }
         let Some((min, max)) = axial_bounds(&brush.planes) else {
@@ -70,10 +105,7 @@ pub fn trim(
         }
         columns.push((index, first, targets.len() - first));
     }
-    let mut report = Trimmed {
-        brushes: columns.len(),
-        ..Trimmed::default()
-    };
+    report.brushes = columns.len();
     if targets.is_empty() {
         return report;
     }
@@ -473,7 +505,20 @@ fn mesh_triangles(mesh: &Mesh) -> Option<(Vec<[f32; 3]>, Vec<[u32; 3]>)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{column_boxes, cut_height, highest_inside, set_box, MAX_COLUMNS};
+    use super::{column_boxes, cut_height, highest_inside, set_box, world_brushes, MAX_COLUMNS};
+
+    #[test]
+    fn a_moving_objects_brush_is_not_the_worlds() {
+        let mut clip = asset_world::ClipCollision::default();
+        clip.brushes = vec![super::super::clip::box_brush([0.0; 3], [1.0; 3], 0); 3];
+        assert_eq!(world_brushes(&clip), [true; 3]);
+        clip.leafbrushes = vec![2, 0, 1];
+        let leaf = |first_brush| asset_world::ClipBspLeaf { first_brush, num_brushes: 1, first_coll_aabb_index: 0, coll_aabb_count: 0 };
+        // Two leaves the tree reaches, and one it does not.
+        clip.leaves = vec![leaf(0), leaf(1), leaf(2)];
+        clip.nodes = vec![asset_world::ClipBspNode { plane: [1.0, 0.0, 0.0, 0.0], children: [-1, -2] }];
+        assert_eq!(world_brushes(&clip), [true, false, true]);
+    }
 
     #[test]
     fn long_brush_is_cut_into_columns_that_cover_it() {
