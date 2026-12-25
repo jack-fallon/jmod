@@ -2,18 +2,11 @@
 @group(0) @binding(1) var linear_clamp: sampler;
 @group(0) @binding(2) var bloom: texture_2d<f32>;
 @group(0) @binding(3) var wide_bloom: texture_2d<f32>;
-@group(1) @binding(0) var<uniform> film: array<vec4<f32>, 14>;
+@group(1) @binding(0) var<uniform> film: array<vec4<f32>, 23>;
 
 #import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput
 
 const LUMA: vec3<f32> = vec3<f32>(0.212585, 0.715195, 0.072220);
-
-fn expose(encoded: vec3<f32>) -> vec3<f32> {
-    // Preserve the native gain in shadows. Limit the gain on bright surfaces
-    // before the shoulder so the resolve preserves texture detail.
-    let highlight = smoothstep(0.19, 0.48, dot(encoded, LUMA));
-    return encoded * mix(2.0, 1.55, highlight);
-}
 
 fn shoulder(value: vec3<f32>) -> vec3<f32> {
     let compressed = 1.0 - 0.25 * exp(-4.0 * max(value - 0.75, vec3<f32>(0.0)));
@@ -47,29 +40,36 @@ fn color_grade(encoded: vec3<f32>) -> vec3<f32> {
     return sqrt(clamp(mix(linear, saturated, blend), vec3<f32>(0.0), vec3<f32>(1.0)));
 }
 
-fn box_sample(uv: vec2<f32>) -> vec3<f32> {
+fn box_sample(uv: vec2<f32>) -> vec4<f32> {
     let offset = 1.0 / vec2<f32>(textureDimensions(scene));
-    let a = textureSample(scene, linear_clamp, uv - offset).rgb;
-    let b = textureSample(scene, linear_clamp, uv + vec2<f32>(offset.x, -offset.y)).rgb;
-    let c = textureSample(scene, linear_clamp, uv + vec2<f32>(-offset.x, offset.y)).rgb;
-    let d = textureSample(scene, linear_clamp, uv + offset).rgb;
+    let a = textureSample(scene, linear_clamp, uv - offset);
+    let b = textureSample(scene, linear_clamp, uv + vec2<f32>(offset.x, -offset.y));
+    let c = textureSample(scene, linear_clamp, uv + vec2<f32>(-offset.x, offset.y));
+    let d = textureSample(scene, linear_clamp, uv + offset);
     return (a + b + c + d) * 0.25;
 }
 
+// `hdr_bloom_downsample`: what each map's vision file lets bloom. Colour and
+// luma have thresholds of their own (`vc_RGBH.w`, `vc_YH.w`) and reach full
+// strength `vc_RGBL.w` and `vc_YL.w` above them. How the engine packs those
+// four is inferred from the shipped values; the arithmetic is the shader's.
 @fragment
 fn bloom_downsample(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    // Reconstruct the radiance used by the native bloom downsample, before
-    // the display gain and shoulder. Approximate the missing bloom remap.
-    let encoded = box_sample(in.uv);
+    let encoded = box_sample(in.uv).rgb;
     let radiance = 4.0 * encoded * encoded;
-    let luminance = dot(radiance, LUMA);
-    let weight = smoothstep(0.8, 1.8, luminance);
-    return vec4<f32>(radiance * weight, 1.0);
+    let luma = dot(radiance, LUMA);
+    let start = vec4<f32>(vec3<f32>(film[14].w), film[16].w);
+    let range = vec4<f32>(vec3<f32>(film[15].w), film[17].w);
+    let t = clamp((vec4<f32>(luma) - start) / max(range, vec4<f32>(0.0001)), vec4<f32>(0.0), vec4<f32>(1.0));
+    let bright = vec4<f32>(radiance, luma) * t * t * (3.0 - 2.0 * t);
+    let levels = clamp((bright - film[18]) / max(film[19] - film[18], vec4<f32>(0.0001)), vec4<f32>(0.0), vec4<f32>(1.0));
+    let curved = pow(levels, 1.0 / max(film[20], vec4<f32>(0.0001)));
+    return mix(film[21], film[22], curved);
 }
 
 @fragment
 fn bloom_reduce(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    return vec4<f32>(box_sample(in.uv), 1.0);
+    return box_sample(in.uv);
 }
 
 fn blur(uv: vec2<f32>, axis: vec2<f32>) -> vec4<f32> {
@@ -91,7 +91,7 @@ fn bloom_blur_y(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     return blur(in.uv, vec2<f32>(0.0, 1.0));
 }
 
-fn smooth_bloom(uv: vec2<f32>) -> vec3<f32> {
+fn smooth_bloom(uv: vec2<f32>) -> vec4<f32> {
     // The high-quality combine uses a cubic B-spline. Pair neighboring
     // weights so four bilinear samples evaluate the sixteen taps.
     let size = vec2<f32>(textureDimensions(bloom));
@@ -107,23 +107,26 @@ fn smooth_bloom(uv: vec2<f32>) -> vec3<f32> {
     let weight = w0 + w1;
     let a = (base - 0.5 + w1 / weight) / size;
     let b = (base + 1.5 + w3 / (w2 + w3)) / size;
-    let top = mix(textureSample(bloom, linear_clamp, vec2<f32>(b.x, a.y)).rgb,
-                  textureSample(bloom, linear_clamp, a).rgb, weight.x);
-    let bottom = mix(textureSample(bloom, linear_clamp, b).rgb,
-                     textureSample(bloom, linear_clamp, vec2<f32>(a.x, b.y)).rgb, weight.x);
+    let top = mix(textureSample(bloom, linear_clamp, vec2<f32>(b.x, a.y)),
+                  textureSample(bloom, linear_clamp, a), weight.x);
+    let bottom = mix(textureSample(bloom, linear_clamp, b),
+                     textureSample(bloom, linear_clamp, vec2<f32>(a.x, b.y)), weight.x);
     return mix(bottom, top, weight.y);
 }
 
 @fragment
 fn display(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    let value = expose(textureLoad(scene, vec2<i32>(position.xy), 0).rgb);
+    let value = 2.0 * textureLoad(scene, vec2<i32>(position.xy), 0).rgb;
     return vec4<f32>(color_grade(shoulder(value)), 1.0);
 }
 
+// `hdr_bloom_combine_hilo`, then `hdr_bloom_apply_hq`.
 @fragment
 fn display_with_bloom(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    let value = expose(textureLoad(scene, vec2<i32>(in.position.xy), 0).rgb);
-    let glow = 0.35 * smooth_bloom(in.uv)
-        + 0.32 * textureSample(wide_bloom, linear_clamp, in.uv).rgb;
-    return vec4<f32>(color_grade(shoulder(sqrt(value * value + glow))), 1.0);
+    let value = textureLoad(scene, vec2<i32>(in.position.xy), 0).rgb;
+    let near = smooth_bloom(in.uv);
+    let wide = textureSample(wide_bloom, linear_clamp, in.uv);
+    let glow = near.rgb * film[14].rgb + wide.rgb * film[15].rgb
+        + near.a * film[16].rgb + wide.a * film[17].rgb;
+    return vec4<f32>(color_grade(shoulder(sqrt(4.0 * value * value + glow))), 1.0);
 }

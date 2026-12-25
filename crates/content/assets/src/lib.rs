@@ -235,7 +235,7 @@ pub use asset_iw4::{
     snd_attenuate,
 };
 pub use asset_world::{
-    FilmVision, FilmVisionParseError, MaterialSortTrigger, SurfaceCastsSunShadow, T6FilmGrade, WorldCapture,
+    FilmVision, FilmVisionParseError, MaterialSortTrigger, SurfaceCastsSunShadow, T6Exposure, T6FilmGrade, T6_FILM_ROWS, WorldCapture,
     parse_film_vision_rawfile, world_capture_from_casters,
 };
 pub use attachment_hide::{bone_has_hidden_ancestor, effective_hide_tags, surface_visible};

@@ -76,6 +76,9 @@ const BAKED_LIGHTING: Semantic = Semantic {
 };
 const UNIT_BAKED_LIGHTING: f32 = 0.176_776_7;
 
+/// T6's +1 as its shaders sample it. They read 0.5 and up as negative.
+const T6_PLUS_ONE: f32 = 511.0 / 1023.0;
+
 fn vertex_input(attribute: &VertexAttribute, register: u32, vertex_type: u8) -> VertexInput {
     let location = attribute.location;
     let a = format!("attribute_{location}");
@@ -92,8 +95,10 @@ fn vertex_input(attribute: &VertexAttribute, register: u32, vertex_type: u8) -> 
             {
                 format!("vec4<f32>(unpack2x16float({packed}).yx, 0.0, 1.0)")
             } else {
+                // A straight +1 left at 0.5 lights flat ground as if it faced
+                // down.
                 format!(
-                    "vec4<f32>(select({unit} * 0.5 + vec3<f32>(1.0), {unit} * 0.5, {unit} >= vec3<f32>(0.0)), 0.0)"
+                    "vec4<f32>(select({unit} * 0.5 + vec3<f32>(1.0), min({unit} * 0.5, vec3<f32>({T6_PLUS_ONE:?})), {unit} >= vec3<f32>(0.0)), 0.0)"
                 )
             };
             ("vec4<u32>", expression)
@@ -334,4 +339,18 @@ pub fn build_dxbc_pass_abi(
         alpha_tests: Vec::new(),
     };
     Ok((program, lowering))
+}
+
+#[cfg(test)]
+mod t6_unit_tests {
+    /// What a T6 lit shader makes of a sampled axis.
+    fn shader_reads(v: f32) -> f32 {
+        if v >= 0.5 { v * 2.0 - 2.0 } else { v * 2.0 }
+    }
+
+    #[test]
+    fn straight_up_stays_up() {
+        assert!(shader_reads(0.5) < 0.0);
+        assert!(shader_reads(super::T6_PLUS_ONE) > 0.99);
+    }
 }

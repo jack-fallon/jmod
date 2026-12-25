@@ -57,7 +57,7 @@ fn prepare_pipeline(
             ),
         ),
     );
-    let grade_size = std::mem::size_of::<[[f32; 4]; 14]>() as u64;
+    let grade_size = std::mem::size_of::<[[f32; 4]; assets::T6_FILM_ROWS]>() as u64;
     let grade_layout = BindGroupLayoutDescriptor::new(
         "t6_film_grade",
         &BindGroupLayoutEntries::single(
@@ -78,7 +78,7 @@ fn prepare_pipeline(
     );
     let queue = |entry: &'static str, layout: &BindGroupLayoutDescriptor, display: bool| {
         let mut layouts = vec![layout.clone()];
-        if display {
+        if display || entry == "bloom_downsample" {
             layouts.push(grade_layout.clone());
         }
         cache.queue_render_pipeline(RenderPipelineDescriptor {
@@ -197,7 +197,7 @@ fn draw_display(
         return;
     };
     if *last_grade != postfx.t6_film_grade {
-        let rows = postfx.t6_film_grade.map_or([[0.0; 4]; 14], |grade| grade.0);
+        let rows = postfx.t6_film_grade.map_or([[0.0; 4]; assets::T6_FILM_ROWS], |grade| grade.0);
         queue.write_buffer(&pipeline.grade_buffer, 0, bytemuck::cast_slice(&rows));
         *last_grade = postfx.t6_film_grade;
     }
@@ -240,7 +240,7 @@ fn draw_display(
             downsample,
             &source,
             &targets.views[0][0],
-            None,
+            Some(&pipeline.grade_binding),
         );
         fullscreen_pass(
             encoder,

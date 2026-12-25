@@ -248,7 +248,7 @@ pub struct WorldScene {
     pub t5_sun_parse_exposure: Option<f32>,
 
     pub t5_sky_dynamic_intensity: Option<[f32; 4]>,
-    pub t6_exposure: Option<f32>,
+    pub t6_exposure: Option<assets::T6Exposure>,
     /// T6 outdoor ambient SH rows (gridLightingSH), from the light grid.
     pub t6_grid_sh: Option<[[f32; 4]; 3]>,
     pub t6_probe_sh: std::sync::Arc<[Option<[[f32; 4]; 3]>]>,

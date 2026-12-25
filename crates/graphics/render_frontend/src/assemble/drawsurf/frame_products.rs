@@ -261,6 +261,8 @@ pub struct MaterialGeneration {
 pub struct MaterialFrameInputs {
     pub code_sources: RuntimeCodeSources,
     pub t6_smodel_sun_visibility: std::sync::Arc<[u8]>,
+    /// The exposure last drawn on a T6 map, in stops, and when.
+    pub t6_exposure: Option<(f32, f32)>,
     pub t6_probe_sh: Arc<[Option<[[f32; 4]; 3]>]>,
 
     pub view_origin: Vec3,

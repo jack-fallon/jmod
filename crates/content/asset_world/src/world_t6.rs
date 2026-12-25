@@ -271,7 +271,7 @@ pub fn build_world_draw(
         t5_sky_dynamic_intensity: Some(core::array::from_fn(|i| {
             f32::from_bits(Reader::word(&asset.header, 356 + 4 * i).unwrap_or(0))
         })),
-        t6_exposure: Some(f32::from_bits(Reader::word(&asset.header, 184)?)),
+        t6_exposure: Some(exposure(load, &asset.header)?),
         t6_smodel_sun_visibility: static_model_sun_visibility(load, asset)?,
         t5_sun_light: None,
         t5_tree_scatter_intensity: None,
@@ -753,6 +753,94 @@ fn sun_diffuse(world: &[u8]) -> Result<[f32; 4], String> {
     };
     let light = f(148)?;
     Ok([f(136)? * light, f(140)? * light, f(144)? * light, 0.0])
+}
+
+/// First plane and number of planes: a flag byte, the last plane's offset, then
+/// the first plane.
+fn volume_planes(packed: u32) -> (u32, u32) {
+    (packed >> 16, ((packed >> 8) & 0xff) + 1)
+}
+
+#[cfg(test)]
+#[test]
+fn volumes_share_the_plane_list_end_to_end() {
+    // mp_raid's third and second rooms.
+    assert_eq!(volume_planes(0x006d_0600), (0x6d, 7));
+    assert_eq!(volume_planes(0x0074_0500), (0x6d + 7, 6));
+}
+
+#[doc(hidden)]
+pub fn exposure(load: &ZoneLoad, header: &[u8]) -> Result<crate::T6Exposure, String> {
+    let r = Reader(load);
+    let count = Reader::word(header, 292)?;
+    let mut volumes = Vec::new();
+    if count != 0 && Reader::word(header, 300)? != 0 {
+        let (rows, planes) = (Reader::ptr(header, 296)?, Reader::ptr(header, 304)?);
+        for i in 0..count {
+            let row = rows.at(i * 24);
+            let (first, sides) = volume_planes(Reader::word(r.bytes(row, 4)?, 0)?);
+            let stops = r.f32(row.at(4))?;
+            if !stops.is_finite() {
+                continue;
+            }
+            let planes = (first..first + sides)
+                .map(|plane| {
+                    let at = planes.at(plane * 16);
+                    let [x, y, z] = r.xyz(at)?;
+                    Ok([x, y, z, r.f32(at.at(12))?])
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            volumes.push(crate::T6ExposureVolume { stops, planes });
+        }
+    }
+    Ok(crate::T6Exposure {
+        stops: f32::from_bits(Reader::word(header, 184)?),
+        volumes: volumes.into(),
+    })
+}
+
+/// `sunParse.initWorldFog`: distances, heights, the sun's side of it, and HDR
+/// colours in the same linear light as the map's sun.
+pub fn world_fog(header: &[u8]) -> Option<crate::ExpFog> {
+    let f = |at: usize| Reader::word(header, at).ok().map(f32::from_bits).filter(|v| v.is_finite());
+    let rgb = |at: usize| Some([f(at)?, f(at + 4)?, f(at + 8)?]);
+    let (color, sun) = (rgb(224)?, rgb(240)?);
+    let halfway_dist = f(196)?;
+    let scale = color.into_iter().chain(sun).fold(0.0, f32::max);
+    if halfway_dist <= 0.0 || scale <= 0.0 || color.iter().chain(&sun).any(|c| *c < 0.0) {
+        return None;
+    }
+    // The fog constants square these again (`apply_t6_volumetric_color`).
+    let encode = |c: [f32; 3]| c.map(|c| (c / scale).sqrt());
+    let (pitch, yaw) = (f(208)?.to_radians(), f(212)?.to_radians());
+    Some(crate::ExpFog {
+        start_dist: f(192)?,
+        halfway_dist,
+        color_rgb: encode(color),
+        max_opacity: f(236)?.clamp(0.0, 1.0),
+        transition_time: 0.0,
+        sun: Some(crate::SunFog {
+            color_rgb: encode(sun),
+            sun_dir: [pitch.cos() * yaw.cos(), pitch.cos() * yaw.sin(), -pitch.sin()],
+            begin_angle_deg: f(216)?,
+            end_angle_deg: f(220)?,
+            scale: 1.0,
+        }),
+        volumetric: Some(crate::VolFog {
+            halfway_height: f(204)?,
+            base_height: f(200)?,
+            color_scale: scale,
+            distance_fog: false,
+        }),
+    })
+}
+
+/// For the raw-data probe test.
+#[doc(hidden)]
+pub fn probe_lights(load: &ZoneLoad, header: &[u8]) -> Vec<crate::WorldPrimaryLight> {
+    Reader::word(header, 260)
+        .and_then(|suns| primary_lights(load, header, suns))
+        .unwrap_or_default()
 }
 
 fn primary_lights(

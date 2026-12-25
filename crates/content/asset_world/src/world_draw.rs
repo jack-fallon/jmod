@@ -404,8 +404,8 @@ pub struct WorldDraw {
     pub t5_sun_parse_exposure: Option<f32>,
 
     pub t5_sky_dynamic_intensity: Option<[f32; 4]>,
-    /// T6 GfxWorld exposure in stops (the map's hdrControl0 source).
-    pub t6_exposure: Option<f32>,
+    /// The map's hdrControl0 source.
+    pub t6_exposure: Option<T6Exposure>,
     pub t6_smodel_sun_visibility: Vec<u8>,
 
     pub t5_sun_light: Option<WorldSunLight>,
@@ -2058,4 +2058,58 @@ fn extract_dpvs(s: &ZoneStream<'_>, g: GfxWorldGeometry) -> Result<DpvsWorldData
     }
 
     out.checked()
+}
+
+/// How bright a T6 map is drawn, in stops down: the map's own value, and
+/// convex boxes (mostly rooms) with another.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct T6Exposure {
+    pub stops: f32,
+    pub volumes: std::sync::Arc<[T6ExposureVolume]>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct T6ExposureVolume {
+    pub stops: f32,
+    /// A point is inside when `dot(plane.xyz, point) + plane.w <= 0` for all.
+    pub planes: Vec<[f32; 4]>,
+}
+
+impl T6Exposure {
+    pub fn stops_at(&self, point: [f32; 3]) -> f32 {
+        let inside = |plane: &[f32; 4]| {
+            plane[0] * point[0] + plane[1] * point[1] + plane[2] * point[2] + plane[3] <= 0.0
+        };
+        self.volumes
+            .iter()
+            .find(|volume| volume.planes.iter().all(inside))
+            .map_or(self.stops, |volume| volume.stops)
+    }
+}
+
+#[cfg(test)]
+mod t6_exposure_tests {
+    use super::*;
+
+    #[test]
+    fn a_room_has_its_own_exposure() {
+        // mp_raid's first box.
+        let exposure = T6Exposure {
+            stops: 3.0,
+            volumes: [T6ExposureVolume {
+                stops: 2.5,
+                planes: vec![
+                    [-1.0, 0.0, 0.0, 4088.0],
+                    [1.0, 0.0, 0.0, -4648.0],
+                    [0.0, -1.0, 0.0, 2424.0],
+                    [0.0, 1.0, 0.0, -3640.0],
+                    [0.0, 0.0, -1.0, 16.0],
+                    [0.0, 0.0, 1.0, -240.0],
+                ],
+            }]
+            .into(),
+        };
+        assert_eq!(exposure.stops_at([4200.0, 3000.0, 100.0]), 2.5);
+        assert_eq!(exposure.stops_at([4000.0, 3000.0, 100.0]), 3.0);
+    }
 }

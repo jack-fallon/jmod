@@ -46,14 +46,18 @@ pub enum FilmVisionParseError {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct T6FilmGrade(pub [[f32; 4]; 14]);
+pub struct T6FilmGrade(pub [[f32; 4]; T6_FILM_ROWS]);
+
+/// Fourteen rows of colour grade, then nine of bloom.
+pub const T6_FILM_ROWS: usize = 23;
 
 pub fn parse_t6_film_grade(text: &str) -> Option<T6FilmGrade> {
-    let mut rows = [None; 14];
+    let mut rows = [None; T6_FILM_ROWS];
     let mut enabled = false;
     let keys = [
         "vc_RS", "vc_RE", "vc_SMR", "vc_SMG", "vc_SMB", "vc_MMR", "vc_MMG", "vc_MMB", "vc_HMR",
-        "vc_HMG", "vc_HMB", "vc_FGM", "vc_FSM", "vc_FBM",
+        "vc_HMG", "vc_HMB", "vc_FGM", "vc_FSM", "vc_FBM", "vc_RGBH", "vc_RGBL", "vc_YH",
+        "vc_YL", "vc_LIB", "vc_LIW", "vc_LIG", "vc_LOB", "vc_LOW",
     ];
     for line in text.lines().map(str::trim) {
         let Some((key, value)) = line.split_once(char::is_whitespace) else {
@@ -81,7 +85,7 @@ pub fn parse_t6_film_grade(text: &str) -> Option<T6FilmGrade> {
     if !enabled {
         return None;
     }
-    let mut grade = [[0.0; 4]; 14];
+    let mut grade = [[0.0; 4]; T6_FILM_ROWS];
     for (destination, source) in grade.iter_mut().zip(rows) {
         *destination = source?;
     }

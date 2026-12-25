@@ -2604,7 +2604,8 @@ impl ZoneLane for T6Lane {
             };
             let reflection_probe_images =
                 super::helpers::decode_reflection_probes(&mut report, &draw, &materials);
-            let exp_fog = load
+            // The map's own fog; its art script mostly repeats a template's.
+            let exp_fog = asset_world::world_t6::world_fog(&world_asset.header).or_else(|| load
                 .assets
                 .iter()
                 .filter(|a| a.ty == fastfile_t6::AssetType::Script)
@@ -2622,7 +2623,7 @@ impl ZoneLane for T6Lane {
                         )
                         .ok()?;
                     asset_world::t6_createart_fog(data)
-                });
+                }));
             report.push(format!(
                 "T6 createart fog: {}",
                 if exp_fog.is_some() { "ready" } else { "none" }
@@ -2983,4 +2984,169 @@ fn loaded_ui_image(image: &fastfile_t6::LoadedAsset) -> Result<(u32, u32, Vec<u8
         other => return Err(format!("unsupported format {other}")),
     };
     asset_material::decode_zone_image_rgba(width, height, format, &source.payload)
+}
+
+#[cfg(test)]
+mod shader_dump {
+    use super::*;
+
+    /// `JMOD_T6_SHADERS=<folder> JMOD_T6_ZONES=<a.ff,b.ff>`: every pass of the
+    /// zones' technique sets as WGSL, with the names its registers have.
+    /// `JMOD_T6_SETS=<a,b>` keeps the sets whose name holds one of these.
+    #[test]
+    #[ignore = "reads the BO2 zones"]
+    fn t6_shader_dump() {
+        let out = std::path::PathBuf::from(std::env::var("JMOD_T6_SHADERS").unwrap());
+        let wanted = std::env::var("JMOD_T6_SETS").unwrap_or_default();
+        std::fs::create_dir_all(&out).unwrap();
+        for zone in std::env::var("JMOD_T6_ZONES").unwrap().split(',') {
+            let image = asset_transport::open_t6_zone(zone).unwrap();
+            let (load, walked) =
+                fastfile_t6::load_zone(schema().unwrap(), &image.bytes, |_, _| true);
+            println!("{zone}: {} assets, {walked:?}", load.assets.len());
+            for asset in &load.assets {
+                if asset.ty != fastfile_t6::AssetType::TechniqueSet {
+                    continue;
+                }
+                let Some(set) = read_technique_set(&load, &asset.header) else { continue };
+                if !wanted.split(',').any(|part| set.name.contains(part)) {
+                    continue;
+                }
+                println!("set {}", set.name);
+                for pass in set.techniques.iter().flatten().flat_map(|t| &t.passes) {
+                    let path = out.join(format!("{}.wgsl", pass.pixel_name.replace('/', "_")));
+                    let (Ok(vertex), Ok(pixel)) = (
+                        dxbc_sm5::wgsl::Shader::parse(&pass.vertex),
+                        dxbc_sm5::wgsl::Shader::parse(&pass.pixel),
+                    ) else {
+                        println!("  {}: does not parse", pass.pixel_name);
+                        continue;
+                    };
+                    let rows = |shader: &dxbc_sm5::wgsl::Shader| {
+                        shader.constant_rows().unwrap().into_iter().collect::<Vec<_>>()
+                    };
+                    let abi = dxbc_sm5::wgsl::PassAbi {
+                        vertex_inputs: vertex
+                            .input
+                            .elements
+                            .iter()
+                            .enumerate()
+                            .map(|(i, e)| dxbc_sm5::wgsl::VertexInput {
+                                register: e.register,
+                                location: i as u32,
+                                attribute_type: "vec4<f32>".into(),
+                                expression: format!("attribute_{i}"),
+                            })
+                            .collect(),
+                        vertex_constants: rows(&vertex),
+                        pixel_constants: rows(&pixel),
+                        textures: pixel.texture_slots().unwrap().into_iter().collect(),
+                        sample_adapters: Vec::new(),
+                        alpha_tests: Vec::new(),
+                    };
+                    let mut text = format!(
+                        "// set {} pixel {} vertex {}\n",
+                        set.name, pass.pixel_name, pass.vertex_name
+                    );
+                    for (i, row) in abi.pixel_constants.iter().enumerate() {
+                        let name = pixel
+                            .reflection
+                            .constant_buffers
+                            .get(row.buffer as usize)
+                            .and_then(|b| {
+                                b.variables.iter().find(|v| {
+                                    (v.start_offset..v.start_offset + v.size.max(1))
+                                        .contains(&(row.row * 16))
+                                })
+                            })
+                            .map_or("?", |v| v.name.as_str());
+                        text += &format!("// ps row {i}: cb{}[{}] {name}\n", row.buffer, row.row);
+                    }
+                    for b in &pixel.reflection.bindings {
+                        text += &format!("// {:?} {} = {}\n", b.kind, b.bind_point, b.name);
+                    }
+                    for a in &pass.arguments {
+                        text += &format!(
+                            "// arg kind {} at {} size {} buffer {} def {:#x} {:?}\n",
+                            a.kind, a.offset, a.size, a.buffer, a.def,
+                            a.literal.map(|l| l.map(f32::from_bits))
+                        );
+                    }
+                    text += &match dxbc_sm5::wgsl::lower_pass(&abi, &vertex, &pixel) {
+                        Ok(source) => source,
+                        Err(error) => format!("// not lowered: {error}\n"),
+                    };
+                    std::fs::write(path, text).unwrap();
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod raw_dump {
+    use super::*;
+
+    /// `JMOD_T6_ZONES=<a.ff,b.ff> JMOD_T6_RAW=<text>`: the raw files whose name
+    /// holds the text, printed, and each map's exposure, fog and lights.
+    /// `JMOD_T6_AT="x,y x,y"` lists the world surfaces above and below a point.
+    #[test]
+    #[ignore = "reads the BO2 zones"]
+    fn t6_raw_dump() {
+        let wanted = std::env::var("JMOD_T6_RAW").unwrap();
+        for zone in std::env::var("JMOD_T6_ZONES").unwrap().split(',') {
+            let image = asset_transport::open_t6_zone(zone).unwrap();
+            let (load, _) = fastfile_t6::load_zone(schema().unwrap(), &image.bytes, |_, _| true);
+            for asset in &load.assets {
+                if asset.ty == fastfile_t6::AssetType::GfxWorld {
+                    println!("{zone}");
+                    println!("  {:?}", asset_world::world_t6::exposure(&load, &asset.header));
+                    println!("  {:?}", asset_world::world_t6::world_fog(&asset.header));
+                    for light in asset_world::world_t6::probe_lights(&load, &asset.header) {
+                        println!("  light sun={} type={} color={:?} dir={:?}", light.is_sun, light.light_type, light.color, light.direction);
+                    }
+                    for at in std::env::var("JMOD_T6_AT").unwrap_or_default().split_whitespace() {
+                        let at: Vec<f32> = at.split(',').map(|x| x.parse().unwrap()).collect();
+                        surfaces_at(&load, asset, [at[0], at[1]]);
+                    }
+                }
+                if asset.ty != fastfile_t6::AssetType::RawFile
+                    && asset.ty != fastfile_t6::AssetType::Script
+                {
+                    continue;
+                }
+                let Some(name) = header_str(&load, &asset.header, 0) else { continue };
+                if !name.contains(&wanted) {
+                    continue;
+                }
+                let bytes = decode_ptr(header_u32(&asset.header, 8).unwrap()).and_then(|at| {
+                    load.blocks.bytes(at, header_u32(&asset.header, 4)? as usize).ok()
+                });
+                println!("== {name}\n{}", String::from_utf8_lossy(bytes.unwrap_or_default()));
+            }
+        }
+    }
+
+    fn surfaces_at(load: &fastfile_t6::ZoneLoad, world: &fastfile_t6::LoadedAsset, at: [f32; 2]) {
+        let view = fastfile_t6::world::WorldView::new(load, world).unwrap();
+        for surface in view.surfaces() {
+            for tri in surface.local_indices().unwrap().as_chunks::<6>().0 {
+                let v = [0, 2, 4].map(|i| surface.vertex(u16::from_le_bytes([tri[i], tri[i + 1]])).unwrap());
+                let p = v.map(|v| v.position());
+                let side = |a: [f32; 3], b: [f32; 3]| {
+                    (b[0] - a[0]) * (at[1] - a[1]) - (b[1] - a[1]) * (at[0] - a[0])
+                };
+                let s = [side(p[0], p[1]), side(p[1], p[2]), side(p[2], p[0])];
+                if s.iter().all(|x| *x > 0.0) || s.iter().all(|x| *x < 0.0) {
+                    println!(
+                        "  at {at:?} z {:.0} #{} light {} flags {:#x} normal {:02x?} {:?}",
+                        p[0][2], surface.ordinal(), surface.primary_light_index(), surface.flags(),
+                        &v[0].bytes[24..28],
+                        surface.material().and_then(|m| header_str(load, &m.header, 0))
+                    );
+                    break;
+                }
+            }
+        }
+    }
 }

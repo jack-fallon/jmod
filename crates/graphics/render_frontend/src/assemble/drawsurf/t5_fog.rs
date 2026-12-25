@@ -99,10 +99,9 @@ pub(super) fn produce(sources: &mut RuntimeCodeSources, fog: &ExpFog, eye_z: f32
 pub(super) fn apply_t6_volumetric_color(
     sources: &mut RuntimeCodeSources,
     fog: &ExpFog,
-    atmosphere_gain: f32,
 ) {
     let Some(volume) = fog.volumetric else { return };
-    let gain = volume.color_scale * atmosphere_gain;
+    let gain = volume.color_scale;
     let row = |[r, g, b]: [f32; 3]| {
         [r * r * gain, g * g * gain, b * b * gain, fog.max_opacity].map(f32::to_bits)
     };

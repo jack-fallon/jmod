@@ -709,21 +709,26 @@ fn produce_t6_frame_consts(
     });
     sources.set_constant_rows(
         assets::CODE_T6_HDR_CONTROL_0,
-        &[float4_bits([scale.recip(), 0.0, scale, scale])],
+        // A BO2 map's shaders store sqrt(light * x) and its final pass reads
+        // back 4 * stored^2 (`hdr_bloom_apply`), so x is a quarter of the
+        // map's exposure.
+        &[float4_bits([
+            scale.recip() * if exposure_stops.is_some() { 0.25 } else { 1.0 },
+            0.0,
+            scale,
+            scale,
+        ])],
     );
     sources.set_constant_rows(
         assets::CODE_T6_HDR_CONTROL_1,
         &[float4_bits([1.0, 0.0, 0.0, 0.0])],
     );
-    // Keep the distant atmosphere below the display shoulder while the
-    // scene is presented without the complete native HDR resolve.
-    let atmosphere_gain = if exposure_stops.is_some() { 0.60 } else { 1.0 };
     sources.set_constant_rows(
         assets::CODE_T6_SKY_COLOR_MULTIPLIER,
-        &[float4_bits([atmosphere_gain; 4])],
+        &[float4_bits([1.0; 4])],
     );
     if exposure_stops.is_some() && let Some(fog) = fog {
-        super::t5_fog::apply_t6_volumetric_color(sources, fog, atmosphere_gain);
+        super::t5_fog::apply_t6_volumetric_color(sources, fog);
     }
     // Off a T6 map (BO2 guns on an MW2 map) keep the earlier stand-ins:
     // a flat 0.25 grid SH over a flat white reflection SH.
@@ -1125,9 +1130,18 @@ pub(crate) fn update_command_context_code_sources(
         .map(|e| e.exposure)
         .unwrap_or(T5_HDRCONTROL_HOST_EXPOSURE);
     produce_leftover_t5_hdrcontrol(&mut mat_frame.code_sources, hdr_exposure);
+    // Walking into a room eases over to its exposure.
+    let t6_exposure = scene.as_ref().and_then(|s| s.t6_exposure.as_ref()).map(|exposure| {
+        let target = exposure.stops_at(eye.to_array());
+        let (now, at) = mat_frame.t6_exposure.unwrap_or((target, float_time));
+        let elapsed = float_time - at;
+        let step = if (0.0..1.0).contains(&elapsed) { elapsed } else { f32::INFINITY };
+        now + (target - now).clamp(-step, step)
+    });
+    mat_frame.t6_exposure = t6_exposure.map(|stops| (stops, float_time));
     produce_t6_frame_consts(
         &mut mat_frame.code_sources,
-        scene.as_ref().and_then(|s| s.t6_exposure),
+        t6_exposure,
         t5_exposure.as_deref().map(|e| e.exposure),
         scene.as_ref().and_then(|s| s.t6_grid_sh),
         sampled_fog.as_ref(),

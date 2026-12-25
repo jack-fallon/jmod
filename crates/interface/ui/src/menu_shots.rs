@@ -134,7 +134,7 @@ pub(crate) fn run_menu_shots(
     if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "maps") {
         machine.step = 400;
     }
-    const MAP_SHOTS: [(&str, usize, usize); 16] = [
+    const MAP_SHOTS: [(&str, usize, usize); 18] = [
         ("5-campaign-1", 7, 0),
         ("5-campaign-2", 7, 1),
         ("5-campaign-3", 7, 2),
@@ -151,6 +151,8 @@ pub(crate) fn run_menu_shots(
         ("5-spec-ops-4", 9, 3),
         ("5-nx1-campaign", 11, 0),
         ("5-waw", 3, 0),
+        ("5-bo2-1", 6, 0),
+        ("5-bo2-2", 6, 1),
     ];
     // `JMOD_MENU_SHOT_TOUR=ssx`: the main menu, then SSX's maps.
     if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "ssx") {
@@ -173,7 +175,7 @@ pub(crate) fn run_menu_shots(
             machine.capture_pending = true;
         }
         504 => machine.step = 48,
-        step @ 400..=431 => {
+        step @ 400..=435 => {
             let (name, tab, page) = MAP_SHOTS[(step - 400) / 2];
             if step % 2 == 1 && assets::level_stills::stills_pending() {
                 machine.wait = MENU_SHOT_SETTLE;
@@ -197,17 +199,17 @@ pub(crate) fn run_menu_shots(
                 machine.capture_pending = true;
             }
         }
-        432 => {
+        436 => {
             stack.names = vec!["main".into(), "sandbox_maps".into()];
             machine.wait = MENU_SHOT_SETTLE;
-            machine.step = 433;
+            machine.step = 437;
         }
-        433 => {
+        437 => {
             capture_menu(&mut commands, dir, "57-sandbox-groups");
             machine.wait = MENU_SHOT_WRITE;
             machine.capture_pending = true;
         }
-        434 => machine.step = 48,
+        438 => machine.step = 48,
         300 => {
             setup.selected_mode = sim::HostGameModeSelection::from_token("gun").unwrap_or(setup.selected_mode);
             setup.selected_map = Some("iw4:mp_rust".into());
