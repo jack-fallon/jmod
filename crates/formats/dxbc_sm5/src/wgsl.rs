@@ -25,6 +25,12 @@ use crate::{Container, decode_instruction};
 
 pub const VERTEX_ENTRY: &str = "sm3_vertex_main";
 pub const FRAGMENT_ENTRY: &str = "sm3_fragment_main";
+/// The entry for drawing into a shadow map kept in a colour target. BO2 reads
+/// its shadow maps from the depth buffer, so its caster programs return plain
+/// white or the cutout's colour; this entry runs them for their discards and
+/// returns the depth, pushed back twice its slope across a texel like the
+/// other games' casters, plus a hair for flat surfaces.
+pub const FRAGMENT_SHADOW_DEPTH_ENTRY: &str = "dx_fragment_shadow_depth";
 /// The shared pixel-program function the alpha-test fragment entries call.
 pub const FRAGMENT_BODY: &str = "dx_fragment_body";
 pub const TEXTURE_TABLE_GROUP: u32 = 1;
@@ -1106,5 +1112,14 @@ pub fn lower_pass(abi: &PassAbi, vertex: &Shader, pixel: &Shader) -> Result<Stri
         )
         .unwrap();
     }
+    writeln!(
+        out,
+        "\n@fragment\nfn {FRAGMENT_SHADOW_DEPTH_ENTRY}(varyings: DxVaryings) -> @location(0) vec4<f32> {{\n    \
+         let depth = varyings.position.z;\n    \
+         let slope = max(abs(dpdx(depth)), abs(dpdy(depth)));\n    \
+         let dx_colour = {FRAGMENT_BODY}(varyings);\n    \
+         return vec4<f32>(min(depth + 2.0 * slope + 1.0e-6, 1.0), 0.0, 0.0, 1.0);\n}}"
+    )
+    .unwrap();
     Ok(out)
 }

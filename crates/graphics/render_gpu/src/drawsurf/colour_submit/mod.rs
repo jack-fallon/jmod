@@ -543,12 +543,20 @@ impl ExactColourTargetViews {
     }
 }
 
+/// `dxbc_sm5::wgsl::FRAGMENT_SHADOW_DEPTH_ENTRY`.
+const SHADOW_DEPTH_ENTRY: &str = "dx_fragment_shadow_depth";
+
 fn exact_fragment_entry(
     target: TextureFormat,
     forward_z: bool,
+    module: &str,
     alpha_test: Option<d3d9_state::AlphaTest>,
 ) -> String {
     if forward_z && target == TextureFormat::R32Float {
+        // Only BO2's modules have this entry.
+        if module.contains(SHADOW_DEPTH_ENTRY) {
+            return SHADOW_DEPTH_ENTRY.to_owned();
+        }
         PASS_FRAGMENT_ENTRY.to_owned()
     } else {
         alpha_test_fragment_entry(alpha_test)
@@ -583,7 +591,12 @@ fn exact_pipeline_plan(
             "iw4_exact_colour/{:016x}/{}",
             key.port.vertex_program_hash, key.port.vertex_type
         ),
-        fragment_entry: exact_fragment_entry(key.target, key.forward_z, key.state0.alpha_test),
+        fragment_entry: exact_fragment_entry(
+            key.target,
+            key.forward_z,
+            &port.port.module().source,
+            key.state0.alpha_test,
+        ),
         vertex_buffers: if cached_lighting && !port.cached_vertex_buffers.is_empty() {
             port.cached_vertex_buffers.clone()
         } else {
@@ -3992,6 +4005,8 @@ impl ResidentShadowStaticDraws {
 struct SunCodeSite {
     index: u16,
     byte_off: usize,
+    /// A register may take only some rows of its matrix, starting here.
+    first_row: usize,
     rows: usize,
 }
 
@@ -4014,6 +4029,7 @@ struct ResidentSunCommands {
     placements: Vec<Mat4>,
     placement_index: HashMap<[u32; 16], u32>,
     placement_wvp: Vec<[[u32; 4]; 4]>,
+    placement_world: Vec<[[u32; 4]; 4]>,
     bytes: Vec<u8>,
 
     dirty: Vec<ArenaDirty>,
@@ -4126,7 +4142,20 @@ impl ResidentSunCommands {
         }
     }
 
-    fn patch_sun_registers(&mut self, partition: &SunShadowPartition) {
+    /// Every register that depends on the cascade or the eye. BO2's casters
+    /// multiply an eye-relative world matrix by the view projection instead of
+    /// reading the combined one; left alone they would be drawn through the
+    /// player's camera and their shadows would turn with the view.
+    fn patch_sun_registers(&mut self, partition: &SunShadowPartition, view_origin: Vec3) {
+        let view_projection = super::code_transpose_matrix_row4(
+            partition.clip_from_world * Mat4::from_translation(view_origin),
+        );
+        let eye_from_world = Mat4::from_translation(-view_origin);
+        let mut world = std::mem::take(&mut self.placement_world);
+        world.clear();
+        world.extend(self.placements.iter().map(|world_from_local| {
+            super::code_transpose_matrix_row4(eye_from_world * *world_from_local)
+        }));
         let projection = super::code_transpose_matrix_row4(partition.projection);
         let polygon_offset = [partition.polygon_offset.map(f32::to_bits)];
         let mut wvp = std::mem::take(&mut self.placement_wvp);
@@ -4135,18 +4164,23 @@ impl ResidentSunCommands {
             super::code_transpose_matrix_row4(partition.clip_from_world * *world_from_local)
         }));
         for slot in &self.slots {
-            let Some(placement_wvp) = wvp.get(slot.placement as usize) else {
+            let (Some(placement_wvp), Some(placement_world)) = (
+                wvp.get(slot.placement as usize),
+                world.get(slot.placement as usize),
+            ) else {
                 continue;
             };
             for site in &slot.sites {
                 let rows: &[[u32; 4]] = match site.index {
                     super::CODE_TRANSPOSE_WORLD_VIEW_PROJECTION0 => &placement_wvp[..],
                     render_backend::overlay::CODE_TRANSPOSE_PROJECTION => &projection,
+                    render_backend::overlay::CODE_TRANSPOSE_VIEW_PROJECTION => &view_projection,
+                    render_backend::overlay::CODE_TRANSPOSE_WORLD0 => &placement_world[..],
                     super::CODE_SHADOWMAP_POLYGON_OFFSET => &polygon_offset,
                     _ => continue,
                 };
                 let end = site.byte_off + site.rows * 16;
-                let bytes = bytemuck::cast_slice(&rows[..site.rows]);
+                let bytes = bytemuck::cast_slice(&rows[site.first_row..site.first_row + site.rows]);
                 if self.bytes[site.byte_off..end] != *bytes {
                     self.bytes[site.byte_off..end].copy_from_slice(bytes);
                     self.dirty.push(ArenaDirty::Identity {
@@ -4157,6 +4191,7 @@ impl ResidentSunCommands {
             }
         }
         self.placement_wvp = wvp;
+        self.placement_world = world;
     }
 }
 
@@ -4168,12 +4203,19 @@ fn sun_code_sites(
 ) -> Option<Vec<SunCodeSite>> {
     let mut sites = Vec::new();
     for lane in &code.lanes {
-        let rows = match lane.index {
+        let source_rows = match lane.index {
             super::CODE_TRANSPOSE_WORLD_VIEW_PROJECTION0
-            | render_backend::overlay::CODE_TRANSPOSE_PROJECTION => 4usize,
+            | render_backend::overlay::CODE_TRANSPOSE_PROJECTION
+            | render_backend::overlay::CODE_TRANSPOSE_VIEW_PROJECTION
+            | render_backend::overlay::CODE_TRANSPOSE_WORLD0 => 4usize,
             super::CODE_SHADOWMAP_POLYGON_OFFSET => 1usize,
             _ => continue,
         };
+        let first_row = usize::from(lane.first_row);
+        let rows = usize::from(lane.row_count);
+        if first_row + rows > source_rows {
+            return None;
+        }
         let (bank_len, base) = match lane.stage {
             RuntimeShaderStage::Vertex => (constants.vertex.len(), vertex_off),
             RuntimeShaderStage::Pixel => (constants.pixel.len(), pixel_off),
@@ -4185,6 +4227,7 @@ fn sun_code_sites(
         sites.push(SunCodeSite {
             index: lane.index,
             byte_off: base + first * 16,
+            first_row,
             rows,
         });
     }
@@ -4262,21 +4305,29 @@ fn spot_overlay_lane(
         stage: template.stage,
         destination: template.destination,
         index: template.index,
-        first_row: 0,
-        row_count: u8::try_from(rows.len()).unwrap_or(u8::MAX),
+        first_row: template.first_row,
+        row_count: template.row_count,
         rows: Arc::from(rows.into_boxed_slice()),
     }
 }
 
+/// See `ResidentSunCommands::patch_sun_registers` for why the split
+/// world and view projection matrices are needed beside the combined one.
 fn shadowmap_spot_overlay(
     template: &PackedCodeConstants,
     parms: &lighting_iw4::SpotShadowViewParms,
     world_from_local: Mat4,
+    view_origin: Vec3,
 ) -> PackedCodeConstants {
     let clip_from_world = Mat4::from_cols_array(&parms.view_projection)
         * Mat4::from_translation(-Vec3::from_array(parms.origin));
     let wvp = super::code_transpose_matrix_rows(clip_from_world * world_from_local);
     let projection = super::code_transpose_matrix_rows(Mat4::from_cols_array(&parms.projection));
+    let view_projection =
+        super::code_transpose_matrix_rows(clip_from_world * Mat4::from_translation(view_origin));
+    let world = super::code_transpose_matrix_rows(
+        Mat4::from_translation(-view_origin) * world_from_local,
+    );
     let lanes = template
         .lanes
         .iter()
@@ -4286,6 +4337,12 @@ fn shadowmap_spot_overlay(
             }
             render_backend::overlay::CODE_TRANSPOSE_PROJECTION => {
                 Some(spot_overlay_lane(lane, projection.clone()))
+            }
+            render_backend::overlay::CODE_TRANSPOSE_VIEW_PROJECTION => {
+                Some(spot_overlay_lane(lane, view_projection.clone()))
+            }
+            render_backend::overlay::CODE_TRANSPOSE_WORLD0 => {
+                Some(spot_overlay_lane(lane, world.clone()))
             }
             _ => None,
         })
@@ -5017,7 +5074,12 @@ fn prepare_shadowmap_spot(
         let start = all_prepared.len();
         for flush in &flushes {
             for (draw, code) in flush.draws.iter().zip(&flush.pass_code) {
-                let overlay = shadowmap_spot_overlay(code, view_parms, flush.world_from_local);
+                let overlay = shadowmap_spot_overlay(
+                    code,
+                    view_parms,
+                    flush.world_from_local,
+                    extracted.frame.exec_frame.view_origin,
+                );
                 match overlay_shadow_draw_constants_with(
                     draw,
                     &overlay,
@@ -5636,7 +5698,7 @@ fn prepare_shadowmap_sun(
             *miss_rows.entry("MissingSunShadowFrame".into()).or_default() += 1;
             continue;
         };
-        plan.patch_sun_registers(&frame.partitions[pi]);
+        plan.patch_sun_registers(&frame.partitions[pi], extracted.frame.exec_frame.view_origin);
         ms_patch += patch_started.elapsed().as_secs_f32() * 1000.0;
         let arena_started = Instant::now();
         upload_packed_arena(
