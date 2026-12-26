@@ -121,7 +121,7 @@ fn cg_entity_event_sound(
 ) {
     let event = sound.event.event;
     if event == EntityEventKind::SOUND_ALIAS {
-        play_cs_sound_alias(&sound.event, adopted.as_deref(), local.0, &mut play);
+        play_cs_sound_alias(&sound.event, adopted.as_deref(), bank.as_deref(), local.0, &mut play);
         return;
     }
     if event == EntityEventKind::SOUND_ALIAS_AS_MASTER {
@@ -236,6 +236,7 @@ fn cg_entity_event_sound(
 fn play_cs_sound_alias(
     payload: &net::DispatchedEntityEvent,
     adopted: Option<&net::LastAdoptedSnapshot>,
+    bank: Option<&SoundBank>,
     local: sim::ClientId,
     play: &mut MessageWriter<crate::AliasCommand>,
 ) {
@@ -256,7 +257,9 @@ fn play_cs_sound_alias(
     .flatten();
     let alias = hers.unwrap_or(alias);
     play.write(crate::AliasCommand::Play(PlayAlias {
-        namespace: assets::AssetNamespace::Iw4,
+        namespace: bank.map_or(assets::AssetNamespace::Iw4, |bank| {
+            crate::match_set::alias_home(&bank.0, &alias)
+        }),
         alias,
         fallback: None,
         origin_inches: Some(payload.payload.origin),

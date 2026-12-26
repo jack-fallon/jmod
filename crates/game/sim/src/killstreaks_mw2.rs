@@ -43,6 +43,9 @@ pub(crate) fn emp_hits(world: &FrameWorld, id: ClientId, now: i32) -> bool {
     if world.player(id).is_some_and(|ps| ps.perks[1] & crate::match_state::PERK1_HARDWIRED != 0) {
         return false;
     }
+    if world.player(id).is_some_and(|ps| ps.e_flags & playerstate_iw4::eflags::EMP_JAM != 0) {
+        return true;
+    }
     world
         .emp
         .is_some_and(|emp| now < emp.until_ms && is_enemy(world, emp.owner, emp.team, id))

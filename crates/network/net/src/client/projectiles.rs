@@ -111,6 +111,18 @@ impl PresentedProjectile {
             Self::Predicted { .. } => None,
         }
     }
+
+    /// Its entity number: what the scene, its poses and its effects are kept
+    /// by. Not the projectile's id, which counts up through the players'
+    /// numbers. A predicted throw has none yet.
+    pub fn entnum(&self) -> Option<u32> {
+        match self {
+            Self::Authoritative(p) if p.entnum != playerstate_iw4::ENTITYNUM_NONE => {
+                u32::try_from(p.entnum).ok()
+            }
+            _ => None,
+        }
+    }
 }
 
 pub fn count_throw_rows(presented: &[PresentedProjectile], owner: ClientId, weapon: u32) -> usize {

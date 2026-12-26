@@ -558,6 +558,8 @@ pub struct SimState {
     /// Airstrike and stealth bomber runs in flight (host only).
     pub(crate) bomb_runs: Vec<crate::match_state::BombRun>,
     pub(crate) placed_equipment: Vec<crate::equipment::PlacedEquipment>,
+    /// Gas clouds and EMP Grenade victims (host only).
+    pub(crate) tacticals: crate::tacticals::Tacticals,
     /// Killstreak rounds that borrow another weapon's projectile but blow up
     /// with their own numbers: (id, radius, [inner, outer] damage).
     pub(crate) blast_overrides: Vec<(crate::ProjectileId, f32, [f32; 2])>,
@@ -742,6 +744,7 @@ impl Default for SimState {
             nuke: None,
             bomb_runs: Vec::new(),
             placed_equipment: Vec::new(),
+            tacticals: Default::default(),
             blast_overrides: Vec::new(),
             ride_cameras: Vec::new(),
             homing_missiles: Vec::new(),
@@ -874,6 +877,7 @@ impl SimState {
         self.emp = None;
         self.nuke = None;
         self.bomb_runs.clear();
+        self.tacticals = Default::default();
         self.outcome_hud_latched = false;
         self.next_shot = ShotId(1);
         self.collision_history.clear();
@@ -1355,6 +1359,18 @@ impl SimState {
             .get(weapon as usize)
             .map(String::as_str)
             .unwrap_or("")
+    }
+
+    /// Every game's weapon of this script name.
+    pub(crate) fn weapon_indices_by_script_name(&self, name: &str) -> impl Iterator<Item = u32> {
+        self.content
+            .data
+            .weapon_script_names
+            .iter()
+            .enumerate()
+            .skip(1)
+            .filter(move |(_, n)| *n == name)
+            .map(|(i, _)| i as u32)
     }
 
     pub fn weapon_index_by_script_name(&self, name: &str) -> Option<u32> {

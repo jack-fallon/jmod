@@ -56,6 +56,10 @@ pub const HOST_SHOCK_FLASHBANG_MP: i32 = 0;
 
 pub const HOST_SHOCK_CONCUSSION_GRENADE_MP: i32 = 1;
 
+/// Nova Gas (`shock/tabun_gas_mp.shock`): slows, blurs and muffles, but
+/// leaves the look alone.
+pub const HOST_SHOCK_TABUN_GAS_MP: i32 = 2;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShellshockLookParms {
     pub affect: bool,
@@ -120,12 +124,27 @@ pub const FLASHBANG_SOUND_PARMS: ShellshockSoundParms = ShellshockSoundParms {
 
 pub const CONCUSSION_SOUND_PARMS: ShellshockSoundParms = FLASHBANG_SOUND_PARMS;
 
+/// `shock/tabun_gas_mp.shock`.
+pub const TABUN_GAS_SOUND_PARMS: ShellshockSoundParms = ShellshockSoundParms {
+    affect: true,
+    loop_alias: "shellshock_loop",
+    end_alias: "shellshock_end",
+    abort_alias: "shellshock_end",
+};
+
+/// How thick the sickly haze over a gassed player's view is, 0 to 1: it
+/// holds while the gas renews it and clears over its last half second.
+#[must_use]
+pub fn gas_haze(remaining_ms: i32) -> f32 {
+    (remaining_ms as f32 / 500.0).clamp(0.0, 1.0)
+}
+
 #[must_use]
 pub fn shellshock_sound_parms(shellshock_index: i32) -> ShellshockSoundParms {
-    if shellshock_index == HOST_SHOCK_CONCUSSION_GRENADE_MP {
-        CONCUSSION_SOUND_PARMS
-    } else {
-        FLASHBANG_SOUND_PARMS
+    match shellshock_index {
+        HOST_SHOCK_CONCUSSION_GRENADE_MP => CONCUSSION_SOUND_PARMS,
+        HOST_SHOCK_TABUN_GAS_MP => TABUN_GAS_SOUND_PARMS,
+        _ => FLASHBANG_SOUND_PARMS,
     }
 }
 

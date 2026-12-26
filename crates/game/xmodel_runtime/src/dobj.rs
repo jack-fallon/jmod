@@ -212,6 +212,11 @@ pub struct ModelPoseSrc {
     pub face_from_anims: bool,
 }
 
+/// CoD Online's jackets carry a `tag_bipod` of their own, which the walk and
+/// aim clips move about. A held gun keeps its own mount of that name: copying
+/// the soldier's left the gun's bipod floating beside it.
+const GUN_BIPOD_TAG: &str = "tag_bipod";
+
 impl DObj {
     pub fn build(models: &[(&ModelPoseSrc, Option<Attach>)]) -> Result<Self, DObjError> {
         let mut bones: Vec<Bone> = Vec::new();
@@ -328,6 +333,7 @@ impl DObj {
             });
         }
 
+        let worn_by_a_body = bones.iter().any(|b| b.model == 0 && b.name == "pelvis");
         let mut duplicates = Vec::new();
         let mut first_by_name = std::collections::HashMap::<&str, usize>::new();
         for (dest, bone) in bones.iter().enumerate() {
@@ -337,7 +343,10 @@ impl DObj {
             let source = *first_by_name.entry(&bone.name).or_insert(dest);
             // Models are appended in contiguous blocks. The first occurrence
             // is therefore also the first occurrence in any earlier model.
-            if bones[source].model != bone.model && bone.parent != Some(source) {
+            if bones[source].model != bone.model
+                && bone.parent != Some(source)
+                && !(worn_by_a_body && bones[source].model == 0 && bone.name == GUN_BIPOD_TAG)
+            {
                 duplicates.push((dest, source));
             }
         }

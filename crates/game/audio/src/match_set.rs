@@ -13,6 +13,10 @@ use crate::clip_store::{ClipKey, ClipStore, clip_keys_for_alias};
 use crate::map_doors::RADIATION_DOOR_ALIASES;
 use crate::playback::SoundBank;
 
+/// What the mines, the Scrambler and Nova Gas play by name (`sim::tacticals`).
+const TACTICAL_ALIASES: [&str; 4] =
+    ["mine_betty_click", "scrambler_beep", "shellshock_loop", "shellshock_end"];
+
 #[derive(Resource, Default)]
 pub struct AudioReady(pub bool);
 
@@ -210,6 +214,10 @@ fn queue_match_clips(
         };
         request_named(clips, &bank.0, ns, alias, &mut set);
     }
+    for alias in TACTICAL_ALIASES {
+        aliases += 1;
+        request_named(clips, &bank.0, alias_home(&bank.0, alias), alias, &mut set);
+    }
     if let Some(identity) = identity.as_deref() {
         let (allies, axis) = crate::policy::music::voice_prefixes_for_zone(
             catalog.as_deref(),
@@ -352,6 +360,15 @@ fn request_named(
             set.required.insert(key);
         }
     }
+}
+
+/// The game a sound played by bare name comes from: MW2's, else CoD
+/// Online's, whose mines and gas MW2 has no sounds for.
+pub(crate) fn alias_home(bank: &SoundCatalog, alias: &str) -> AssetNamespace {
+    [AssetNamespace::Iw4, AssetNamespace::Codol]
+        .into_iter()
+        .find(|&ns| bank.index_in(ns, alias).is_some())
+        .unwrap_or(AssetNamespace::Iw4)
 }
 
 fn request_fx_type10(

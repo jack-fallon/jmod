@@ -25,7 +25,7 @@ fn follow_path(structs: &[MapScriptStruct], first: &str) -> Option<Vec<([f32; 3]
 }
 
 pub(crate) fn prepare(zone: &str, world: &PreparedWorld) -> Vec<sim::RadiationMovingDigger> {
-    if zone != "mp_radiation" {
+    if !gamemode_iw4::is_radiation(zone) {
         return Vec::new();
     }
     let mut out = Vec::new();

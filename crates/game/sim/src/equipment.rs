@@ -65,6 +65,10 @@ pub enum PlacedKind {
     C4,
     /// The owner's next spawn point.
     TacticalInsertion,
+    /// Jumps up and bursts when an enemy comes near.
+    BouncingBetty,
+    /// Jams the radar of enemies near it.
+    Scrambler,
 }
 
 impl PlacedKind {
@@ -73,12 +77,19 @@ impl PlacedKind {
             "claymore_mp" => Some(Self::Claymore),
             "c4_mp" => Some(Self::C4),
             "flare_mp" => Some(Self::TacticalInsertion),
+            "bouncingbetty_mp" => Some(Self::BouncingBetty),
+            "scrambler_mp" => Some(Self::Scrambler),
             _ => None,
         }
     }
 
+    /// C4 stays where it is stuck; everything else is set on the ground.
+    fn holds_to_walls(self) -> bool {
+        self == Self::C4
+    }
+
     fn is_explosive(self) -> bool {
-        matches!(self, Self::Claymore | Self::C4)
+        matches!(self, Self::Claymore | Self::C4 | Self::BouncingBetty)
     }
 }
 
@@ -400,8 +411,8 @@ pub(crate) fn spawn_grenade_projectile(
 }
 
 /// Tracks a newly thrown item. A player keeps at most
-/// `MAX_PER_PLAYER_EXPLOSIVES_DEFAULT` claymores and C4 and one insertion; the
-/// oldest goes first.
+/// `MAX_PER_PLAYER_EXPLOSIVES_DEFAULT` mines and C4, one insertion and one
+/// Scrambler; the oldest goes first.
 fn place(
     world: &mut FrameWorld,
     owner: ClientId,
@@ -420,18 +431,15 @@ fn place(
     } else {
         1
     };
-    let same = |e: &PlacedEquipment| e.owner == owner && e.kind.is_explosive() == kind.is_explosive();
+    let same = |e: &PlacedEquipment| {
+        e.owner == owner && (e.kind == kind || e.kind.is_explosive() && kind.is_explosive())
+    };
     while world.placed_equipment.iter().filter(|e| same(e)).count() >= limit {
         let Some(at) = world.placed_equipment.iter().position(same) else {
             break;
         };
         let old = world.placed_equipment.remove(at);
-        if world.projectile_by_number(old.entnum).is_some_and(|p| p.id == old.id) {
-            world.remove_projectile_by_number(old.entnum);
-        }
-        if old.kind == PlacedKind::TacticalInsertion {
-            world.client_meta_mut(owner).tac_insert = None;
-        }
+        take_up(world, &old);
     }
     diag::info!(Sim, "equipment: client {} threw {kind:?}", owner.0);
     world.placed_equipment.push(PlacedEquipment {
@@ -445,6 +453,76 @@ fn place(
     });
 }
 
+/// Takes a placed item out of the world without setting it off.
+fn take_up(world: &mut FrameWorld, item: &PlacedEquipment) {
+    if world.projectile_by_number(item.entnum).is_some_and(|p| p.id == item.id) {
+        world.remove_projectile_by_number(item.entnum);
+    }
+    if item.kind == PlacedKind::TacticalInsertion {
+        world.client_meta_mut(item.owner).tac_insert = None;
+    }
+}
+
+/// An EMP Grenade fries the equipment `owner`'s enemies have within its
+/// `radius`: gone, not set off.
+pub(crate) fn destroy_enemy_placed(
+    world: &mut FrameWorld,
+    tick: Tick,
+    owner: ClientId,
+    team: i32,
+    origin: [f32; 3],
+    radius: f32,
+) {
+    let now = level_time_ms(tick);
+    let entries = std::mem::take(&mut world.placed_equipment);
+    let (fried, kept): (Vec<_>, Vec<_>) = entries.into_iter().partition(|entry| {
+        crate::killstreaks_mw2::is_enemy(world, owner, team, entry.owner)
+            && world.projectile_by_number(entry.entnum).is_some_and(|p| {
+                p.id == entry.id && vec3_length(sub(p.origin_at(now), origin)) <= radius
+            })
+    });
+    world.placed_equipment = kept;
+    for item in &fried {
+        diag::info!(Sim, "equipment: emp took client {}'s {:?}", item.owner.0, item.kind);
+        take_up(world, item);
+    }
+}
+
+/// How near a Bouncing Betty lets an enemy come, and how far above or below
+/// it they may stand (MW3 `_weapons.gsc` mineDetectionRadius and height).
+const BETTY_TRIGGER_RADIUS: f32 = 100.0;
+const BETTY_TRIGGER_HEIGHT: f32 = 20.0;
+/// It jumps this high in this long before it bursts, as a flat ring that
+/// passes over anyone prone (`mineDamageHalfHeight`).
+const BETTY_JUMP_HEIGHT: f32 = 64.0;
+const BETTY_JUMP_MS: i32 = 650;
+const BETTY_BLAST_HALF_HEIGHT: f32 = 46.0;
+/// The burst's own damage: CoD Online's row holds a claymore's numbers.
+const BETTY_DAMAGE: [f32; 2] = [210.0, 70.0];
+/// Black Ops `scramblerLength`.
+const SCRAMBLER_LIFE_MS: i32 = 30_000;
+
+/// Sends a tripped Bouncing Betty up; it bursts at the top.
+fn jump_betty(world: &mut FrameWorld, tick: Tick, entry: &PlacedEquipment, delay_ms: i32) {
+    let start = level_time_ms(tick).saturating_add(delay_ms);
+    let Some(p) = world.projectile_mut_by_number(entry.entnum) else {
+        return;
+    };
+    // Clear of the ground, so the way up starts in the open.
+    let mut base = p.origin;
+    base[2] += 1.0;
+    p.origin = base;
+    p.pos = Trajectory {
+        tr_type: entity_iw4::TR_LINEAR_STOP,
+        tr_time: start,
+        tr_duration: BETTY_JUMP_MS,
+        tr_base: base,
+        tr_delta: [0.0, 0.0, BETTY_JUMP_HEIGHT * 1000.0 / BETTY_JUMP_MS as f32],
+    };
+    p.live = true;
+    p.detonate_at_ms = Some(start.saturating_add(BETTY_JUMP_MS));
+}
+
 /// A claymore waits this long after landing before it can trip, and goes off
 /// this long after tripping (`claymoreDetectionGracePeriod`).
 const CLAYMORE_GRACE_MS: i32 = (gamemode_iw4::weapons::CLAYMORE_DETECTION_GRACE * 1000.0) as i32;
@@ -454,6 +532,7 @@ const CLAYMORE_GRACE_MS: i32 = (gamemode_iw4::weapons::CLAYMORE_DETECTION_GRACE 
 pub(crate) fn advance_placed(world: &mut FrameWorld, tick: Tick) {
     let now = level_time_ms(tick);
     let mut entries = std::mem::take(&mut world.placed_equipment);
+    let mut spent = Vec::new();
     entries.retain(|e| world.projectile_by_number(e.entnum).is_some_and(|p| p.id == e.id));
     for entry in &mut entries {
         let Some(projectile) = world.projectile_by_number(entry.entnum) else {
@@ -471,10 +550,23 @@ pub(crate) fn advance_placed(world: &mut FrameWorld, tick: Tick) {
                 }
                 meta.tac_insert = Some((origin, entry.yaw));
             }
-            PlacedKind::Claymore
+            PlacedKind::Scrambler if now.saturating_sub(entry.placed_ms) >= SCRAMBLER_LIFE_MS => {
+                spent.push(*entry);
+            }
+            PlacedKind::Scrambler if !entry.tripped => {
+                entry.tripped = true;
+                push_alias(world, tick, "scrambler_beep", entry.entnum, origin);
+            }
+            PlacedKind::Claymore | PlacedKind::BouncingBetty
                 if !entry.tripped && now.saturating_sub(entry.placed_ms) >= CLAYMORE_GRACE_MS =>
             {
-                let Some(victim) = claymore_trigger(world, entry, origin) else {
+                let betty = entry.kind == PlacedKind::BouncingBetty;
+                let tripped = if betty {
+                    betty_trigger(world, entry, origin)
+                } else {
+                    claymore_trigger(world, entry, origin)
+                };
+                let Some(victim) = tripped else {
                     continue;
                 };
                 // Scrambler Pro (`specialty_delaymine`): a claymore this
@@ -485,10 +577,17 @@ pub(crate) fn advance_placed(world: &mut FrameWorld, tick: Tick) {
                         || crate::match_state::class_catalog_has(l.perks, crate::match_state::CLASS_CATALOG_ENGINEER)
                 }) {
                     gamemode_iw4::DELAYMINE_DELAY_MS
+                } else if betty {
+                    0
                 } else {
                     CLAYMORE_GRACE_MS
                 };
                 entry.tripped = true;
+                if betty {
+                    push_alias(world, tick, "mine_betty_click", entry.entnum, origin);
+                    jump_betty(world, tick, entry, delay);
+                    continue;
+                }
                 if let Some(p) = world.projectile_mut_by_number(entry.entnum) {
                     p.detonate_at_ms = Some(now.saturating_add(delay));
                 }
@@ -496,7 +595,26 @@ pub(crate) fn advance_placed(world: &mut FrameWorld, tick: Tick) {
             _ => {}
         }
     }
+    for item in &spent {
+        take_up(world, item);
+    }
+    entries.retain(|e| !spent.contains(e));
     world.placed_equipment = entries;
+}
+
+fn push_alias(world: &mut FrameWorld, tick: Tick, alias: &str, entnum: i32, origin: [f32; 3]) {
+    let event_parm = i32::from(world.sound_alias_index(alias));
+    world.push_entity_event(
+        tick,
+        EventAudience::All,
+        entity_iw4::EntityEventKind::SOUND_ALIAS,
+        crate::EntityEventPayload {
+            number: entnum,
+            event_parm,
+            origin,
+            ..Default::default()
+        },
+    );
 }
 
 const SKY_CEILING_MIN_NORMAL_Z: f32 = 0.7;
@@ -539,6 +657,32 @@ fn claymore_facing(world: &FrameWorld, id: ProjectileId) -> Option<[f32; 2]> {
         .find(|e| e.id == id && e.kind == PlacedKind::Claymore)?;
     let f = forward([0.0, entry.yaw, 0.0]);
     Some([f[0], f[1]])
+}
+
+/// Whether a player whose feet are at `feet`, `tall` high, is close enough to
+/// a Bouncing Betty at `origin`.
+fn betty_reaches(origin: [f32; 3], feet: [f32; 3], tall: f32) -> bool {
+    (feet[0] - origin[0]).hypot(feet[1] - origin[1]) <= BETTY_TRIGGER_RADIUS
+        && feet[2] - origin[2] <= BETTY_TRIGGER_HEIGHT
+        && origin[2] - feet[2] <= tall.min(BETTY_TRIGGER_RADIUS)
+}
+
+/// The enemy near a Bouncing Betty, if any.
+fn betty_trigger(world: &FrameWorld, betty: &PlacedEquipment, origin: [f32; 3]) -> Option<ClientId> {
+    let team = world.client_meta(betty.owner).map_or(0, |m| m.client_state_team);
+    let eye = [origin[0], origin[1], origin[2] + 8.0];
+    world.client_ids_sorted().into_iter().find(|&id| {
+        crate::killstreaks_mw2::is_enemy(world, betty.owner, team, id)
+            && world.client_meta(id).is_some_and(|m| m.lifecycle == ClientLifecycle::Alive)
+            && world.player(id).is_some_and(|ps| {
+                let target = [ps.origin[0], ps.origin[1], ps.origin[2] + 32.0];
+                betty_reaches(origin, ps.origin, ps.view_height_current)
+                    && world
+                        .trace_world(eye, target, [0.0; 3], [0.0; 3], gamemode_iw4::G_CAN_DAMAGE_CONTENTS_MASK)
+                        .fraction
+                        >= 1.0
+            })
+    })
 }
 
 /// The enemy a claymore sees, if any.
@@ -720,6 +864,7 @@ pub(crate) fn explode_offhand_in_hand(
         attacker_life: owner_life,
         killcam_entity_start_time: level_time_ms(tick),
         facing: None,
+        half_height: None,
     };
     crate::damage::apply_explosion_blast(world, tick, &blast);
     let chain = crate::damage::apply_explosion_destructibles(world, &blast, None);
@@ -1291,6 +1436,10 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
                         });
                     } else if facts.sticks_to_world() {
                         stick_missile(tick, &mut projectile, end);
+                        if facts.placed.is_some() {
+                            projectile.apos.tr_base =
+                                resting_angles(normal, projectile.apos.tr_base[1]);
+                        }
                         push_grenade_stick(world, tick, &projectile);
                     } else if !armed {
                         projectile.live = false;
@@ -1338,6 +1487,12 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
                             surface_flags,
                             splash: true,
                         });
+                    } else if facts.placed.is_some_and(|kind| !kind.holds_to_walls())
+                        && normal[2] < PLACED_FLOOR_NORMAL_Z
+                    {
+                        // A mine thrown at a wall drops to its foot.
+                        projectile.origin = core::array::from_fn(|i| end[i] + normal[i]);
+                        unstick_missile(tick, &mut projectile);
                     } else if facts.sticks_to_world() {
                         if let ColliderId::World { glass_encoded, .. } = world_collider
                             && glass_encoded != 0
@@ -1348,6 +1503,10 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
                             }
                         }
                         stick_missile(tick, &mut projectile, end);
+                        if facts.placed.is_some() {
+                            projectile.apos.tr_base =
+                                resting_angles(normal, projectile.apos.tr_base[1]);
+                        }
                         push_grenade_stick(world, tick, &projectile);
                     } else if !armed {
                         projectile.live = false;
@@ -1391,6 +1550,10 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
                 None => {
                     if facts.stick_to_players {
                         stick_missile(tick, &mut projectile, end);
+                        if facts.placed.is_some() {
+                            projectile.apos.tr_base =
+                                resting_angles(normal, projectile.apos.tr_base[1]);
+                        }
                         push_grenade_stick(world, tick, &projectile);
                     } else if armed && facts.proj_impact_explode {
                         pending_detonation = Some(PendingDetonation {
@@ -1493,6 +1656,7 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
         }
     }
     for info in detonated {
+        crate::tacticals::on_detonate(world, tick, &info.projectile, info.origin);
         crate::wonder::on_detonate(
             world,
             tick,
@@ -1620,6 +1784,9 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
         ];
         // A killstreak round (mortar rod, Night Raven missile) hits with its
         // own numbers, not those of the Predator whose model it borrows.
+        if facts.placed == Some(PlacedKind::BouncingBetty) {
+            damage = BETTY_DAMAGE;
+        }
         if let Some(at) = world
             .blast_overrides
             .iter()
@@ -1643,6 +1810,8 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
             attacker_life: info.projectile.owner_life,
             killcam_entity_start_time: projectile_birth_ms(&info.projectile),
             facing: claymore_facing(world, info.projectile.id),
+            half_height: (facts.placed == Some(PlacedKind::BouncingBetty))
+                .then_some(BETTY_BLAST_HALF_HEIGHT),
         };
         crate::damage::apply_explosion_blast(world, tick, &blast);
         let chain = crate::damage::apply_explosion_destructibles(world, &blast, None);
@@ -1737,6 +1906,31 @@ fn stick_missile(tick: Tick, projectile: &mut ProjectileState, origin: [f32; 3])
         tr_base: bg_evaluate_trajectory(&projectile.apos, time),
         tr_delta: [0.0; 3],
     };
+}
+
+/// The flattest a surface may be off level for a mine to rest on it.
+const PLACED_FLOOR_NORMAL_Z: f32 = 0.7;
+
+/// How a placed item lies: its base flat on the surface, facing the way it
+/// was thrown.
+fn resting_angles(normal: [f32; 3], yaw: f32) -> [f32; 3] {
+    let up = vec3_normalize(normal).unwrap_or([0.0, 0.0, 1.0]);
+    let level = forward([0.0, yaw, 0.0]);
+    // Straight at a wall there is no such way along it: up the wall, then.
+    let flat = |v: [f32; 3]| {
+        let along = v[0] * up[0] + v[1] * up[1] + v[2] * up[2];
+        vec3_normalize(core::array::from_fn(|i| v[i] - up[i] * along))
+            .filter(|_| along.abs() < 0.99)
+    };
+    let Some(ahead) = flat(level).or_else(|| flat([0.0, 0.0, 1.0])) else {
+        return [0.0, yaw, 0.0];
+    };
+    let left = [
+        up[1] * ahead[2] - up[2] * ahead[1],
+        up[2] * ahead[0] - up[0] * ahead[2],
+        up[0] * ahead[1] - up[1] * ahead[0],
+    ];
+    math_iw4::axis_to_angles([ahead, left, up])
 }
 
 fn knife_impact(
@@ -1987,4 +2181,45 @@ fn direct_hit_damage(world: &FrameWorld, weapon: u32, impact_damage: i32) -> i32
         .find(|damage| *damage > 0)
         .unwrap_or(TACTICAL_FALLBACK);
     tactical.clamp(1, TACTICAL_FALLBACK * 3)
+}
+
+#[cfg(test)]
+mod placed_tests {
+    use super::*;
+
+    fn near(a: [f32; 3], b: [f32; 3]) -> bool {
+        (0..3).all(|i| ((a[i] - b[i] + 540.0).rem_euclid(360.0) - 180.0).abs() < 0.1)
+    }
+
+    #[test]
+    fn a_placed_item_lies_flat_facing_the_throw() {
+        assert!(near(resting_angles([0.0, 0.0, 1.0], 90.0), [0.0, 90.0, 0.0]));
+        // Uphill to the east: the nose tips up with the slope.
+        let slope = resting_angles([-0.6, 0.0, 0.8], 0.0);
+        assert!((forward(slope)[2] - 0.6).abs() < 0.01, "{slope:?}");
+        // C4 straight on a wall points up it rather than nowhere.
+        assert!(forward(resting_angles([-1.0, 0.0, 0.0], 0.0))[2] > 0.99);
+    }
+
+    #[test]
+    fn a_betty_trips_near_its_own_level_only() {
+        let at = [0.0; 3];
+        assert!(betty_reaches(at, [90.0, 0.0, 10.0], 60.0));
+        assert!(!betty_reaches(at, [110.0, 0.0, 0.0], 60.0));
+        assert!(!betty_reaches(at, [0.0, 0.0, 128.0], 60.0), "the floor above");
+        assert!(!betty_reaches(at, [0.0, 0.0, -128.0], 60.0), "the floor below");
+    }
+
+    #[test]
+    fn placed_items_are_known_by_script_name() {
+        for (name, kind, explosive) in [
+            ("bouncingbetty_mp", PlacedKind::BouncingBetty, true),
+            ("scrambler_mp", PlacedKind::Scrambler, false),
+            ("claymore_mp", PlacedKind::Claymore, true),
+        ] {
+            assert_eq!(PlacedKind::of_script_name(name), Some(kind));
+            assert_eq!(kind.is_explosive(), explosive);
+        }
+        assert_eq!(PlacedKind::of_script_name("tabun_gas_mp"), None);
+    }
 }

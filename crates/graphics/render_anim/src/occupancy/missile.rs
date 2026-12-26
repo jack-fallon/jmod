@@ -25,7 +25,10 @@ pub struct MissileOccupancy {
 
 pub struct OccupiedMissile {
     pub index: usize,
+    /// The projectile's own id, never reused in a match.
     pub id: Option<u32>,
+    /// Its entity number, which the scene and its effects go by.
+    pub entnum: Option<u32>,
     pub weapon: u32,
     pub origin: [f32; 3],
     pub angles: [f32; 3],
@@ -42,7 +45,7 @@ struct MissilePoseProduct {
 
 struct MissilePosed {
     index: usize,
-    id: Option<u32>,
+    entnum: Option<u32>,
     origin: [f32; 3],
     angles: [f32; 3],
     name: String,
@@ -57,7 +60,14 @@ struct MissileSceneSlot<'a> {
     skin_entries: &'a [dpvs_iw4::SceneEntSkinEntry],
 }
 
-fn missile_scene_slot(scene: &render_scene::GfxScene, entnum: u32) -> MissileSceneSlot<'_> {
+fn missile_scene_slot(scene: &render_scene::GfxScene, entnum: Option<u32>) -> MissileSceneSlot<'_> {
+    // A predicted throw is in no scene slot to be culled by.
+    let Some(entnum) = entnum else {
+        return MissileSceneSlot {
+            hidden: false,
+            skin_entries: &[],
+        };
+    };
     MissileSceneSlot {
         hidden: scene.scene_ent_skips_draw(entnum),
         skin_entries: scene
@@ -81,6 +91,8 @@ pub struct MissileBoltState {
 }
 
 pub struct MissileBoltRow {
+    /// Which projectile had the entity number, for when another takes it.
+    pub id: Option<u32>,
     pub weapon: u32,
     pub trail_played: bool,
     pub beacon_played: bool,
@@ -210,20 +222,22 @@ fn occupy_missile_scene_ents(
         };
         let lighting_origin = missile_lighting_origin(origin);
         let angles = entity_iw4::bg_evaluate_trajectory(&row.apos(), at_time);
-        let entnum = row.authoritative_id().map(|id| id.0).unwrap_or(0);
-        scene_submissions.write(AnimDObjSceneSubmission {
-            render_fx_flags: 0,
-            has_tree: false,
-            origin,
-            lighting_origin,
-            radius: entry.skel.radius,
-            entnum,
-            quat: Some(scene_quat_from_angles(angles)),
-            occupy_model_n: 1,
-            models: vec![scene_skels.shared(name, &entry.skel, 0)],
-            hide_part_bits: [0; 6],
-            store_skin: true,
-        });
+        let entnum = row.entnum();
+        if let Some(entnum) = entnum {
+            scene_submissions.write(AnimDObjSceneSubmission {
+                render_fx_flags: 0,
+                has_tree: false,
+                origin,
+                lighting_origin,
+                radius: entry.skel.radius,
+                entnum,
+                quat: Some(scene_quat_from_angles(angles)),
+                occupy_model_n: 1,
+                models: vec![scene_skels.shared(name, &entry.skel, 0)],
+                hide_part_bits: [0; 6],
+                store_skin: true,
+            });
+        }
         let lighting_owner = match row.authoritative_id() {
             Some(id) => ModelLightingOwner::Missile(id.0),
             None => ModelLightingOwner::PredictedMissile {
@@ -234,6 +248,7 @@ fn occupy_missile_scene_ents(
         occupancy.rows.push(OccupiedMissile {
             index,
             id: row.authoritative_id().map(|id| id.0),
+            entnum,
             weapon: row.weapon(),
             origin,
             angles,
@@ -268,7 +283,7 @@ fn publish_missile_dobj_poses(
     mut dobj_poses: ResMut<crate::anim::dobj_pose::HostDObjPoseFrame>,
 ) {
     for row in &occupancy.rows {
-        let Some(id) = row.id else {
+        let Some(entnum) = row.entnum else {
             continue;
         };
         let Some(dobj) = prepared.projectile_dobj(row.namespace, &row.name) else {
@@ -284,7 +299,7 @@ fn publish_missile_dobj_poses(
             continue;
         };
 
-        let _ = dobj_poses.publish(id, true, 0, entity_world, &local);
+        let _ = dobj_poses.publish(entnum, true, 0, entity_world, &local);
     }
 }
 
@@ -301,8 +316,7 @@ fn pose_missiles(
         return;
     };
     for row in &occupancy.rows {
-        let entnum = row.id.unwrap_or(0);
-        let slot = missile_scene_slot(&gfx.scene, entnum);
+        let slot = missile_scene_slot(&gfx.scene, row.entnum);
         if slot.hidden {
             continue;
         }
@@ -328,7 +342,7 @@ fn pose_missiles(
         };
         product.rows.push(MissilePosed {
             index: row.index,
-            id: row.id,
+            entnum: row.entnum,
             origin: row.origin,
             angles: row.angles,
             name: row.name.clone(),
@@ -371,7 +385,6 @@ fn append_missile_draws(
         unreachable!("required missile draw resources checked above");
     };
     for row in &product.rows {
-        let entnum = row.id.unwrap_or(0);
         let Some(entry) = catalog.get(row.namespace, &row.name) else {
             continue;
         };
@@ -428,7 +441,7 @@ fn append_missile_draws(
                 reflection_probe_index: 0,
                 packed_lighting: None,
                 is_scope: false,
-                scene_entnum: Some(entnum),
+                scene_entnum: row.entnum,
                 caster_bound,
             });
         }

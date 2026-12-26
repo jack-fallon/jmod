@@ -13,7 +13,7 @@ fn model_angles(instance: &assets::ScriptModelSceneInstance) -> [f32; 3] {
 }
 
 pub(crate) fn prepare(zone: &str, world: &PreparedWorld) -> Vec<sim::RadiationDigger> {
-    if zone != "mp_radiation" {
+    if !gamemode_iw4::is_radiation(zone) {
         return Vec::new();
     }
     let models = &world.script_model_instances;

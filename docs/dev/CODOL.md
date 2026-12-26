@@ -736,8 +736,39 @@ compared). Really MW2's or another game's:
 - Combat Axe (BO2)
 - bots' callsign card numbers and the layout of the card for whoever earned something
 
-Its files hold weapon records and models for Bouncing Betty, Nova Gas (`tabun_gas_mp`), EMP Grenade
-and Scrambler, and a record for the RC-XD (its models were not found loaded). They are greyed out in the menus until their rules are written.
+Its files also hold a record for the RC-XD (its models were not found loaded), which stays greyed
+out in the menus.
+
+## Its own lethals and tacticals
+
+Bouncing Betty, Nova Gas (`tabun_gas_mp`), EMP Grenade and Scrambler use CoD Online's records,
+models, pictures and effects; the scripts that ran them are not in its files, so the rules come from
+the games they were taken from:
+
+| Item | Rules from | In short |
+|---|---|---|
+| Bouncing Betty | MW3 | trips within 100 units, jumps 64, bursts as a flat ring that passes over anyone prone |
+| Nova Gas | BO1 `_tabun.gsc` | 13 damage a second for 8 s, so it kills only someone who stays in; walls split the cloud |
+| EMP Grenade | MW3 | 3 to 10 s without radar by distance, a third of that on its thrower; fries enemy equipment |
+| Scrambler | BO1 | jams the radar of enemies near it for 30 s |
+
+Tactical Mask keeps the gas out and Hard Wired the EMP; Flak Jacket does nothing against gas. Code:
+`sim/src/tacticals.rs` (gas, EMP) and `sim/src/equipment.rs` (placed items).
+
+Two traps met on the way:
+
+- CoD Online's weapon records are streamed one after another at the same temporary address, so an
+  effect or picture looked up after the walk is always the last weapon's. `name_last_fx` names them
+  while the record is still there.
+- A thrown item's scene slot and effects go by its entity number (`PresentedProjectile::entnum`),
+  never by its `ProjectileId`: that counts up from 1 through the players' numbers, and the first
+  throws of a match vanished whenever that player was out of view, in every edition.
+
+## Radiation's doors
+
+`mp_radiation_sh` runs the script of BO1's `mp_radiation` (`gamemode_iw4::is_radiation`). Its switches
+are trigger hulls where BO1's are brushes. The doors open by themselves at the start of a match and
+the switches are unavailable for a while after each move. Aiming within 16 units of a switch counts.
 
 ## Kill card
 

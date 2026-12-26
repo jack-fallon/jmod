@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 use frame::{AppScreen, LifeStarted};
 use hud_iw4::{
-    FLASHBANG_SHOT_FADE_MS, FLASHBANG_WHITE_FADE_MS, SCREEN_BLEND_FLASHED, cg_is_flashbanged,
-    cg_shellshock_flash_blend,
+    FLASHBANG_SHOT_FADE_MS, FLASHBANG_WHITE_FADE_MS, HOST_SHOCK_TABUN_GAS_MP,
+    SCREEN_BLEND_FLASHED, cg_is_flashbanged, cg_shellshock_flash_blend, gas_haze,
 };
 use net::{CgFrameClock, LocalPresentClient, PresentedSnapshot};
 
@@ -12,6 +12,9 @@ use crate::gpu_list::PackedList;
 use crate::images::HudImages;
 
 const FLASH_WHITE_IMAGE: &str = "white";
+/// Nova Gas dims the view through a sickly yellow-green instead of a flash.
+const GAS_TINT: [f32; 3] = [0.45, 0.52, 0.12];
+const GAS_ALPHA: f32 = 0.38;
 
 #[derive(Resource, Default)]
 pub(crate) struct FlashWhiteoutLatch {
@@ -87,9 +90,14 @@ pub(crate) fn update_flash_whiteout(
         ps.shellshock_duration,
         SCREEN_BLEND_FLASHED,
     );
-    let Some((white, shot)) =
+    let gassed = ps.shellshock_index == HOST_SHOCK_TABUN_GAS_MP;
+    let blend = if gassed {
+        (remaining > 0).then(|| (gas_haze(remaining) * GAS_ALPHA, 0.0))
+    } else {
         cg_shellshock_flash_blend(remaining, FLASHBANG_WHITE_FADE_MS, FLASHBANG_SHOT_FADE_MS)
-    else {
+    };
+    let tint = if gassed { GAS_TINT } else { [1.0; 3] };
+    let Some((white, shot)) = blend else {
         latch.last_start = None;
         request_hide(&mut job, latch.packed.is_empty());
         return;
@@ -128,7 +136,7 @@ pub(crate) fn update_flash_whiteout(
             t0: 0.0,
             s1: 1.0,
             t1: 1.0,
-            color: [1.0, 1.0, 1.0, alpha],
+            color: [tint[0], tint[1], tint[2], alpha],
             material: FLASH_WHITE_IMAGE.into(),
             op: Draw2dOp::StretchPic,
             provenance: Draw2dProvenance::CgDraw { site },

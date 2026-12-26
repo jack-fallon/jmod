@@ -125,6 +125,9 @@ pub mod eflags {
     pub const KILLCAM_PRESERVED: u32 = 0x80;
 
     pub const RADAR_JAM: u32 = 0x200000;
+
+    /// jmod's own: an EMP Grenade has this player's electronics down.
+    pub const EMP_JAM: u32 = 0x4000_0000;
 }
 
 pub mod other_flags {

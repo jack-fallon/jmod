@@ -31,24 +31,24 @@ pub(crate) fn option_ready(row: ClassEditRow, option: &str) -> bool {
 }
 
 /// CoD Online's lethals and tacticals (key, name, whether jmod has it), in
-/// its order. The Tactical Insertion never came out there. The ones without
-/// an item of ours are listed and greyed.
+/// its order. The Tactical Insertion never came out there. One without
+/// an item of ours would be listed and greyed.
 const CODOL_LETHALS: [(&str, &str, bool); 7] = [
     ("iw4:weapon/frag_grenade_mp", "M67 Grenade", true),
     ("iw4:weapon/throwingknife_mp", "Throwing Knife", true),
     ("t6:weapon/hatchet_mp", "Combat Axe", true),
     ("iw4:weapon/semtex_mp", "Semtex", true),
-    ("codol:weapon/later_bouncing_betty", "Bouncing Betty", false),
+    ("codol:weapon/bouncingbetty_mp", "Bouncing Betty", true),
     ("iw4:weapon/c4_mp", "C4", true),
     ("iw4:weapon/claymore_mp", "Claymore", true),
 ];
 const CODOL_TACTICALS: [(&str, &str, bool); 6] = [
     ("iw4:weapon/flash_grenade_mp", "Flashbang", true),
     ("iw4:weapon/smoke_grenade_mp", "Smoke Grenade", true),
-    ("codol:weapon/later_nova_gas", "Nova Gas", false),
+    ("codol:weapon/tabun_gas_mp", "Nova Gas", true),
     ("iw4:weapon/concussion_grenade_mp", "Stun Grenade", true),
-    ("codol:weapon/later_emp_grenade", "EMP Grenade", false),
-    ("codol:weapon/later_scrambler", "Scrambler", false),
+    ("codol:weapon/emp_grenade_mp", "EMP Grenade", true),
+    ("codol:weapon/scrambler_mp", "Scrambler", true),
 ];
 
 /// CoD Online's name for a lethal or tactical, and whether it can be picked.
@@ -485,8 +485,16 @@ impl Default for ClassLoadoutCatalog {
 /// throwing knife. Left out (2026-12-04 tests): the molotov, BO2 EMP, shock
 /// charge, Nova 6, the decoy and WaW's gas and signal flare have no effect
 /// of their own here (the last two only blast-kill), and MW3's EMP grenade
-/// panics on its first bounce (no bounce coefficients).
-pub const OFFHAND_EXTRAS: &[&str] = &["t6:weapon/hatchet_mp"];
+/// panics on its first bounce (no bounce coefficients). CoD Online's Bouncing
+/// Betty, Nova Gas, EMP Grenade and Scrambler do work (`sim::tacticals`), in
+/// its own edition: jmod does not load its weapons.
+pub const OFFHAND_EXTRAS: &[&str] = &[
+    "t6:weapon/hatchet_mp",
+    "codol:weapon/bouncingbetty_mp",
+    "codol:weapon/tabun_gas_mp",
+    "codol:weapon/emp_grenade_mp",
+    "codol:weapon/scrambler_mp",
+];
 
 /// Whether a lethal or tactical item is offered: MW2's own or an extra.
 pub fn offhand_offered(key: &str) -> bool {
@@ -2413,6 +2421,8 @@ mod mw2_tactical_tests {
             ),
             ("t5:weapon/willy_pete_mp", "iw4:weapon/smoke_grenade_mp"),
             ("t5:weapon/tabun_gas_mp", "iw4:weapon/concussion_grenade_mp"),
+            ("codol:weapon/tabun_gas_mp", "codol:weapon/tabun_gas_mp"),
+            ("codol:weapon/scrambler_mp", "codol:weapon/scrambler_mp"),
             ("iw5:weapon/smoke_grenade_mp", "iw4:weapon/smoke_grenade_mp"),
             ("t4:weapon/m8_white_smoke_mp", "iw4:weapon/smoke_grenade_mp"),
             ("iw3:weapon/flash_grenade_mp", "iw4:weapon/flash_grenade_mp"),
@@ -2429,6 +2439,7 @@ mod mw2_tactical_tests {
         for (saved, mw2) in [
             ("iw4:weapon/semtex_mp", "iw4:weapon/semtex_mp"),
             ("t6:weapon/hatchet_mp", "t6:weapon/hatchet_mp"),
+            ("codol:weapon/bouncingbetty_mp", "codol:weapon/bouncingbetty_mp"),
             ("t5:weapon/sticky_grenade_mp", "iw4:weapon/semtex_mp"),
             ("t6:weapon/bouncingbetty_mp", "iw4:weapon/claymore_mp"),
             ("t5:weapon/satchel_charge_mp", "iw4:weapon/c4_mp"),
@@ -2553,9 +2564,10 @@ mod wildcard_tests {
                 })
                 .collect()
         };
-        let lethal = codol_offhand(ClassEditRow::Lethal, &offers(&["iw4:weapon/c4_mp"]));
-        // The axe goes without BO2; what is not built stays, greyed.
-        assert_eq!(lethal, ["codol:weapon/later_bouncing_betty", "iw4:weapon/c4_mp"]);
+        let betty = "codol:weapon/bouncingbetty_mp";
+        let lethal = codol_offhand(ClassEditRow::Lethal, &offers(&["iw4:weapon/c4_mp", betty]));
+        // The axe goes without BO2; the rest keep CoD Online's order.
+        assert_eq!(lethal, [betty, "iw4:weapon/c4_mp"]);
         let all = ["iw4:weapon/flare_mp", "iw4:weapon/flash_grenade_mp"];
         let tactical = codol_offhand(ClassEditRow::Tactical, &offers(&all));
         assert!(!tactical.contains(&all[0].to_owned()));

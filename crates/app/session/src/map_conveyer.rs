@@ -1,7 +1,7 @@
 use assets::MapUseTrigger;
 
 pub(crate) fn prepare(zone: &str, triggers: &[MapUseTrigger]) -> Option<sim::RadiationConveyer> {
-    if zone != "mp_radiation" {
+    if !gamemode_iw4::is_radiation(zone) {
         return None;
     }
     let trigger = triggers

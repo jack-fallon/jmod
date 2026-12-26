@@ -126,8 +126,9 @@ pub(crate) fn update_compass(
     mut pass: ResMut<HudTessPass>,
     view: Option<Res<frame::ViewSubject>>,
     local_vars: Res<crate::playercard::UiLocalVars>,
-    (settings, minecraft, mut actions): (
+    (settings, weapons, minecraft, mut actions): (
         Res<frame::GameSettings>,
+        Option<Res<assets::PreparedWeapons>>,
         Option<Res<frame::MinecraftUi>>,
         ResMut<net::ClientActionInput>,
     ),
@@ -269,7 +270,20 @@ pub(crate) fn update_compass(
                 Some(other.origin)
             })
         });
-        let dist = cg_radar_jam_nearest_distance(ps.origin, jammers);
+        // So do the Scramblers they put down.
+        let devices = presented.snapshot().into_iter().flat_map(|snap| {
+            let reg = weapons.as_deref();
+            let me = local.0;
+            snap.projectiles.iter().filter_map(move |p| {
+                if reg?.0.script_name_of(p.weapon) != "scrambler_mp" || p.owner == me {
+                    return None;
+                }
+                let their_team = snap.meta.for_client(p.owner).map_or(0, |m| m.client_state_team);
+                let friendly = (my_team == 1 || my_team == 2) && their_team == my_team;
+                (!friendly).then_some(p.origin)
+            })
+        });
+        let dist = cg_radar_jam_nearest_distance(ps.origin, jammers.chain(devices));
         let fade = cg_compass_fade_alpha(
             1.0,
             cg_radar_jam_intensity(dist, RADARJAM_DIST_MIN, RADARJAM_DIST_MAX, false),
@@ -279,7 +293,8 @@ pub(crate) fn update_compass(
             // CoD Online's Hard Wired is never jammed this way.
             Some(snap)
                 if ps.perks[1] & sim::PERK1_HARDWIRED == 0
-                    && electronics_jammed(&snap.meta, local.0, cg_clock.time()) =>
+                    && (ps.e_flags & playerstate_iw4::eflags::EMP_JAM != 0
+                        || electronics_jammed(&snap.meta, local.0, cg_clock.time())) =>
             {
                 0.0
             }

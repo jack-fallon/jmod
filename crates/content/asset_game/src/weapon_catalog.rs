@@ -1536,10 +1536,12 @@ impl WeaponCatalog {
             iw5_anim_overrides: Vec::new(),
             iw5_fx_overrides: Vec::new(),
             iw5_notetrack_overrides: Vec::new(),
-            hud_icon: None,
-            hud_icon_slot: geometry.hud_icon_slot,
+            hud_icon: inline_name(3),
+            hud_icon_slot: geometry.hud_icon_slot.map(|slot| codol_slot_target(stream, slot)),
             pickup_icon: None,
-            pickup_icon_slot: geometry.pickup_icon_slot,
+            pickup_icon_slot: geometry
+                .pickup_icon_slot
+                .map(|slot| codol_slot_target(stream, slot)),
             pickup_icon_image: None,
             pickup_icon_ratio: geometry.pickup_icon_ratio,
             hud_icon_ratio: geometry.hud_icon_ratio,
@@ -1551,7 +1553,7 @@ impl WeaponCatalog {
             kill_icon: geometry
                 .kill_icon_name
                 .and_then(|ptr| read_name(stream, ptr)),
-            kill_icon_slot: geometry.kill_icon_slot,
+            kill_icon_slot: geometry.kill_icon_slot.map(|slot| codol_slot_target(stream, slot)),
             kill_icon_image: None,
             proj_trail: None,
             proj_trail_slot: geometry.proj_trail_slot,
@@ -2236,6 +2238,33 @@ impl WeaponCatalog {
         census
     }
 
+    /// Names the last captured weapon's effects right away. CoD Online
+    /// streams each weapon whole into the one temporary address, so by the
+    /// end of the zone its slots hold the last weapon's effects.
+    pub fn name_last_fx(&mut self, fx: &crate::FxCatalog, tracers: &crate::TracerCatalog) {
+        let ns = self.capture_ns;
+        if let Some(entry) = self.entries.last_mut() {
+            // The game's script plays this one, so its row names none.
+            if entry.name == "bouncingbetty_mp" && entry.combat_slots.explosion.is_none() {
+                entry.combat_fx.explosion_hint =
+                    Some("explosions/bouncing_betty_explosion".to_owned());
+            }
+            stamp_combat_fx(&mut entry.combat_fx, entry.combat_slots, ns, fx, tracers);
+            entry.combat_slots = CombatFxSlots::default();
+            for (slot, name) in [
+                (&mut entry.proj_trail_slot, &mut entry.proj_trail),
+                (&mut entry.proj_beacon_slot, &mut entry.proj_beacon),
+                (&mut entry.proj_ignition_slot, &mut entry.proj_ignition),
+            ] {
+                if let Some(slot) = slot.take()
+                    && name.is_none()
+                {
+                    *name = fx.name_at_slot(slot).map(str::to_owned);
+                }
+            }
+        }
+    }
+
     pub fn resolve_combat_fx(&mut self, fx: &crate::FxCatalog, tracers: &crate::TracerCatalog) {
         let ns = self.capture_ns;
         for entry in &mut self.entries {
@@ -2846,7 +2875,7 @@ fn stamp_combat_fx(
         (None, None) if combat.tracer_hint.is_none() => AssetEdge::Absent,
         (_, None) => AssetEdge::Unresolved(AssetEdgeReason::CatalogMiss),
     };
-    combat.last_shot_eject_pair_authored = slots.last_shot_pair_authored();
+    combat.last_shot_eject_pair_authored |= slots.last_shot_pair_authored();
 }
 
 fn fpv_model_edge(
@@ -9107,6 +9136,11 @@ impl WeaponBuild {
         for row in &mut self.registry.rows {
             row.world_model_edge =
                 world_model_edge(row.world_model.as_deref(), row.namespace.content(), catalog);
+            // CoD Online's Bouncing Betty names its thrown model here too;
+            // that one is drawn as a projectile, never held or dropped.
+            if row.world_model_edge.is_unresolved() && row.world_model == row.projectile_model {
+                row.world_model_edge = AssetEdge::Absent;
+            }
             row.attachment_world_model_edges = row
                 .attachment_world_models
                 .iter()

@@ -10,6 +10,9 @@ use std::collections::HashMap;
 #[derive(Component)]
 pub(crate) struct UseHintRaster;
 
+/// The icon ratio of a picture twice as wide as it is tall, as kill icons are.
+const WIDE_ICON: i32 = 1;
+
 #[derive(Default)]
 pub(crate) struct HintMemory {
     caption: Option<(
@@ -230,28 +233,32 @@ pub(crate) fn update(
                         || strings.0.text(name_key),
                         |ns| strings.0.text_in(ns, name_key),
                     )
-                    .ok_or_else(|| format!("missing {name_key}"))?
+                    .unwrap_or_else(|| weapons.0.name_of(weapon))
             }
         };
         let text = format!("{} {}", template.replace("&&1", bind), name);
-        let (image, ratio) = weapons
+        // A gun without a picture of its own (many of CoD Online's, COD4's
+        // and WaW's name only a kill icon) still gets its prompt.
+        let icon = weapons
             .0
             .pickup_icon_of(weapon)
-            .ok_or_else(|| format!("weapon {weapon}: pickup/hud icon unresolved"))?;
-        let namespace = weapons
-            .0
-            .hud_icon_namespace_of(weapon)
-            .ok_or_else(|| format!("weapon {weapon}: namespace missing"))?;
-        Ok::<_, String>(Some((
-            text,
-            key.to_owned(),
-            Some((
-                namespace,
-                image.to_owned(),
-                ratio,
-                ps.cursor_hint_dual_wield != 0,
-            )),
-        )))
+            .or_else(|| {
+                weapons
+                    .0
+                    .kill_icon_image_of(weapon)
+                    .or_else(|| crate::codol_hud::gun_picture(weapons.0.name_of(weapon)))
+                    .map(|image| (image, WIDE_ICON))
+            })
+            .zip(weapons.0.hud_icon_namespace_of(weapon))
+            .map(|((image, ratio), namespace)| {
+                (
+                    namespace,
+                    image.to_owned(),
+                    ratio,
+                    ps.cursor_hint_dual_wield != 0,
+                )
+            });
+        Ok::<_, String>(Some((text, key.to_owned(), icon)))
     })();
     match result {
         Ok(Some(caption)) => {
@@ -270,6 +277,16 @@ pub(crate) fn update(
     let Some((text, key, icon)) = memory.caption.as_ref().filter(|_| alpha > 0.0) else {
         return;
     };
+    // A picture that will not load costs the prompt its picture, not its text.
+    let icon = icon.as_ref().filter(|(namespace, image, ..)| {
+        let loaded = hud_images.get(*namespace, image, &mut images).is_some();
+        if !loaded {
+            gaps.raise(GapCause::CursorHintMissing {
+                reason: format!("image {image}: {:?}", hud_images.miss_reason()),
+            });
+        }
+        loaded
+    });
     let Some(catalog) = catalog else {
         gaps.raise(GapCause::NoFontCatalog);
         return;
@@ -340,12 +357,6 @@ pub(crate) fn update(
         layer: 1,
     }];
     if let Some((namespace, image, ratio, dual)) = icon {
-        if hud_images.get(*namespace, image, &mut images).is_none() {
-            gaps.raise(GapCause::CursorHintMissing {
-                reason: format!("image {image}: {:?}", hud_images.miss_reason()),
-            });
-            return;
-        }
         let (sx, sy) = match ratio {
             0 => (1.0, 1.0),
             1 => (2.0, 1.0),

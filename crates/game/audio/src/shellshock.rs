@@ -86,7 +86,9 @@ pub(crate) fn update_shellshock_tinnitus(
             parms.end_alias
         };
         play.write(crate::AliasCommand::Play(PlayAlias {
-            namespace: AssetNamespace::Iw4,
+            namespace: bank.as_deref().map_or(AssetNamespace::Iw4, |bank| {
+                crate::match_set::alias_home(&bank.0, alias)
+            }),
             alias: alias.to_owned(),
             fallback: None,
             origin_inches: None,
@@ -124,7 +126,7 @@ fn ensure_loop(
     let Some(clips) = clips else {
         return;
     };
-    let Some(key) = clip_keys_for_alias(&bank.0, AssetNamespace::Iw4, alias)
+    let Some(key) = clip_keys_for_alias(&bank.0, crate::match_set::alias_home(&bank.0, alias), alias)
         .into_iter()
         .next()
     else {

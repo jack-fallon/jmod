@@ -1009,8 +1009,9 @@ impl ZoneLane for Iw4Lane {
 
         sink.weapons.resolve_reticles(&sink.materials);
         let mut projectile_keys = sink.weapons.projectile_model_hints();
+        let bombsquad_ns = crate::AssetNamespace::from_zone_game(image.game);
         projectile_keys.extend(crate::BOMBSQUAD_MODELS.iter().map(|(_, model)| {
-            asset_model::ProjectileMeshKey::new(crate::AssetNamespace::Iw4, model)
+            asset_model::ProjectileMeshKey::new(bombsquad_ns, model)
         }));
         let pending_unclassified = sink.projectile_meshes.len();
         sink.projectile_meshes.keep_referenced(&projectile_keys);

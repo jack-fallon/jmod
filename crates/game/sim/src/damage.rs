@@ -34,7 +34,10 @@ pub(crate) const HOST_SHOCK_CONCUSSION_GRENADE_MP: i32 = hud_iw4::HOST_SHOCK_CON
 
 #[must_use]
 pub(crate) fn shellshock_dump_affects_movement(shellshock_index: i32) -> bool {
-    shellshock_index == HOST_SHOCK_CONCUSSION_GRENADE_MP
+    matches!(
+        shellshock_index,
+        HOST_SHOCK_CONCUSSION_GRENADE_MP | hud_iw4::HOST_SHOCK_TABUN_GAS_MP
+    )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -103,6 +106,9 @@ pub(crate) struct ExplosionBlast {
     pub killcam_entity_start_time: i32,
     /// A claymore's facing (unit XY): players behind it are spared.
     pub facing: Option<[f32; 2]>,
+    /// A Bouncing Betty's blast is a flat ring: it spares whoever is wholly
+    /// more than this far above or below it.
+    pub half_height: Option<f32>,
 }
 
 impl ExplosionBlast {
@@ -118,6 +124,7 @@ impl ExplosionBlast {
             attacker_life: explode.attacker_life,
             killcam_entity_start_time: 0,
             facing: None,
+            half_height: None,
         }
     }
 }
@@ -280,6 +287,11 @@ fn radius_player_attempts(world: &FrameWorld, blast: &ExplosionBlast) -> Vec<Dam
             if to[0] * facing[0] + to[1] * facing[1] < 0.0 {
                 continue;
             }
+        }
+        if let Some(half) = blast.half_height
+            && (bounds.mid()[2] - blast.origin[2]).abs() > bounds.half()[2] + half
+        {
+            continue;
         }
         let dist = radius_damage_distance_to_aabb(blast.origin, bounds.mid(), bounds.half());
         let vis_scale = player_radius_vis_scale(world, blast.origin, target);
@@ -768,6 +780,8 @@ pub(crate) fn apply_damage_attempt(
         .map(|facts| facts.inherits_perks)
         .unwrap_or(false);
     let means = match intent.source {
+        // Gas is no explosion: a Flak Jacket does not keep it out.
+        _ if crate::tacticals::is_gas(world, intent.weapon) => gamemode_iw4::CacDamageMeans::Other,
         crate::DamageSource::Shot(_) => gamemode_iw4::CacDamageMeans::Primary,
         crate::DamageSource::Projectile(_) | crate::DamageSource::Radius(_) => {
             gamemode_iw4::CacDamageMeans::Explosive

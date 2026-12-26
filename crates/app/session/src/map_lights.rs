@@ -1,7 +1,7 @@
 use assets::PreparedWorld;
 
 pub(crate) fn prepare(zone: &str, world: &PreparedWorld) -> Option<sim::RadiationLights> {
-    if zone != "mp_radiation" {
+    if !gamemode_iw4::is_radiation(zone) {
         return None;
     }
     let switch_count = world

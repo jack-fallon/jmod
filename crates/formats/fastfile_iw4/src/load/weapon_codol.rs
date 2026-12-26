@@ -176,7 +176,7 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
         alternate_weapon_name: None,
         kill_icon_name: None,
         dpad_icon_name: None,
-        inline_reticle_names: [None; 3],
+        inline_reticle_names: [None; 4],
     };
     found.sound_names.notetrack_sound_keys = Some(p.at(NOTETRACKS));
     found.sound_names.notetrack_sound_values = Some(p.at(NOTETRACKS + NOTETRACK_LIST));
@@ -220,6 +220,7 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
                     Place::Def(0x120) if fresh => found.inline_reticle_names[0] = icon(),
                     Place::Def(0x124) if fresh => found.inline_reticle_names[1] = icon(),
                     Place::Def(0x308) if fresh => found.inline_reticle_names[2] = icon(),
+                    Place::Def(0x1ec) if fresh => found.inline_reticle_names[3] = icon(),
                     _ => {}
                 }
             }

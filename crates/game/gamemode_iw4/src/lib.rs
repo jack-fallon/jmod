@@ -265,6 +265,12 @@ pub use prematch::{
     loc_key_from_label, match_start_remaining_ms, match_start_value_font_scale,
     player_wait_remaining_ms, is_objective_hint_label, objective_hint_label,
 };
+/// Whether `zone` is Black Ops' Radiation, or CoD Online's copy of it, which
+/// has the same doors, switches, lights and diggers.
+pub fn is_radiation(zone: &str) -> bool {
+    matches!(zone, "mp_radiation" | "mp_radiation_sh")
+}
+
 pub use radiation_conveyer::{
     force_vector as radiation_conveyer_force_vector, is_conveyer_trigger,
     should_push as radiation_conveyer_should_push,

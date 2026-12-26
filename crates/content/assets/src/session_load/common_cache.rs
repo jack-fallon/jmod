@@ -733,6 +733,7 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     let codol_tables = codol.cac_tables;
     let codol_fpv_added = fpv_meshes.absorb(codol.fpv);
     let codol_world_added = world_weapons.absorb(codol.world_weapons);
+    projectile_meshes.absorb(codol.projectile_meshes);
     let codol_xanim_added = xanims.absorb(codol.xanims);
     common_fx.absorb_missing(codol.fx);
     common_fx_models.absorb(codol.fx_models);

@@ -1253,7 +1253,11 @@ impl AssetSink for CommonWalkSink {
             }
         }
         if loaded && ty == AssetType::Weapon {
+            let known = self.weapons.len();
             self.weapons.capture(s);
+            if self.codol_models.is_some() && self.weapons.len() > known {
+                self.weapons.name_last_fx(&self.fx, &self.tracers);
+            }
         }
         self.asset_walked();
         Ok(())

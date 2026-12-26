@@ -1,11 +1,14 @@
 use assets::PreparedWorld;
 
+/// How far a door leaf's model and collision may be pivoted apart.
+const MAX_PIVOT_GAP: f32 = 2.0;
+
 pub(crate) fn prepare(
     zone: &str,
     world: &PreparedWorld,
     triggers: &[assets::MapUseTrigger],
 ) -> Result<Option<sim::MapDoors>, String> {
-    if zone != "mp_radiation" {
+    if !gamemode_iw4::is_radiation(zone) {
         return Ok(None);
     }
     let mut doors = sim::MapDoors::default();
@@ -16,15 +19,24 @@ pub(crate) fn prepare(
             .find(|t| t.targetname == switch_name)
             .ok_or_else(|| format!("Radiation missing {switch_name}"))?;
 
-        let handle: u32 = trigger
-            .model
-            .strip_prefix('*')
-            .and_then(|s| s.parse().ok())
-            .ok_or_else(|| format!("Radiation invalid switch brush {}", trigger.model))?;
-        doors.switches[i] = sim::DoorSwitch {
-            origin: trigger.origin,
-            half: [0.0; 3],
-            cmodel: handle,
+        // Black Ops gives a trigger a brush; CoD Online (as MW2) a trigger hull.
+        doors.switches[i] = if let Some(hull) = trigger.hulls.as_ref().and_then(|h| h.first()) {
+            sim::DoorSwitch {
+                origin: std::array::from_fn(|axis| trigger.origin[axis] + hull.mid[axis]),
+                half: hull.half,
+                cmodel: 0,
+            }
+        } else {
+            let handle: u32 = trigger
+                .model
+                .strip_prefix('*')
+                .and_then(|s| s.parse().ok())
+                .ok_or_else(|| format!("Radiation invalid switch brush {}", trigger.model))?;
+            sim::DoorSwitch {
+                origin: trigger.origin,
+                half: [0.0; 3],
+                cmodel: handle,
+            }
         };
         let name = format!("big_door{}", i + 1);
         let model = world
@@ -37,7 +49,10 @@ pub(crate) fn prepare(
             .iter()
             .find(|b| b.targetname == format!("{name}_clip"))
             .ok_or_else(|| format!("Radiation missing {name}_clip"))?;
-        if model.transform.translation.to_array() != brush.origin || brush.angles != [0.0; 3] {
+        // CoD Online sets one leaf's brush a unit off its model; each turns
+        // about its own origin.
+        let apart = model.transform.translation.distance(brush.origin.into());
+        if apart > MAX_PIVOT_GAP || brush.angles != [0.0; 3] {
             return Err(format!(
                 "Radiation {name} changed its authored shared pivot / parent orientation"
             ));
@@ -63,6 +78,9 @@ pub(crate) fn prepare(
 
 pub(crate) fn install(world: &mut sim::SimWorld, mut doors: sim::MapDoors) -> Result<(), String> {
     for switch in &mut doors.switches {
+        if switch.cmodel == 0 {
+            continue;
+        }
         let cmodel = world
             .clip_cmodels()
             .models

@@ -144,7 +144,7 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
             alternate_weapon_name,
             kill_icon_name,
             dpad_icon_name,
-            inline_reticle_names: [None; 3],
+            inline_reticle_names: [None; 4],
         },
     )?;
 
@@ -768,7 +768,7 @@ pub(super) struct Streamed {
     pub kill_icon_name: Option<Ptr>,
     pub dpad_icon_name: Option<Ptr>,
     /// See `WeaponGeometry::inline_reticle_names`.
-    pub inline_reticle_names: [Option<Ptr>; 3],
+    pub inline_reticle_names: [Option<Ptr>; 4],
 }
 
 pub(super) fn record_geometry(s: &mut ZoneStream<'_>, p: Ptr, streamed: Streamed) -> Result<()> {

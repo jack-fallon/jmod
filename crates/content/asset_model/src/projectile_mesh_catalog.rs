@@ -14,13 +14,15 @@ use asset_material::{MaterialCatalog, MaterialDefinitions};
 
 /// SitRep's view of an enemy's thrown item (`_weapons.gsc`
 /// `bombSquadWaiter`): the same model in its bombsquad material.
-pub const BOMBSQUAD_MODELS: [(&str, &str); 6] = [
+pub const BOMBSQUAD_MODELS: [(&str, &str); 8] = [
     ("claymore_mp", "weapon_claymore_bombsquad"),
     ("c4_mp", "weapon_c4_bombsquad"),
     ("flare_mp", "weapon_light_stick_tactical_bombsquad"),
     ("frag_grenade_mp", "projectile_m67fraggrenade_bombsquad"),
     ("frag_grenade_short_mp", "projectile_m67fraggrenade_bombsquad"),
     ("semtex_mp", "projectile_semtex_grenade_bombsquad"),
+    ("bouncingbetty_mp", "projectile_bouncing_betty_grenade_bombsquad"),
+    ("scrambler_mp", "weapon_jammer_bombsquad"),
 ];
 
 pub fn bombsquad_model(weapon_script_name: &str) -> Option<&'static str> {

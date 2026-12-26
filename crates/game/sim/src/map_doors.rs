@@ -3,6 +3,7 @@ use crate::{ClientId, ClientLifecycle, EventAudience, MatchPhase, ScriptModelId,
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DoorSwitch {
+    /// The brush that sizes it; 0 (the world) when its trigger hull did.
     pub cmodel: u32,
     pub origin: [f32; 3],
     pub half: [f32; 3],
@@ -42,6 +43,11 @@ impl MapDoors {
     }
 }
 
+/// How far off a switch's middle still counts as looking at it. Black Ops'
+/// brush is 3 units, a pixel hunt; the game itself takes the nearest usable
+/// thing in front of the player.
+const SWITCH_AIM_HALF: f32 = 16.0;
+
 fn can_use(world: &FrameWorld, ps: &playerstate_iw4::PlayerState, switch: DoorSwitch) -> bool {
     let eye = [
         ps.origin[0],
@@ -61,7 +67,7 @@ fn can_use(world: &FrameWorld, ps: &playerstate_iw4::PlayerState, switch: DoorSw
         -pitch.sin(),
     ];
     let dot: f32 = (0..3).map(|i| forward[i] * delta[i]).sum();
-    let half = switch.half.into_iter().fold(0.0_f32, f32::max);
+    let half = switch.half.into_iter().fold(SWITCH_AIM_HALF, f32::max);
     if dot < 0.0
         || (distance2 > 1.0 && dot * dot / distance2 < 1.0 / (half * half / distance2 + 1.0))
     {

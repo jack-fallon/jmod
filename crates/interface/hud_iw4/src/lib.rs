@@ -94,8 +94,8 @@ pub use expr::{
 pub use flashbang::{
     CONCUSSION_LOOK_PARMS, CONCUSSION_SOUND_PARMS, FLASHBANG_LOOK_PARMS, FLASHBANG_SHOT_FADE_MS,
     FLASHBANG_SOUND_PARMS, FLASHBANG_WHITE_FADE_MS, HOST_SHOCK_CONCUSSION_GRENADE_MP,
-    HOST_SHOCK_FLASHBANG_MP, SCREEN_BLEND_FLASHED, ShellshockLookParms, ShellshockLookState,
-    ShellshockSoundParms, cg_is_flashbanged, cg_shellshock_flash_blend,
+    HOST_SHOCK_FLASHBANG_MP, HOST_SHOCK_TABUN_GAS_MP, SCREEN_BLEND_FLASHED, ShellshockLookParms, ShellshockLookState,
+    ShellshockSoundParms, cg_is_flashbanged, cg_shellshock_flash_blend, gas_haze,
     cg_shellshock_flash_fade_sin_cos, shellshock_look_parms, shellshock_remaining_ms,
     shellshock_sound_parms, update_shellshock_look_control,
 };

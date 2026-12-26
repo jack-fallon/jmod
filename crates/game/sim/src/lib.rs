@@ -12,6 +12,7 @@ mod damage;
 mod wonder;
 mod entity_run;
 mod equipment;
+mod tacticals;
 mod flags;
 mod frame;
 mod gentity;
