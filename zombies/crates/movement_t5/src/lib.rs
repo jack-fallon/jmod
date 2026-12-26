@@ -1,6 +1,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod cheats;
 mod dive;
 pub mod events;
 mod footsteps;

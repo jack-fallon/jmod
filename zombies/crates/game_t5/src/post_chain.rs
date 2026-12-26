@@ -86,6 +86,7 @@ pub(crate) const POST_CHAIN: PostChainRules = PostChainRules {
         "the code-image sampler-state defaults in Black Ops' command buffer setup"
     ),
     vision_channels: crate::vision_channels::new_channels,
+    grade: crate::vision::grade,
 };
 
 const R_BLOOM_BLUR_RADIUS: usize = 0xec;

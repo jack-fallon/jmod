@@ -771,6 +771,16 @@ impl PlayerMovement for T5Movement {
 
     /// Black Ops' client think: run speed from `g_speed`, gravity from
     /// `bg_gravity`, each at its registered default when unset.
+    fn set_cheats(&self, cheats: &game_api::movement::MoveCheats) {
+        movement_t5::cheats::set(
+            cheats.infinite_ammo,
+            cheats.rapid_fire,
+            cheats.no_spread,
+            cheats.no_recoil,
+        );
+        movement_t5::cheats::set_jump_height(cheats.jump_height);
+    }
+
     fn think(&self, player: &mut MovePlayer, dvar: &dyn Fn(&str) -> Option<String>) {
         player.speed = dvar("g_speed")
             .and_then(|v| v.trim().parse::<i32>().ok())

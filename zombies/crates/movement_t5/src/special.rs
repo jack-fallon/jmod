@@ -3,7 +3,7 @@
 
 use crate::physics::{accelerate, cmd_scale_air, friction, sqrt};
 use crate::slide::step_slide_move;
-use crate::state::{pm_flags, pm_type, view_height};
+use crate::state::{buttons, pm_flags, pm_type, view_height};
 use crate::{MoveWorld, PlayerState, Pm, Pml, tuning};
 
 /// The two buttons that move a flying player up and down.
@@ -42,7 +42,9 @@ fn cmd_scale_3d(ps: &PlayerState, forward: f32, right: f32, up: f32) -> f32 {
 /// The up and down buttons as a move: full up, full down, or none.
 fn up_move<W: MoveWorld>(pm: &Pm<'_, W>) -> f32 {
     let mut up = 0.0;
-    if pm.cmd.buttons.held(UP) {
+    // The up button has no key of its own here: jump lifts a noclip player.
+    let jump = pm.ps.pm_type == pm_type::NOCLIP && pm.cmd.buttons.held(buttons::JUMP);
+    if pm.cmd.buttons.held(UP) || jump {
         up = FULL_MOVE;
     }
     if pm.cmd.buttons.held(DOWN) {

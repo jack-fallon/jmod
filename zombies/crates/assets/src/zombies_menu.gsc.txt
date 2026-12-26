@@ -1,0 +1,261 @@
+// The host's cheats for a zombies match: what the console's zombies commands
+// and the N menu call. Everything goes through the game's own functions, so
+// the HUD, the sounds and the rounds follow as they do in play.
+
+#include common_scripts\utility;
+#include maps\_utility;
+#include maps\_zombiemode_utility;
+
+points( amount )
+{
+	if ( amount >= 0 )
+	{
+		self maps\_zombiemode_score::add_to_player_score( amount );
+		return;
+	}
+	amount = 0 - amount;
+	if ( amount > self.score )
+	{
+		amount = self.score;
+	}
+	self maps\_zombiemode_score::minus_to_player_score( amount );
+}
+
+power()
+{
+	if ( !IsDefined( level.flag ) || !IsDefined( level.flag[ "power_on" ] ) )
+	{
+		self iprintlnbold( "This map has no power" );
+		return;
+	}
+	if ( flag( "power_on" ) )
+	{
+		self iprintlnbold( "The power is already on" );
+		return;
+	}
+	switches = GetEntArray( "use_elec_switch", "targetname" );
+	for ( i = 0; i < switches.size; i++ )
+	{
+		switches[ i ] notify( "trigger", self );
+	}
+	wait( 0.2 );
+	if ( !flag( "power_on" ) )
+	{
+		flag_set( "power_on" );
+	}
+}
+
+open_doors()
+{
+	setdvar( "zombie_unlock_all", 1 );
+	names = [];
+	names[ names.size ] = "zombie_door";
+	names[ names.size ] = "zombie_airlock_buy";
+	names[ names.size ] = "zombie_debris";
+	for ( n = 0; n < names.size; n++ )
+	{
+		doors = GetEntArray( names[ n ], "targetname" );
+		for ( i = 0; i < doors.size; i++ )
+		{
+			if ( IsDefined( doors[ i ] ) )
+			{
+				doors[ i ] notify( "trigger", self, true );
+				wait( 0.05 );
+			}
+		}
+	}
+	wait( 1 );
+	setdvar( "zombie_unlock_all", 0 );
+}
+
+kill_zombies()
+{
+	zombies = GetAiSpeciesArray( "axis", "all" );
+	for ( i = 0; i < zombies.size; i++ )
+	{
+		if ( IsDefined( zombies[ i ] ) && IsAlive( zombies[ i ] ) && !is_true( zombies[ i ].ignore_devgui_death ) )
+		{
+			zombies[ i ] DoDamage( zombies[ i ].health + 666, zombies[ i ].origin );
+		}
+	}
+}
+
+go_to_round( target )
+{
+	if ( target < 1 )
+	{
+		target = 1;
+	}
+	level notify( "jmod_go_to_round" );
+	level.round_number = target - 1;
+	level thread end_rounds( self );
+}
+
+skip_rounds( count )
+{
+	// Asked again before the last jump is over: on from where it goes.
+	if ( is_true( level.jmod_skipping ) )
+	{
+		count++;
+	}
+	self go_to_round( level.round_number + count );
+}
+
+// Ends the round under way, whatever part of it that is: the intro, the
+// spawning or the wait for the last zombie. The next is round_number + 1.
+end_rounds( player )
+{
+	level endon( "jmod_go_to_round" );
+	level.jmod_skipping = true;
+	level thread end_rounds_over();
+	level endon( "between_round_over" );
+	for ( ;; )
+	{
+		// A dog round only ends with its dogs, each killed as it comes.
+		if ( !flag( "dog_round" ) )
+		{
+			level.zombie_total = 0;
+			flag_set( "end_round_wait" );
+		}
+		player kill_zombies();
+		wait( 0.5 );
+	}
+}
+
+end_rounds_over()
+{
+	level endon( "jmod_go_to_round" );
+	level waittill( "between_round_over" );
+	flag_clear( "end_round_wait" );
+	level.jmod_skipping = false;
+}
+
+has_machine( perk )
+{
+	machines = GetEntArray( "zombie_vending", "targetname" );
+	for ( i = 0; i < machines.size; i++ )
+	{
+		if ( IsDefined( machines[ i ].script_noteworthy ) && machines[ i ].script_noteworthy == perk )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+perk( name )
+{
+	if ( !has_machine( name ) )
+	{
+		self iprintlnbold( "This map does not have that perk" );
+		return;
+	}
+	if ( self HasPerk( name ) )
+	{
+		self iprintlnbold( "You already have that perk" );
+		return;
+	}
+	self maps\_zombiemode_perks::give_perk( name, true );
+}
+
+all_perks()
+{
+	machines = GetEntArray( "zombie_vending", "targetname" );
+	for ( i = 0; i < machines.size; i++ )
+	{
+		name = machines[ i ].script_noteworthy;
+		if ( IsDefined( name ) && !self HasPerk( name ) )
+		{
+			self maps\_zombiemode_perks::give_perk( name );
+			wait( 0.1 );
+		}
+	}
+}
+
+powerup( name )
+{
+	if ( !IsDefined( level.zombie_powerups ) || !IsDefined( level.zombie_powerups[ name ] ) )
+	{
+		self iprintlnbold( "This map does not have that power-up" );
+		return;
+	}
+	ahead = AnglesToForward( ( 0, self.angles[ 1 ], 0 ) );
+	spot = self.origin + ( ahead[ 0 ] * 90, ahead[ 1 ] * 90, 0 );
+	trace = BulletTrace( self.origin + ( 0, 0, 40 ), spot + ( 0, 0, 40 ), false, self );
+	if ( trace[ "fraction" ] < 1 )
+	{
+		spot = self.origin;
+	}
+	maps\_zombiemode_powerups::specific_powerup_drop( name, spot );
+}
+
+gun( name )
+{
+	if ( name != "zombie_cymbal_monkey" && !IsDefined( level.zombie_weapons[ name ] ) && !maps\_zombiemode_weapons::is_weapon_upgraded( name ) )
+	{
+		self iprintlnbold( "This map does not have that gun" );
+		return;
+	}
+	if ( self HasWeapon( name ) )
+	{
+		self GiveMaxAmmo( name );
+		self SwitchToWeapon( name );
+		return;
+	}
+	self maps\_zombiemode_weapons::weapon_give( name, maps\_zombiemode_weapons::is_weapon_upgraded( name ) );
+}
+
+pack_a_punch()
+{
+	current = self GetCurrentWeapon();
+	if ( !IsDefined( level.zombie_weapons[ current ] ) || !IsDefined( level.zombie_weapons[ current ].upgrade_name ) )
+	{
+		self iprintlnbold( "This gun can not be Pack-a-Punched" );
+		return;
+	}
+	upgrade = level.zombie_weapons[ current ].upgrade_name;
+	self TakeWeapon( current );
+	self maps\_zombiemode_weapons::weapon_give( upgrade, true );
+}
+
+max_ammo()
+{
+	weapons = self GetWeaponsList();
+	for ( i = 0; i < weapons.size; i++ )
+	{
+		self GiveMaxAmmo( weapons[ i ] );
+	}
+}
+
+revive()
+{
+	if ( self maps\_laststand::player_is_in_laststand() )
+	{
+		self maps\_laststand::revive_force_revive( self );
+		self notify( "zombified" );
+	}
+}
+
+one_shot( on )
+{
+	self.personal_instakill = ( on != 0 );
+}
+
+ignore_me( on )
+{
+	self.ignoreme = ( on != 0 );
+}
+
+// Out of the map while flying: the game's own check would kill the player.
+flying( on )
+{
+	if ( on != 0 )
+	{
+		self notify( "stop_player_out_of_playable_area_monitor" );
+		return;
+	}
+	if ( is_true( level.player_out_of_playable_area_monitor ) )
+	{
+		self thread maps\_zombiemode::player_out_of_playable_area_monitor();
+	}
+}

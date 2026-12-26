@@ -37,6 +37,11 @@ impl Default for FilmVisionView {
 }
 
 impl FilmVisionView {
+    /// The preset shown over the map's vision, when one is.
+    pub fn preset(&self) -> Option<asset_world::FilmVision> {
+        self.override_vision
+    }
+
     /// Select a preset, or restore the map with None. Call only for a ready view.
     pub fn select(
         &mut self,

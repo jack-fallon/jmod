@@ -104,6 +104,18 @@ impl Plugin for ConsolePlugin {
             .init_resource::<crate::user_settings::GameBinds>()
             .init_resource::<crate::game_folders::FolderPicks>()
             .init_resource::<crate::saved_position::SavedPosition>()
+            .init_resource::<crate::cheats::Cheats>()
+            .init_resource::<net::HostTimeScale>()
+            .init_resource::<crate::mod_menu::ModMenu>()
+            .init_resource::<crate::world_look::WorldLook>()
+            .add_systems(
+                OnExit(frame::MatchScope::Live),
+                (
+                    crate::cheats::reset,
+                    crate::mod_menu::reset,
+                    crate::world_look::reset,
+                ),
+            )
             .init_resource::<sim::LocalPlayerProfile>()
             .init_resource::<crate::local_profile::ProfilePersistence>()
             .init_resource::<sim::ProfileStats>()
@@ -162,6 +174,7 @@ impl Plugin for ConsolePlugin {
                 isolate_gameplay_input,
                 expire_pressed_inputs,
                 publish_ui_input_capture,
+                crate::mod_menu::drive.in_set(frame::InMatch),
                 publish_client_action_input.in_set(frame::InMatch),
                 sync_cursor_grab,
             )
@@ -229,7 +242,17 @@ impl Plugin for ConsolePlugin {
                         crate::debug_vision::route.in_set(frame::InMatch),
                     )
                         .chain(),
-                    crate::debug_fog::route.in_set(frame::InMatch),
+                    (
+                        crate::debug_fog::route.in_set(frame::InMatch),
+                        crate::cheats::route.in_set(frame::InMatch),
+                        crate::world_look::route,
+                        crate::mod_menu::tap_key,
+                        crate::mod_menu::route.in_set(frame::InMatch),
+                        crate::world_look::apply.in_set(frame::InMatch),
+                        crate::world_look::update_weather,
+                        crate::mod_menu::draw.in_set(frame::InMatch),
+                    )
+                        .chain(),
                     crate::debug_smc::route_smc_enable_commands,
                     crate::debug_sm::route_sm_commands,
                     crate::debug_lod::route_lod_ramp_commands,
@@ -391,7 +414,11 @@ fn publish_client_action_input(
     console: Res<ConsoleState>,
     chat: Option<Res<crate::chat::ChatState>>,
     script_menus: hud::MenuState<'_>,
-    (overlay, cinematic): (Res<frame::UiOverlayInput>, Res<frame::CinematicInput>),
+    (overlay, cinematic, mod_menu): (
+        Res<frame::UiOverlayInput>,
+        Res<frame::CinematicInput>,
+        Res<crate::mod_menu::ModMenu>,
+    ),
     mut hud_input: ResMut<frame::HudInputView>,
     settings: Res<frame::GameSettings>,
     mut out: ResMut<ClientActionInput>,
@@ -462,6 +489,12 @@ fn publish_client_action_input(
         && !chat.as_ref().is_some_and(|chat| chat.captures_input())
         && script_menus.is_some_and(|menus| menus.mouse_looks());
     physical.blocked.retain(|button| inputs.pressed(*button));
+    // A press the mod menu took stays with it until it is let go.
+    for (button, _) in binds.iter() {
+        if mod_menu.holds(button) && inputs.just_pressed(button) {
+            physical.blocked.insert(button);
+        }
+    }
 
     let akimbo = prediction
         .0
@@ -854,6 +887,7 @@ fn setup_console(
     crate::weapon_dispatch::register_weapon_commands(&mut registry, &weapon_completions);
     crate::debug_move::register_debug_move_commands(&mut registry);
     crate::saved_position::register_saved_position_commands(&mut registry);
+    crate::cheats::register(&mut registry);
     crate::create_a_class::register(&mut registry);
     crate::debug_script_mover::register_debug_script_mover_commands(&mut registry);
     crate::debug_draw_method::register_debug_draw_method_commands(&mut registry);
@@ -1017,6 +1051,8 @@ fn setup_console(
         });
     commands.insert_resource(ConsolePrompt(prompt_entity.expect("console prompt entity")));
     commands.insert_resource(ConsoleLog(log_entity.expect("console log entity")));
+    crate::world_look::spawn_weather_overlay(&mut commands);
+    crate::mod_menu::spawn(&mut commands, font.clone());
     crate::debug_move::spawn_showpos_hud(&mut commands, font);
 }
 

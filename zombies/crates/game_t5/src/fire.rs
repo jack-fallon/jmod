@@ -543,7 +543,10 @@ impl Shot<'_> {
         if self.ps.weapon_pos_frac == 1.0 {
             min = def.ads_spread();
         }
-        let spread = (max - min) * aim_frac + min;
+        let mut spread = (max - min) * aim_frac + min;
+        if movement_t5::cheats::no_spread() {
+            spread = 0.0;
+        }
         match def.weapon_type() {
             WEAPTYPE_BULLET => self.bullet_fire(&def, weapon, spread, &parms, time, world),
             WEAPTYPE_PROJECTILE if def.weapon_class() != WEAPCLASS_GRENADE_LAUNCHER => {

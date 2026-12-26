@@ -157,7 +157,7 @@ fn fire(
     kick: &mut ViewKick,
 ) {
     let (ps, _) = crate::movement::unpack(&mut player.clone());
-    if ps.pm_flags & PMF_MOUNTED != 0 {
+    if ps.pm_flags & PMF_MOUNTED != 0 || movement_t5::cheats::no_recoil() {
         return;
     }
     let Some(weapon) = weapons(view_weapon(&ps, weapons)) else {

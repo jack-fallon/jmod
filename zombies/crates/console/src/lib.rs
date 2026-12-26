@@ -1,6 +1,7 @@
 mod barracks_menu;
 pub mod binds;
 mod chat;
+mod cheats;
 mod class_dispatch;
 mod class_menu;
 mod command;
@@ -34,6 +35,7 @@ mod local_account;
 mod local_profile;
 #[cfg(target_os = "macos")]
 mod mac_mouse;
+mod mod_menu;
 pub mod plugin;
 mod profile_stats;
 pub mod registry;
@@ -43,6 +45,7 @@ pub mod suggest;
 mod synthetic_input;
 mod user_settings;
 mod weapon_dispatch;
+mod world_look;
 
 pub use binds::{
     BINDABLE_KEYS, BindButton, BindInputs, DEFAULT_CONTROLS, KeyBinds, PadButton, display_button,

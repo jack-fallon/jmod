@@ -707,6 +707,17 @@ pub enum MoveRestriction {
     Ads,
 }
 
+/// The match host's cheats a game's own movement and weapon rules apply.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MoveCheats {
+    pub infinite_ammo: bool,
+    pub rapid_fire: bool,
+    pub no_spread: bool,
+    pub no_recoil: bool,
+    /// `None` is the game's own.
+    pub jump_height: Option<f32>,
+}
+
 /// A game's player movement and the player state it alone keeps.
 pub trait PlayerMovement: Sync {
     /// Runs one command.
@@ -722,6 +733,9 @@ pub trait PlayerMovement: Sync {
     /// What the server sets on the player before each command, from the
     /// match's dvars.
     fn think(&self, player: &mut MovePlayer, dvar: &dyn Fn(&str) -> Option<String>);
+
+    /// Sets the host's cheats, for every player this process moves.
+    fn set_cheats(&self, _cheats: &MoveCheats) {}
 
     /// The game's own movement flies a free spectator.
     fn moves_spectators(&self) -> bool {

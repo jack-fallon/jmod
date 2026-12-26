@@ -1426,8 +1426,11 @@ fn paint_competitive_scores(
             text_scale -= 0.025;
         }
         let text_h = layout.text_height(font.pixel_height, text_scale);
-        let text_x = args.rect.x + 5.0;
-        let text_y = row_y + (bar_h + text_h) * 0.62;
+        // The splat's picture fills its bar, thinning out to the right: the
+        // number stands over the bar's middle.
+        let text_w = crate::chrome::layout_text_width(layout, font, &value, text_scale);
+        let text_x = args.rect.x + (bar_w - text_w) * 0.5;
+        let text_y = row_y + (bar_h + text_h) * 0.5;
         let draw_scale = layout.text_scale(
             font.pixel_height,
             layout.text_paint_scale(text_scale, args.anim.scale),

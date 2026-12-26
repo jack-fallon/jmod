@@ -203,13 +203,13 @@ fn clear_jumping(ps: &mut crate::PlayerState) {
 /// While jumping, the player may step up onto a ledge as long as it stays
 /// under the jump's apex; `step_size` shrinks to what is left.
 fn jump_step_size(ps: &crate::PlayerState, start: [f32; 3], step_size: &mut f32) -> bool {
-    let apex = ps.jump_origin_z + crate::tuning::JUMP_HEIGHT;
+    let apex = ps.jump_origin_z + crate::cheats::jump_height();
     if apex <= start[2] {
         return false;
     }
     *step_size = crate::tuning::JUMP_STEP_SIZE;
-    if *step_size + start[2] > ps.jump_origin_z + crate::tuning::JUMP_HEIGHT {
-        *step_size = ps.jump_origin_z + crate::tuning::JUMP_HEIGHT - start[2];
+    if *step_size + start[2] > ps.jump_origin_z + crate::cheats::jump_height() {
+        *step_size = ps.jump_origin_z + crate::cheats::jump_height() - start[2];
     }
     true
 }
@@ -220,7 +220,7 @@ fn cap_jump_step_velocity(ps: &mut crate::PlayerState, down: [f32; 3]) {
     if ps.origin[2] - down[2] <= 0.0 {
         return;
     }
-    let left = ps.jump_origin_z + crate::tuning::JUMP_HEIGHT - ps.origin[2];
+    let left = ps.jump_origin_z + crate::cheats::jump_height() - ps.origin[2];
     if 0.1 > left {
         ps.velocity[2] = 0.0;
         return;
@@ -393,5 +393,5 @@ pub(crate) fn step_slide_move<W: MoveWorld>(pm: &mut Pm<'_, W>, pml: &mut Pml, g
 
 /// Whether a jump step reached the jump's apex.
 pub(crate) fn at_jump_apex(ps: &crate::PlayerState) -> bool {
-    ps.origin[2] >= ps.jump_origin_z + crate::tuning::JUMP_HEIGHT
+    ps.origin[2] >= ps.jump_origin_z + crate::cheats::jump_height()
 }

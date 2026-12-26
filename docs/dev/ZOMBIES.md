@@ -39,6 +39,32 @@ The app's icon is `mac-launcher/icons/zombies.png`.
 - Data is in `Data/zombies/`, the log is `Logs/zombies.log`.
 - For tests: `JMOD_MUTE=1`, and `JMOD_ZOMBIES_CMDS` for a console script.
 
+## Mod menu and console
+
+`N` (or F1, F2; LT + D-pad up on a controller) opens the mod menu
+(`console/src/mod_menu.rs`): MAIN, ROUND, PERKS, DROPS, GUNS, PHYSICS, WORLD.
+Every row runs a console command, so each can be bound to a key:
+
+- `noclip`/`ufo`, `god`, `infammo`, `rapidfire`, `nospread`, `norecoil`,
+  `oneshot`, `notarget`, `thirdperson`, `savepos`/`loadpos [1-5]`
+- `points`, `power`, `opendoors`, `round <n | +n>`, `killzombies`, `perk`,
+  `powerup`, `gun`, `pap`, `maxammo`, `reviveme`
+- `g_gravity`, `g_speed`, `jump_height`, `physics_reset`, `timescale`
+- `env`: time of day, weather, fog and colours, as in jmod. `env save` keeps
+  a look for the map in `Settings/Zombies/Environment/`.
+
+`modmenu …` drives the menu and `tapkey …` presses its keys, for tests.
+`wait` in a console script counts game time, so `timescale` changes it.
+
+The zombies commands call `assets/src/zombies_menu.gsc.txt`, compiled with the
+map's own scripts. Treyarch's developer signals (`kill_round`) are compiled
+out of the shipped scripts: a round is ended with `end_round_wait`. Black Ops
+takes its colours from its own vision, so `env` grades that
+(`game_t5/src/vision.rs::grade`), not the shared film setting.
+
+Not here: photo mode, aimbot, explosive bullets, drop/inspect weapon, the
+fly-speed, render-scale and snow-on-the-ground settings of jmod.
+
 ## Changed from the original
 
 - No updater, community servers or master server, and no Black Ops 3 code.
@@ -60,6 +86,7 @@ The app's icon is `mac-launcher/icons/zombies.png`.
 - A load finishes while the window is hidden or covered (it used to wait for
   a drawn frame, which macOS doesn't give: `UNSEEN_WAIT`).
 - jmod's FPS counter; the program's name.
+- The points stand in the middle of their blood splat (`t5_hud.rs`).
 
 ## Maps
 
@@ -90,6 +117,7 @@ loads with MW2's files present, but no zombies came in 25 s.
 
 ## Open
 
-- Never checked: sound, later rounds, dogs, perks, the box, Pack-a-Punch, the
+- Never checked in play: sound, later rounds, dogs, the perk machines, the
+  box, the Pack-a-Punch machine, the
   bosses and side quests (George Romero, the Space Monkeys, the astronaut).
 - `mac-launcher/package.sh` doesn't build or ship `jmod-zombies` yet.

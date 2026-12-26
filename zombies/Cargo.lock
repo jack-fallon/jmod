@@ -2354,6 +2354,7 @@ dependencies = [
  "render_anim",
  "render_frontend",
  "render_fx",
+ "render_scene",
  "replay",
  "rfd",
  "session",

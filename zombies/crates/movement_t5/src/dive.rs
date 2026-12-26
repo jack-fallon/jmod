@@ -65,7 +65,7 @@ pub(crate) fn check_start<W: MoveWorld>(pm: &mut Pm<'_, W>, pml: &mut Pml) -> bo
 
 fn launch<W: MoveWorld>(pm: &mut Pm<'_, W>, pml: &mut Pml) {
     let ps = &mut *pm.ps;
-    let v2 = ((f64::from(tuning::JUMP_HEIGHT) + f64::from(tuning::JUMP_HEIGHT))
+    let v2 = ((f64::from(crate::cheats::jump_height()) + f64::from(crate::cheats::jump_height()))
         * f64::from(ps.gravity)) as f32;
     pml.ground_plane = false;
     pml.walking = false;
@@ -116,7 +116,7 @@ pub(crate) fn air_control<W: MoveWorld>(pm: &mut Pm<'_, W>) {
         return;
     }
     let ps = &mut *pm.ps;
-    if f64::from(ps.origin[2]) < f64::from(tuning::JUMP_HEIGHT) + f64::from(ps.jump_origin_z) {
+    if f64::from(ps.origin[2]) < f64::from(crate::cheats::jump_height()) + f64::from(ps.jump_origin_z) {
         return;
     }
     if pm.cmd.server_time - ps.jump_time < tuning::DTP_MAX_APEX_DURATION {

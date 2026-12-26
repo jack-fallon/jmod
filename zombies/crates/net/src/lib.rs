@@ -19,6 +19,7 @@ pub mod svc_scores;
 mod svc_script_audio;
 pub mod svc_sound;
 mod time_scale;
+pub use time_scale::HostTimeScale;
 pub mod transport;
 
 pub use authority::actions::{

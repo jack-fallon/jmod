@@ -88,6 +88,19 @@ pub struct PostFrame<'a> {
     pub vision: &'a [u32],
 }
 
+/// The host's own colours over the vision a frame draws with (`env`): time
+/// of day, weather and the sliders. The default changes nothing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ViewGrade {
+    /// Added light, -0.5 to 0.5.
+    pub brightness: f32,
+    pub contrast: f32,
+    pub saturation: f32,
+    pub light_tint: [f32; 3],
+    pub mid_tint: [f32; 3],
+    pub dark_tint: [f32; 3],
+}
+
 /// How a game draws its post chain.
 #[derive(Clone, Copy, Debug)]
 pub struct PostChainRules {
@@ -103,6 +116,8 @@ pub struct PostChainRules {
     /// A client's vision channels: how the game picks and blends the vision
     /// each frame draws with from what its scripts ask for.
     pub vision_channels: fn() -> Box<dyn VisionChannels>,
+    /// Puts a grade into a vision as the game's reader leaves it.
+    pub grade: fn(&mut [u32], &ViewGrade),
 }
 
 /// Rules are told apart by their targets and materials: function addresses

@@ -162,7 +162,7 @@ pub(crate) fn check_jump<W: MoveWorld>(pm: &mut Pm<'_, W>, pml: &mut Pml) -> boo
     if pml.ground_trace.surface_flags & SURF_SLICK != 0 {
         return false;
     }
-    jump_launch(pm, pml, tuning::JUMP_HEIGHT);
+    jump_launch(pm, pml, crate::cheats::jump_height());
     jump_sound(pm, pml);
     if pm.ps.pm_flags & pm_flags::LADDER != 0 {
         ladder_jump(pm.ps, pml);

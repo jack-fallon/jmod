@@ -201,6 +201,10 @@ pub(super) async fn walk_prepared_match(
     let zombie_scripts = zombie.scripts.map(|mut scripts| {
         scripts.overlay(map_scripts.clone());
         scripts.overlay(zombie.map_patch_scripts);
+        scripts.insert_source(
+            asset_core::ZOMBIES_MENU_SCRIPT,
+            crate::map_scripts::ZOMBIES_MENU.to_owned(),
+        );
         scripts
     });
     strings.absorb_in_namespace(asset_core::AssetNamespace::T5, zombie.strings);

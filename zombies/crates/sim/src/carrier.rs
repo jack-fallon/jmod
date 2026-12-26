@@ -911,6 +911,33 @@ impl SimWorld {
         snapshot
     }
 
+    /// Sets one of the match's dvars, as the host's menus do.
+    pub fn set_host_dvar(&mut self, name: &str, value: &str) {
+        crate::script::set_menu_dvar(&mut self.ecs, name, value);
+    }
+
+    /// The host's cheats, for a game that runs its own movement.
+    pub fn set_move_cheats(&self, cheats: &game_api::movement::MoveCheats) {
+        if let Some(game_api::Rule::Known(game_api::MovementRules::Game(movement))) =
+            self.bootstrap_ref().mode.map(|mode| mode.movement)
+        {
+            movement.set_cheats(cheats);
+        }
+    }
+
+    /// Starts or ends a walking player's flight through the world. A player
+    /// who is down, dead, linked or watching is left as they are.
+    pub fn set_noclip(&mut self, id: ClientId, on: bool) {
+        const NOCLIP: i32 = 2;
+        let (from, to) = if on { (0, NOCLIP) } else { (NOCLIP, 0) };
+        if let Some(ps) = self.frame().player_mut(id)
+            && ps.pm_type == from
+        {
+            ps.pm_type = to;
+            ps.velocity = [0.0; 3];
+        }
+    }
+
     pub fn slow_motion(&self) -> Option<crate::ScriptSlowMotion> {
         self.ecs
             .resource::<crate::script::RoundScript>()

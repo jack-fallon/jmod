@@ -1,3 +1,6 @@
+/// The engine's own script beside a zombies map's: the host's cheats.
+pub const ZOMBIES_MENU_SCRIPT: &str = "jmod/zombies_menu";
+
 pub mod map_content;
 pub use map_content::{GlassContent, GlassDefinition, GlassPaneBasis, MapContentDefinition};
 pub mod family;

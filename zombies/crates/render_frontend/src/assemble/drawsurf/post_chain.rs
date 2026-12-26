@@ -290,6 +290,10 @@ pub struct PostVisionState {
     shock_vision: bool,
 }
 
+/// The host's grade over the game's vision (`env`), when one is set.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct HostGrade(pub Option<game_api::post::ViewGrade>);
+
 struct VisionFileTexts<'a>(&'a asset_world::T5VisionCatalog);
 
 impl game_api::post::VisionFiles for VisionFileTexts<'_> {
@@ -313,6 +317,7 @@ pub(crate) fn update_post_vision(
     clock: Res<net::FrameClock>,
     presented: Res<net::PresentedSnapshot>,
     local: Res<net::LocalPresentClient>,
+    host_grade: Res<HostGrade>,
     mut state: ResMut<PostVisionState>,
 ) {
     let failed_dvar = rules
@@ -418,7 +423,13 @@ pub(crate) fn update_post_vision(
             })
         }),
     };
-    let words = channels.frame(view, &files);
+    let mut graded = Vec::new();
+    let mut words = channels.frame(view, &files);
+    if let Some(grade) = &host_grade.0 {
+        graded.extend_from_slice(words);
+        (chain.grade)(&mut graded, grade);
+        words = &graded;
+    }
     if scene.post_vision.as_deref() != Some(words) {
         scene.post_vision = Some(std::sync::Arc::from(words));
     }
@@ -551,6 +562,7 @@ pub(crate) fn plan_screen_overlays(
 
 pub fn register(app: &mut App) {
     app.init_resource::<PostVisionState>()
+        .init_resource::<HostGrade>()
         .init_resource::<ScreenOverlayPasses>()
         .add_systems(
             Update,

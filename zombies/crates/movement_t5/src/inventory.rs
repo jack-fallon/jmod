@@ -116,6 +116,9 @@ pub(crate) fn set_clip(ps: &mut PlayerState, w: &Weapon<'_>, count: i32) {
 
 /// Takes `count` rounds from the clip, as many as it has.
 pub(crate) fn use_clip(ps: &mut PlayerState, w: &Weapon<'_>, count: i32) {
+    if crate::cheats::infinite_ammo() {
+        return;
+    }
     let count = count.min(clip(ps, w));
     if let Some(slot) = clip_slot(ps, w.clip_index) {
         slot.count = (slot.count - count).max(0);

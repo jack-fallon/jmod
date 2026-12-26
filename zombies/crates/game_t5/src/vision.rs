@@ -295,6 +295,35 @@ impl Film {
     }
 }
 
+/// The host's grade over a vision's film block. Black Ops' film pass has no
+/// added light, so brightness scales the tints: a stop either way per third.
+/// Its zombies maps are dark to begin with, so the tints act at less
+/// than half their strength and the shadows keep the map's contrast: night stays playable.
+pub(crate) fn grade(words: &mut [u32], grade: &game_api::post::ViewGrade) {
+    const STOPS: f32 = 3.0;
+    let mut scale = |offset: usize, by: f32| {
+        if let Some(word) = words.get_mut(offset / 4) {
+            *word = (f32::from_bits(*word) * by).to_bits();
+        }
+    };
+    let light = (grade.brightness * STOPS).exp2();
+    for (offset, tint) in [
+        (0x38, grade.light_tint),
+        (0x44, grade.mid_tint),
+        (0x50, grade.dark_tint),
+    ] {
+        for (i, channel) in tint.into_iter().enumerate() {
+            scale(offset + i * 4, channel.max(0.0).powf(0.4) * light);
+        }
+    }
+    for zone in 0..3 {
+        scale(0x20 + zone * 4, grade.saturation);
+        if zone > 0 {
+            scale(0x5c + zone * 4, grade.contrast);
+        }
+    }
+}
+
 /// A vision as Black Ops' vision reader leaves it, by its byte offsets.
 pub(crate) struct VisionWords<'a>(pub &'a [u32]);
 

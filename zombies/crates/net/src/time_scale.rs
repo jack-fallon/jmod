@@ -29,10 +29,22 @@ pub fn headless_time_scale() -> f64 {
     })
 }
 
+/// The match host's own speed for the game clock (`timescale`), over the
+/// scripts' slow motion; 0 stops it.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct HostTimeScale(pub f32);
+
+impl Default for HostTimeScale {
+    fn default() -> Self {
+        Self(1.0)
+    }
+}
+
 pub(crate) fn apply_time_scale(
     role: Res<RuntimeRole>,
     headless: Option<Res<frame::Headless>>,
     inputs: TimeScaleInputs,
+    host: Res<HostTimeScale>,
     fixed: Res<Time<Fixed>>,
     mut time: ResMut<Time<Virtual>>,
     mut pace: Local<Option<(std::time::Instant, f64)>>,
@@ -69,6 +81,9 @@ pub(crate) fn apply_time_scale(
     let mut speed = plan
         .filter(|p| p.valid())
         .map_or(1.0, |p| f64::from(p.sample(game_ms)));
+    if role.runs_authority() {
+        speed *= f64::from(host.0.max(0.0));
+    }
     if headless.is_some() && role.runs_authority() {
         let scale = headless_time_scale();
         if scale != 1.0 {

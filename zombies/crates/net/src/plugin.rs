@@ -55,6 +55,7 @@ impl Plugin for NetPlugin {
             .init_resource::<PresentedSnapshot>()
             .init_resource::<LocalPresentClient>()
             .init_resource::<crate::MasterMatchStart>();
+        app.init_resource::<crate::HostTimeScale>();
         app.add_systems(Last, crate::time_scale::apply_time_scale);
         {
             configure_authority_sets(app);

@@ -901,6 +901,15 @@ fn weapon_timers<W: MoveWorld>(pm: &mut Pm<'_, W>, pml: &Pml) -> bool {
     } else {
         pml.msec
     };
+    let step = if crate::cheats::rapid_fire()
+        && matches!(
+            s,
+            ws::FIRING | ws::RECHAMBERING | ws::RECHAMBER_END | ws::CONT_FIRE_LOOP
+        ) {
+        step * crate::cheats::RAPID_FIRE_RATE
+    } else {
+        step
+    };
     if hand.time(ps) != 0 {
         hand.set_time(ps, hand.time(ps) - step);
         let held_burst = d.fire_type() == fire_type::STACKED && mid_burst(pm);

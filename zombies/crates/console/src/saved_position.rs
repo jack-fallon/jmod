@@ -6,18 +6,39 @@ use sim::ClientAction;
 
 use crate::{ConsoleCommand, ConsoleLine, ConsoleRegistry, ConsoleSettings, ConsoleState};
 
+/// Positions kept at once; `save` and `load` use the first unless told.
+pub(crate) const SAVE_SLOTS: usize = 5;
+
+/// A command's slot: 1 to `SAVE_SLOTS`, the first when it names none.
+fn slot_of(args: &[String]) -> Option<usize> {
+    match args {
+        [] => Some(0),
+        [n] => n
+            .parse::<usize>()
+            .ok()
+            .filter(|n| (1..=SAVE_SLOTS).contains(n))
+            .map(|n| n - 1),
+        _ => None,
+    }
+}
+
 #[derive(Resource, Default)]
 pub(crate) struct SavedPosition {
-    saved: Option<([f32; 3], [f32; 3])>,
+    saved: [Option<([f32; 3], [f32; 3])>; SAVE_SLOTS],
+    /// The slot `loadspawn` uses: the one saved last.
+    last: usize,
     on_spawn: bool,
 }
 
 pub(crate) fn register_saved_position_commands(registry: &mut ConsoleRegistry) {
     for (name, usage) in [
-        ("save", "save — remember the player's position and view"),
+        (
+            "save",
+            "save [1-5] — remember the player's position and view (also `savepos`)",
+        ),
         (
             "load",
-            "load — move the player to the saved position (needs cheats)",
+            "load [1-5] — move the player to the saved position (also `loadpos`; needs cheats)",
         ),
         (
             "loadspawn",
@@ -25,7 +46,12 @@ pub(crate) fn register_saved_position_commands(registry: &mut ConsoleRegistry) {
         ),
     ] {
         if registry.resolve(name).is_none() {
-            registry.register(crate::CommandSpec::new(name).usage(usage));
+            let spec = crate::CommandSpec::new(name).usage(usage);
+            registry.register(match name {
+                "save" => spec.alias("savepos"),
+                "load" => spec.alias("loadpos"),
+                _ => spec,
+            });
         }
     }
 }
@@ -86,9 +112,14 @@ pub(crate) fn route_saved_position_commands(
 
     for cmd in events.read() {
         match cmd.name.as_str() {
-            "save" => match presented.alive_player(local.0) {
+            "save" | "savepos" | "load" | "loadpos" if slot_of(&cmd.args).is_none() => {
+                echo(format!("usage: {} [1-{SAVE_SLOTS}]", cmd.name));
+            }
+            "save" | "savepos" => match presented.alive_player(local.0) {
                 Some(ps) => {
-                    position.saved = Some((ps.origin, ps.viewangles));
+                    let slot = slot_of(&cmd.args).unwrap_or(0);
+                    position.saved[slot] = Some((ps.origin, ps.viewangles));
+                    position.last = slot;
                     echo(format!(
                         "save: {:.1} {:.1} {:.1} yaw={:.0} pitch={:.0}",
                         ps.origin[0],
@@ -100,12 +131,16 @@ pub(crate) fn route_saved_position_commands(
                 }
                 None => echo("save: not Alive — spawn a class first".into()),
             },
-            "load" => {
+            "load" | "loadpos" => {
                 if presented.alive_player(local.0).is_none() {
                     echo("load: not Alive — spawn a class first".into());
                     continue;
                 }
-                load("load", position.saved, &mut echo);
+                load(
+                    "load",
+                    position.saved[slot_of(&cmd.args).unwrap_or(0)],
+                    &mut echo,
+                );
             }
             "loadspawn" => {
                 let on = match cmd.args.first().map(String::as_str) {
@@ -118,7 +153,7 @@ pub(crate) fn route_saved_position_commands(
                     }
                 };
                 position.on_spawn = on;
-                echo(match (on, position.saved.is_some()) {
+                echo(match (on, position.saved[position.last].is_some()) {
                     (true, true) => "loadspawn on: respawns move to the saved position".into(),
                     (true, false) => "loadspawn on: nothing saved yet — use save".into(),
                     (false, _) => "loadspawn off".into(),
@@ -129,7 +164,7 @@ pub(crate) fn route_saved_position_commands(
     }
 
     let respawned = lives.read().any(|life| life.client == local.0.0);
-    if respawned && position.on_spawn && position.saved.is_some() {
-        load("loadspawn", position.saved, &mut echo);
+    if respawned && position.on_spawn && position.saved[position.last].is_some() {
+        load("loadspawn", position.saved[position.last], &mut echo);
     }
 }

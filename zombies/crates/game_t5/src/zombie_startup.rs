@@ -58,6 +58,11 @@ impl T5ZombieStartup {
                 .filter(|module| resolver.read_bytes(module).is_ok())
                 .map(|module| (*module).to_owned()),
         );
+        // The host's cheats, on the levels that run the zombies mode.
+        let menu = asset_core::ZOMBIES_MENU_SCRIPT;
+        if resolver.read_bytes("maps/_zombiemode").is_ok() && resolver.read_bytes(menu).is_ok() {
+            roots.push(menu.to_owned());
+        }
         let mut entries: Vec<String> = aitypes
             .iter()
             .map(|module| format!("{module}::precache"))
