@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds jmod.app and Future Warfare.app from launcher.m into build/.
+# Builds jmod.app, Future Warfare.app, CoD Online.app and Call of Duty Zombies.app from launcher.m into build/.
 #
 #   ./build.sh            dev apps: they run this checkout's target/play/jmod-game
 #                         with the checkout as the game's working folder
@@ -35,6 +35,7 @@ make_app() {
   if [ "$MODE" != "--release" ]; then
     dev="  <key>JmodRoot</key><string>$ROOT</string>
   <key>JmodGame</key><string>$ROOT/target/play/jmod-game</string>"
+    [ "$edition" = zombies ] && dev="${dev/target\/play\/jmod-game/zombies/target/play/jmod-zombies}"
   fi
   cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -64,16 +65,22 @@ PLIST
   osascript -l JavaScript -e 'function run(a) { ObjC.import("AppKit");
     $.NSWorkspace.sharedWorkspace.setIconForFileOptions(
       $.NSImage.alloc.initWithContentsOfFile(a[0]), a[1], 0) }' \
-    "$HERE/icons/$icon_png" "$app" >/dev/null
+    "$icon_png" "$app" >/dev/null
   echo "built $app"
 }
 
 make_app "jmod" "jmod" "local.jmod.game" "jmod" "$HERE/icons/jmod.icns" \
-  jmod.png
+  "$HERE/icons/jmod.png"
 make_app "Future Warfare" "FutureWarfare" "local.jmod.futurewarfare" "fw" \
   "$HERE/icons/future-warfare.icns" \
-  future-warfare.png
+  "$HERE/icons/future-warfare.png"
 make_app "CoD Online" "CoDOnline" "local.jmod.codonline" "codol" \
   "$HERE/icons/cod-online.icns" \
-  cod-online.png
+  "$HERE/icons/cod-online.png"
+# Its engine is not in a release yet (package.sh builds jmod-game alone).
+# zombies-icon.sh may have put another icon in build/.
+ZOMBIES="$HERE/icons/zombies"
+[ -f "$HERE/build/zombies-icon.icns" ] && ZOMBIES="$HERE/build/zombies-icon"
+[ "$MODE" = "--release" ] || make_app "Call of Duty Zombies" "CoDZombies" "local.jmod.zombies" "zombies" \
+  "$ZOMBIES.icns" "$ZOMBIES.png"
 rm -f "$OUT/launcher"

@@ -1,0 +1,95 @@
+# Call of Duty Zombies
+
+`Call of Duty Zombies.app` plays Black Ops' zombies maps with the game's own
+scripts, rules and movement. It is an app of its own, beside jmod, CoD Online
+and Future Warfare, but unlike those two it is not an edition of jmod's
+engine: it runs the `zombies/` workspace (`jmod-zombies`), which comes from
+[seba2390/iw4L](https://github.com/seba2390/iw4L) (commit e48acfb,
+Apache-2.0), a fork of the same IW4L jmod started from.
+
+That engine's match code is about four times the size of jmod's, built around
+running Black Ops' scripts, on a newer Bevy. So jmod's guns, camos, outfits
+and Sandbox tools are not in Zombies, and a fix in one engine does not reach
+the other. It is played alone, offline.
+
+## Build and run
+
+```sh
+(cd zombies && cargo build --profile play -p launcher)
+mac-launcher/build.sh
+open "mac-launcher/build/Call of Duty Zombies.app"
+```
+
+You need Black Ops 1 with its zombies maps; Modern Warfare 2 is not needed.
+
+The app's icon is `mac-launcher/icons/zombies.png`.
+`mac-launcher/zombies-icon.sh picture.png` uses another one on this Mac only
+(kept in the ignored `mac-launcher/build/`); without a picture it goes back.
+
+## How it runs
+
+- `mac-launcher/launcher.m` (`launchZombies`) finds Black Ops as the other
+  apps do, sets up the run and becomes the game. No dialog: it opens on the
+  main menu.
+- Settings are its own, in `Settings/Zombies/`. The first start takes over
+  jmod's display, sound, mouse, controller, name and key binds
+  (`zombies/crates/launcher/src/jmod_settings.rs`). Delete
+  `Settings/Zombies/settings.cfg` to take them over again.
+- It opens on the monitor chosen in jmod's launcher.
+- Data is in `Data/zombies/`, the log is `Logs/zombies.log`.
+- For tests: `JMOD_MUTE=1`, and `JMOD_ZOMBIES_CMDS` for a console script.
+
+## Changed from the original
+
+- No updater, community servers or master server, and no Black Ops 3 code.
+  `crates/community` stands in for what the menus still ask for.
+- The menu visibility flags apply in zombies as well as multiplayer: the
+  spectator text no longer shows over a living player.
+- Its own main menu (`zombies/crates/ui/src/launcher.rs`): the maps, options
+  and key binds. The pictures are read from the player's own Black Ops files.
+  One set of key binds serves the menu and the matches.
+- A map starts without a lobby.
+- The mouse is read straight from the device (`mac_mouse.rs`, as in jmod) and
+  a frame's time is taken when the frame starts: even turning.
+- HUD text breaks lines (`draw2d.rs`): the wall guns' second price.
+- For the last six maps: script functions (`t5_zombie_maps.rs`), vehicles that
+  run on the map's paths (`t5_zombie_vehicles.rs`), damage triggers made by a
+  script, and a script form the compiler refused. Accepted but not drawn or
+  simulated: water on the visor, corpses' gravity on Moon, the shrink ray's
+  size change.
+- A load finishes while the window is hidden or covered (it used to wait for
+  a drawn frame, which macOS doesn't give: `UNSEEN_WAIT`).
+- jmod's FPS counter; the program's name.
+
+## Maps
+
+Tried in December 2026.
+
+| map | result |
+|---|---|
+| Kino der Toten, Five, Nacht der Untoten, Der Riese | load and play |
+| Verrückt, Shi No Numa | load and play; Verrückt is very dark until the power is on |
+| Ascension | loads and plays, with the lander ride at the start |
+| Call of the Dead | loads and plays; ziplines carry the player |
+| Shangri-La | loads and plays; the minecart runs. The resting monkeys' idle pose is not offset (`setanimtime` on a model) |
+| Moon | loads and plays; its low gravity is written but not tried on foot |
+
+"Plays" means: a round started and zombies came, on the first round, alone.
+
+**World at War.** The engine can't read World at War's files. Its four maps
+are Nacht, Verrückt, Shi No Numa and Der Riese, all of which Black Ops has as
+remakes; the originals would need a World at War reader and script support.
+
+**Black Ops II.** Not offered. The engine has its scripts and movement, but
+TranZit, Nuketown, Die Rise, Mob of the Dead and Buried need a script file
+(`_globallogic`) that the game only downloads into memory while it runs
+online, under Valve Anti-Cheat; getting it means reading that memory, which
+could risk the Steam account. Without it they are refused
+(`t6.scripts.ffotd`). Origins uses rules written for this engine instead: it
+loads with MW2's files present, but no zombies came in 25 s.
+
+## Open
+
+- Never checked: sound, later rounds, dogs, perks, the box, Pack-a-Punch, the
+  bosses and side quests (George Romero, the Space Monkeys, the astronaut).
+- `mac-launcher/package.sh` doesn't build or ship `jmod-zombies` yet.

@@ -1,0 +1,16 @@
+[package]
+name = "community"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Online server descriptors. jmod's Zombies has none: it plays offline and never updates itself."
+
+[package.metadata.iw4l]
+layer = "neutral"
+
+[dependencies]
+rustls = { version = "0.23.31", default-features = false, features = ["ring", "std"] }
+rustls-pemfile = "2.2.0"
+
+[lints]
+workspace = true

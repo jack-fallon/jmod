@@ -33,6 +33,12 @@ GNU FreeFont (crates/interface/console/assets/FreeMono.otf)
 Third-party source code
 --------------------------------------------------------------------------------
 
+Zombies engine (zombies/)
+  Copyright 2026 vladtrc and the contributors to seba2390/iw4L
+  https://github.com/seba2390/iw4L (commit e48acfb)
+  Apache License 2.0 — see zombies/LICENSE and zombies/NOTICE. JMOD modifies
+  it: no updater or online code, its own map list, JMOD's settings.
+
 Faith Runner movement (faith/faith_move)
   Copyright (c) 2026 Tanner
   https://github.com/tnrjns/faith-runner

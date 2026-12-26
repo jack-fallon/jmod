@@ -342,6 +342,7 @@ static NSString *originalBundlePath(void) {
 @interface App : NSObject
 @property BOOL fw;
 @property BOOL codol;              // CoD Online.app
+@property BOOL zombies;            // Call of Duty Zombies.app: its own engine (zombies/)
 @property NSString *name;          // "jmod" / "Future Warfare" / "CoD Online"
 @property NSString *support;       // ~/Library/Application Support/<name> (Public Alpha 1's place)
 @property NSString *jmod;          // the jmod folder: beside the apps (dev: the checkout)
@@ -362,7 +363,8 @@ static NSString *originalBundlePath(void) {
         NSString *edition = [bundle objectForInfoDictionaryKey:@"JmodEdition"];
         _fw = [edition isEqual:@"fw"];
         _codol = [edition isEqual:@"codol"];
-        _name = _fw ? @"Future Warfare" : _codol ? @"CoD Online" : @"jmod";
+        _zombies = [edition isEqual:@"zombies"];
+        _name = _fw ? @"Future Warfare" : _codol ? @"CoD Online" : _zombies ? @"Call of Duty Zombies" : @"jmod";
         // JMOD_SUPPORT_DIR: a scratch folder in place of Application Support (tests).
         NSString *scratch = NSProcessInfo.processInfo.environment[@"JMOD_SUPPORT_DIR"];
         _support = scratch.length ? [scratch stringByAppendingPathComponent:_name]
@@ -376,7 +378,7 @@ static NSString *originalBundlePath(void) {
         NSString *customMaps = NSProcessInfo.processInfo.environment[@"JMOD_MAPS_DIR"];
         _maps = customMaps.length ? customMaps.stringByExpandingTildeInPath : [_jmod stringByAppendingPathComponent:@"Maps"];
         NSString *game = [bundle objectForInfoDictionaryKey:@"JmodGame"];
-        _game = game.length ? game.stringByExpandingTildeInPath : [bundle.executablePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"jmod-game"];
+        _game = game.length ? game.stringByExpandingTildeInPath : [bundle.executablePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:_zombies ? @"jmod-zombies" : @"jmod-game"];
         _master = [_game.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"jmod-master"];
         _configPath = [[_root stringByAppendingPathComponent:@"Settings"] stringByAppendingPathComponent:@"launcher.plist"];
         _dotenv = readDotenv([_root stringByAppendingPathComponent:@".env"]);
@@ -411,6 +413,7 @@ static NSString *originalBundlePath(void) {
 // folder's layout (jmod-game --migrate-home), so this launcher finds its LAN
 // keys and logs where they now are.
 - (void)moveOldInstall {
+    if (self.zombies) return;  // never had one, and its game takes no --migrate-home
     NSFileManager *files = NSFileManager.defaultManager;
     // A dev build only ever copies from Application Support: an installed
     // release may still be using it.
@@ -515,11 +518,12 @@ static NSString *originalBundlePath(void) {
             [self save];
         }
     }
+    if (self.zombies) return self.games[@"bo1"] != nil;
     return self.games[@"mw2"] && (!self.fw || self.nx1) && (!self.codol || self.games[@"codol"]);
 }
 
 // Future Warfare and CoD Online: one game's maps, no Sandbox or Games list.
-- (BOOL)oneGame { return self.fw || self.codol; }
+- (BOOL)oneGame { return self.fw || self.codol || self.zombies; }
 
 - (void)save {
     [NSFileManager.defaultManager createDirectoryAtPath:self.configPath.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
@@ -1399,6 +1403,8 @@ static NSAlert *setupAlert(App *app, NSArray *found, BOOL again) {
         [text appendString:@"Future Warfare needs Modern Warfare 2's files and NX1's files (the folder with the mp_nx_ maps). "];
     else if (app.codol)
         [text appendString:@"CoD Online needs Modern Warfare 2's files and your CoD Online install (the folder with codoMP_client_shipRetail.exe). "];
+    else if (app.zombies)
+        [text appendString:@"Call of Duty Zombies needs Black Ops with its zombies maps. "];
     else
         [text appendString:@"jmod needs Modern Warfare 2. Call of Duty 4, World at War, Black Ops, Modern Warfare 3 and "
                             "Black Ops II are optional and add their maps and guns. "];
@@ -1540,6 +1546,14 @@ static BOOL runSetup(App *app) {
             tell(@"No games found there", @"A game's folder has a folder named zone inside it. Choose that game folder, or the folder holding several of them.");
             continue;
         }
+        if (app.zombies) {
+            if (!app.games[@"bo1"]) {
+                tell(@"Black Ops wasn't found", @"Choose the Black Ops folder (the one with zone inside).");
+                continue;
+            }
+            [app save];
+            return YES;
+        }
         if (!app.games[@"mw2"]) {
             tell(@"Modern Warfare 2 wasn't found", @"The rest of the game is built on Modern Warfare 2's files. Choose its folder too (the one with zone inside).");
             continue;
@@ -1560,10 +1574,10 @@ static BOOL runSetup(App *app) {
 // ---------------------------------------------------------------------------
 // Starting the game
 
-static BOOL gameRunning(void) {
+static BOOL gameRunning(NSString *name) {
     NSTask *task = [NSTask new];
     task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/pgrep"];
-    task.arguments = @[@"-x", @"jmod-game"];
+    task.arguments = @[@"-x", name];
     task.standardOutput = NSFileHandle.fileHandleWithNullDevice;
     if (![task launchAndReturnError:nil]) return NO;
     [task waitUntilExit];
@@ -1579,7 +1593,7 @@ static int launch(App *app, NSDictionary *prefs) {
     NSFileManager *files = NSFileManager.defaultManager;
     if (![files isExecutableFileAtPath:app.game])
         return fail(@"The game wasn't found", [NSString stringWithFormat:@"Expected it at %@.", app.game]);
-    if (gameRunning())
+    if (gameRunning(@"jmod-game"))
         return fail([NSString stringWithFormat:@"%@ is already running", app.name], @"Quit the running game first.");
 
     NSMutableDictionary *env = [NSProcessInfo.processInfo.environment mutableCopy];
@@ -1723,6 +1737,54 @@ static int launch(App *app, NSDictionary *prefs) {
     return fail(@"Couldn't start the game", [NSString stringWithFormat:@"%@: %s", app.game, strerror(saved)]);
 }
 
+// Call of Duty Zombies has no dialog: it opens on its map list. Everything of
+// its own is in the jmod folder's Settings/Zombies, Data/zombies and Logs.
+static int launchZombies(App *app) {
+    NSFileManager *files = NSFileManager.defaultManager;
+    if (![files isExecutableFileAtPath:app.game])
+        return fail(@"The game wasn't found", [NSString stringWithFormat:@"Expected it at %@.", app.game]);
+    if (gameRunning(app.game.lastPathComponent)) return fail(@"Zombies is already running", @"Quit the running game first.");
+    NSString *data = [app.root stringByAppendingPathComponent:@"Data/zombies"];
+    NSString *settings = [app.root stringByAppendingPathComponent:@"Settings/Zombies"];
+    NSString *games = [data stringByAppendingPathComponent:@"games"];
+    for (NSString *folder in @[games, settings, app.logs])
+        [files createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
+    // A games folder with Black Ops alone: jmod's can hold several.
+    NSString *link = [games stringByAppendingPathComponent:@"bo1_game_files"];
+    if ([[files attributesOfItemAtPath:link error:nil].fileType isEqual:NSFileTypeSymbolicLink])
+        [files removeItemAtPath:link error:nil];
+    NSError *error = nil;
+    if (![files createSymbolicLinkAtPath:link withDestinationPath:app.games[@"bo1"] error:&error])
+        return fail(@"Couldn't set up the game folder", error.localizedDescription);
+
+    NSMutableDictionary *env = [NSProcessInfo.processInfo.environment mutableCopy];
+    env[@"IW4L_GAMES"] = games;
+    env[@"IW4L_ARTIFACTS_DIR"] = data;
+    env[@"IW4L_LOG"] = [app.logs stringByAppendingPathComponent:@"zombies.log"];
+    env[@"IW4L_SETTINGS_PATH"] = [settings stringByAppendingPathComponent:@"settings.cfg"];
+    env[@"IW4L_PROFILE_PATH"] = [settings stringByAppendingPathComponent:@"profile.cfg"];
+    env[@"IW4L_ACCOUNT_PATH"] = [settings stringByAppendingPathComponent:@"account.dat"];
+    env[@"JMOD_SETTINGS_PATH"] = app.settingsPath;  // the first start takes these over
+    [env removeObjectForKey:@"JMOD_MONITOR_ID"];
+    for (NSScreen *screen in NSScreen.screens)
+        if ([screenNumber(screen) isEqual:app.prefs[@"monitor"]]) env[@"JMOD_MONITOR_ID"] = screenNumber(screen).stringValue;
+    if ([env[@"JMOD_MUTE"] isEqual:@"1"]) env[@"IW4L_SOUND"] = @"off";
+
+    if (chdir(app.root.fileSystemRepresentation) != 0)
+        return fail(@"Couldn't open the game folder", [NSString stringWithFormat:@"%@: %s", app.root, strerror(errno)]);
+    int out = open([app.logs stringByAppendingPathComponent:@"zombies-stdout.log"].fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (out >= 0) { dup2(out, STDOUT_FILENO); dup2(out, STDERR_FILENO); if (out > STDERR_FILENO) close(out); }
+    NSMutableArray *argv = [NSMutableArray arrayWithObjects:app.game, @"menu", nil];
+    NSString *cmds = env[@"JMOD_ZOMBIES_CMDS"];  // a console script, for tests
+    if (cmds.length) [argv addObjectsFromArray:@[@"--cmds", cmds]];
+    NSMutableArray *envp = [NSMutableArray array];
+    for (NSString *key in env) [envp addObject:[NSString stringWithFormat:@"%@=%@", key, env[key]]];
+    char **cargv = cStrings(argv), **cenv = cStrings(envp);
+    execve(cargv[0], cargv, cenv);
+    int saved = errno;
+    return fail(@"Couldn't start the game", [NSString stringWithFormat:@"%@: %s", app.game, strerror(saved)]);
+}
+
 // ---------------------------------------------------------------------------
 
 static void writePreview(NSAlert *alert, NSString *path) {
@@ -1754,13 +1816,15 @@ int main(int argc, char **argv) {
             if (!strncmp(argv[i], "--welcome-preview=", 18)) welcomePreview = @(argv[i] + 18);
         }
         [NSApplication sharedApplication];
+        App *app = [App new];
+        // Straight into the game, which brings its own window forward.
+        if (app.zombies && !preview && !setupPreview && !welcomePreview && [app ready]) return launchZombies(app);
         if (preview || setupPreview || welcomePreview) {
             NSApp.activationPolicy = NSApplicationActivationPolicyProhibited;
         } else {
             NSApp.activationPolicy = NSApplicationActivationPolicyRegular;
             [NSApp activateIgnoringOtherApps:YES];
         }
-        App *app = [App new];
         if (setupPreview) {
             writePreview(setupAlert(app, steamFolders(), NO), setupPreview);
             return 0;
@@ -1770,6 +1834,7 @@ int main(int argc, char **argv) {
             writePreview(welcomeAlert(app), welcomePreview);
             return 0;
         }
+        if (app.zombies && !preview) return runSetup(app) ? launchZombies(app) : 0;
         if (!preview && !bypass && ![app.prefs[@"welcomed"] boolValue]) {
             if (!runWelcome(app)) return 0;
             [app save];

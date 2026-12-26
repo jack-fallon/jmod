@@ -1,0 +1,310 @@
+use super::args::{arg, float, string, vector};
+use crate::frame::FrameWorld;
+use crate::script::Namespace::{Function, Method};
+use crate::script::{NativeRegistry, RoundScript, Value};
+use crate::world::ClientId;
+use bevy_ecs::prelude::World;
+
+const USE_RADIUS: f32 = 128.0;
+const HINTS: [&str; 5] = [
+    "HINT_NONE",
+    "HINT_NOICON",
+    "HINT_ACTIVATE",
+    "HINT_HEALTH",
+    "HINT_FRIENDLY",
+];
+
+/// The cursor hint a map's use trigger starts with by the game's rule: its
+/// `cursorhint` key when it names a hint, else the game's default.
+pub(crate) fn map_use_cursor(world: &mut World, object: u64) -> Option<i32> {
+    let movement = crate::game_move::rules(&FrameWorld::from_world(world))?;
+    let default = movement.map_use_cursor()?;
+    let mut runtime = world.resource_mut::<RoundScript>();
+    let entity = runtime.entities.get(&object)?;
+    if entity.kind != super::entities::EntityKind::Map
+        || !matches!(&*entity.classname, "trigger_use" | "trigger_use_touch")
+    {
+        return None;
+    }
+    let key = match runtime.object_field(object, "cursorhint") {
+        Value::String(name) => Some(name),
+        _ => None,
+    };
+    // `HINT_INHERIT` is -1; the names are matched from the first after
+    // `HINT_NONE`.
+    Some(key.map_or(default, |name| {
+        if name.eq_ignore_ascii_case("HINT_INHERIT") {
+            return -1;
+        }
+        movement
+            .cursor_hints()
+            .iter()
+            .skip(1)
+            .position(|hint| hint.eq_ignore_ascii_case(&name))
+            .map_or(default, |at| at as i32 + 1)
+    }))
+}
+
+fn object_of(world: &World, receiver: &Value) -> Result<u64, String> {
+    super::natives::engine::entity_id(world, receiver)
+}
+
+pub(crate) fn usable<'a>(
+    world: &'a mut World,
+    receiver: &Value,
+) -> Result<&'a mut super::entities::Usable, String> {
+    let object = object_of(world, receiver)?;
+    let map_cursor = map_use_cursor(world, object);
+    let runtime = world.resource_mut::<RoundScript>().into_inner();
+    let entity = runtime.entities.get_mut(&object).unwrap();
+    // A use trigger works until it is turned off; other entities wait for
+    // `makeusable`.
+    let trigger = entity.classname.starts_with("trigger_");
+    Ok(entity
+        .usable
+        .get_or_insert_with(|| super::entities::Usable {
+            cursor: map_cursor.unwrap_or(1),
+            hint: -1,
+            enabled: trigger,
+            barred: Default::default(),
+        }))
+}
+
+pub(crate) fn register(registry: &mut NativeRegistry) {
+    registry.register(Function, "physicsexplosionsphere", |world, _, args| {
+        if args.len() != 4 {
+            return Err(
+                "PhysicsExplosionSphere requires origin, outer radius, inner radius and magnitude"
+                    .into(),
+            );
+        }
+        let center = vector(args, 0)?;
+        let outer = float(args, 1)?;
+        let inner = float(args, 2)?;
+        let magnitude = float(args, 3)?;
+        if center.iter().any(|v| !v.is_finite())
+            || !outer.is_finite()
+            || !inner.is_finite()
+            || !magnitude.is_finite()
+            || inner < 0.0
+            || outer < inner
+        {
+            return Err(
+                "physics sphere requires finite values and 0 <= inner radius <= outer radius"
+                    .into(),
+            );
+        }
+        world.resource_scope::<super::mechanics::Mechanics, _>(|world, mut mechanics| {
+            mechanics.explode(
+                &mut world.resource_mut::<RoundScript>(),
+                center,
+                outer,
+                inner,
+                magnitude,
+            );
+        });
+        let tick = world.resource::<crate::step::StepRequest>().tick;
+        FrameWorld::from_world(world).push_entity_event(
+            tick,
+            crate::EventAudience::All,
+            entity_iw4::EntityEventKind::PHYS_EXPLOSION_SPHERE,
+            crate::EntityEventPayload {
+                number: i32::from(trace_iw4::ENTITYNUM_WORLD),
+                origin: center,
+                origin2: [outer, inner, magnitude],
+                ..Default::default()
+            },
+        );
+        Ok(Value::Undefined)
+    });
+    for name in ["physicslaunchserver", "physicslaunchclient"] {
+        registry.register(Method, name, |world, receiver, args| {
+            let object = object_of(world, receiver)?;
+            vector(args, 0)?;
+            let force = vector(args, 1)?;
+            world
+                .resource_mut::<super::mechanics::Mechanics>()
+                .launch(object, force);
+            let mut runtime = world.resource_mut::<RoundScript>();
+            runtime.entities.get_mut(&object).unwrap().linked_to = None;
+            Ok(Value::Undefined)
+        });
+    }
+    registry.register(Method, "makeusable", |world, receiver, _| {
+        usable(world, receiver)?.enabled = true;
+        Ok(Value::Undefined)
+    });
+    registry.register(Method, "makeunusable", |world, receiver, _| {
+        usable(world, receiver)?.enabled = false;
+        Ok(Value::Undefined)
+    });
+    registry.register(Method, "setcursorhint", |world, receiver, args| {
+        let name = string(args, 0)?;
+        let hints = crate::game_move::rules(&FrameWorld::from_world(world))
+            .map_or(&HINTS[..], |m| m.cursor_hints());
+        let cursor = hints
+            .iter()
+            .position(|hint| hint.eq_ignore_ascii_case(&name))
+            .ok_or_else(|| format!("{name} is not a valid hint type"))?;
+        usable(world, receiver)?.cursor = cursor as i32;
+        Ok(Value::Undefined)
+    });
+    registry.register(Method, "sethintstring", |world, receiver, args| {
+        // T5 fills the hint's `&&1`.. from further arguments (a price).
+        let hint = super::hud::string_index_with_args(world, args)?;
+        usable(world, receiver)?.hint = hint;
+        Ok(Value::Undefined)
+    });
+    registry.register(Method, "disableplayeruse", |world, receiver, args| {
+        let client = super::natives::player::player(world, arg(args, 0)?)?;
+        usable(world, receiver)?.barred.insert(client);
+        Ok(Value::Undefined)
+    });
+    registry.register(Method, "enableplayeruse", |world, receiver, args| {
+        let client = super::natives::player::player(world, arg(args, 0)?)?;
+        usable(world, receiver)?.barred.remove(&client);
+        Ok(Value::Undefined)
+    });
+}
+
+pub(crate) fn select_usables(world: &mut World) {
+    super::triggers::refresh_claims(world);
+    if let Some(game_use) = world
+        .get_resource::<crate::script::NativeRegistry>()
+        .and_then(crate::script::NativeRegistry::use_rule)
+    {
+        let players: Vec<(u32, u64)> = world
+            .resource::<RoundScript>()
+            .players
+            .iter()
+            .map(|(&client, slot)| (client, slot.object))
+            .collect();
+        let clients: Vec<(u32, u64)> = {
+            let frame = FrameWorld::from_world(world);
+            players
+                .into_iter()
+                .filter(|&(client, _)| {
+                    frame.client_meta(ClientId(client)).is_some_and(|m| {
+                        m.lifecycle == crate::ClientLifecycle::Alive
+                            && !m.controls.usability_disabled
+                    })
+                })
+                .collect()
+        };
+        let picked = game_use(world, &clients);
+        let mut selected = std::collections::BTreeMap::new();
+        let hints: Vec<(u32, u64, i32, i32)> = {
+            let runtime = world.resource::<RoundScript>();
+            picked
+                .into_iter()
+                .filter_map(|(object, player)| {
+                    let &(client, _) = clients.iter().find(|&&(_, p)| p == player)?;
+                    let entity = runtime.entities.get(&object)?;
+                    let (cursor, hint) = entity
+                        .usable
+                        .as_ref()
+                        .map_or((3, -1), |u| (u.cursor, u.hint));
+                    Some((client, object, cursor, hint))
+                })
+                .collect()
+        };
+        let mut frame = FrameWorld::from_world(world);
+        for (client, object, cursor, hint) in hints {
+            selected.insert(client, object);
+            if let Some(ps) = frame.player_mut(ClientId(client))
+                && ps.cursor_hint == 0
+            {
+                ps.cursor_hint = cursor;
+                ps.cursor_hint_string = hint;
+            }
+        }
+        world.resource_mut::<RoundScript>().use_selected = selected;
+        return;
+    }
+    let usables: Vec<(
+        u64,
+        [f32; 3],
+        super::entities::Usable,
+        super::triggers::TriggerPolicy,
+    )> = {
+        let mut runtime = world.resource_mut::<RoundScript>();
+        let candidates: Vec<(u64, super::entities::Usable, super::triggers::TriggerPolicy)> =
+            runtime
+                .entities
+                .iter()
+                .filter_map(|(object, e)| {
+                    Some((
+                        *object,
+                        e.usable.clone().filter(|u| u.enabled)?,
+                        e.trigger_policy.clone(),
+                    ))
+                })
+                .collect();
+        candidates
+            .into_iter()
+            .filter_map(
+                |(object, usable, policy)| match runtime.object_field(object, "origin") {
+                    Value::Vector(at) => Some((object, at, usable, policy)),
+                    _ => None,
+                },
+            )
+            .collect()
+    };
+    let clients: Vec<u32> = world
+        .resource::<RoundScript>()
+        .players
+        .keys()
+        .copied()
+        .collect();
+    // A use trigger offers its hint only where pressing use would fire it.
+    let mut unreached = std::collections::BTreeSet::new();
+    for &client in &clients {
+        for (object, ..) in &usables {
+            if super::triggers::use_reached(world, *object, client) == Some(false) {
+                unreached.insert((client, *object));
+            }
+        }
+    }
+    let mut selected = std::collections::BTreeMap::new();
+    let mut frame = FrameWorld::from_world(world);
+    for client in clients {
+        let id = ClientId(client);
+        if !frame.client_meta(id).is_some_and(|m| {
+            m.lifecycle == crate::ClientLifecycle::Alive && !m.controls.usability_disabled
+        }) {
+            continue;
+        }
+        let Some(ps) = frame.player(id).copied() else {
+            continue;
+        };
+        let eye = [
+            ps.origin[0],
+            ps.origin[1],
+            ps.origin[2] + ps.view_height_current,
+        ];
+        let nearest = usables
+            .iter()
+            .filter(|(object, _, usable, policy)| {
+                !usable.barred.contains(&client)
+                    && policy.allows(&frame, client)
+                    && !unreached.contains(&(client, *object))
+            })
+            .map(|(object, at, usable, _)| {
+                let d2: f32 = (0..3).map(|i| (at[i] - eye[i]).powi(2)).sum();
+                (d2, *object, usable)
+            })
+            .filter(|(d2, _, _)| *d2 <= USE_RADIUS * USE_RADIUS)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((_, object, usable)) = nearest else {
+            continue;
+        };
+        selected.insert(client, object);
+        if let Some(ps) = frame.player_mut(id)
+            && ps.cursor_hint == 0
+        {
+            ps.cursor_hint = usable.cursor;
+            ps.cursor_hint_string = usable.hint;
+        }
+    }
+    world.resource_mut::<RoundScript>().use_selected = selected;
+}

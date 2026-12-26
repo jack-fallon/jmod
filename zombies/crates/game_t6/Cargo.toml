@@ -1,0 +1,24 @@
+[package]
+name = "game_t6"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Black Ops 2's rules for a match; every rule not recovered yet is Unknown."
+
+[package.metadata.iw4l]
+layer = "game"
+game = "t6"
+
+[dependencies]
+asset_core.workspace = true
+diag.workspace = true
+game_api.workspace = true
+gsc.workspace = true
+gsc_t6.workspace = true
+menu_expr.workspace = true
+fastfile_t6.workspace = true
+movement_t6.workspace = true
+libm = { version = "0.2.16", default-features = false }
+
+[lints]
+workspace = true

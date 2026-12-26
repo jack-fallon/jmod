@@ -35,6 +35,7 @@ Short files on what lives where and how to poke the live game. Keep them short: 
 |---|---|---|
 | [`SANDBOX.md`](dev/SANDBOX.md) | Sandbox mode: the flat map built over a host zone, the Sandbox game mode, props and the Tab spawn menu | changing the sandbox map, props or the spawn menu |
 | [`SKATE.md`](dev/SKATE.md) | Skate 3 mode: what you need, where `default.xex` comes from, setup, controls, how it works, building a release | playing or changing the skate mode |
+| [`ZOMBIES.md`](dev/ZOMBIES.md) | Call of Duty Zombies: Black Ops' zombies maps in an app and engine of their own (`zombies/`), which maps work, World at War and Black Ops II | playing or changing Zombies |
 
 ### Future Warfare (NX1)
 
