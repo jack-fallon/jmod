@@ -29,13 +29,13 @@ The app's icon is `mac-launcher/icons/zombies.png`.
 ## How it runs
 
 - `mac-launcher/launcher.m` (`launchZombies`) finds Black Ops as the other
-  apps do, sets up the run and becomes the game. No dialog: it opens on the
-  main menu.
+  apps do and shows the same launcher: main menu or a map, display, monitor,
+  name, folders and logs. `JMOD_ZOMBIES_MAP` carries the chosen map.
 - Settings are its own, in `Settings/Zombies/`. The first start takes over
   jmod's display, sound, mouse, controller, name and key binds
   (`zombies/crates/launcher/src/jmod_settings.rs`). Delete
   `Settings/Zombies/settings.cfg` to take them over again.
-- It opens on the monitor chosen in jmod's launcher.
+- `--play` presses Play at once and `--no-launcher` skips the launcher (tests).
 - Data is in `Data/zombies/`, the log is `Logs/zombies.log`.
 - For tests: `JMOD_MUTE=1`, and `JMOD_ZOMBIES_CMDS` for a console script.
 

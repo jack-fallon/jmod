@@ -535,6 +535,20 @@ static NSString *originalBundlePath(void) {
     return custom.length ? custom : [self.root stringByAppendingPathComponent:@"Settings/settings.cfg"];
 }
 
+// Zombies keeps settings of its own. Before its first start there are none:
+// the dialog then shows jmod's, and what is chosen goes in a copy of them,
+// which the game takes over (zombies/crates/launcher/src/jmod_settings.rs).
+- (NSString *)zombiesSettings { return [self.root stringByAppendingPathComponent:@"Settings/Zombies/settings.cfg"]; }
+- (NSString *)zombiesFirstSettings { return [self.root stringByAppendingPathComponent:@"Settings/Zombies/first-start.cfg"]; }
+- (SettingsFile *)launcherSettings {
+    if (!self.zombies) return [[SettingsFile alloc] initWithPath:self.settingsPath];
+    if ([NSFileManager.defaultManager fileExistsAtPath:self.zombiesSettings])
+        return [[SettingsFile alloc] initWithPath:self.zombiesSettings];
+    SettingsFile *first = [[SettingsFile alloc] initWithPath:self.settingsPath];
+    first.path = self.zombiesFirstSettings;
+    return first;
+}
+
 - (NSString *)artifacts { return [self.root stringByAppendingPathComponent:@"Data"]; }
 - (NSString *)logs { return [self.root stringByAppendingPathComponent:@"Logs"]; }
 - (NSString *)lanDir { return [self.root stringByAppendingPathComponent:@"Settings/LAN/ca"]; }
@@ -745,6 +759,14 @@ static NSString *const kNX1Names[][2] = {
     {@"leg_over", @"Legacy Overgrown"}, {@"leg_term", @"Legacy Terminal"}, {@"lockdown_v2", @"Lockdown v2"},
     {@"ugvcontact", @"UGV Contact"}, {@"ugvhh", @"UGV Hithard"}, {@"ugvsand", @"UGV Sandstorm"}};
 
+/// Black Ops' zombies maps, as Zombies' own main menu lists them.
+static NSString *const kZombiesMaps[][2] = {
+    {@"zombie_theater", @"Kino der Toten"}, {@"zombie_pentagon", @"“Five”"},
+    {@"zombie_cod5_prototype", @"Nacht der Untoten"}, {@"zombie_cod5_asylum", @"Verrückt"},
+    {@"zombie_cod5_sumpf", @"Shi No Numa"}, {@"zombie_cod5_factory", @"Der Riese"},
+    {@"zombie_cosmodrome", @"Ascension"}, {@"zombie_coast", @"Call of the Dead"},
+    {@"zombie_temple", @"Shangri-La"}, {@"zombie_moon", @"Moon"}};
+
 static NSString *nx1Title(NSString *stem) {
     for (size_t i = 0; i < sizeof kNX1Names / sizeof kNX1Names[0]; i++)
         if ([stem isEqualToString:kNX1Names[i][0]]) return kNX1Names[i][1];
@@ -776,7 +798,7 @@ static NSString *nx1Title(NSString *stem) {
 @implementation Launcher
 
 - (NSArray *)startChoices {
-    if (self.app.codol) return @[@"Main menu", @"Map"];
+    if (self.app.codol || self.app.zombies) return @[@"Main menu", @"Map"];
     return self.app.fw ? @[@"Main menu", @"Map", @"Map editor"] : @[@"Main menu", @"Sandbox", @"Multiplayer map", @"Map editor", @"Minecraft"];
 }
 - (NSArray *)modes {
@@ -915,11 +937,18 @@ static void selectObject(NSPopUpButton *popup, id object) {
 }
 
 - (void)fillMaps {
-    NSString *keep = self.map.selectedItem.representedObject ?: self.app.prefs[@"map"];
+    NSString *keep = self.map.selectedItem.representedObject ?: self.app.prefs[self.app.zombies ? @"zombies_map" : @"map"];
     [self.map removeAllItems];
     self.map.autoenablesItems = NO;
     NSString *start = self.start.titleOfSelectedItem;
-    if (self.app.codol) {
+    if (self.app.zombies) {
+        NSMutableSet *installed = [NSMutableSet set];
+        for (NSString *file in zoneFiles(self.app.games[@"bo1"], 4000))
+            [installed addObject:file.lastPathComponent.stringByDeletingPathExtension.lowercaseString];
+        for (size_t i = 0; i < sizeof kZombiesMaps / sizeof kZombiesMaps[0]; i++)
+            if ([installed containsObject:kZombiesMaps[i][0]]) [self addMap:kZombiesMaps[i][1] value:kZombiesMaps[i][0]];
+        if (!self.map.numberOfItems) [self addMap:@"(no zombies maps found)" value:@""];
+    } else if (self.app.codol) {
         // CoD Online's multiplayer maps: each has its `_load` zone beside it.
         NSString *zones = [self.app.games[@"codol"] stringByAppendingPathComponent:@"client_shipRetail/chinese"];
         NSMutableArray *stems = [NSMutableArray array];
@@ -1210,7 +1239,7 @@ static void selectObject(NSPopUpButton *popup, id object) {
 
     CGFloat actionY = self.y;
     self.start = [self popupRow:@"Start in" items:self.startChoices width:200 action:@selector(startChanged:)];
-    selectTitle(self.start, prefs[@"start"]);
+    selectTitle(self.start, prefs[app.zombies ? @"zombies_start" : @"start"]);
     self.mapAction = [NSButton buttonWithTitle:@"Edit map" target:self action:@selector(switchMapAction:)];
     self.mapAction.frame = NSMakeRect(kWidth - 104, actionY, 104, 24);
     self.mapAction.hidden = YES;
@@ -1224,19 +1253,22 @@ static void selectObject(NSPopUpButton *popup, id object) {
     self.mapPicture.imageScaling = NSImageScaleProportionallyUpOrDown;
     [self.view addSubview:self.mapPicture];
     self.map = [self popupRow:@"Map" items:@[] width:220 action:@selector(mapChanged:)];
-    NSMutableArray *modeNames = [NSMutableArray array];
-    for (NSArray *mode in self.modes) [modeNames addObject:mode[0]];
-    self.mode = [self popupRow:@"Game mode" items:modeNames width:170 action:nil];
-    selectTitle(self.mode, prefs[@"mode"]);
-    self.y -= 30;
-    NSTextField *botsLabel = [NSTextField labelWithString:@"Bots"];
-    botsLabel.frame = NSMakeRect(kControlX + 180, self.y + 4, 34, 17);
-    [self.view addSubview:botsLabel];
-    self.bots = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(kControlX + 214, self.y, 62, 25) pullsDown:NO];
-    for (int i = 0; i <= 17; i++) [self.bots addItemWithTitle:[NSString stringWithFormat:@"%d", i]];
-    selectTitle(self.bots, [NSString stringWithFormat:@"%@", prefs[@"bots"] ?: @0]);
-    [self.view addSubview:self.bots];
-    self.y += 30;
+    // Zombies has one mode, no bots and no LAN play.
+    if (!app.zombies) {
+        NSMutableArray *modeNames = [NSMutableArray array];
+        for (NSArray *mode in self.modes) [modeNames addObject:mode[0]];
+        self.mode = [self popupRow:@"Game mode" items:modeNames width:170 action:nil];
+        selectTitle(self.mode, prefs[@"mode"]);
+        self.y -= 30;
+        NSTextField *botsLabel = [NSTextField labelWithString:@"Bots"];
+        botsLabel.frame = NSMakeRect(kControlX + 180, self.y + 4, 34, 17);
+        [self.view addSubview:botsLabel];
+        self.bots = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(kControlX + 214, self.y, 62, 25) pullsDown:NO];
+        for (int i = 0; i <= 17; i++) [self.bots addItemWithTitle:[NSString stringWithFormat:@"%d", i]];
+        selectTitle(self.bots, [NSString stringWithFormat:@"%@", prefs[@"bots"] ?: @0]);
+        [self.view addSubview:self.bots];
+        self.y += 30;
+    }
 
     if (!app.oneGame) {
         [self separator];
@@ -1273,21 +1305,23 @@ static void selectObject(NSPopUpButton *popup, id object) {
         }
     }
 
-    [self separator];
-    self.lan = [self popupRow:@"LAN play" items:@[@"Off", @"Host a game", @"Join a game"] width:150 action:@selector(lanChanged:)];
-    NSString *lanChoice = prefs[@"lan"];
-    if ([lanChoice hasPrefix:@"Host"]) [self.lan selectItemAtIndex:1];
-    if ([lanChoice hasPrefix:@"Join"]) [self.lan selectItemAtIndex:2];
-    self.address = [[NSTextField alloc] initWithFrame:NSMakeRect(kControlX + 158, self.y - 28, kWidth - kControlX - 158, 22)];
-    self.address.placeholderString = @"host address";
-    self.address.stringValue = prefs[@"lan_addr"] ?: @"";
-    [self.view addSubview:self.address];
-    self.lanNote = [self note:@"" x:kControlX];
-    // Room for the longest note.
-    NSRect frame = self.lanNote.frame;
-    frame.size.height = 44;
-    self.lanNote.frame = frame;
-    self.y = NSMaxY(frame) + 6;
+    if (!app.zombies) {
+        [self separator];
+        self.lan = [self popupRow:@"LAN play" items:@[@"Off", @"Host a game", @"Join a game"] width:150 action:@selector(lanChanged:)];
+        NSString *lanChoice = prefs[@"lan"];
+        if ([lanChoice hasPrefix:@"Host"]) [self.lan selectItemAtIndex:1];
+        if ([lanChoice hasPrefix:@"Join"]) [self.lan selectItemAtIndex:2];
+        self.address = [[NSTextField alloc] initWithFrame:NSMakeRect(kControlX + 158, self.y - 28, kWidth - kControlX - 158, 22)];
+        self.address.placeholderString = @"host address";
+        self.address.stringValue = prefs[@"lan_addr"] ?: @"";
+        [self.view addSubview:self.address];
+        self.lanNote = [self note:@"" x:kControlX];
+        // Room for the longest note.
+        NSRect frame = self.lanNote.frame;
+        frame.size.height = 44;
+        self.lanNote.frame = frame;
+        self.y = NSMaxY(frame) + 6;
+    }
 
     [self separator];
     self.display = [self popupRow:@"Display mode" items:@[@"Windowed", @"Full screen"] width:150 action:@selector(displayChanged:)];
@@ -1326,7 +1360,10 @@ static void selectObject(NSPopUpButton *popup, id object) {
     self.y += 34;
 
     CGFloat x = 0;
-    for (NSArray *button in @[@[@"Game Folders…", @"changeFolders:"], @[@"Maps Folder…", @"openMaps:"], @[@"Logs…", @"openLogs:"], @[@"Show LAN Key…", @"showLanKey:"]]) {
+    NSArray *buttons = @[@[@"Game Folders…", @"changeFolders:"], @[@"Logs…", @"openLogs:"]];
+    if (!app.zombies)
+        buttons = @[buttons[0], @[@"Maps Folder…", @"openMaps:"], buttons[1], @[@"Show LAN Key…", @"showLanKey:"]];
+    for (NSArray *button in buttons) {
         NSButton *b = [NSButton buttonWithTitle:button[0] target:self action:NSSelectorFromString(button[1])];
         [b sizeToFit];
         b.frame = NSMakeRect(x, self.y, b.frame.size.width, 24);
@@ -1360,6 +1397,14 @@ static void selectObject(NSPopUpButton *popup, id object) {
 
 - (void)remember {
     NSMutableDictionary *prefs = self.app.prefs;
+    if (self.monitor) prefs[@"monitor"] = self.monitor.selectedItem.representedObject;
+    if (self.app.zombies) {
+        prefs[@"zombies_start"] = self.start.titleOfSelectedItem;
+        if (self.map.selectedItem.representedObject) prefs[@"zombies_map"] = self.map.selectedItem.representedObject;
+        [self.app save];
+        [self rememberDisplay];
+        return;
+    }
     prefs[@"start"] = self.start.titleOfSelectedItem;
     if (self.map.selectedItem.representedObject) prefs[@"map"] = self.map.selectedItem.representedObject;
     if ([self.start.titleOfSelectedItem isEqual:@"Sandbox"]) prefs[@"sandbox_mode"] = self.mode.titleOfSelectedItem;
@@ -1367,11 +1412,14 @@ static void selectObject(NSPopUpButton *popup, id object) {
     prefs[@"bots"] = @(self.bots.indexOfSelectedItem);
     prefs[@"lan"] = self.lan.titleOfSelectedItem;
     prefs[@"lan_addr"] = [self.address.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-    if (self.monitor) prefs[@"monitor"] = self.monitor.selectedItem.representedObject;
     if (self.gameBoxes) prefs[@"games_off"] = self.gamesOff;
     [prefs removeObjectForKey:@"original_map"];
     [self.app save];
     prefs[@"original_map"] = @(!self.originalMap.hidden && self.originalMap.state == NSControlStateValueOn);
+    [self rememberDisplay];
+}
+
+- (void)rememberDisplay {
     [self.settings set:@"fullscreen" value:self.display.indexOfSelectedItem ? @"true" : @"false"];
     [self.settings set:@"vsync" value:self.vsync.state ? @"true" : @"false"];
     [self.settings set:@"resolution" value:self.resolution.titleOfSelectedItem];
@@ -1737,8 +1785,7 @@ static int launch(App *app, NSDictionary *prefs) {
     return fail(@"Couldn't start the game", [NSString stringWithFormat:@"%@: %s", app.game, strerror(saved)]);
 }
 
-// Call of Duty Zombies has no dialog: it opens on its map list. Everything of
-// its own is in the jmod folder's Settings/Zombies, Data/zombies and Logs.
+// Call of Duty Zombies, which has an engine of its own. What it keeps is in the jmod folder's Settings/Zombies, Data/zombies and Logs.
 static int launchZombies(App *app) {
     NSFileManager *files = NSFileManager.defaultManager;
     if (![files isExecutableFileAtPath:app.game])
@@ -1761,10 +1808,14 @@ static int launchZombies(App *app) {
     env[@"IW4L_GAMES"] = games;
     env[@"IW4L_ARTIFACTS_DIR"] = data;
     env[@"IW4L_LOG"] = [app.logs stringByAppendingPathComponent:@"zombies.log"];
-    env[@"IW4L_SETTINGS_PATH"] = [settings stringByAppendingPathComponent:@"settings.cfg"];
+    env[@"IW4L_SETTINGS_PATH"] = app.zombiesSettings;
     env[@"IW4L_PROFILE_PATH"] = [settings stringByAppendingPathComponent:@"profile.cfg"];
     env[@"IW4L_ACCOUNT_PATH"] = [settings stringByAppendingPathComponent:@"account.dat"];
-    env[@"JMOD_SETTINGS_PATH"] = app.settingsPath;  // the first start takes these over
+    // The first start takes these over.
+    env[@"JMOD_SETTINGS_PATH"] = [files fileExistsAtPath:app.zombiesFirstSettings] ? app.zombiesFirstSettings : app.settingsPath;
+    [env removeObjectForKey:@"JMOD_ZOMBIES_MAP"];
+    if ([app.prefs[@"zombies_start"] isEqual:@"Map"] && [app.prefs[@"zombies_map"] length] && ![env[@"JMOD_ZOMBIES_CMDS"] length])
+        env[@"JMOD_ZOMBIES_MAP"] = app.prefs[@"zombies_map"];
     [env removeObjectForKey:@"JMOD_MONITOR_ID"];
     for (NSScreen *screen in NSScreen.screens)
         if ([screenNumber(screen) isEqual:app.prefs[@"monitor"]]) env[@"JMOD_MONITOR_ID"] = screenNumber(screen).stringValue;
@@ -1807,18 +1858,21 @@ static void writePreview(NSAlert *alert, NSString *path) {
 
 int main(int argc, char **argv) {
     @autoreleasepool {
-        BOOL bypass = NO;
+        BOOL bypass = NO, play = NO;
         NSString *preview = nil, *setupPreview = nil, *welcomePreview = nil;
         for (int i = 1; i < argc; i++) {
             if (!strcmp(argv[i], "--no-launcher")) bypass = YES;
+            if (!strcmp(argv[i], "--play")) play = YES;  // tests: Play pressed at once
             if (!strncmp(argv[i], "--preview=", 10)) preview = @(argv[i] + 10);
             if (!strncmp(argv[i], "--setup-preview=", 16)) setupPreview = @(argv[i] + 16);
             if (!strncmp(argv[i], "--welcome-preview=", 18)) welcomePreview = @(argv[i] + 18);
         }
         [NSApplication sharedApplication];
         App *app = [App new];
+        // A test's console script needs no dialog.
+        if ([NSProcessInfo.processInfo.environment[@"JMOD_ZOMBIES_CMDS"] length]) bypass = YES;
         // Straight into the game, which brings its own window forward.
-        if (app.zombies && !preview && !setupPreview && !welcomePreview && [app ready]) return launchZombies(app);
+        if (app.zombies && bypass && [app ready]) return launchZombies(app);
         if (preview || setupPreview || welcomePreview) {
             NSApp.activationPolicy = NSApplicationActivationPolicyProhibited;
         } else {
@@ -1834,19 +1888,18 @@ int main(int argc, char **argv) {
             writePreview(welcomeAlert(app), welcomePreview);
             return 0;
         }
-        if (app.zombies && !preview) return runSetup(app) ? launchZombies(app) : 0;
-        if (!preview && !bypass && ![app.prefs[@"welcomed"] boolValue]) {
+        if (!app.zombies && !preview && !bypass && ![app.prefs[@"welcomed"] boolValue]) {
             if (!runWelcome(app)) return 0;
             [app save];
         }
         BOOL ready = [app ready];
         if (!preview && !ready && !runSetup(app)) return 0;
         [app save];
-        if (bypass) return launch(app, app.prefs);
+        if (bypass) return app.zombies ? launchZombies(app) : launch(app, app.prefs);
         while (YES) {
             Launcher *launcher = [Launcher new];
             launcher.app = app;
-            launcher.settings = [[SettingsFile alloc] initWithPath:app.settingsPath];
+            launcher.settings = [app launcherSettings];
             [launcher build];
             if (preview) {
                 // Let the folder sizes fill in first.
@@ -1854,7 +1907,7 @@ int main(int argc, char **argv) {
                 writePreview(launcher.alert, preview);
                 return 0;
             }
-            NSModalResponse response = [launcher.alert runModal];
+            NSModalResponse response = play ? kPlay : [launcher.alert runModal];
             if (response == kFolders) {
                 [launcher.alert.window orderOut:nil];
                 runSetup(app);
@@ -1866,7 +1919,7 @@ int main(int argc, char **argv) {
             if (![launcher.settings save:&error])
                 return fail(@"Couldn't save the settings", error.localizedDescription);
             [launcher.alert.window orderOut:nil];
-            return launch(app, app.prefs);
+            return app.zombies ? launchZombies(app) : launch(app, app.prefs);
         }
     }
 }

@@ -5,7 +5,7 @@
 - `build/jmod.app`
 - `build/Future Warfare.app`
 - `build/CoD Online.app`
-- `build/Call of Duty Zombies.app` (dev builds only; no dialog, runs `zombies/target/play/jmod-zombies`, see `docs/dev/ZOMBIES.md`)
+- `build/Call of Duty Zombies.app` (dev builds only; runs `zombies/target/play/jmod-zombies`, see `docs/dev/ZOMBIES.md`)
 
 Each app shows a native Mac dialog with its icon and name, then **Play** / **Quit**. Play saves your choices and then *becomes* the game (`execve`), so the game runs under the app's one Dock icon.
 

@@ -105,6 +105,8 @@ struct Menu {
     scanned: bool,
     /// A map is starting; the menu takes no more input.
     starting: bool,
+    /// Whether the map the Mac launcher asked for was looked up.
+    asked: bool,
 }
 
 /// The first map's place among the buttons, after the list on the left.
@@ -120,6 +122,7 @@ impl Default for Menu {
             scan: None,
             scanned: false,
             starting: false,
+            asked: false,
         }
     }
 }
@@ -289,6 +292,22 @@ fn input(
     if *screen != AppScreen::MainMenu {
         menu.starting = false;
         return;
+    }
+    // The map chosen in the Mac launcher, once.
+    if menu.scanned && !menu.asked {
+        menu.asked = true;
+        let zone = std::env::var("JMOD_ZOMBIES_MAP").unwrap_or_default();
+        let found = menu
+            .maps
+            .iter()
+            .position(|map| map.zone == zone && map.playable);
+        if let Some(map) = found {
+            menu.map = map;
+            menu.focus = FIRST_MAP + map;
+            start(menu.maps[map].zone, &mut dvars, &mut exec);
+            menu.starting = true;
+            return;
+        }
     }
     // A map that did not start leaves the menu usable, with the reason shown.
     if dvars.get("ui_map_error") == Some("1") {
