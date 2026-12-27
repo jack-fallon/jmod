@@ -143,6 +143,7 @@ pub(crate) fn apply_explosion_blast(world: &mut FrameWorld, tick: Tick, blast: &
     if crate::voxel::active() {
         crate::voxel::push_explosion(blast.origin);
     }
+    crate::creatures::blast(world, tick, blast);
     let attempts = radius_player_attempts(world, blast);
     let glass = radius_glass_hits(world, blast);
     for attempt in &attempts {
@@ -1025,7 +1026,10 @@ fn kill_facts(
     let posthumous = attacker
         .and_then(|m| m.dead_since_tick)
         .is_some_and(|t| crate::hudelem::hud_level_time_ms(Tick(t)) + 800 < now);
+    // A dog that bites far from its owner shot nobody.
+    let bite = commit.weapon == 0 || world.weapon_script_name(commit.weapon) == "dog_bite_mp";
     let longshot = shot
+        && !bite
         && attacker_alive
         && match (world.player(commit.attacker), world.player(commit.victim)) {
             (Some(a), Some(v)) => {

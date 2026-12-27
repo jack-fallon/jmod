@@ -615,6 +615,7 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
         (None, None) => (Iw5WeaponBundle::default(), None, Vec::new()),
     };
     let Iw5WeaponBundle {
+        projectiles: iw5_projectiles,
         weapons: mut iw5_weapons,
         fpv: iw5_fpv,
         world_guns: iw5_world_guns,
@@ -640,6 +641,7 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     let iw5_world_added = world_weapons.absorb(iw5_world_guns);
     let xanim_before_iw5 = xanims.len();
     let iw5_xanim_added = xanims.absorb(iw5_xanims);
+    projectile_meshes.absorb(iw5_projectiles);
     let iw5_mat_n = iw5_materials.materials.len();
     common_report.append(&mut iw5_report);
     common_report.push(format!(
@@ -857,6 +859,11 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
         {
             projectile_meshes.absorb_world_weapon(gun);
             t6_projectiles += 1;
+        }
+    }
+    for name in crate::STREAK_MODELS {
+        if let Some(model) = world_weapons.get(asset_core::AssetNamespace::Iw4, name) {
+            projectile_meshes.absorb_world_weapon(model);
         }
     }
     common_report.push(format!(

@@ -583,6 +583,8 @@ impl fastfile_iw5::AssetLinkSink for CommonWalkSink {
                 .capture_iw5(stream, &self.strings_iw5, &self.materials);
             self.world_weapons
                 .capture_iw5(stream, &self.strings_iw5, &self.materials);
+            self.projectile_meshes
+                .capture_iw5(stream, &self.strings_iw5, &self.materials);
         }
         Ok(())
     }

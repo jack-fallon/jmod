@@ -533,6 +533,7 @@ pub(super) enum ForeignCommonWork {
 
 #[derive(Default)]
 pub(super) struct Iw5WeaponBundle {
+    pub(super) projectiles: crate::ProjectileMeshBuild,
     pub(super) weapons: WeaponBuild,
     pub(super) fpv: FpvMeshBuild,
     pub(super) world_guns: WorldWeaponBuild,
@@ -606,6 +607,7 @@ pub(super) fn walk_iw5_weapon_bundle(
     ));
     (
         Iw5WeaponBundle {
+            projectiles: census.projectile_meshes,
             weapons: census.weapons,
             fpv: census.fpv,
             world_guns: census.world_weapons,
@@ -664,6 +666,7 @@ pub(super) fn walk_shared_iw5_common(
     (
         materials,
         Iw5WeaponBundle {
+            projectiles: census.projectile_meshes,
             weapons: census.weapons,
             fpv: census.fpv,
             world_guns: census.world_weapons,

@@ -22,6 +22,12 @@ pub mod input;
 mod item;
 mod killstreaks;
 mod killstreaks_mw2;
+mod killstreaks_codol;
+mod creatures;
+mod zombies;
+pub use creatures::{
+    CREATURE_MODEL_KIND, Creature, CreatureAnim, CreatureKind, CreatureNav, NO_OWNER as CREATURE_NO_OWNER,
+};
 /// One step of a ride camera's look on the wire (`UserCmd::remote_control`):
 /// pitch and yaw, degrees per step.
 pub const RIDE_LOOK_UNIT_DEG: f32 = 0.05;
@@ -157,7 +163,7 @@ pub use match_state::{
     DroppedItemAmmo, EntityEventPayload, EntityEventRecord, EventAudience, EventRecord,
     GiveRejectReason, HealthRegenCensus, InputReceipt, ItemPickupRecord, KillcamHud, LoadoutSpec,
     BombRun, EmpBlast, GunnerRide, MatchEndReason, NukeCountdown, PaveLow, PelletFxRecord, RemoteMissile, RngDebugMeta, SIM_EVENT_ROSTER,
-    LOCATION_SELECT_AIRSTRIKE, LOCATION_SELECT_HARRIER, LOCATION_SELECT_NONE, LOCATION_SELECT_STEALTH_BOMBER, LOCATION_SELECT_STEP, RIDE_VIEW_AC130, RIDE_VIEW_CHOPPER_GUNNER, RIDE_VIEW_OTHER, RIDE_VIEW_PREDATOR,
+    LOCATION_SELECT_AIRSTRIKE, LOCATION_SELECT_HARRIER, LOCATION_SELECT_NONE, LOCATION_SELECT_STEALTH_BOMBER, LOCATION_SELECT_STEP, RIDE_VIEW_AC130, RIDE_VIEW_CHOPPER_GUNNER, RIDE_VIEW_OTHER, RIDE_VIEW_PREDATOR, RIDE_VIEW_RCXD,
     SimEvent, SimEventRow, SnapshotMeta, UNRELIABLE_SIM_EVENT_COUNT, Uav, CLASS_CATALOG_HARDLINE, class_catalog_has,
     class_catalog_radar_jam_e_flags, perk_bits_from_class_catalog, sim_event_is_reliable,
 };

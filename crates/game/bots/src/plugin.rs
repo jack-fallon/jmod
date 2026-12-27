@@ -566,7 +566,7 @@ fn think_bots(mut p: ThinkBots) {
 }
 
 fn prepare_navigation(
-    world: Option<Res<AuthorityWorld>>,
+    mut world: Option<ResMut<AuthorityWorld>>,
     installed: Option<Res<HasWorld>>,
     role: Res<RuntimeRole>,
     mut nav: ResMut<BotNav>,
@@ -581,7 +581,7 @@ fn prepare_navigation(
     if !installed.is_some_and(|installed| installed.0) {
         return;
     }
-    let Some(world) = world else {
+    let Some(world) = world.as_mut() else {
         return;
     };
     if load
@@ -598,6 +598,18 @@ fn prepare_navigation(
     ready.0 = refresh_nav(&world.0, &mut nav, load.as_deref()) || sandbox;
     if shown.0.generation != nav.graph.generation || shown.0.digest != nav.graph.digest {
         shown.0 = std::sync::Arc::new(nav.graph.clone());
+    }
+    // Attack Dogs and zombies find their way over the bots' map.
+    let graph = &nav.graph;
+    if graph.digest != 0
+        && world.0.creature_nav_digest() != graph.digest
+        && graph.digest == nav_digest(&world.0)
+    {
+        let edges = graph.adj.iter().enumerate().flat_map(|(from, links)| {
+            links.iter().map(move |edge| (from as u16, edge.to, edge.cost))
+        });
+        let paths = sim::CreatureNav::new(graph.digest, graph.nodes.clone(), edges);
+        world.0.set_creature_nav(std::sync::Arc::new(paths));
     }
 }
 

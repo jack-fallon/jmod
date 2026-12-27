@@ -649,6 +649,16 @@ every CoD Online gun was silent.
   list, costs and names apply; `sim::streak_set()` is the running one. Three
   streaks have no laptop of their own: Mortar Team borrows the Stealth
   Bomber's, Advanced Mortar Team the Harrier's and Orbital VSAT the nuke's.
+  The other five borrow the Predator's (RC-XD), UAV's (Hunter Killer),
+  sentry's (SAM Turret), Counter-UAV's (Attack Dogs) and EMP's (Juggernaut).
+- Dogs, RC-XDs and Hunter Killers are `sim::Creature`s (`sim/src/creatures.rs`):
+  the host moves them, dogs along the bots' own path graph, and publishes them
+  in the snapshot; `render_anim/src/occupancy/creatures.rs` draws them. The SAM
+  turret and the Juggernaut are in `sim/src/killstreaks_codol.rs`.
+- Models come from whichever game has them (`STREAK_MODELS`): dogs and car from
+  CoD Online or BO1, the drone from BO2, the suit from MW3. Without them a
+  minigun turret and a tiny Little Bird stand in, and the dogs and the car are
+  greyed out (`assets::streak_playable`), so MW2 alone still works.
 - Classes saved with MW2's perks move over when read
   (`codol_perks_from_mw2`), and the file is saved again with them.
 - `levels.rs` `CODOL_MISSIONS` lists the MW2 levels in Sandbox's Campaign tab.

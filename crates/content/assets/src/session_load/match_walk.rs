@@ -879,6 +879,35 @@ pub(super) async fn walk_prepared_match(
             Some(&mut fpv_meshes),
             Some(&mut projectile_meshes),
         );
+        let mut streak_models = Vec::new();
+        for (name, entry) in projectile_meshes.streak_models() {
+            let row = entry.material_row();
+            streak_models.push(format!(
+                "{name}({} surfaces, {} bound)",
+                row.len(),
+                row.iter().flatten().count()
+            ));
+            world
+                .map_xmodel_scene_assets
+                .insert_bound(name, entry.skel.clone(), row);
+            // The Juggernaut is worn, in the Exosuit's place.
+            let axis = match name {
+                "mp_fullbody_ally_juggernaut" => false,
+                "mp_fullbody_opforce_juggernaut" => true,
+                _ => continue,
+            };
+            bodies.insert_bound(crate::BodyMeshEntry {
+                skel: (*entry.skel).clone(),
+                material_keys: entry.material_keys.clone(),
+                material_edges: entry.material_edges.clone(),
+            });
+            bodies.set_class_kit(
+                axis,
+                crate::KitClass::Exosuit,
+                crate::SoldierKit { body: name.to_owned(), head: None, arms: None, nx1_arms: None },
+            );
+        }
+        report.push(format!("killstreak models: {}", streak_models.join(", ")));
         report.push(format!(
             "asset graph after absorb: tracer_mat bound={} unresolved={} absent={}; fx_elem bound={} unresolved={} absent={}; fx_child bound={} unresolved={} absent={}; fx_runner bound={} unresolved={} absent={}; body materialHandles bound={} unresolved={} absent={}; world-gun materialHandles bound={} unresolved={} absent={}; FPV materialHandles bound={} unresolved={} absent={} (WeaponDef.tracerType stamped at common_mp walk)",
             graph.tracer_materials.bound,

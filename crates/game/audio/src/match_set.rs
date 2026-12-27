@@ -17,6 +17,18 @@ use crate::playback::SoundBank;
 const TACTICAL_ALIASES: [&str; 4] =
     ["mine_betty_click", "scrambler_beep", "shellshock_loop", "shellshock_end"];
 
+/// What attack dogs, RC-XDs and SAM turrets play by name (`sim::creatures`).
+const CREATURE_ALIASES: [&str; 8] = [
+    "anml_dog_attack_jump",
+    "anml_dog_bark",
+    "anml_dog_bite",
+    "anml_dog_die_front",
+    "anml_dog_growl",
+    "anml_dog_run_start",
+    crate::creature_loops::CAR_DRIVER,
+    crate::creature_loops::CAR,
+];
+
 #[derive(Resource, Default)]
 pub struct AudioReady(pub bool);
 
@@ -214,7 +226,7 @@ fn queue_match_clips(
         };
         request_named(clips, &bank.0, ns, alias, &mut set);
     }
-    for alias in TACTICAL_ALIASES {
+    for alias in TACTICAL_ALIASES.into_iter().chain(CREATURE_ALIASES) {
         aliases += 1;
         request_named(clips, &bank.0, alias_home(&bank.0, alias), alias, &mut set);
     }

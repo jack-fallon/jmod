@@ -38,7 +38,7 @@ struct KillstreakSceneModel {
     source: u32,
 }
 
-const KILLSTREAK_TARGETNAME: &str = "iw4l_killstreak";
+pub(crate) const KILLSTREAK_TARGETNAME: &str = "iw4l_killstreak";
 
 #[derive(Clone, Copy, Debug)]
 struct ScriptMoverCentitySample {
@@ -242,6 +242,7 @@ pub fn register_script_model_systems(app: &mut App) {
             Update,
             (
                 sync_killstreak_scene_models,
+                crate::occupancy::creatures::sync_creatures,
                 apply_presented_script_model_dobjs,
                 apply_script_mover_centity_pose,
                 occupy_script_model_scene_ents,
@@ -263,6 +264,16 @@ pub fn register_script_model_systems(app: &mut App) {
                 .in_set(ScriptModelSkinSet)
                 .in_set(frame::WorkerCmdSet::SkinModel),
         );
+}
+
+/// A placed model's clip: MW2's, or that of the game whose dogs and zombies
+/// these are.
+pub(crate) fn scene_clip(
+    xanims: &assets::XAnimCatalog,
+    name: &str,
+) -> Option<std::sync::Arc<assets::dobj::AnimClip>> {
+    use assets::AssetNamespace::{Codol, Iw4, T5};
+    [Iw4, Codol, T5].into_iter().find_map(|ns| xanims.clip(ns, name))
 }
 
 const CRATE_FALLBACK_MODELS: [&str; 3] = [
@@ -427,6 +438,8 @@ fn sync_killstreak_scene_models(
         // its own plastic cases.
         let fallbacks: &[&str] = if kind == sim::CRATE_MODEL_KIND {
             &CRATE_FALLBACK_MODELS
+        } else if name == gamemode_iw4::killstreaks::SAM_TURRET_MODEL {
+            &["sentry_minigun"]
         } else {
             &[]
         };
@@ -940,7 +953,7 @@ fn pose_script_models(
             live_ids.insert(id);
             let request = owner
                 .dobj_state
-                .resolve_request(|name| xanims.as_ref()?.0.clip(assets::AssetNamespace::Iw4, name));
+                .resolve_request(|name| scene_clip(&xanims.as_ref()?.0, name));
             let index = if let Some(index) =
                 product.asset_index(&owner.current_model, &owner.dobj_state, &camera_lods)
             {

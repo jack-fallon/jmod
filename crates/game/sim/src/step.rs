@@ -835,6 +835,7 @@ fn run_players_system(ecs: &mut World) {
                 let emissions = phase_emit(&world, core::slice::from_ref(&shot));
                 phase_trace(&mut world, tick, &emissions);
                 crate::killstreaks::trace_pave_low_shots(&mut world, &emissions);
+                crate::creatures::trace_shots(&mut world, tick, &emissions);
             }
             crate::equipment::phase_offhand(&mut world, tick, &[(*id, cmd)]);
             if world.publishes_snapshot() {
@@ -936,6 +937,8 @@ fn run_entity_types_system(ecs: &mut World) {
             phase_health_regen(&mut world, tick);
             crate::killstreaks::advance_pave_lows(&mut world, tick);
             crate::killstreaks::advance_uavs(&mut world, tick);
+            crate::killstreaks_codol::advance_sams(&mut world, tick);
+            crate::creatures::advance(&mut world, tick);
             crate::modes::advance(&mut world, tick);
             crate::equipment::advance_placed(&mut world, tick);
             crate::tacticals::advance(&mut world, tick);

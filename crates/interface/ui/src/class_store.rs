@@ -349,7 +349,7 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
             // jmod), or one not ready yet, leaves its slot empty.
             killstreaks: [streak1, streak2, streak3].map(|s| {
                 let offered = gamemode_iw4::killstreaks::Killstreak::from_name(s).is_none_or(|streak| {
-                    streak.ready()
+                    assets::streak_playable(streak)
                         && gamemode_iw4::killstreaks::Killstreak::offered(sim::streak_set())
                         .contains(&streak)
                 });

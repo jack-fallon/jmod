@@ -1027,6 +1027,9 @@ fn streak_sheet(streak: Killstreak) -> Option<(&'static str, u32)> {
         Killstreak::Emp => ("dpad_emp", 3),
         Killstreak::MortarTeam | Killstreak::AdvancedMortarTeam => ("dpad_mortar_shell", 0),
         Killstreak::OrbitalVsat => ("dpad_spy_sat", 0),
+        Killstreak::RcXd => ("dpad_rcbomb", 0),
+        Killstreak::SamTurret => ("dpad_sam_turret", 0),
+        Killstreak::AttackDogs => ("dpad_dogs", 0),
         _ => return None,
     })
 }

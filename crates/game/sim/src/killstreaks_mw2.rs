@@ -192,7 +192,7 @@ pub(crate) fn call_gunship(
 }
 
 /// MW2's sentry: set down on the ground just in front of the player.
-pub(crate) fn place_sentry(world: &mut FrameWorld, tick: Tick, id: ClientId) -> bool {
+pub(crate) fn place_sentry(world: &mut FrameWorld, tick: Tick, id: ClientId, kind: AirSupport) -> bool {
     let Some(ps) = world.player(id) else {
         return false;
     };
@@ -206,7 +206,7 @@ pub(crate) fn place_sentry(world: &mut FrameWorld, tick: Tick, id: ClientId) -> 
     } else {
         feet
     };
-    push_gunship(world, tick, id, AirSupport::Sentry, ground);
+    push_gunship(world, tick, id, kind, ground);
     true
 }
 
@@ -457,7 +457,7 @@ fn drop_bomb(
 
 /// One killstreak round: MW2's Predator projectile flying `dir` and
 /// blowing up on contact with the given blast.
-fn fire_round(
+pub(crate) fn fire_round(
     world: &mut FrameWorld,
     tick: Tick,
     id: ClientId,
@@ -466,13 +466,35 @@ fn fire_round(
     speed: f32,
     radius: f32,
     damage: [f32; 2],
-) {
-    let Some(weapon) = world.weapon_index_by_script_name(killstreaks::PREDATOR_PROJECTILE) else {
-        return;
-    };
-    let Ok(slot) = world.allocate_dynamic_entity(crate::gentity::EntityRunKind::Missile) else {
-        return;
-    };
+) -> Option<(crate::ProjectileId, i32)> {
+    fire_with(world, tick, id, killstreaks::PREDATOR_PROJECTILE, start, dir, speed, radius, damage)
+}
+
+/// An explosion at `at`, now: a grenade launcher's round into the ground
+/// there, with its own blast.
+pub(crate) fn burst(world: &mut FrameWorld, tick: Tick, id: ClientId, at: [f32; 3], radius: f32, damage: [f32; 2]) {
+    let round = fire_with(world, tick, id, "rpg_mp", at, [0.0, 0.0, -1.0], 100.0, radius, damage);
+    if let Some((_, entnum)) = round
+        && let Some(p) = world.projectile_mut_by_number(entnum)
+    {
+        p.detonate_at_ms = Some(crate::level_time_ms(tick));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fire_with(
+    world: &mut FrameWorld,
+    tick: Tick,
+    id: ClientId,
+    weapon: &str,
+    start: [f32; 3],
+    dir: [f32; 3],
+    speed: f32,
+    radius: f32,
+    damage: [f32; 2],
+) -> Option<(crate::ProjectileId, i32)> {
+    let weapon = world.weapon_index_by_script_name(weapon)?;
+    let slot = world.allocate_dynamic_entity(crate::gentity::EntityRunKind::Missile).ok()?;
     let entnum = slot.number();
     let projectile = world.allocate_projectile_id();
     let now = crate::level_time_ms(tick);
@@ -505,6 +527,40 @@ fn fire_round(
     });
     world.blast_overrides.push((projectile, radius, damage));
     world.sky_passing.push((projectile, entnum));
+    Some((projectile, entnum))
+}
+
+/// A camera at `at` for `id` to ride, looking along `dir`; `move_camera`
+/// takes it along.
+pub(crate) fn ride_camera(
+    world: &mut FrameWorld,
+    tick: Tick,
+    id: ClientId,
+    at: [f32; 3],
+    dir: [f32; 3],
+) -> Option<(crate::ProjectileId, i32)> {
+    let round = fire_round(world, tick, id, at, dir, 0.0, 0.0, [0.0; 2])?;
+    world.blast_overrides.retain(|(id, _, _)| *id != round.0);
+    world.ride_cameras.push(round.0);
+    if let Some(p) = world.projectile_mut_by_number(round.1) {
+        p.cleanup_at_ms = i32::MAX;
+    }
+    Some(round)
+}
+
+pub(crate) fn move_camera(world: &mut FrameWorld, entnum: i32, to: [f32; 3], now: i32, dt: f32) {
+    if let Some(p) = world.projectile_mut_by_number(entnum) {
+        let velocity = [0, 1, 2].map(|i| (to[i] - p.origin[i]) / dt);
+        p.origin = to;
+        p.velocity = velocity;
+        p.pos = entity_iw4::Trajectory {
+            tr_time: now,
+            tr_type: entity_iw4::TR_LINEAR,
+            tr_duration: 0,
+            tr_delta: velocity,
+            tr_base: to,
+        };
+    }
 }
 
 fn gunner_orbit(streak: Killstreak) -> (f32, f32, i32) {

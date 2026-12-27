@@ -617,6 +617,10 @@ impl KitKey {
             })
             .flatten()
             .filter(|&class| bodies.class_kit(axis, class).is_some());
+        if class == Some(assets::KitClass::Exosuit) {
+            // The suit goes over whatever the player picked to wear.
+            return Self { axis, skin: None, outfit: None, class };
+        }
         Self { axis, skin, outfit, class }
     }
 

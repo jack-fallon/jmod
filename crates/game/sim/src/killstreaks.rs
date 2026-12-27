@@ -266,16 +266,35 @@ pub(crate) fn use_selected(
             let _ = world.spawn_script_mover(model_id(UAV_MODEL_KIND, id_value), origin, [0.0; 3]);
         }
         Killstreak::Airdrop | Killstreak::EmergencyAirdrop => return,
-        // Listed, not built.
-        Killstreak::RcXd
-        | Killstreak::HunterKiller
-        | Killstreak::SamTurret
-        | Killstreak::AttackDogs
-        | Killstreak::Juggernaut => return,
+        Killstreak::RcXd => {
+            if world.publishes_snapshot() && !crate::creatures::launch_rcxd(world, tick, id) {
+                return;
+            }
+        }
+        Killstreak::HunterKiller => {
+            if world.publishes_snapshot() && !crate::creatures::launch_hunter(world, tick, id) {
+                return;
+            }
+        }
+        Killstreak::AttackDogs => {
+            if world.publishes_snapshot() && !crate::creatures::call_dogs(world, tick, id) {
+                return;
+            }
+        }
+        Killstreak::Juggernaut => {
+            if world.publishes_snapshot() && !crate::killstreaks_codol::wear_juggernaut(world, id) {
+                return;
+            }
+        }
+        Killstreak::SamTurret => {
+            if !crate::killstreaks_mw2::place_sentry(world, tick, id, killstreaks::AirSupport::SamTurret) {
+                return;
+            }
+        }
         Killstreak::OrbitalVsat => crate::killstreaks_mw2::launch_orbital_vsat(world, tick, id),
         Killstreak::CounterUav => crate::killstreaks_mw2::launch_counter_uav(world, tick, id),
         Killstreak::Sentry => {
-            if !crate::killstreaks_mw2::place_sentry(world, tick, id) {
+            if !crate::killstreaks_mw2::place_sentry(world, tick, id, killstreaks::AirSupport::Sentry) {
                 return;
             }
         }
@@ -736,6 +755,11 @@ pub(crate) fn advance_pave_lows(world: &mut FrameWorld, tick: Tick) {
             remove_model(world, PAVELOW_MODEL_KIND, heli.id);
             continue;
         }
+        // It shoots at aircraft alone (`killstreaks_codol::advance_sams`).
+        if heli.kind == killstreaks::AirSupport::SamTurret {
+            world.pave_lows.push(heli);
+            continue;
+        }
         let (radius, _) = heli.kind.orbit();
         if radius > 0.0 {
             let angle = (now - heli.started_at_ms) as f32 / 1000.0
@@ -1059,7 +1083,12 @@ fn launch_predator(world: &mut FrameWorld, tick: Tick, id: ClientId) -> bool {
 /// exosuit table's weapons in place of the class's, three-quarter speed, and
 /// the Juggernaut's armor (in `damage`) and model (in the renderer).
 fn wear_exosuit(world: &mut FrameWorld, id: ClientId) -> bool {
-    let [ares, pistol, lethal, tactical] = killstreaks::EXOSUIT_LOADOUT
+    wear_suit(world, id, killstreaks::EXOSUIT_LOADOUT, killstreaks::EXOSUIT_MOVE_SPEED_SCALE)
+}
+
+/// Armor and a loadout of its own: gun, pistol, lethal and tactical.
+pub(crate) fn wear_suit(world: &mut FrameWorld, id: ClientId, loadout: [&str; 4], speed: f32) -> bool {
+    let [ares, pistol, lethal, tactical] = loadout
         .map(|name| world.weapon_index_by_script_name(name).unwrap_or(0));
     let Some(ares_facts) = (ares != 0).then(|| world.combat_facts_for(ares)).flatten() else {
         return false;
@@ -1105,7 +1134,7 @@ fn wear_exosuit(world: &mut FrameWorld, id: ClientId) -> bool {
     ammo.push((ares, clip, stock));
     ps.perks = [0; 2];
     ps.perk_slots = [0; 8];
-    ps.move_speed_scale_multiplier = killstreaks::EXOSUIT_MOVE_SPEED_SCALE;
+    ps.move_speed_scale_multiplier = speed;
     let meta = world.client_meta_mut(id);
     meta.clear_ammo_inventory();
     for (weapon, clip, stock) in ammo {
@@ -1625,6 +1654,9 @@ pub(crate) fn steer_remote_missile(
         return;
     };
     let _ = msec;
+    if link.view == crate::match_state::RIDE_VIEW_RCXD {
+        crate::creatures::steer_rcxd(world, id, cmd);
+    }
     // The client sends the turn the player's own look would make (mouse at
     // their sensitivity, the stick at its turn speed), as MW2's ride cameras
     // look; the sim no longer caps it to a fixed rate.
@@ -1639,10 +1671,16 @@ pub(crate) fn steer_remote_missile(
         math_iw4::angles_to_axis(link.angles),
     ));
     angles[0] = (angles[0] / 360.0 - (angles[0] / 360.0 + 0.5).floor()) * 360.0;
-    angles[0] = angles[0].clamp(
-        killstreaks::PREDATOR_PITCH_RANGE[0],
-        killstreaks::PREDATOR_PITCH_RANGE[1],
-    );
+    if link.view == crate::match_state::RIDE_VIEW_RCXD {
+        // Level with the ground: no rolling as it turns.
+        angles[2] = 0.0;
+        angles[0] = angles[0].clamp(-10.0, 40.0);
+    } else {
+        angles[0] = angles[0].clamp(
+            killstreaks::PREDATOR_PITCH_RANGE[0],
+            killstreaks::PREDATOR_PITCH_RANGE[1],
+        );
+    }
     link.angles = angles;
     let held = cmd.buttons & playerstate_iw4::buttons::REMOTE_CONTROL != 0;
     link.attack = held && cmd.buttons & playerstate_iw4::buttons::ATTACK != 0;
@@ -1680,7 +1718,8 @@ pub(crate) fn advance_remote_missiles(world: &mut FrameWorld, tick: Tick) {
             let mortar = world.client_meta_mut(id).remote_mortar.take().is_some();
             let raven = world.client_meta_mut(id).night_raven.take().is_some();
             let gunner = world.client_meta_mut(id).gunner.take().is_some();
-            if (mortar || raven || gunner)
+            let car = link.view == crate::match_state::RIDE_VIEW_RCXD;
+            if (mortar || raven || gunner || car)
                 && world
                     .projectile_by_number(link.entnum)
                     .is_some_and(|p| p.id == link.projectile)
@@ -1703,6 +1742,10 @@ pub(crate) fn advance_remote_missiles(world: &mut FrameWorld, tick: Tick) {
         }
         if let Some(ride) = world.client_meta(id).and_then(|m| m.gunner) {
             crate::killstreaks_mw2::advance_gunner(world, tick, id, link, ride);
+            continue;
+        }
+        if link.view == crate::match_state::RIDE_VIEW_RCXD {
+            // `creatures` drives the car and carries the camera.
             continue;
         }
         let Some(projectile) = world

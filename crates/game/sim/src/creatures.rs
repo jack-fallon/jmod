@@ -1,0 +1,1220 @@
+//! Things that move and fight on their own but are not players: the Attack
+//! Dogs, the RC-XD, the Hunter Killer drone and the zombies. The host runs
+//! them; everyone draws them from the snapshot.
+
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+use std::sync::Arc;
+
+use gamemode_iw4::killstreaks;
+
+use crate::damage::ExplosionBlast;
+use crate::frame::FrameWorld;
+use crate::killstreaks::{model_id, remove_model};
+use crate::match_state::{ClientLifecycle, RemoteMissile};
+use crate::world::{ClientId, Tick};
+
+pub const CREATURE_MODEL_KIND: u32 = 6;
+/// `Creature::owner` of one nobody called in.
+pub const NO_OWNER: ClientId = ClientId(u32::MAX);
+
+const SOLID: u32 = gamemode_iw4::G_CAN_DAMAGE_CONTENTS_MASK;
+const GRAVITY: f32 = 800.0;
+/// How long a body lies before it is taken away.
+const CORPSE_MS: i32 = 4_000;
+/// How often a creature looks for the best target.
+const THINK_MS: i32 = 400;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CreatureKind {
+    #[default]
+    Dog,
+    RcXd,
+    HunterKiller,
+    Zombie,
+    HellHound,
+}
+
+impl CreatureKind {
+    pub const fn wire_tag(self) -> u8 {
+        match self {
+            Self::Dog => 0,
+            Self::RcXd => 1,
+            Self::HunterKiller => 2,
+            Self::Zombie => 3,
+            Self::HellHound => 4,
+        }
+    }
+
+    pub const fn from_wire_tag(tag: u8) -> Self {
+        match tag {
+            1 => Self::RcXd,
+            2 => Self::HunterKiller,
+            3 => Self::Zombie,
+            4 => Self::HellHound,
+            _ => Self::Dog,
+        }
+    }
+
+    /// Half width and height of what a bullet hits.
+    const fn hull(self) -> (f32, f32) {
+        match self {
+            Self::Dog | Self::HellHound => (20.0, 40.0),
+            Self::RcXd => (14.0, 16.0),
+            Self::HunterKiller => (18.0, 18.0),
+            Self::Zombie => (15.0, 70.0),
+        }
+    }
+
+    /// Reach of a bite or a swing, how long after it starts it lands, and
+    /// how long the whole of it takes.
+    const fn attack(self) -> (f32, i32, i32) {
+        match self {
+            Self::Zombie => (60.0, 550, 1_300),
+            _ => (72.0, 300, 900),
+        }
+    }
+
+    const fn walks(self) -> bool {
+        matches!(self, Self::Dog | Self::Zombie | Self::HellHound)
+    }
+}
+
+/// What a creature is doing, for the client to animate.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CreatureAnim {
+    #[default]
+    Idle,
+    Walk,
+    Run,
+    Sprint,
+    Attack,
+    Death,
+    /// Coming up out of the ground.
+    Rise,
+}
+
+impl CreatureAnim {
+    pub const fn wire_tag(self) -> u8 {
+        self as u8
+    }
+
+    pub const fn from_wire_tag(tag: u8) -> Self {
+        match tag {
+            1 => Self::Walk,
+            2 => Self::Run,
+            3 => Self::Sprint,
+            4 => Self::Attack,
+            5 => Self::Death,
+            6 => Self::Rise,
+            _ => Self::Idle,
+        }
+    }
+}
+
+/// A creature as everyone sees it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Creature {
+    pub id: u32,
+    pub kind: CreatureKind,
+    pub owner: ClientId,
+    pub team: i32,
+    pub origin: [f32; 3],
+    /// Pitch and yaw.
+    pub angles: [f32; 2],
+    pub anim: CreatureAnim,
+    /// Goes up when `anim` starts over (a second bite).
+    pub anim_seq: u8,
+    /// Which of the kind's bodies and clips it wears.
+    pub look: u8,
+}
+
+/// The host's side of one.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct CreatureBody {
+    pub view: Creature,
+    pub health: i32,
+    pub speed: f32,
+    pub damage: i32,
+    pub fall_speed: f32,
+    pub target: Option<ClientId>,
+    pub think_at_ms: i32,
+    pub node: Option<u16>,
+    /// The bite or swing under way: when it lands and when it ends.
+    pub strike_ms: Option<i32>,
+    pub busy_until_ms: i32,
+    pub expires_at_ms: i32,
+    /// When it is taken away, once dead.
+    pub gone_at_ms: Option<i32>,
+    pub velocity: [f32; 3],
+    pub started_ms: i32,
+    /// How often in a row it could not get anywhere.
+    pub stuck: u8,
+}
+
+impl CreatureBody {
+    pub fn alive(&self) -> bool {
+        self.gone_at_ms.is_none()
+    }
+
+    pub fn play(&mut self, anim: CreatureAnim) {
+        if self.view.anim != anim {
+            self.view.anim = anim;
+            self.view.anim_seq = self.view.anim_seq.wrapping_add(1);
+        }
+    }
+}
+
+/// The bots' walkable map, for creatures to find their way over.
+#[derive(Debug, Default)]
+pub struct CreatureNav {
+    /// Which map it is of (the bots' own key).
+    digest: u64,
+    pub nodes: Vec<[f32; 3]>,
+    /// For each node, the nodes one can come from, and at what cost.
+    incoming: Vec<Vec<(u16, f32)>>,
+}
+
+impl CreatureNav {
+    /// `edges` yields every link: from, to, cost.
+    pub fn new(digest: u64, nodes: Vec<[f32; 3]>, edges: impl Iterator<Item = (u16, u16, f32)>) -> Self {
+        let mut incoming = vec![Vec::new(); nodes.len()];
+        for (from, to, cost) in edges {
+            if let Some(row) = incoming.get_mut(usize::from(to)) {
+                row.push((from, cost));
+            }
+        }
+        Self { digest, nodes, incoming }
+    }
+
+    pub fn digest(&self) -> u64 {
+        self.digest
+    }
+
+    /// The node standing closest to `at`, on about the same floor.
+    pub fn nearest(&self, at: [f32; 3]) -> Option<u16> {
+        self.nodes
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                let up = (n[2] - at[2]).abs();
+                // A node a floor away is as good as far away.
+                let up = if up > 60.0 { up * 8.0 } else { up };
+                (i, dist2_xy(*n, at) + up * up)
+            })
+            .filter(|(_, d)| *d < 600.0 * 600.0)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .and_then(|(i, _)| u16::try_from(i).ok())
+    }
+
+    /// From every node, the next one on the shortest way to `goal`
+    /// (`u16::MAX`: no way there).
+    fn field(&self, goal: u16) -> Vec<u16> {
+        let mut next = vec![u16::MAX; self.nodes.len()];
+        let mut best = vec![u32::MAX; self.nodes.len()];
+        let mut open = BinaryHeap::new();
+        best[usize::from(goal)] = 0;
+        next[usize::from(goal)] = goal;
+        open.push(Reverse((0u32, goal)));
+        while let Some(Reverse((cost, node))) = open.pop() {
+            if cost > best[usize::from(node)] {
+                continue;
+            }
+            for &(from, step) in &self.incoming[usize::from(node)] {
+                let total = cost.saturating_add((step.max(1.0) * 8.0) as u32);
+                if total < best[usize::from(from)] {
+                    best[usize::from(from)] = total;
+                    next[usize::from(from)] = node;
+                    open.push(Reverse((total, from)));
+                }
+            }
+        }
+        next
+    }
+}
+
+/// The way to one player from everywhere, kept until they have moved on.
+#[derive(Clone, Debug)]
+pub(crate) struct CreatureField {
+    target: ClientId,
+    goal: u16,
+    built_ms: i32,
+    next: Arc<Vec<u16>>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Creatures {
+    pub list: Vec<CreatureBody>,
+    pub nav: Arc<CreatureNav>,
+    fields: Vec<CreatureField>,
+    next_id: u32,
+    pub packs: Vec<DogPack>,
+}
+
+/// One Attack Dogs streak: it sends dogs until its time is up.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DogPack {
+    owner: ClientId,
+    team: i32,
+    ends_at_ms: i32,
+    next_ms: i32,
+}
+
+impl Creatures {
+    /// Everything of the match goes; the map's paths stay.
+    pub fn clear(&mut self) {
+        self.list.clear();
+        self.fields.clear();
+        self.packs.clear();
+    }
+
+    pub fn views(&self) -> Vec<Creature> {
+        self.list.iter().map(|c| c.view).collect()
+    }
+
+    pub fn adopt(&mut self, views: &[Creature]) {
+        self.list = views
+            .iter()
+            .map(|view| CreatureBody { view: *view, ..CreatureBody::default() })
+            .collect();
+    }
+}
+
+fn dist2_xy(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)
+}
+
+fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn along(a: [f32; 3], dir: [f32; 3], by: f32) -> [f32; 3] {
+    [a[0] + dir[0] * by, a[1] + dir[1] * by, a[2] + dir[2] * by]
+}
+
+fn lerp(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+
+fn clear_line(world: &FrameWorld, from: [f32; 3], to: [f32; 3], half: f32) -> bool {
+    let hit = world.trace_world(from, to, [-half, -half, 0.0], [half, half, half * 2.0], SOLID);
+    hit.fraction >= 1.0 && hit.startsolid == 0
+}
+
+/// Turn from `yaw` toward `want`, at most `most` degrees.
+fn turn(yaw: f32, want: f32, most: f32) -> f32 {
+    let mut off = (want - yaw) % 360.0;
+    if off > 180.0 {
+        off -= 360.0;
+    } else if off < -180.0 {
+        off += 360.0;
+    }
+    (yaw + off.clamp(-most, most)).rem_euclid(360.0)
+}
+
+/// Adds one to the world and returns its id.
+pub(crate) fn spawn(world: &mut FrameWorld, mut body: CreatureBody) -> Option<u32> {
+    world.creatures.next_id = (world.creatures.next_id + 1) & 0x00ff_ffff;
+    let id = world.creatures.next_id;
+    body.view.id = id;
+    let angles = [0.0, body.view.angles[1], 0.0];
+    world
+        .spawn_script_mover(model_id(CREATURE_MODEL_KIND, id), body.view.origin, angles)
+        .ok()?;
+    world.creatures.list.push(body);
+    Some(id)
+}
+
+/// Can `owner`'s side (or, for nobody's, anyone's) hurt or hunt `other`?
+fn hunts(world: &FrameWorld, owner: ClientId, team: i32, other: ClientId) -> bool {
+    owner == NO_OWNER || crate::killstreaks_mw2::is_enemy(world, owner, team, other)
+}
+
+fn alive(world: &FrameWorld, id: ClientId) -> bool {
+    world
+        .client_meta(id)
+        .is_some_and(|m| m.lifecycle == ClientLifecycle::Alive)
+}
+
+fn nearest_target(world: &FrameWorld, body: &CreatureBody, now: i32) -> Option<ClientId> {
+    world
+        .client_ids_sorted()
+        .into_iter()
+        .filter(|&id| alive(world, id) && hunts(world, body.view.owner, body.view.team, id))
+        .filter(|&id| {
+            body.view.kind == CreatureKind::Zombie
+                || world.client_meta(id).is_some_and(|m| {
+                    now.saturating_sub(m.item_use_spawn_ms) >= killstreaks::PAVELOW_SPAWN_PROTECTION_MS / 2
+                })
+        })
+        .filter_map(|id| {
+            let ps = world.player(id)?;
+            let up = (ps.origin[2] - body.view.origin[2]).abs();
+            Some((id, dist2_xy(ps.origin, body.view.origin) + up * up * 4.0))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(id, _)| id)
+}
+
+/// The next step for each node toward `target`, worked out again at most
+/// twice a second and only once they have moved.
+fn field_to(world: &mut FrameWorld, target: ClientId, now: i32) -> Option<Arc<Vec<u16>>> {
+    let feet = world.player(target)?.origin;
+    let held = world.creatures.fields.iter().position(|f| f.target == target);
+    if let Some(at) = held {
+        let field = &world.creatures.fields[at];
+        if now.saturating_sub(field.built_ms) < 500 {
+            return Some(Arc::clone(&field.next));
+        }
+    }
+    let nav = Arc::clone(&world.creatures.nav);
+    let goal = nav.nearest(feet)?;
+    if let Some(at) = held {
+        let field = &mut world.creatures.fields[at];
+        field.built_ms = now;
+        if field.goal == goal {
+            return Some(Arc::clone(&field.next));
+        }
+        field.goal = goal;
+        field.next = Arc::new(nav.field(goal));
+        return Some(Arc::clone(&field.next));
+    }
+    let next = Arc::new(nav.field(goal));
+    world.creatures.fields.push(CreatureField { target, goal, built_ms: now, next: Arc::clone(&next) });
+    Some(next)
+}
+
+/// Moves a walker one tick toward `target`.
+fn walk(world: &mut FrameWorld, body: &mut CreatureBody, target: ClientId, now: i32, dt: f32) {
+    let Some(goal) = world.player(target).map(|ps| ps.origin) else {
+        return;
+    };
+    let at = body.view.origin;
+    let chest = |p: [f32; 3]| [p[0], p[1], p[2] + 22.0];
+    let close = dist2_xy(at, goal) < 500.0 * 500.0 && (at[2] - goal[2]).abs() < 48.0;
+    let heading = if close && clear_line(world, chest(at), chest(goal), 12.0) {
+        body.node = None;
+        goal
+    } else {
+        let Some(field) = field_to(world, target, now) else {
+            return;
+        };
+        let nav = Arc::clone(&world.creatures.nav);
+        let node = match body.node {
+            Some(node) if usize::from(node) < nav.nodes.len() => node,
+            _ => match nav.nearest(at) {
+                Some(node) => node,
+                None => return,
+            },
+        };
+        let mut node = node;
+        // Arrived at this one: on to the next, skipping any just as near.
+        for _ in 0..3 {
+            let here = nav.nodes[usize::from(node)];
+            let next = field[usize::from(node)];
+            if dist2_xy(here, at) < 28.0 * 28.0 && next != u16::MAX && next != node {
+                node = next;
+            } else {
+                break;
+            }
+        }
+        if field[usize::from(node)] == u16::MAX {
+            // Off the paths that lead there: look for another way on.
+            body.stuck = body.stuck.saturating_add(1);
+            body.node = None;
+            goal
+        } else {
+            body.node = Some(node);
+            nav.nodes[usize::from(node)]
+        }
+    };
+    let away = [heading[0] - at[0], heading[1] - at[1]];
+    let length = (away[0] * away[0] + away[1] * away[1]).sqrt();
+    if length > 1.0 {
+        let step = (body.speed * dt).min(length);
+        let to = [at[0] + away[0] / length * step, at[1] + away[1] / length * step, at[2]];
+        let free = body.node.is_some() || clear_line(world, chest(at), chest(to), 10.0);
+        if free {
+            body.view.origin = to;
+        } else {
+            body.stuck = body.stuck.saturating_add(1);
+        }
+        let want = away[1].atan2(away[0]).to_degrees();
+        body.view.angles[1] = turn(body.view.angles[1], want, 540.0 * dt);
+    }
+    settle(world, body, dt);
+}
+
+/// Puts a creature on the ground under it, or lets it fall there.
+fn settle(world: &FrameWorld, body: &mut CreatureBody, dt: f32) {
+    let at = body.view.origin;
+    let from = [at[0], at[1], at[2] + 40.0];
+    let to = [at[0], at[1], at[2] - 600.0];
+    let hit = world.trace_world(from, to, [0.0; 3], [0.0; 3], SOLID);
+    if hit.fraction >= 1.0 || hit.startsolid != 0 {
+        body.fall_speed = 0.0;
+        return;
+    }
+    let ground = from[2] + (to[2] - from[2]) * hit.fraction;
+    if ground >= at[2] - 20.0 {
+        body.view.origin[2] = ground;
+        body.fall_speed = 0.0;
+    } else {
+        body.fall_speed += GRAVITY * dt;
+        body.view.origin[2] = (at[2] - body.fall_speed * dt).max(ground);
+    }
+}
+
+/// Creatures keep out of each other.
+fn spread(list: &mut [CreatureBody]) {
+    for i in 0..list.len() {
+        for j in i + 1..list.len() {
+            let (a, b) = (&list[i], &list[j]);
+            if !a.alive() || !b.alive() || !a.view.kind.walks() || !b.view.kind.walks() {
+                continue;
+            }
+            let (pa, pb) = (a.view.origin, b.view.origin);
+            let d2 = dist2_xy(pa, pb);
+            if d2 >= 30.0 * 30.0 || (pa[2] - pb[2]).abs() > 60.0 {
+                continue;
+            }
+            let d = d2.sqrt();
+            let (x, y) = if d > 0.1 {
+                ((pa[0] - pb[0]) / d, (pa[1] - pb[1]) / d)
+            } else {
+                (1.0, 0.0)
+            };
+            let push = ((30.0 - d) * 0.25).min(4.0);
+            list[i].view.origin[0] += x * push;
+            list[i].view.origin[1] += y * push;
+            list[j].view.origin[0] -= x * push;
+            list[j].view.origin[1] -= y * push;
+        }
+    }
+}
+
+/// Hurts `target` in `body`'s owner's name (its own, when nobody's).
+fn hurt_player(world: &mut FrameWorld, tick: Tick, body: &CreatureBody, target: ClientId, weapon: &str) {
+    let Some(target_life) = world.client_meta(target).map(|m| m.life_sequence) else {
+        return;
+    };
+    let attacker = if body.view.owner == NO_OWNER { target } else { body.view.owner };
+    let attacker_life = world.client_meta(attacker).map_or_default(|m| m.life_sequence);
+    let weapon = world.weapon_index_by_script_name(weapon).unwrap_or(0);
+    let source = if body.view.owner == NO_OWNER {
+        crate::DamageSource::Fall
+    } else {
+        crate::DamageSource::Shot(world.alloc_shot_id())
+    };
+    let _ = crate::damage::apply_damage_attempt(
+        world,
+        tick,
+        &crate::DamageAttempt {
+            source,
+            pellet: crate::PelletId(0),
+            attacker,
+            attacker_life,
+            target,
+            target_life,
+            weapon,
+            amount: body.damage,
+            killcam_entity_start_time: crate::level_time_ms(tick),
+            inflictor_origin: Some(body.view.origin),
+            hitloc: 0,
+        },
+    );
+}
+
+pub(crate) fn sound(world: &mut FrameWorld, tick: Tick, body: &Creature, alias: &str) {
+    let number = world
+        .gentity_number(model_id(CREATURE_MODEL_KIND, body.id))
+        .unwrap_or(-1);
+    crate::equipment::push_alias(world, tick, alias, number, body.origin);
+}
+
+/// A dog or a zombie's tick: hunt, bite, repeat.
+fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, now: i32, dt: f32) {
+    if body.view.kind != CreatureKind::Zombie && now >= body.expires_at_ms {
+        kill(world, tick, body, now);
+        return;
+    }
+    if let Some(at) = body.strike_ms
+        && now >= at
+    {
+        body.strike_ms = None;
+        let reach = body.view.kind.attack().0 + 24.0;
+        if let Some(target) = body.target.filter(|&t| alive(world, t))
+            && let Some(ps) = world.player(target).copied()
+            && dist2_xy(ps.origin, body.view.origin) < reach * reach
+            && (ps.origin[2] - body.view.origin[2]).abs() < 80.0
+        {
+            hurt_player(world, tick, body, target, "dog_bite_mp");
+        }
+    }
+    if now < body.busy_until_ms {
+        // Keeps facing whoever it is on.
+        if let Some(ps) = body.target.and_then(|t| world.player(t)) {
+            let d = sub(ps.origin, body.view.origin);
+            body.view.angles[1] = turn(body.view.angles[1], d[1].atan2(d[0]).to_degrees(), 360.0 * dt);
+        }
+        return;
+    }
+    if now >= body.think_at_ms || !body.target.is_some_and(|t| alive(world, t)) {
+        body.target = nearest_target(world, body, now);
+        body.think_at_ms = now + THINK_MS;
+    }
+    let Some(target) = body.target else {
+        body.play(CreatureAnim::Idle);
+        settle(world, body, dt);
+        return;
+    };
+    let Some(feet) = world.player(target).map(|ps| ps.origin) else {
+        return;
+    };
+    let (reach, lands, lasts) = body.view.kind.attack();
+    let at = body.view.origin;
+    let lift = |p: [f32; 3]| [p[0], p[1], p[2] + 30.0];
+    if dist2_xy(at, feet) < reach * reach
+        && (feet[2] - at[2]).abs() < 72.0
+        && clear_line(world, lift(at), lift(feet), 0.0)
+    {
+        body.play(CreatureAnim::Attack);
+        body.view.anim_seq = body.view.anim_seq.wrapping_add(1);
+        body.strike_ms = Some(now + lands);
+        body.busy_until_ms = now + lasts;
+        let view = body.view;
+        match view.kind {
+            CreatureKind::Zombie => crate::zombies::attack_sound(world, tick, &view),
+            _ => sound(world, tick, &view, "anml_dog_attack_jump"),
+        }
+        return;
+    }
+    let gait = match body.view.kind {
+        CreatureKind::Zombie if body.speed < 80.0 => CreatureAnim::Walk,
+        CreatureKind::Zombie if body.speed < 160.0 => CreatureAnim::Run,
+        CreatureKind::Zombie => CreatureAnim::Sprint,
+        _ => CreatureAnim::Run,
+    };
+    body.play(gait);
+    walk(world, body, target, now, dt);
+    let moved = dist2_xy(body.view.origin, at);
+    if moved < 1.0 {
+        body.stuck = body.stuck.saturating_add(1);
+    } else if moved > 4.0 {
+        body.stuck = 0;
+    }
+    if body.stuck > 40 {
+        // Wedged for two seconds: step onto the nearest path.
+        body.stuck = 0;
+        body.node = None;
+        let nav = Arc::clone(&world.creatures.nav);
+        if let Some(node) = nav.nearest(body.view.origin) {
+            body.view.origin = nav.nodes[usize::from(node)];
+        }
+    }
+}
+
+/// Dies where it stands (or blows up, if it is a machine).
+pub(crate) fn kill(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, now: i32) {
+    if !body.alive() {
+        return;
+    }
+    if body.view.kind.walks() {
+        body.play(CreatureAnim::Death);
+        body.strike_ms = None;
+        body.gone_at_ms = Some(now + CORPSE_MS);
+        if body.view.kind != CreatureKind::Zombie {
+            let view = body.view;
+            sound(world, tick, &view, "anml_dog_die_front");
+        }
+    } else {
+        body.gone_at_ms = Some(now);
+        let (radius, damage) = match body.view.kind {
+            CreatureKind::RcXd => (killstreaks::RCXD_RADIUS, killstreaks::RCXD_DAMAGE),
+            _ => (killstreaks::HUNTER_KILLER_RADIUS, killstreaks::HUNTER_KILLER_DAMAGE),
+        };
+        let at = [body.view.origin[0], body.view.origin[1], body.view.origin[2] + 12.0];
+        crate::killstreaks_mw2::burst(world, tick, body.view.owner, at, radius, damage);
+    }
+}
+
+/// `damage` from `attacker` to the creature `id`; whether that killed it.
+fn hurt(world: &mut FrameWorld, tick: Tick, id: u32, attacker: ClientId, damage: i32, head: bool, melee: bool) {
+    let Some(at) = world.creatures.list.iter().position(|c| c.view.id == id) else {
+        return;
+    };
+    let mut body = world.creatures.list[at].clone();
+    if !body.alive() || damage <= 0 {
+        return;
+    }
+    if attacker != body.view.owner && !hunts(world, body.view.owner, body.view.team, attacker) {
+        return;
+    }
+    let now = crate::level_time_ms(tick);
+    let damage = if body.view.kind == CreatureKind::Zombie {
+        crate::zombies::scaled_damage(world, attacker, damage, now)
+    } else {
+        damage
+    };
+    body.health = body.health.saturating_sub(damage);
+    world.record_damage_feedback(attacker, attacker, gamemode_iw4::TypeHit::Standard, damage, now);
+    let died = body.health <= 0;
+    if died {
+        kill(world, tick, &mut body, now);
+    }
+    let (view, kind) = (body.view, body.view.kind);
+    if let Some(slot) = world.creatures.list.iter_mut().find(|c| c.view.id == id) {
+        *slot = body;
+    }
+    if matches!(kind, CreatureKind::Zombie | CreatureKind::HellHound) && view.owner == NO_OWNER {
+        crate::zombies::on_hurt(world, tick, attacker, &view, died, head, melee);
+    }
+}
+
+/// How far along `dir` (up to `range`) a ray meets the creature, and whether
+/// in the head.
+fn ray_hit(c: &Creature, from: [f32; 3], dir: [f32; 3], range: f32) -> Option<(f32, bool)> {
+    let (half, tall) = c.kind.hull();
+    // Closest approach to the upright line through it.
+    let flat = dir[0] * dir[0] + dir[1] * dir[1];
+    let d = sub(c.origin, from);
+    let t = if flat > 1e-5 {
+        ((d[0] * dir[0] + d[1] * dir[1]) / flat).max(0.0)
+    } else {
+        ((d[2] + tall * 0.5) / dir[2]).max(0.0)
+    };
+    if t > range {
+        return None;
+    }
+    let p = along(from, dir, t);
+    if dist2_xy(p, c.origin) > half * half {
+        return None;
+    }
+    let height = p[2] - c.origin[2];
+    if !(-4.0..=tall + 4.0).contains(&height) {
+        return None;
+    }
+    let head = c.kind == CreatureKind::Zombie && height > tall - 14.0 && dist2_xy(p, c.origin) < 9.0 * 9.0;
+    Some((t, head))
+}
+
+/// The nearest live creature a ray from `attacker` meets before the world.
+fn first_hit(
+    world: &FrameWorld,
+    attacker: ClientId,
+    from: [f32; 3],
+    dir: [f32; 3],
+    range: f32,
+) -> Option<(u32, f32, bool)> {
+    let (id, t, head) = world
+        .creatures
+        .list
+        .iter()
+        .filter(|c| c.alive() && c.view.owner != attacker)
+        .filter(|c| hunts(world, c.view.owner, c.view.team, attacker))
+        .filter_map(|c| ray_hit(&c.view, from, dir, range).map(|(t, head)| (c.view.id, t, head)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))?;
+    let seen = world.sensor_trace(crate::BulletTraceQuery {
+        start: from,
+        end: along(from, dir, t),
+        mask: crate::MASK_BULLET_WORLD,
+        ignore: Some(attacker),
+        ignore_hit: None,
+    });
+    match seen {
+        crate::TraceOutcome::Miss { .. } => Some((id, t, head)),
+        crate::TraceOutcome::Hit { fraction, .. } if fraction >= 0.98 => Some((id, t, head)),
+        _ => None,
+    }
+}
+
+pub(crate) fn trace_shots(world: &mut FrameWorld, tick: Tick, shots: &[crate::combat::Emission]) {
+    if world.creatures.list.is_empty() || !world.publishes_snapshot() {
+        return;
+    }
+    for shot in shots {
+        if let Some((id, _, head)) = first_hit(world, shot.attacker, shot.origin, shot.direction, shot.max_range) {
+            let damage = if head { shot.base_damage * 2 } else { shot.base_damage };
+            hurt(world, tick, id, shot.attacker, damage, head, false);
+        }
+    }
+}
+
+/// A knife swing; whether it struck a creature.
+pub(crate) fn melee(
+    world: &mut FrameWorld,
+    tick: Tick,
+    attacker: ClientId,
+    from: [f32; 3],
+    forward: [f32; 3],
+    range: f32,
+    damage: i32,
+) -> bool {
+    if !world.publishes_snapshot() {
+        return false;
+    }
+    let near = world
+        .creatures
+        .list
+        .iter()
+        .filter(|c| c.alive() && c.view.owner != attacker)
+        .filter(|c| hunts(world, c.view.owner, c.view.team, attacker))
+        .filter_map(|c| {
+            let (_, tall) = c.view.kind.hull();
+            let mid = [c.view.origin[0], c.view.origin[1], c.view.origin[2] + tall * 0.6];
+            let d = sub(mid, from);
+            let length = math_iw4::vec3_length(d).max(1.0);
+            let facing = (d[0] * forward[0] + d[1] * forward[1] + d[2] * forward[2]) / length;
+            (length < range + 20.0 && facing > 0.6 && clear_line(world, from, mid, 0.0))
+                .then_some((c.view.id, length))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    let Some((id, _)) = near else {
+        return false;
+    };
+    hurt(world, tick, id, attacker, damage, false, true);
+    true
+}
+
+/// An explosion's share for the creatures around it.
+pub(crate) fn blast(world: &mut FrameWorld, tick: Tick, blast: &ExplosionBlast) {
+    if world.creatures.list.is_empty() || blast.radius <= 0.0 {
+        return;
+    }
+    let caught: Vec<_> = world
+        .creatures
+        .list
+        .iter()
+        .filter(|c| c.alive())
+        .filter_map(|c| {
+            let (_, tall) = c.view.kind.hull();
+            let mid = [c.view.origin[0], c.view.origin[1], c.view.origin[2] + tall * 0.5];
+            let d = math_iw4::vec3_length(sub(mid, blast.origin));
+            let up = [blast.origin[0], blast.origin[1], blast.origin[2] + 8.0];
+            (d < blast.radius && clear_line(world, up, mid, 0.0)).then(|| {
+                let share = 1.0 - d / blast.radius;
+                let damage = blast.outer_damage + (blast.inner_damage - blast.outer_damage) * share;
+                (c.view.id, damage as i32)
+            })
+        })
+        .collect();
+    for (id, damage) in caught {
+        hurt(world, tick, id, blast.attacker, damage, false, false);
+    }
+}
+
+pub(crate) fn advance(world: &mut FrameWorld, tick: Tick) {
+    if !world.publishes_snapshot() {
+        return;
+    }
+    let now = crate::level_time_ms(tick);
+    advance_packs(world, now);
+    if world.creatures.list.is_empty() {
+        return;
+    }
+    let dt = crate::MATCH_TICK_MS as f32 * 0.001;
+    let ids: Vec<u32> = world.creatures.list.iter().map(|c| c.view.id).collect();
+    for id in ids {
+        let Some(at) = world.creatures.list.iter().position(|c| c.view.id == id) else {
+            continue;
+        };
+        let mut body = world.creatures.list[at].clone();
+        if let Some(gone) = body.gone_at_ms {
+            if now >= gone {
+                remove_model(world, CREATURE_MODEL_KIND, id);
+                world.creatures.list.retain(|c| c.view.id != id);
+            }
+            continue;
+        }
+        match body.view.kind {
+            CreatureKind::Dog | CreatureKind::Zombie | CreatureKind::HellHound => {
+                advance_walker(world, tick, &mut body, now, dt);
+            }
+            CreatureKind::RcXd => advance_rcxd(world, tick, &mut body, now, dt),
+            CreatureKind::HunterKiller => advance_hunter(world, tick, &mut body, now, dt),
+        }
+        if let Some(slot) = world.creatures.list.iter_mut().find(|c| c.view.id == id) {
+            *slot = body;
+        }
+    }
+    let mut list = std::mem::take(&mut world.creatures.list);
+    spread(&mut list);
+    for body in &list {
+        if let Some(number) = world.gentity_number(model_id(CREATURE_MODEL_KIND, body.view.id)) {
+            world.set_script_mover_origin(number, body.view.origin);
+        }
+    }
+    world.creatures.list = list;
+}
+
+// ---------------------------------------------------------------------------
+// Attack Dogs
+// ---------------------------------------------------------------------------
+
+/// Whether this map has paths for dogs to run.
+pub(crate) fn has_paths(world: &FrameWorld) -> bool {
+    !world.creatures.nav.nodes.is_empty()
+}
+
+pub(crate) fn call_dogs(world: &mut FrameWorld, tick: Tick, id: ClientId) -> bool {
+    if !has_paths(world) || !world.creatures.packs.is_empty() {
+        return false;
+    }
+    let now = crate::level_time_ms(tick);
+    let team = world.client_meta(id).map_or(0, |m| m.client_state_team);
+    world.creatures.packs.push(DogPack {
+        owner: id,
+        team,
+        ends_at_ms: now + killstreaks::DOGS_DURATION_MS,
+        next_ms: now,
+    });
+    diag::info!(Sim, "killstreak: client {} calls the attack dogs", id.0);
+    true
+}
+
+/// Keeps each pack at strength: a dog at a time, from a spawn point no enemy
+/// can see and none stands near.
+fn advance_packs(world: &mut FrameWorld, now: i32) {
+    let mut packs = std::mem::take(&mut world.creatures.packs);
+    packs.retain(|p| now < p.ends_at_ms);
+    for pack in &mut packs {
+        let running = world
+            .creatures
+            .list
+            .iter()
+            .filter(|c| c.alive() && c.view.kind == CreatureKind::Dog && c.view.owner == pack.owner)
+            .count();
+        if now < pack.next_ms || running >= killstreaks::DOGS_AT_ONCE {
+            continue;
+        }
+        pack.next_ms = now + killstreaks::DOGS_GAP_MS;
+        let enemies: Vec<_> = world
+            .client_ids_sorted()
+            .into_iter()
+            .filter(|&id| alive(world, id) && hunts(world, pack.owner, pack.team, id))
+            .filter_map(|id| world.player(id).map(|ps| ps.origin))
+            .collect();
+        let spots: Vec<_> = world
+            .authored_spawn_origins()
+            .into_iter()
+            .filter(|s| {
+                enemies.iter().all(|e| {
+                    let up = |p: [f32; 3]| [p[0], p[1], p[2] + 50.0];
+                    dist2_xy(*s, *e) > 500.0 * 500.0 && !clear_line(world, up(*s), up(*e), 0.0)
+                })
+            })
+            .collect();
+        let spots = if spots.is_empty() { world.authored_spawn_origins() } else { spots };
+        if spots.is_empty() {
+            continue;
+        }
+        let pick = world.combat_rng_mut().next_index(spots.len());
+        let at = spots[pick];
+        let body = CreatureBody {
+            view: Creature {
+                kind: CreatureKind::Dog,
+                owner: pack.owner,
+                team: pack.team,
+                origin: at,
+                ..Creature::default()
+            },
+            health: killstreaks::DOG_HEALTH,
+            speed: killstreaks::DOG_SPEED,
+            damage: killstreaks::DOG_DAMAGE,
+            expires_at_ms: pack.ends_at_ms,
+            started_ms: now,
+            ..CreatureBody::default()
+        };
+        let _ = spawn(world, body);
+    }
+    world.creatures.packs = packs;
+}
+
+// ---------------------------------------------------------------------------
+// RC-XD
+// ---------------------------------------------------------------------------
+
+const RCXD_EYE: f32 = 40.0;
+const RCXD_BACK: f32 = 100.0;
+
+/// Sets the car down in front of the player and hands them its camera; a
+/// bot's drives itself.
+pub(crate) fn launch_rcxd(world: &mut FrameWorld, tick: Tick, id: ClientId) -> bool {
+    if world.client_meta(id).is_none_or(|m| m.remote_missile.is_some()) {
+        return false;
+    }
+    let Some(ps) = world.player(id).copied() else {
+        return false;
+    };
+    let bot = world.client_meta(id).is_some_and(|m| crate::rules::is_bot_name(&m.name));
+    if bot && !has_paths(world) {
+        return false;
+    }
+    let now = crate::level_time_ms(tick);
+    let yaw = ps.viewangles[1];
+    let (forward, _, _) = math_iw4::angle_vectors([0.0, yaw, 0.0]);
+    let lift = [ps.origin[0], ps.origin[1], ps.origin[2] + 20.0];
+    let ahead = along(lift, forward, 48.0);
+    let origin = if clear_line(world, lift, ahead, 10.0) { ahead } else { lift };
+    let body = CreatureBody {
+        view: Creature {
+            kind: CreatureKind::RcXd,
+            owner: id,
+            team: world.client_meta(id).map_or(0, |m| m.client_state_team),
+            origin,
+            angles: [0.0, yaw],
+            ..Creature::default()
+        },
+        health: killstreaks::RCXD_HEALTH,
+        speed: killstreaks::RCXD_SPEED,
+        expires_at_ms: now + killstreaks::RCXD_DURATION_MS,
+        started_ms: now,
+        ..CreatureBody::default()
+    };
+    if !bot {
+        let camera = along([origin[0], origin[1], origin[2] + RCXD_EYE], forward, -RCXD_BACK);
+        let Some((projectile, entnum)) = crate::killstreaks_mw2::ride_camera(world, tick, id, camera, forward) else {
+            return false;
+        };
+        world.client_meta_mut(id).remote_missile = Some(RemoteMissile {
+            projectile,
+            entnum,
+            angles: [14.0, yaw, 0.0],
+            view: crate::match_state::RIDE_VIEW_RCXD,
+            ..RemoteMissile::default()
+        });
+    }
+    diag::info!(Sim, "killstreak: client {} RC-XD at {origin:?}", id.0);
+    spawn(world, body).is_some()
+}
+
+/// The ride's car, driven by the stick: its owner's next move.
+pub(crate) fn steer_rcxd(world: &mut FrameWorld, id: ClientId, cmd: &playerstate_iw4::UserCmd) {
+    if let Some(body) = world
+        .creatures
+        .list
+        .iter_mut()
+        .find(|c| c.alive() && c.view.kind == CreatureKind::RcXd && c.view.owner == id)
+    {
+        // Kept in the unused third of the velocity until its tick.
+        body.velocity[2] = f32::from(cmd.forwardmove) / 127.0;
+    }
+}
+
+fn advance_rcxd(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, now: i32, dt: f32) {
+    let owner = body.view.owner;
+    let link = world
+        .client_meta(owner)
+        .and_then(|m| m.remote_missile)
+        .filter(|link| link.view == crate::match_state::RIDE_VIEW_RCXD);
+    let bot = world.client_meta(owner).is_some_and(|m| crate::rules::is_bot_name(&m.name));
+    let fire = link.is_some_and(|l| l.armed && l.attack);
+    if now >= body.expires_at_ms || fire || (link.is_none() && !bot) {
+        kill(world, tick, body, now);
+        leave_rcxd(world, owner);
+        return;
+    }
+    if let Some(mut link) = link {
+        let throttle = body.velocity[2];
+        let speed = (body.velocity[0].powi(2) + body.velocity[1].powi(2)).sqrt();
+        let want = body.speed * throttle.abs();
+        let speed = if want > speed {
+            (speed + killstreaks::RCXD_ACCEL * dt).min(want)
+        } else {
+            (speed - killstreaks::RCXD_ACCEL * 1.5 * dt).max(want)
+        };
+        if throttle.abs() > 0.1 || speed > 20.0 {
+            body.view.angles[1] = turn(body.view.angles[1], link.angles[1], 260.0 * dt);
+        }
+        let (forward, _, _) = math_iw4::angle_vectors([0.0, body.view.angles[1], 0.0]);
+        let sign = if throttle < -0.1 { -1.0 } else { 1.0 };
+        body.velocity[0] = forward[0] * speed * sign;
+        body.velocity[1] = forward[1] * speed * sign;
+        drive(world, body, dt);
+        let yaw = link.angles[1];
+        let (look, _, _) = math_iw4::angle_vectors([0.0, yaw, 0.0]);
+        let eye = [body.view.origin[0], body.view.origin[1], body.view.origin[2] + RCXD_EYE];
+        let back = along(eye, look, -RCXD_BACK);
+        let hit = world.trace_world(eye, back, [-4.0; 3], [4.0; 3], SOLID);
+        let camera = lerp(eye, back, hit.fraction.clamp(0.0, 1.0));
+        link.angles[0] = link.angles[0].clamp(-10.0, 40.0);
+        crate::killstreaks_mw2::move_camera(world, link.entnum, camera, now, dt);
+        world.client_meta_mut(owner).remote_missile = Some(link);
+        return;
+    }
+    if now >= body.think_at_ms || !body.target.is_some_and(|t| alive(world, t)) {
+        body.target = nearest_target(world, body, now);
+        body.think_at_ms = now + THINK_MS;
+    }
+    let Some(target) = body.target else {
+        return;
+    };
+    walk(world, body, target, now, dt);
+    if world
+        .player(target)
+        .is_some_and(|ps| dist2_xy(ps.origin, body.view.origin) < 90.0 * 90.0 && (ps.origin[2] - body.view.origin[2]).abs() < 72.0)
+    {
+        kill(world, tick, body, now);
+    }
+}
+
+/// Moves the car along its velocity: up kerbs and steps, sliding on walls.
+fn drive(world: &FrameWorld, body: &mut CreatureBody, dt: f32) {
+    let at = body.view.origin;
+    let step = [body.velocity[0] * dt, body.velocity[1] * dt];
+    let lifted = [at[0], at[1], at[2] + 18.0];
+    let mut from = lifted;
+    for delta in [[step[0], step[1]], [step[0], 0.0], [0.0, step[1]]] {
+        let to = [lifted[0] + delta[0], lifted[1] + delta[1], lifted[2]];
+        if clear_line(world, lifted, to, 9.0) {
+            from = to;
+            break;
+        }
+    }
+    if from == lifted {
+        body.velocity[0] *= 0.2;
+        body.velocity[1] *= 0.2;
+    }
+    body.view.origin = [from[0], from[1], at[2]];
+    settle(world, body, dt);
+}
+
+fn leave_rcxd(world: &mut FrameWorld, owner: ClientId) {
+    let now_link = world.client_meta(owner).and_then(|m| m.remote_missile);
+    if let Some(link) = now_link.filter(|l| l.view == crate::match_state::RIDE_VIEW_RCXD) {
+        world.remove_projectile_by_number(link.entnum);
+        world.client_meta_mut(owner).remote_missile = None;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Hunter Killer
+// ---------------------------------------------------------------------------
+
+pub(crate) fn launch_hunter(world: &mut FrameWorld, tick: Tick, id: ClientId) -> bool {
+    let Some(ps) = world.player(id).copied() else {
+        return false;
+    };
+    let now = crate::level_time_ms(tick);
+    let (forward, _, _) = math_iw4::angle_vectors([0.0, ps.viewangles[1], 0.0]);
+    let eye = [ps.origin[0], ps.origin[1], ps.origin[2] + ps.view_height_current];
+    let body = CreatureBody {
+        view: Creature {
+            kind: CreatureKind::HunterKiller,
+            owner: id,
+            team: world.client_meta(id).map_or(0, |m| m.client_state_team),
+            origin: along(eye, forward, 24.0),
+            angles: [-45.0, ps.viewangles[1]],
+            ..Creature::default()
+        },
+        health: killstreaks::HUNTER_KILLER_HEALTH,
+        speed: killstreaks::HUNTER_KILLER_SPEED,
+        expires_at_ms: now + killstreaks::HUNTER_KILLER_DURATION_MS,
+        started_ms: now,
+        velocity: along([0.0, 0.0, 260.0], forward, 260.0),
+        ..CreatureBody::default()
+    };
+    diag::info!(Sim, "killstreak: client {} throws a Hunter Killer", id.0);
+    spawn(world, body).is_some()
+}
+
+/// Up over the thrower, round in a circle until it sees an enemy, then down
+/// on them.
+fn advance_hunter(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, now: i32, dt: f32) {
+    let at = body.view.origin;
+    if now >= body.expires_at_ms {
+        kill(world, tick, body, now);
+        return;
+    }
+    let age = now - body.started_ms;
+    if age > killstreaks::HUNTER_KILLER_CLIMB_MS && now >= body.think_at_ms {
+        body.think_at_ms = now + 200;
+        body.target = world
+            .client_ids_sorted()
+            .into_iter()
+            .filter(|&id| alive(world, id) && hunts(world, body.view.owner, body.view.team, id))
+            .filter_map(|id| {
+                let ps = world.player(id)?;
+                let chest = [ps.origin[0], ps.origin[1], ps.origin[2] + 40.0];
+                let d = math_iw4::vec3_length(sub(chest, at));
+                (d < killstreaks::HUNTER_KILLER_SIGHT && clear_line(world, at, chest, 0.0)).then_some((id, d))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(id, _)| id)
+            .or(body.target.filter(|&t| alive(world, t)));
+    }
+    let goal = body.target.and_then(|t| world.player(t)).map(|ps| [ps.origin[0], ps.origin[1], ps.origin[2] + 36.0]);
+    let want = match goal {
+        Some(goal) => {
+            let d = sub(goal, at);
+            let length = math_iw4::vec3_length(d).max(1.0);
+            along([0.0; 3], d, body.speed / length)
+        }
+        None if age < killstreaks::HUNTER_KILLER_CLIMB_MS => {
+            along(body.velocity, [0.0, 0.0, 1.0], 500.0 * dt)
+        }
+        None => {
+            let turn = (now as f32) * 0.0012;
+            [turn.cos() * 420.0, turn.sin() * 420.0, 0.0]
+        }
+    };
+    body.velocity = lerp(body.velocity, want, (dt * 5.0).min(1.0));
+    let to = along(at, body.velocity, dt);
+    let hit = world.trace_world(at, to, [-3.0; 3], [3.0; 3], SOLID);
+    body.view.origin = lerp(at, to, hit.fraction.clamp(0.0, 1.0));
+    let flat = (body.velocity[0].powi(2) + body.velocity[1].powi(2)).sqrt();
+    body.view.angles = [
+        -body.velocity[2].atan2(flat).to_degrees(),
+        body.velocity[1].atan2(body.velocity[0]).to_degrees(),
+    ];
+    let reached = goal.is_some_and(|g| math_iw4::vec3_length(sub(g, body.view.origin)) < 60.0);
+    if reached || (hit.fraction < 1.0 && goal.is_some()) {
+        kill(world, tick, body, now);
+    } else if hit.fraction < 1.0 {
+        // Under a roof: turn back the way it came.
+        body.velocity = [-body.velocity[0], -body.velocity[1], -body.velocity[2].abs() * 0.3];
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_field_leads_to_the_goal_and_respects_one_way_drops() {
+        // 0 - 1 - 2, and a drop from 2 down to 3 that nobody can climb back.
+        let nodes = vec![[0.0; 3], [50.0, 0.0, 0.0], [100.0, 0.0, 0.0], [150.0, 0.0, -100.0]];
+        let edges = [(0, 1), (1, 0), (1, 2), (2, 1), (2, 3)];
+        let nav = CreatureNav::new(1, nodes, edges.into_iter().map(|(a, b)| (a, b, 50.0)));
+        assert_eq!(nav.field(3), [1, 2, 3, 3]);
+        assert_eq!(nav.field(0), [0, 0, 1, u16::MAX]);
+        assert_eq!(nav.nearest([98.0, 4.0, 2.0]), Some(2));
+    }
+
+    #[test]
+    fn rays_meet_bodies_and_heads() {
+        let zombie = Creature { kind: CreatureKind::Zombie, origin: [100.0, 0.0, 0.0], ..Creature::default() };
+        let x = [1.0, 0.0, 0.0];
+        assert_eq!(ray_hit(&zombie, [0.0, 0.0, 30.0], x, 500.0), Some((100.0, false)));
+        assert_eq!(ray_hit(&zombie, [0.0, 0.0, 64.0], x, 500.0), Some((100.0, true)));
+        assert_eq!(ray_hit(&zombie, [0.0, 30.0, 30.0], x, 500.0), None);
+        assert_eq!(ray_hit(&zombie, [0.0, 0.0, 30.0], [-1.0, 0.0, 0.0], 500.0), None);
+        assert_eq!(ray_hit(&zombie, [0.0, 0.0, 30.0], x, 50.0), None);
+    }
+
+    #[test]
+    fn turning_takes_the_short_way() {
+        assert_eq!(turn(350.0, 10.0, 90.0), 10.0);
+        assert_eq!(turn(10.0, 350.0, 5.0), 5.0);
+    }
+
+    #[test]
+    fn tags_survive_the_wire() {
+        for tag in 0..5 {
+            assert_eq!(CreatureKind::from_wire_tag(tag).wire_tag(), tag);
+        }
+        for tag in 0..7 {
+            assert_eq!(CreatureAnim::from_wire_tag(tag).wire_tag(), tag);
+        }
+    }
+}

@@ -25,6 +25,25 @@ pub const BOMBSQUAD_MODELS: [(&str, &str); 8] = [
     ("scrambler_mp", "weapon_jammer_bombsquad"),
 ];
 
+/// Models the killstreaks MW2 has nothing like draw: the attack dog, the
+/// RC-XD, the Hunter Killer drone, the SAM turret and the Juggernaut. Each
+/// game's zone keeps the ones it has.
+pub const STREAK_MODELS: [&str; 9] = [
+    "german_shepherd",
+    "t5_veh_rcbomb_allies",
+    "t5_veh_rcbomb_axis",
+    "veh_t6_drone_rcxd",
+    "veh_t6_drone_hunterkiller",
+    "t5_weapon_sam_turret",
+    "mp_fullbody_ally_juggernaut",
+    "mp_fullbody_opforce_juggernaut",
+    "zombie_wolf",
+];
+
+pub fn is_streak_model(name: &str) -> bool {
+    STREAK_MODELS.contains(&name)
+}
+
 pub fn bombsquad_model(weapon_script_name: &str) -> Option<&'static str> {
     BOMBSQUAD_MODELS
         .iter()
@@ -77,6 +96,11 @@ impl ProjectileMeshEntry {
 
     pub fn key(&self) -> ProjectileMeshKey {
         ProjectileMeshKey::new(self.namespace, &self.skel.name)
+    }
+
+    /// Each surface's material, once they are resolved.
+    pub fn material_row(&self) -> Vec<Option<crate::MaterialIndex>> {
+        (0..self.skel.surface_materials.len()).map(|surface| self.material_index(surface)).collect()
     }
 
     pub(crate) fn resolve_materials(&mut self, materials: &MaterialDefinitions) {
@@ -188,6 +212,7 @@ impl ProjectileMeshBuild {
         self.insert_in(AssetNamespace::T5, skel, Some(materials));
     }
 
+    /// Only the killstreaks' models: MW3's own projectiles are not drawn.
     pub fn capture_iw5(
         &mut self,
         stream: &fastfile_iw5::ZoneStream<'_>,
@@ -197,6 +222,10 @@ impl ProjectileMeshBuild {
         let Some(geometry) = stream.latest_xmodel() else {
             return;
         };
+        let name = geometry.name.and_then(|name| stream.cstr(name).ok());
+        if !name.is_some_and(is_streak_model) {
+            return;
+        }
         let Some(skel) =
             crate::model_skel::capture_xmodel_skel_iw5(stream, strings, geometry, materials)
         else {
@@ -236,8 +265,9 @@ impl ProjectileMeshBuild {
     }
 
     pub fn keep_referenced(&mut self, hints: &HashSet<ProjectileMeshKey>) {
-        self.catalog.order.retain(|key| hints.contains(key));
-        self.catalog.entries.retain(|key, _| hints.contains(key));
+        let keep = |key: &ProjectileMeshKey| hints.contains(key) || is_streak_model(&key.name);
+        self.catalog.order.retain(keep);
+        self.catalog.entries.retain(|key, _| keep(key));
     }
 
     pub fn absorb_world_weapon(&mut self, entry: &crate::WorldWeaponEntry) {
@@ -279,6 +309,14 @@ impl ProjectileMeshCatalog {
         self.order
             .iter()
             .position(|k| *k == ProjectileMeshKey::new(ns, name))
+    }
+
+    /// The killstreaks' models that were found, one of each name.
+    pub fn streak_models(&self) -> impl Iterator<Item = (&'static str, &ProjectileMeshEntry)> {
+        STREAK_MODELS.iter().filter_map(|&name| {
+            let key = self.order.iter().find(|key| key.name == name)?;
+            Some((name, self.entries.get(key)?))
+        })
     }
 
     pub fn get_at(&self, index: usize) -> Option<&ProjectileMeshEntry> {

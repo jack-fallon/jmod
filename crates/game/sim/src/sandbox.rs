@@ -111,6 +111,8 @@ pub enum SandboxOp {
     /// [`GIVE_SECONDARY`] replaces that gun (or adds it when the slot is
     /// empty) and takes it out, the spawn menu's right-click choice.
     Give { weapon: u32, slot: u8 },
+    /// Hand over a killstreak, by its `wire_tag`, ready to call in.
+    Streak(u8),
     /// End the match now (Leave Game after a kill): the same intermission,
     /// final killcam and exit as a score-limit end. Host only.
     EndMatch,
@@ -213,6 +215,15 @@ fn model_id(id: u32) -> crate::ScriptModelId {
 pub(crate) fn apply(world: &mut FrameWorld, tick: Tick, id: ClientId, op: SandboxOp) {
     match op {
         SandboxOp::SpawnProp(def) => spawn_prop(world, id, def),
+        SandboxOp::Streak(tag) => {
+            use gamemode_iw4::killstreaks::Killstreak;
+            let offered = Killstreak::offered(crate::streak_set());
+            if let Some(streak) = Killstreak::from_wire_tag(tag).filter(|s| offered.contains(s)) {
+                world.client_meta_mut(id).owned_streaks.insert(0, streak);
+                world.push_hud_splash(id, streak.pickup_splash(), 0, 0);
+                crate::killstreaks::sync_inventory(world, id);
+            }
+        }
         SandboxOp::CarePackage => {
             let Some(aim) = aim(world, id) else {
                 return;

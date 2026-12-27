@@ -139,6 +139,14 @@ plain test walls.
 **Menu Font Size** (Options > HUD > Fonts) makes the menu text smaller or bigger when you pick
 your own menu font.
 
+## More killstreaks
+
+Create-a-Class offers MW2's killstreaks and CoD Online's: **RC-XD** (drive with the move keys, steer
+by looking, fire to blow it up), **Hunter Killer Drone**, **SAM Turret**, **Mortar Team**, **Advanced
+Mortar Team**, **Orbital VSAT**, **Attack Dogs** and **Juggernaut**. The dogs and the car need CoD
+Online or Black Ops 1 installed (Black Ops 2 has a car too). In Sandbox, the spawn menu's
+**Entities** tab hands any of them over, as does `sandbox streak <name>`.
+
 ## Environment, photo mode and Gun Game
 
 The spawn menu's **SANDBOX** tab has these at the top. They also work in any match you host.

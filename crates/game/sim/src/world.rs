@@ -552,6 +552,9 @@ pub struct SimState {
     pub(crate) sandbox_npc_seq: u32,
     pub(crate) pave_lows: Vec<crate::match_state::PaveLow>,
     pub(crate) uavs: Vec<crate::match_state::Uav>,
+    pub(crate) creatures: crate::creatures::Creatures,
+    /// SAM turret missiles in the air: (id, entnum, what they chase).
+    pub(crate) sam_missiles: Vec<(crate::ProjectileId, i32, crate::killstreaks_codol::SamTarget)>,
     /// MW2's EMP and Tactical Nuke, while they run.
     pub(crate) emp: Option<crate::match_state::EmpBlast>,
     pub(crate) nuke: Option<crate::match_state::NukeCountdown>,
@@ -740,6 +743,8 @@ impl Default for SimState {
             sandbox_npc_seq: 0,
             pave_lows: Vec::new(),
             uavs: Vec::new(),
+            creatures: Default::default(),
+            sam_missiles: Vec::new(),
             emp: None,
             nuke: None,
             bomb_runs: Vec::new(),
@@ -874,6 +879,8 @@ impl SimState {
         self.sandbox_use_spent.clear();
         self.pave_lows.clear();
         self.uavs.clear();
+        self.creatures.clear();
+        self.sam_missiles.clear();
         self.emp = None;
         self.nuke = None;
         self.bomb_runs.clear();
@@ -1251,6 +1258,15 @@ impl SimState {
 
     pub fn game_mode_kind(&self) -> gamemode_iw4::GameModeKind {
         self.bootstrap.kind
+    }
+
+    /// The bots' walkable map, for dogs and zombies.
+    pub fn creature_nav_digest(&self) -> u64 {
+        self.creatures.nav.digest()
+    }
+
+    pub fn set_creature_nav(&mut self, nav: Arc<crate::CreatureNav>) {
+        self.creatures.nav = nav;
     }
 
     pub fn authored_spawn_origins(&self) -> Vec<[f32; 3]> {
@@ -3527,6 +3543,7 @@ impl SimState {
                 appearances: self.worn_appearances(),
                 pave_lows: self.pave_lows.clone(),
                 uavs: self.uavs.clone(),
+                creatures: self.creatures.views(),
                 emp: self.emp,
                 nuke: self.nuke,
                 journal: self.journal.clone(),
@@ -3656,6 +3673,7 @@ impl SimState {
         self.sandbox_props = snapshot.meta.sandbox_props.clone();
         self.pave_lows = snapshot.meta.pave_lows.clone();
         self.uavs = snapshot.meta.uavs.clone();
+        self.creatures.adopt(&snapshot.meta.creatures);
         self.emp = snapshot.meta.emp;
         self.nuke = snapshot.meta.nuke;
 

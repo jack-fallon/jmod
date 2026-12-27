@@ -1412,6 +1412,9 @@ fn fire_weapon_melee(
     } else {
         PLAYER_MELEE_RANGE_DEFAULT
     };
+    if crate::creatures::melee(world, tick, attacker, origin, forward, range, facts.melee_damage) {
+        return;
+    }
     let width = PLAYER_MELEE_WIDTH_DEFAULT;
     let height = PLAYER_MELEE_HEIGHT_DEFAULT;
     let query = world.lagcomp_query_for(attacker, tick);

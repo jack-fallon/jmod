@@ -453,7 +453,7 @@ pub use progress::{
     process_resident_bytes,
 };
 pub use projectile_mesh_catalog::{
-    BOMBSQUAD_MODELS, bombsquad_model,
+    BOMBSQUAD_MODELS, STREAK_MODELS, bombsquad_model,
     ProjectileMeshBuild, ProjectileMeshCatalog, ProjectileMeshEntry, ProjectileMeshKey,
 };
 pub use session_load::{
@@ -664,6 +664,33 @@ pub fn game_ui_installed(game: ZoneGame) -> bool {
     });
     found.push((game, installed));
     installed
+}
+
+/// Whether this install has what `streak` cannot do without: a dog, a car.
+/// (The others make do with MW2's models.)
+pub fn streak_playable(streak: gamemode_iw4::killstreaks::Killstreak) -> bool {
+    use gamemode_iw4::killstreaks::Killstreak;
+    if !streak.ready() {
+        return false;
+    }
+    let codol = || {
+        static FOUND: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        diag::edition::loads_codol_guns()
+            && *FOUND.get_or_init(|| {
+                asset_transport::games_root_from_env().is_ok_and(|root| {
+                    let version = asset_transport::zone_version(ZoneGame::Codol);
+                    asset_transport::find_zone_file_version(&root, "common_gametype_mp", version).is_ok()
+                })
+            })
+    };
+    let other = |game| {
+        !diag::edition::is_cod_online() && game_ui_installed(game) && !switched_off_games().contains(&game)
+    };
+    match streak {
+        Killstreak::AttackDogs => codol() || other(ZoneGame::T5),
+        Killstreak::RcXd => codol() || other(ZoneGame::T5) || other(ZoneGame::T6),
+        _ => true,
+    }
 }
 
 /// Games the launcher's Games tab switched off: an `JMOD_SKIP_GAMES` folder

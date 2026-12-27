@@ -602,7 +602,7 @@ pub(crate) fn advance_placed(world: &mut FrameWorld, tick: Tick) {
     world.placed_equipment = entries;
 }
 
-fn push_alias(world: &mut FrameWorld, tick: Tick, alias: &str, entnum: i32, origin: [f32; 3]) {
+pub(crate) fn push_alias(world: &mut FrameWorld, tick: Tick, alias: &str, entnum: i32, origin: [f32; 3]) {
     let event_parm = i32::from(world.sound_alias_index(alias));
     world.push_entity_event(
         tick,

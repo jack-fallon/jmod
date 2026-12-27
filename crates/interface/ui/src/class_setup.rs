@@ -10,7 +10,7 @@ pub const NO_PERK: &str = "specialty_null";
 /// Whether a killstreak option can be picked: anything but a streak not
 /// ready yet ([`gamemode_iw4::killstreaks::Killstreak::ready`]).
 pub(crate) fn streak_ready(option: &str) -> bool {
-    gamemode_iw4::killstreaks::Killstreak::from_name(option).is_none_or(|streak| streak.ready())
+    gamemode_iw4::killstreaks::Killstreak::from_name(option).is_none_or(assets::streak_playable)
 }
 
 /// Whether a perk or wildcard can be picked: CoD Online lists some that are

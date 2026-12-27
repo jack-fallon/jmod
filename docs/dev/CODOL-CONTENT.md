@@ -198,11 +198,12 @@ greyed out as "Not built yet".
   Scavenger
 - **Perk 3:** Awareness, Dead Silence, Dexterity, Engineer, Marathon, Tactical
   Mask, Tactical Roll*
-- **Killstreaks:** UAV Recon and RC-XD* (3); Counter-UAV, Hunter Killer
-  Drone* and SAM Turret* (4); Care Package, Predator Missile and Sentry Gun
+- **Killstreaks:** UAV Recon and RC-XD (3); Counter-UAV, Hunter Killer
+  Drone and SAM Turret (4); Care Package, Predator Missile and Sentry Gun
   (5); Precision Airstrike and Mortar Team (6); Attack Helicopter and Chopper
   Gunner (7); Advanced Mortar Team and Orbital VSAT (8); Pave Low (9); Attack
-  Dogs* (10); Juggernaut* (11); AC-130 (12); EMP* (15); M.O.A.B.* (25)
+  Dogs (10); Juggernaut (11); AC-130 (12); EMP (15); M.O.A.B. (25). jmod
+  has them all too
 - **Wildcards** (one a class, in jmod too): Primary Gunfighter, Secondary
   Gunfighter, Overkill, Perk 1, 2 and 3 Greed, Danger Close, Tactician
 

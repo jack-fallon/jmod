@@ -1292,6 +1292,14 @@ fn capture_content(
             wanted.entry(knife).or_insert((true, false, stand_in));
         }
     }
+    // The killstreaks' own models, dressed like any gun's world model.
+    if let Some(&(_, _, stand_in)) = wanted.values().next() {
+        for name in crate::STREAK_MODELS {
+            if models.contains_key(name) {
+                wanted.entry(name.to_owned()).or_insert((false, false, stand_in));
+            }
+        }
+    }
     content.melee = melee_weapon(load);
     let (mut failed, mut decoded, mut missing) = (0usize, 0usize, 0usize);
     let mut textures = DecodedTextures::new();

@@ -365,6 +365,8 @@ pub struct MapXModelSceneCatalog {
     dynent_phys_preset_n: usize,
 
     surface_materials: BTreeMap<MapXModelAssetKey, Vec<Option<crate::MaterialIndex>>>,
+    /// Models from outside the map, whose materials are bound already.
+    bound_rows: BTreeMap<MapXModelAssetKey, Vec<Option<crate::MaterialIndex>>>,
     resolved: bool,
 }
 
@@ -411,6 +413,10 @@ impl MapXModelSceneCatalog {
                 MapXModelSceneAsset::Unavailable { .. } => continue,
             };
             census.models += 1;
+            if let Some(row) = self.bound_rows.get(key) {
+                self.surface_materials.insert(key.clone(), row.clone());
+                continue;
+            }
             let mut row = Vec::with_capacity(skel.surface_materials.len());
             for local in &skel.surface_materials {
                 census.surfaces += 1;
@@ -458,6 +464,27 @@ impl MapXModelSceneCatalog {
             self.zones.push(self.capture_zone);
         }
         self.assets.entry(key).or_insert(asset);
+    }
+
+    /// Adds a model whose surfaces' materials are known (`row`), unless the
+    /// map has one of that name.
+    pub fn insert_bound(
+        &mut self,
+        name: &str,
+        skel: Arc<ModelSkel>,
+        row: Vec<Option<crate::MaterialIndex>>,
+    ) {
+        let key = MapXModelAssetKey(name.to_owned());
+        if matches!(self.assets.get(&key), None | Some(MapXModelSceneAsset::Unavailable { .. })) {
+            if self.assets.remove(&key).is_some()
+                && let Some(at) = self.order.iter().position(|k| *k == key)
+            {
+                self.order.remove(at);
+                self.zones.remove(at);
+            }
+            self.bound_rows.insert(key.clone(), row);
+            self.insert(key, MapXModelSceneAsset::Iw4(skel));
+        }
     }
 
     pub fn absorb_captured(&mut self, mut earlier: Self) {

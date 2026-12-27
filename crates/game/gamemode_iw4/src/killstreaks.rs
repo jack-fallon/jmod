@@ -41,11 +41,15 @@ pub enum Killstreak {
     AdvancedMortarTeam,
     /// CoD Online: enemies stay on the minimap, moving as they move.
     OrbitalVsat,
-    // CoD Online's below are listed but not built yet.
+    /// CoD Online: a remote-controlled car with a bomb, driven by the player.
     RcXd,
+    /// CoD Online: a drone that finds an enemy on its own and dives on them.
     HunterKiller,
+    /// CoD Online: a turret that shoots down enemy aircraft.
     SamTurret,
+    /// CoD Online: a pack of dogs hunts the enemy team.
     AttackDogs,
+    /// CoD Online: heavy armor and a machine gun.
     Juggernaut,
 }
 
@@ -92,8 +96,8 @@ impl Killstreak {
     ];
 
     /// The streaks the class editor offers in jmod: MW2's set in its menu
-    /// order, nothing of NX1's.
-    pub const JMOD: [Self; 15] = [
+    /// order, then the ones MW2 does not have; nothing of NX1's.
+    pub const JMOD: [Self; 23] = [
         Self::Uav,
         Self::Airdrop,
         Self::CounterUav,
@@ -109,6 +113,14 @@ impl Killstreak {
         Self::Ac130,
         Self::Emp,
         Self::Nuke,
+        Self::RcXd,
+        Self::HunterKiller,
+        Self::SamTurret,
+        Self::MortarTeam,
+        Self::AdvancedMortarTeam,
+        Self::OrbitalVsat,
+        Self::AttackDogs,
+        Self::Juggernaut,
     ];
 
     /// The streaks Future Warfare offers: NX1's killstreak table.
@@ -211,8 +223,13 @@ impl Killstreak {
             Self::MortarTeam => "killstreak_stealth_airstrike_mp",
             Self::AdvancedMortarTeam => "killstreak_harrier_airstrike_mp",
             Self::OrbitalVsat => "killstreak_nuke_mp",
-            // Not built: nothing hands these out.
-            Self::RcXd | Self::HunterKiller | Self::SamTurret | Self::AttackDogs | Self::Juggernaut => "",
+            // MW2 has no laptop for these: they are called with one of its
+            // others (the streak itself is what the player owns).
+            Self::RcXd => "killstreak_predator_missile_mp",
+            Self::HunterKiller => "killstreak_uav_mp",
+            Self::SamTurret => "killstreak_sentry_mp",
+            Self::AttackDogs => "killstreak_counter_uav_mp",
+            Self::Juggernaut => "killstreak_emp_mp",
         }
     }
 
@@ -384,22 +401,12 @@ impl Killstreak {
         }
     }
 
-    /// Whether the streak plays close enough to MW2 to be offered. The class
-    /// editor shows the others greyed out as "(Unavailable)", and saved
-    /// classes drop them when they load. NX1's streaks are Future Warfare's
-    /// business and count as ready here.
+    /// Whether the streak plays close enough to its game to be offered. All do
+    /// now; one that returns false shows greyed out as "(Unavailable)" in the
+    /// class editor, and saved classes drop it when they load.
     #[must_use]
     pub const fn ready(self) -> bool {
-        !matches!(
-            self,
-            Self::Emp
-                | Self::Nuke
-                | Self::RcXd
-                | Self::HunterKiller
-                | Self::SamTurret
-                | Self::AttackDogs
-                | Self::Juggernaut
-        )
+        true
     }
 
     /// Streaks that are NX1's alone: the Exosuit hands out NX1's Ares
@@ -418,10 +425,10 @@ impl Killstreak {
     /// The streak a laptop or marker weapon calls in this edition.
     #[must_use]
     pub fn for_weapon(weapon: &str, set: StreakSet) -> Option<Self> {
-        let calls = |s: &Self| !weapon.is_empty() && s.weapon() == weapon;
-        // A laptop two streaks share calls the one that is built.
-        let mut offered = Self::offered(set).iter().copied();
-        offered.clone().find(|s| s.ready() && calls(s)).or_else(|| offered.find(calls))
+        // A laptop two streaks share is MW2's own streak's (`ALL` lists
+        // those first).
+        let offered = Self::offered(set);
+        Self::ALL.into_iter().find(|s| s.weapon() == weapon && offered.contains(s))
     }
 
     #[must_use]
@@ -853,9 +860,17 @@ pub enum AirSupport {
     AttackHelicopter,
     Harrier,
     Sentry,
+    /// CoD Online's turret against aircraft.
+    SamTurret,
 }
 
 impl AirSupport {
+    /// Whether it is in the air, for a SAM turret to shoot at.
+    #[must_use]
+    pub const fn flies(self) -> bool {
+        !matches!(self, Self::Sentry | Self::SamTurret)
+    }
+
     #[must_use]
     pub const fn wire_tag(self) -> u8 {
         match self {
@@ -863,12 +878,14 @@ impl AirSupport {
             Self::AttackHelicopter => 1,
             Self::Harrier => 2,
             Self::Sentry => 3,
+            Self::SamTurret => 4,
         }
     }
 
     #[must_use]
     pub const fn from_wire_tag(tag: u8) -> Self {
         match tag {
+            4 => Self::SamTurret,
             1 => Self::AttackHelicopter,
             2 => Self::Harrier,
             3 => Self::Sentry,
@@ -884,6 +901,8 @@ impl AirSupport {
             Self::AttackHelicopter => ["vehicle_mi24p_hind_mp", "vehicle_cobra_helicopter_fly_low"],
             Self::Harrier => ["vehicle_av8b_harrier_jet_opfor_mp", "vehicle_av8b_harrier_jet_mp"],
             Self::Sentry => ["sentry_minigun", "sentry_minigun"],
+            // Without BO1 or CoD Online the minigun turret stands in.
+            Self::SamTurret => [SAM_TURRET_MODEL, SAM_TURRET_MODEL],
         }
     }
 
@@ -893,7 +912,7 @@ impl AirSupport {
         match self {
             Self::PaveLow | Self::AttackHelicopter => PAVELOW_MINIGUN,
             Self::Harrier => "harrier_20mm_mp",
-            Self::Sentry => "sentry_minigun_mp",
+            Self::Sentry | Self::SamTurret => "sentry_minigun_mp",
         }
     }
 
@@ -904,7 +923,7 @@ impl AirSupport {
         match self {
             Self::PaveLow | Self::AttackHelicopter => 60_000,
             Self::Harrier => 45_000,
-            Self::Sentry => 90_000,
+            Self::Sentry | Self::SamTurret => 90_000,
         }
     }
 
@@ -914,7 +933,7 @@ impl AirSupport {
             Self::PaveLow => 3_000,
             Self::AttackHelicopter => 1_500,
             Self::Harrier => 1_500,
-            Self::Sentry => 1_000,
+            Self::Sentry | Self::SamTurret => 1_000,
         }
     }
 
@@ -925,7 +944,7 @@ impl AirSupport {
             Self::PaveLow => (1_800.0, FLY_HEIGHT_OVER_SITE),
             Self::AttackHelicopter => (1_500.0, 1_100.0),
             Self::Harrier => (250.0, 650.0),
-            Self::Sentry => (0.0, 0.0),
+            Self::Sentry | Self::SamTurret => (0.0, 0.0),
         }
     }
 
@@ -934,7 +953,7 @@ impl AirSupport {
         match self {
             Self::PaveLow | Self::AttackHelicopter => PAVELOW_RANGE,
             Self::Harrier => 3_000.0,
-            Self::Sentry => 1_800.0,
+            Self::Sentry | Self::SamTurret => 1_800.0,
         }
     }
 }
@@ -966,6 +985,43 @@ pub const MORTAR_DAMAGE: [f32; 2] = [180.0, 40.0];
 pub const ORBITAL_VSAT_DURATION_MS: i32 = 45_000;
 pub const ORBITAL_VSAT_SWEEP_MS: i32 = 250;
 
+pub const SAM_TURRET_MODEL: &str = "t5_weapon_sam_turret";
+/// A missile every four seconds; two bring down a Cobra, three a Pave Low.
+pub const SAM_RELOAD_MS: i32 = 4_000;
+pub const SAM_MISSILE_SPEED: f32 = 4_500.0;
+pub const SAM_DAMAGE: i32 = 1_000;
+
+/// RC-XD: 20 s of driving, then it goes off by itself.
+pub const RCXD_DURATION_MS: i32 = 20_000;
+pub const RCXD_HEALTH: i32 = 100;
+pub const RCXD_SPEED: f32 = 480.0;
+pub const RCXD_ACCEL: f32 = 700.0;
+pub const RCXD_RADIUS: f32 = 256.0;
+pub const RCXD_DAMAGE: [f32; 2] = [350.0, 40.0];
+
+/// Hunter Killer: up for a second, then up to 25 s of circling until it sees
+/// someone. The numbers are jmod's own.
+pub const HUNTER_KILLER_DURATION_MS: i32 = 25_000;
+pub const HUNTER_KILLER_CLIMB_MS: i32 = 1_100;
+pub const HUNTER_KILLER_HEALTH: i32 = 60;
+pub const HUNTER_KILLER_SPEED: f32 = 1_100.0;
+pub const HUNTER_KILLER_SIGHT: f32 = 3_000.0;
+pub const HUNTER_KILLER_RADIUS: f32 = 180.0;
+pub const HUNTER_KILLER_DAMAGE: [f32; 2] = [250.0, 40.0];
+
+/// Attack Dogs: a minute of them, five at once; two bites kill.
+pub const DOGS_DURATION_MS: i32 = 60_000;
+pub const DOGS_AT_ONCE: usize = 5;
+pub const DOGS_GAP_MS: i32 = 1_500;
+pub const DOG_HEALTH: i32 = 100;
+pub const DOG_SPEED: f32 = 330.0;
+pub const DOG_DAMAGE: i32 = 60;
+
+/// Juggernaut: machine gun, Desert Eagle and frags, at two thirds speed.
+pub const JUGGERNAUT_LOADOUT: [&str; 4] =
+    ["m240_mp", "deserteagle_mp", "frag_grenade_mp", "flash_grenade_mp"];
+pub const JUGGERNAUT_MOVE_SPEED_SCALE: f32 = 0.7;
+
 /// MW2 Counter-UAV: 30 s.
 pub const COUNTER_UAV_DURATION_MS: i32 = 30_000;
 /// MW2 EMP: 60 s.
@@ -996,8 +1052,7 @@ mod jmod_set_tests {
     use super::{CrateContents, Killstreak, StreakSet, crate_contents, default_loadout};
 
     #[test]
-    fn jmod_offers_mw2s_fifteen_and_nothing_of_nx1s() {
-        assert_eq!(Killstreak::JMOD.len(), 15);
+    fn jmod_offers_nothing_of_nx1s() {
         for streak in Killstreak::JMOD {
             assert!(!streak.needs_nx1(), "{streak:?}");
         }
@@ -1016,10 +1071,9 @@ mod jmod_set_tests {
         for gone in [Killstreak::Harrier, Killstreak::StealthBomber, Killstreak::EmergencyAirdrop] {
             assert!(!Killstreak::offered(set).contains(&gone));
         }
-        // Every built streak is called by its own laptop, and neither the
-        // defaults nor a crate hands out one that is not built.
-        for streak in Killstreak::COD_ONLINE.into_iter().filter(|s| s.ready()) {
-            assert_eq!(Killstreak::for_weapon(streak.weapon(), set), Some(streak));
+        // Every streak has something to call it with.
+        for streak in Killstreak::ALL {
+            assert!(!streak.weapon().is_empty(), "{streak:?}");
         }
         assert!(default_loadout(set).iter().all(|s| s.ready()));
         for roll in 0..200 {

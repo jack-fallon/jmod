@@ -564,6 +564,7 @@ dependencies = [
  "flate2",
  "frame",
  "fx_iw4",
+ "gamemode_iw4",
  "half",
  "libc",
  "lighting_iw4",

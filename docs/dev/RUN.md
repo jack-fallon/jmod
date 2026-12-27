@@ -64,6 +64,12 @@ received plus its own presented state; `demo LATEST` plays it back.
 * custom classes live in `Settings/Profile/classes.txt` (one tab-separated
   row per class); delete it to get the presets back.
 
+* `JMOD_GAMETYPE=sandbox` starts `map <name>` in that mode (Free-for-All without
+  it); the `sandbox` verbs do nothing in any other mode;
+* `JMOD_CLASSES_PATH=<file>` reads classes from another file (a missing one gives
+  the presets), for runs with `JMOD_SKIP_GAMES` where the saved class's gun is gone;
+* `JMOD_CODOL_GUNS=0` leaves CoD Online's guns out of jmod.
+
 ## Pictures without a visible window
 
 `JMOD_OFFSCREEN=1` draws the game into a texture of its own, so `screenshot` works with the screen

@@ -523,6 +523,8 @@ pub struct SnapshotMeta {
     pub appearances: Vec<(ClientId, u32)>,
     pub pave_lows: Vec<PaveLow>,
     pub uavs: Vec<Uav>,
+    /// Attack Dogs, RC-XDs, Hunter Killers and zombies.
+    pub creatures: Vec<crate::Creature>,
     pub emp: Option<EmpBlast>,
     pub nuke: Option<NukeCountdown>,
 
@@ -654,6 +656,8 @@ pub const RIDE_VIEW_CHOPPER_GUNNER: u8 = 1;
 pub const RIDE_VIEW_AC130: u8 = 2;
 /// NX1's remote mortar and Night Raven cameras.
 pub const RIDE_VIEW_OTHER: u8 = 3;
+/// The RC-XD's chase camera.
+pub const RIDE_VIEW_RCXD: u8 = 4;
 
 /// Location killstreak being placed (`ClientSnapshotMeta::location_select`).
 pub const LOCATION_SELECT_NONE: u8 = 0;

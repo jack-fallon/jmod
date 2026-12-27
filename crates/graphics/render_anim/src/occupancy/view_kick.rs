@@ -478,7 +478,12 @@ pub fn sync_camera_from_presented(
             transform.translation = eye.translation;
             transform.rotation = eye.rotation;
         }
-        let horiz = gamemode_iw4::killstreaks::PREDATOR_FOV;
+        let driving = presented
+            .snapshot()
+            .and_then(|snapshot| snapshot.meta.for_client(local.0)?.remote_missile)
+            .is_some_and(|link| link.view == sim::RIDE_VIEW_RCXD);
+        // The car's camera is a player's, not the missile's zoomed lens.
+        let horiz = if driving { settings.fov } else { gamemode_iw4::killstreaks::PREDATOR_FOV };
         if let Some(actions) = actions.as_deref_mut() {
             actions.fov_scale = cg_zoom_sensitivity(horiz) * actions.shellshock_look_scale;
         }

@@ -826,6 +826,7 @@ impl ZoneLane for Iw5Lane {
             cac_tables: sink.stats_tables.into_values().collect(),
             material_population: materials,
             fpv: sink.fpv_meshes,
+            projectile_meshes: sink.projectile_meshes,
             world_weapons: sink.world_weapons,
             xanims: sink.xanims,
             light_defs,

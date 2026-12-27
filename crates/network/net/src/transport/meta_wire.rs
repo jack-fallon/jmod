@@ -645,6 +645,10 @@ pub(crate) fn encode_action(out: &mut WireWriter, action: &ClientAction) {
                     out.put_i8(steps);
                 }
                 sim::SandboxOp::EndMatch => out.put_u8(12),
+                sim::SandboxOp::Streak(tag) => {
+                    out.put_u8(13);
+                    out.put_u8(tag);
+                }
                 sim::SandboxOp::Give { weapon, slot } => {
                     out.put_u8(11);
                     out.put_u32(weapon);
@@ -808,6 +812,7 @@ pub(crate) fn decode_action(input: &mut WireReader<'_>) -> Result<ClientAction, 
                 0 => sim::SandboxOp::SpawnProp(input.get_u16()?),
                 1 => sim::SandboxOp::Undo,
                 12 => sim::SandboxOp::EndMatch,
+                13 => sim::SandboxOp::Streak(input.get_u8()?),
                 2 => sim::SandboxOp::Clear,
                 3 => sim::SandboxOp::CarePackage,
                 4 => sim::SandboxOp::Unarm,
@@ -1007,6 +1012,19 @@ pub fn encode_snapshot_meta_sections(
         out.put_i32(heli.health);
         out.put_i32(heli.next_shot_ms);
         out.put_u32(heli.burst_remaining);
+    }
+    out.put_u16(meta.creatures.len() as u16);
+    for creature in &meta.creatures {
+        out.put_u32(creature.id);
+        out.put_u8(creature.kind.wire_tag());
+        out.put_u32(creature.owner.0);
+        out.put_i32(creature.team);
+        for value in creature.origin.iter().chain(&creature.angles) {
+            out.put_f32(*value);
+        }
+        out.put_u8(creature.anim.wire_tag());
+        out.put_u8(creature.anim_seq);
+        out.put_u8(creature.look);
     }
     out.put_u16(meta.uavs.len() as u16);
     for uav in &meta.uavs {
@@ -1208,6 +1226,21 @@ pub fn decode_snapshot_meta(
             burst_remaining: input.get_u32()?,
         });
     }
+    let creature_count = input.get_u16()? as usize;
+    let mut creatures = Vec::with_capacity(creature_count.min(64));
+    for _ in 0..creature_count {
+        creatures.push(sim::Creature {
+            id: input.get_u32()?,
+            kind: sim::CreatureKind::from_wire_tag(input.get_u8()?),
+            owner: ClientId(input.get_u32()?),
+            team: input.get_i32()?,
+            origin: [input.get_f32()?, input.get_f32()?, input.get_f32()?],
+            angles: [input.get_f32()?, input.get_f32()?],
+            anim: sim::CreatureAnim::from_wire_tag(input.get_u8()?),
+            anim_seq: input.get_u8()?,
+            look: input.get_u8()?,
+        });
+    }
     let uav_count = input.get_u16()? as usize;
     let mut uavs = Vec::with_capacity(uav_count.min(16));
     for _ in 0..uav_count {
@@ -1287,6 +1320,7 @@ pub fn decode_snapshot_meta(
             appearances,
             pave_lows,
             uavs,
+            creatures,
             emp,
             nuke,
             journal,

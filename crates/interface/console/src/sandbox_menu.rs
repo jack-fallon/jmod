@@ -1724,10 +1724,21 @@ fn all_tiles(tab: Tab, category: usize, game: usize, refs: &Refs<'_>) -> Vec<Til
             )
         }))
         .collect(),
-        Tab::Entities => vec![Tile {
+        Tab::Entities => std::iter::once(Tile {
             label: "Care Package".to_owned(),
             item: Item::Op(SandboxOp::CarePackage),
-        }],
+        })
+        // The killstreaks, handed over ready to call in.
+        .chain(
+            gamemode_iw4::killstreaks::Killstreak::offered(sim::streak_set())
+                .iter()
+                .filter(|streak| assets::streak_playable(**streak))
+                .map(|streak| Tile {
+                    label: format!("Killstreak: {}", streak.title(sim::streak_set())),
+                    item: Item::Op(SandboxOp::Streak(streak.wire_tag())),
+                }),
+        )
+        .collect(),
         Tab::Modes => vec![
             line("Environment: Time, Weather, Fog", "env open"),
             line("Photo Mode", "photomode on"),
@@ -2241,6 +2252,11 @@ fn activate(menu: &mut SpawnMenu, click: &Click, sources: &Sources, queue: &mut 
                 Item::Prop(def) => queue.push_line(&format!("sandbox prop {def}")),
                 Item::Op(SandboxOp::CarePackage) => queue.push_line("sandbox crate"),
                 Item::Op(SandboxOp::Undo) => queue.push_line("sandbox undo"),
+                Item::Op(SandboxOp::Streak(tag)) => {
+                    if let Some(streak) = gamemode_iw4::killstreaks::Killstreak::from_wire_tag(*tag) {
+                        queue.push_line(&format!("sandbox streak {}", streak.name()));
+                    }
+                }
                 Item::Op(SandboxOp::Clear) => queue.push_line("sandbox clear"),
                 Item::Op(SandboxOp::Unarm) => queue.push_line("sandbox unarm"),
                 Item::Op(SandboxOp::Physgun) => queue.push_line("sandbox physgun"),
@@ -2936,6 +2952,14 @@ pub(crate) fn route_sandbox_commands(
                     Some("undo") => SandboxOp::Undo,
                     Some("clear") => SandboxOp::Clear,
                     Some("crate") => SandboxOp::CarePackage,
+                    Some("streak") => {
+                        let named = args.get(1).and_then(|name| gamemode_iw4::killstreaks::Killstreak::from_name(name));
+                        let Some(streak) = named else {
+                            line.0 = "usage: sandbox streak <name>, such as rcbomb, dogs or predator_missile".into();
+                            continue;
+                        };
+                        SandboxOp::Streak(streak.wire_tag())
+                    }
                     _ => {
                         line.0 = "usage: sandbox prop <index|name> | undo | clear | crate | carry <steps> | turn <yaw> <pitch> [snap] | size <steps>".into();
                         continue;
