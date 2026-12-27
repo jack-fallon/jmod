@@ -504,7 +504,7 @@ impl WorldImageUpload {
             let mut handed = bytes;
             let variant = self.exact_variants[self.exact_at];
             let common_owned = self.exact_common[self.exact_at];
-            let whole = self.map_exact.is_empty() || self.map_exact.contains(&slot);
+            let whole = super::tail_images::off() || self.map_exact.is_empty() || self.map_exact.contains(&slot);
             self.exact_handles[self.exact_at] = image.map(|image| {
                 // A slot whose variant is already an asset takes that handle
                 // and lets its own copy go: the two are the same texels under

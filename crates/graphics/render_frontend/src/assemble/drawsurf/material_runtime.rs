@@ -133,7 +133,7 @@ impl RuntimeProgramPort {
             .map_err(|error| ProgramRegistryError::Wgsl(super::sm3_wgsl::Sm3WgslError::WgslParse(error.to_string())))?;
         super::sm3_wgsl::validate_wgsl(&source).map_err(ProgramRegistryError::Wgsl)?;
         let module = super::sm3_wgsl::ValidatedPassWgsl {
-            source,
+            source: source.into(),
             attribute_count: abi.attributes.len(),
             varying_count: 0,
             vertex_constant_len: abi.vertex_constants.len(),
@@ -1571,7 +1571,7 @@ pub fn capture_runtime_catalog(
                 sorted_materials
                     .ordinal_for_asset_id(material_index)
                     .map(|ordinal| {
-                        let table = material.technique_table.as_ref();
+                        let table = material.technique_table.as_deref();
                         dpvs_iw4::bake_material_draw_surf_key(dpvs_iw4::MaterialDrawSurfBakeInput {
                             sort_key: material.sort_key,
                             info_game_flags: material.info_game_flags,

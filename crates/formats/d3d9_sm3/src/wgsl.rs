@@ -54,9 +54,60 @@ pub struct Sm3Wgsl {
     pub output_masks: BTreeMap<Sm3Register, u8>,
 }
 
+/// WGSL held in memory, or read in place from a file that is mapped: there are
+/// thousands of these, and each is read once or never.
+#[derive(Clone)]
+pub enum WgslText {
+    Owned(String),
+    Mapped {
+        file: alloc::sync::Arc<dyn AsRef<[u8]> + Send + Sync>,
+        range: core::ops::Range<usize>,
+    },
+}
+
+impl WgslText {
+    /// `range` of `file`, if that is text.
+    pub fn mapped(file: alloc::sync::Arc<dyn AsRef<[u8]> + Send + Sync>, range: core::ops::Range<usize>) -> Option<Self> {
+        core::str::from_utf8((*file).as_ref().get(range.clone())?).ok()?;
+        Some(Self::Mapped { file, range })
+    }
+}
+
+impl core::ops::Deref for WgslText {
+    type Target = str;
+    fn deref(&self) -> &str {
+        match self {
+            Self::Owned(text) => text,
+            Self::Mapped { file, range } => {
+                core::str::from_utf8(&(**file).as_ref()[range.clone()]).unwrap_or_default()
+            }
+        }
+    }
+}
+
+impl From<String> for WgslText {
+    fn from(text: String) -> Self {
+        Self::Owned(text)
+    }
+}
+
+impl PartialEq for WgslText {
+    fn eq(&self, other: &Self) -> bool {
+        **self == **other
+    }
+}
+
+impl Eq for WgslText {}
+
+impl core::fmt::Debug for WgslText {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PassWgsl {
-    pub source: String,
+    pub source: WgslText,
 
     pub attribute_count: usize,
 
@@ -834,7 +885,7 @@ pub fn lower_pass_to_wgsl(
     }
 
     Ok(PassWgsl {
-        source,
+        source: source.into(),
         attribute_count: abi
             .vertex_inputs
             .iter()

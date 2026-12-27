@@ -422,7 +422,8 @@ pub struct AuthoredMaterial {
 
     pub iw5_state_bits_entry: Option<[u8; fastfile_iw5::size::TECHNIQUE_SLOT_COUNT]>,
 
-    pub technique_table: Option<TechniqueTable>,
+    /// Shared by the materials of one technique set.
+    pub technique_table: Option<Arc<TechniqueTable>>,
 
     pub route: Option<asset_iw4::MaterialDrawRoute>,
     pub textures: Vec<MaterialTextureBinding>,
@@ -1088,7 +1089,9 @@ impl MaterialCatalog {
                         .image
                         .and_then(|index| image_ids.get(index).copied());
                 }
-                material.technique_table = material.technique_table.map(&rebase_table);
+                material.technique_table = material
+                    .technique_table
+                    .map(|table| Arc::new(rebase_table(Arc::unwrap_or_clone(table))));
                 if host_materials_win {
                     self.link_material_host_real_wins(material)
                 } else {
@@ -1260,7 +1263,9 @@ impl MaterialCatalog {
                     .image
                     .and_then(|index| image_ids.get(index).copied());
             }
-            material.technique_table = material.technique_table.map(&rebase_table);
+            material.technique_table = material
+                    .technique_table
+                    .map(|table| Arc::new(rebase_table(Arc::unwrap_or_clone(table))));
             self.link_material(material);
         }
     }
@@ -1532,18 +1537,22 @@ impl MaterialCatalog {
             ..
         } = &mut self.defs;
         let techsets = &*techsets;
+        let mut tables: HashMap<(crate::AssetNamespace, String), Option<Arc<TechniqueTable>>> = HashMap::new();
         for material in materials {
             if material.route.is_some() {
                 continue;
             }
-            let Some(table) = Self::resolve_technique_table(
-                techsets,
-                material.namespace,
-                &material.technique_set,
-            ) else {
+            let set: &str = material.technique_set.as_ref();
+            let Some(table) = tables
+                .entry((material.namespace, set.to_owned()))
+                .or_insert_with(|| {
+                    Self::resolve_technique_table(techsets, material.namespace, set).map(Arc::new)
+                })
+                .clone()
+            else {
                 continue;
             };
-            material.technique_table = Some(table.clone());
+            material.technique_table = Some(Arc::clone(&table));
             material.route = Some(route_from_table(
                 material.sort_key,
                 material.info_game_flags,
@@ -1740,7 +1749,7 @@ impl MaterialCatalog {
             state_bits_entry: geometry.state_bits_entry,
             t5_state_bits_entry: None,
             iw5_state_bits_entry: None,
-            technique_table: table,
+            technique_table: table.map(Arc::new),
             route,
             textures,
             constants,
@@ -3093,7 +3102,7 @@ impl MaterialCatalog {
             state_bits_entry,
             t5_state_bits_entry: None,
             iw5_state_bits_entry,
-            technique_table: technique_set.table,
+            technique_table: technique_set.table.map(Arc::new),
             route: None,
             textures,
             constants,

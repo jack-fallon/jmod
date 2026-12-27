@@ -206,7 +206,7 @@ pub use arena::{
     t5_settings_from_teamset_gsc, t5_settings_from_teamset_rawfile, t5_teamset_from_map_gsc,
     t5_teamset_from_rawfile, t5_teamset_key_from_rawfile, team_settings, team_settings_for_zone,
 };
-pub use artifact_cache::{cache_flight, cache_get, cache_put, fnv1a64, fnv1a64_more};
+pub use artifact_cache::{cache_flight, cache_get, cache_map, cache_put, fnv1a64, fnv1a64_more};
 pub use asset_core::{
     AssetKey, AssetKeyError, AssetKind, AssetNamespace, AssetRef, AssetRefCensus, BoundTarget,
     CatalogIndex, IndexSpace, MaterialKey, WalkLocalMaterialIndex, ZoneGame, ZoneOwner,

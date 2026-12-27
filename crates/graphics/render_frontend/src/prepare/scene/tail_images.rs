@@ -18,6 +18,12 @@ const FRAME_BYTES: usize = 48 << 20;
 /// filled in: some maps are not drawn by the pass that reports.
 const UNREPORTED_FRAMES: u32 = 120;
 
+/// `JMOD_WHOLE_TEXTURES=1` loads every texture whole, to compare pictures.
+pub(super) fn off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var_os("JMOD_WHOLE_TEXTURES").is_some())
+}
+
 type Whole = (AssetId<Image>, Image);
 
 pub(crate) struct Filling {

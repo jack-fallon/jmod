@@ -219,7 +219,8 @@ const GUN_BIPOD_TAG: &str = "tag_bipod";
 
 impl DObj {
     pub fn build(models: &[(&ModelPoseSrc, Option<Attach>)]) -> Result<Self, DObjError> {
-        let mut bones: Vec<Bone> = Vec::new();
+        let total = models.iter().map(|(model, _)| model.num_bones).sum();
+        let mut bones: Vec<Bone> = Vec::with_capacity(total);
         let mut slots: Vec<ModelSlot> = Vec::new();
 
         for (index, (model, attach)) in models.iter().enumerate() {

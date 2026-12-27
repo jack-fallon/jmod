@@ -23,9 +23,9 @@ pub fn stats() -> (u64, u64, f64) {
 pub fn load(pair: RuntimeShaderPair, abi: &PassLoweringAbi) -> Option<PassWgsl> {
     let key = cache_key(pair, abi);
     let started = std::time::Instant::now();
-    let bytes = assets::cache_get("wgsl", &key)?;
+    let bytes = assets::cache_map("wgsl", &key)?;
     IO_NS.fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
-    let module = decode(&bytes)?;
+    let module = decode(std::sync::Arc::new(bytes))?;
     HIT.fetch_add(1, Ordering::Relaxed);
     Some(module)
 }
@@ -64,7 +64,8 @@ fn encode(module: &PassWgsl) -> Vec<u8> {
     out
 }
 
-fn decode(bytes: &[u8]) -> Option<PassWgsl> {
+fn decode(file: std::sync::Arc<dyn AsRef<[u8]> + Send + Sync>) -> Option<PassWgsl> {
+    let bytes: &[u8] = (*file).as_ref();
     if bytes.len() < 8 + 24 {
         return None;
     }
@@ -81,8 +82,7 @@ fn decode(bytes: &[u8]) -> Option<PassWgsl> {
     let pixel_constant_len = u32::from_le_bytes(bytes[24..28].try_into().ok()?) as usize;
     let sampler_count = u32::from_le_bytes(bytes[28..32].try_into().ok()?) as usize;
     let source_len = u32::from_le_bytes(bytes[32..36].try_into().ok()?) as usize;
-    let source = bytes.get(36..36 + source_len)?;
-    let source = std::str::from_utf8(source).ok()?.to_owned();
+    let source = d3d9_sm3::WgslText::mapped(std::sync::Arc::clone(&file), 36..36 + source_len)?;
     Some(PassWgsl {
         source,
         attribute_count,

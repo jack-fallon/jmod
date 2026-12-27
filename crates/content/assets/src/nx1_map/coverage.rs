@@ -167,7 +167,7 @@ pub(super) fn apply(
         };
         material.name = AssetRef::Real(format!("nx1/coverage/{}", material.name.as_str()));
         material.technique_set = facts.name.clone();
-        material.technique_table = facts.table.clone();
+        material.technique_table = facts.table.clone().map(std::sync::Arc::new);
         material.technique_set_edge = asset_material::AssetEdge::bind_order(*index, facts.zone);
         let global = population.materials.len();
         population.materials.push(material);
