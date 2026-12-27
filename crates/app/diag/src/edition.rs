@@ -45,14 +45,23 @@ pub fn loads_codol_guns() -> bool {
     }
 }
 
+/// Whether NX1's guns load: in Future Warfare, and in jmod beside the other
+/// games' when NX1's files are set up (`JMOD_NX1_GUNS=0` leaves them out).
+pub fn loads_nx1_guns() -> bool {
+    match edition() {
+        Edition::FutureWarfare => true,
+        Edition::CodOnline => false,
+        Edition::Jmod => !std::env::var("JMOD_NX1_GUNS").is_ok_and(|value| value == "0"),
+    }
+}
+
 /// Whether this edition's menus list `map` (a `game:stem` key). Future
-/// Warfare lists NX1's maps only and CoD Online its own; jmod lists all but
-/// CoD Online's, whose textures and models it cannot read yet.
+/// Warfare lists NX1's maps only and CoD Online its own; jmod lists all.
 pub fn lists_map(map: &str) -> bool {
     match edition() {
         Edition::FutureWarfare => map.starts_with("nx1:"),
         Edition::CodOnline => map.starts_with("codol:"),
-        Edition::Jmod => !map.starts_with("codol:"),
+        Edition::Jmod => true,
     }
 }
 

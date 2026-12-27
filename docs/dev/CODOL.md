@@ -788,12 +788,29 @@ Zombies cards start it; "Explore in Sandbox" keeps the old walk-around.
   the multiplayer zones never use: `load/weapon_codol.rs`.
 - Doors and boards that are brushes are drawn from `WorldScene::zombie_doors` / `zombie_boards`: their
   vertices are set down in the world at load, as nothing draws script brushes otherwise.
-- What a map lacks is so in its files: Sumpf, Factory and Theater have no wall guns, Theater no perk
+- Sumpf, Factory and Theater name their wall guns only in the glowing outline's effect
+  (`wall_gun_glow`): `ZombiesMap::hang_guns` makes a buyable gun of each and hangs its model there.
+- The knife does at least 150 damage (one stab in round 1), a second gun joins the pistol, and the
+  announcer calls power-ups, dog rounds and the box moving (`zmb_vox_ann_*`). Multiplayer's music,
+  announcer, classes and team names stay out of it.
+- What a map lacks is so in its files: Theater has no perk
   machines, Prototype, Asylum and Training no Pack-a-Punch. Training starts past its scripted lesson,
   whose rooms have no paths for zombies.
 - A clip made for a body's own skeleton must skip `apply_folds` (`xmodel_runtime/dobj.rs`), or the torso
   bends double.
 - To test: `sandbox zombies points <n> | round <n> | open | drop <0-4> | perks`.
+
+## Its maps in jmod
+
+jmod lists CoD Online's maps beside the other games' (CODOL tab; its Zombies maps under ZOMBIES, to
+walk around in Sandbox: rounds are played in CoD Online). Players there wear the other games' outfits,
+so its character parts are not built (`iw4.rs::codol_common_donor`). The launcher's CoD Online box
+turns maps and guns off together.
+
+## Pausing
+
+The pause menu stops a match whose host is alone (`net::SoloPause`; bots do not count): simulation,
+effects and match sounds stand still, menus and the console run on real time.
 
 ## Radiation's doors
 
@@ -803,7 +820,7 @@ the switches are unavailable for a while after each move. Aiming within 16 units
 
 ## Kill card
 
-`codol_hud::kill_card` draws "You Killed" and "Killed By" from CoD Online's
+`codol_hud::kill_card` draws "You Killed", "Killed By" and the final killcam's "Final Kill" from CoD Online's
 calling cards, emblems and rank icons, laid out to match the rest of its HUD.
 Its layout is jmod's own: the files hold no kill card. Bots carry MW2's card
 numbers, which wrap around CoD Online's shorter lists. The top right card of
@@ -827,7 +844,7 @@ whoever earned something is still MW2's, with CoD Online's pictures.
    (`asset_transport::codol::{map_title, map_picture}`), and the shared
    screens (lobby, map picker, game setup, class, options, pause) take its
    look and Chinese text from `screens/cod_online.rs::dress`. Open: Spec
-   Ops missions and Zombies rules; a few maps (`zm_theater_sh`, most
+   Ops missions; a few maps (`zm_theater_sh`, most
    `coop_*`) have no picture. The lobby stays 2D.
 
 ## Sources and licence

@@ -38,11 +38,12 @@ pub enum GunGameGame {
     Mw3,
     Bo2,
     CodOnline,
+    Nx1,
 }
 
 impl GunGameGame {
-    pub const ALL: [Self; 7] =
-        [Self::Mw2, Self::Cod4, Self::WaW, Self::Bo1, Self::Mw3, Self::Bo2, Self::CodOnline];
+    pub const ALL: [Self; 8] =
+        [Self::Mw2, Self::Cod4, Self::WaW, Self::Bo1, Self::Mw3, Self::Bo2, Self::CodOnline, Self::Nx1];
 
     /// The game's name as the Sandbox weapon groups give it ("WaW",
     /// "WaW Zombies", ...).
@@ -55,13 +56,14 @@ impl GunGameGame {
             Self::Mw3 => "MW3",
             Self::Bo2 => "BO2",
             Self::CodOnline => "CoDOL",
+            Self::Nx1 => "NX1",
         }
     }
 }
 
 impl GunOrder {
     /// Every order, as Game Setup steps through them.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Classic,
         Self::Random,
         Self::Game(GunGameGame::Mw2),
@@ -71,6 +73,7 @@ impl GunOrder {
         Self::Game(GunGameGame::Mw3),
         Self::Game(GunGameGame::Bo2),
         Self::Game(GunGameGame::CodOnline),
+        Self::Game(GunGameGame::Nx1),
         Self::Snipers,
         Self::Pistols,
         Self::Custom,
@@ -87,6 +90,7 @@ impl GunOrder {
             Self::Game(GunGameGame::Mw3) => "mw3",
             Self::Game(GunGameGame::Bo2) => "bo2",
             Self::Game(GunGameGame::CodOnline) => "codol",
+            Self::Game(GunGameGame::Nx1) => "nx1",
             Self::Snipers => "snipers",
             Self::Pistols => "pistols",
             Self::Custom => "custom",
@@ -117,6 +121,7 @@ impl GunOrder {
             Self::Game(GunGameGame::Mw3) => "MW3 guns",
             Self::Game(GunGameGame::Bo2) => "BO2 guns",
             Self::Game(GunGameGame::CodOnline) => "CoDOL guns",
+            Self::Game(GunGameGame::Nx1) => "NX1 guns",
             Self::Snipers => "Snipers only",
             Self::Pistols => "Pistols only",
             Self::Custom => "My list",

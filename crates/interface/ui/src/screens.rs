@@ -124,6 +124,7 @@ fn lookup_plain(id: &str, host: Host<'_>) -> Option<Screen> {
         )),
         "game_mode_select" => Some(jmod::game_mode_select(host.game_setup)),
         "bot_model_pool" if !fw => Some(jmod::bot_model_pool(host.game_setup, host.settings)),
+        "bot_team_packs" if !fw => Some(jmod::bot_team_packs(host.settings)),
         "game_map_select" => Some(game_map_select(host.maps, host.game_setup)),
         "game_lobby" => Some(game_lobby(
             host.maps,
@@ -805,6 +806,7 @@ fn game_map_pages(maps: &[String]) -> Vec<GameMapPage<'_>> {
         ("iw5", "MW3 MAPS", Vec::new()),
         ("t6", "BLACK OPS II MAPS", Vec::new()),
         ("nx1", "FUTURE WARFARE MAPS", Vec::new()),
+        ("codol", "COD ONLINE MAPS", Vec::new()),
         ("minecraft", "MINECRAFT MAPS", Vec::new()),
     ];
     for map in maps.iter().filter(|map| is_offered_map(map)) {
@@ -1434,12 +1436,12 @@ pub(crate) enum SandboxCategory {
     Nx1,
     /// NX1's campaign levels, without their level scripts.
     Nx1Campaign,
-    /// CoD Online's multiplayer maps (its own edition only).
+    /// CoD Online's multiplayer maps.
     CodOnline,
     Other,
 }
 
-const SANDBOX_CATEGORIES: [(SandboxCategory, &str, &str); 13] = [
+const SANDBOX_CATEGORIES: [(SandboxCategory, &str, &str); 14] = [
     (
         SandboxCategory::Sandbox,
         "sandbox_list_sandbox",
@@ -1462,6 +1464,7 @@ const SANDBOX_CATEGORIES: [(SandboxCategory, &str, &str); 13] = [
     (SandboxCategory::Bo2, "sandbox_list_bo2", "BLACK OPS II"),
     (SandboxCategory::Cod4, "sandbox_list_cod4", "CALL OF DUTY 4"),
     (SandboxCategory::Waw, "sandbox_list_waw", "WORLD AT WAR"),
+    (SandboxCategory::CodOnline, "sandbox_list_codol", "COD ONLINE"),
     (SandboxCategory::Nx1, "sandbox_list_nx1", "NX1 MAPS"),
     (
         SandboxCategory::Nx1Campaign,
@@ -1481,14 +1484,22 @@ pub(crate) const MAP_TABS: [(SandboxCategory, &str, bool); 14] = [
     (SandboxCategory::Bo1, "BO1", true),
     (SandboxCategory::Mw3, "MW3", true),
     (SandboxCategory::Bo2, "BO2", true),
+    (SandboxCategory::CodOnline, "CODOL", false),
     (SandboxCategory::Campaign, "CAMPAIGN", false),
     (SandboxCategory::Zombies, "ZOMBIES", false),
     (SandboxCategory::SpecOps, "SPEC OPS", false),
     (SandboxCategory::Nx1, "NX1", false),
     (SandboxCategory::Nx1Campaign, "NX1 SP", false),
-    (SandboxCategory::CodOnline, "MULTIPLAYER", false),
     (SandboxCategory::Other, "OTHER", false),
 ];
+
+/// A tab's caption: CoD Online's own maps are its MULTIPLAYER there.
+pub(crate) fn map_tab_caption(index: usize) -> &'static str {
+    match MAP_TABS[index] {
+        (SandboxCategory::CodOnline, _, _) if diag::edition::is_cod_online() => "MULTIPLAYER",
+        (_, caption, _) => caption,
+    }
+}
 
 /// The tab a map is listed under.
 pub(crate) fn map_tab_of(map: &str) -> usize {

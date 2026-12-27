@@ -557,10 +557,10 @@ pub(super) fn bot_model_pool(setup: Option<&GameSetupDraft>, settings: Option<&f
                 .map_or("NONE", |pack| pack.label)
                 .to_ascii_uppercase()
         ),
-        click(UiIntent::SetSetting {
-            key: crate::SettingKey::BotModelPack,
-            value: crate::SettingValue::Float((pack + 1) as f32),
-        }),
+        vec![
+            ScreenCmd::PlaySound("mouse_click".into()),
+            ScreenCmd::Open("bot_team_packs".into()),
+        ],
     ));
     // A game with no outfits in the catalog (its index not built yet, or no
     // game files) says so, rather than let a pool of it quietly fall back
@@ -630,6 +630,57 @@ pub(super) fn bot_model_pool(setup: Option<&GameSetupDraft>, settings: Option<&f
     ));
     Screen {
         id: "bot_model_pool".into(),
+        layer: UiLayer::Shell,
+        modality: Modality::Overlay,
+        background: None,
+        bed: None,
+        widgets,
+        focus_overrides: Vec::new(),
+        on_open: Vec::new(),
+        on_back: vec![ScreenCmd::Back],
+    }
+}
+
+/// Bot Options' "Team Pack": every pack in one list, the picked one marked.
+pub(super) fn bot_team_packs(settings: Option<&frame::GameSettings>) -> Screen {
+    let picked = settings.map_or(0, |settings| usize::from(settings.bot_model_pack));
+    let packs = std::iter::once("None").chain(outfits::BOT_PACKS.iter().map(|pack| pack.label));
+    let step = 20.0;
+    let count = outfits::BOT_PACKS.len() + 1;
+    let height = 44.0 + (count as f32 + 1.75) * step;
+    let top = 240.0 - height / 2.0;
+    let first = top + 40.0;
+    let mut widgets = retail_popup("bot_team_packs", 160.0, top, 320.0, height);
+    widgets.push(retail_title("bot_team_packs/title", 160.0, top, 316.0, "TEAM PACK"));
+    for (index, name) in packs.enumerate() {
+        widgets.push(retail_button(
+            &format!("bot_team_packs/{index}"),
+            144.0,
+            first + index as f32 * step,
+            &format!(
+                "{}{}",
+                if index == picked { "> " } else { "" },
+                name.to_ascii_uppercase()
+            ),
+            vec![
+                ScreenCmd::PlaySound("mouse_click".into()),
+                ScreenCmd::Emit(UiIntent::SetSetting {
+                    key: crate::SettingKey::BotModelPack,
+                    value: crate::SettingValue::Float(index as f32),
+                }),
+                ScreenCmd::Back,
+            ],
+        ));
+    }
+    widgets.push(retail_button(
+        "bot_team_packs/back",
+        144.0,
+        first + (count as f32 + 0.5) * step,
+        "BACK",
+        vec![ScreenCmd::PlaySound("mouse_click".into()), ScreenCmd::Back],
+    ));
+    Screen {
+        id: "bot_team_packs".into(),
         layer: UiLayer::Shell,
         modality: Modality::Overlay,
         background: None,
@@ -1164,7 +1215,7 @@ pub(super) fn map_picker(
     // Tabs.
     let tab_w = (560.0 / shown.len().max(1) as f32).min(80.0);
     for (slot, &index) in shown.iter().enumerate() {
-        let (_, caption, _) = MAP_TABS[index];
+        let caption = map_tab_caption(index);
         let x = 40.0 + slot as f32 * tab_w;
         let tab_id = format!("{id}/tab/{caption}");
         if counts[index] == 0 {
@@ -1205,11 +1256,11 @@ pub(super) fn map_picker(
     let not_installed: Vec<&str> = shown
         .iter()
         .filter(|&&index| counts[index] == 0)
-        .map(|&index| MAP_TABS[index].1)
+        .map(|&index| map_tab_caption(index))
         .collect();
     let mut summary = open.map_or_else(
         || "NO MAPS".to_owned(),
-        |open| format!("{}  -  {} MAPS", MAP_TABS[open].1, counts[open]),
+        |open| format!("{}  -  {} MAPS", map_tab_caption(open), counts[open]),
     );
     if !not_installed.is_empty() {
         // A tab is empty when its game isn't installed, or when none of its

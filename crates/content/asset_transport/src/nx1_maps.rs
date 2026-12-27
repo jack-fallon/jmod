@@ -82,9 +82,15 @@ pub fn installed_campaign_maps() -> Vec<String> {
         .collect()
 }
 
+/// The folder of NX1's files (`JMOD_NX1_ASSETS`). Empty is none: that is how
+/// the launcher switches Future Warfare off.
+pub fn assets_root() -> Option<std::ffi::OsString> {
+    std::env::var_os("JMOD_NX1_ASSETS").filter(|root| !root.is_empty())
+}
+
 pub fn map_path(key: &str) -> Result<PathBuf, String> {
     let stem = map_stem(key).ok_or_else(|| format!("invalid NX1 map key `{key}`"))?;
-    let root = std::env::var_os("JMOD_NX1_ASSETS")
+    let root = assets_root()
         .map(PathBuf::from)
         .ok_or("set JMOD_NX1_ASSETS to the directory containing NX1 map fastfiles")?;
     zone_path(&root, stem)

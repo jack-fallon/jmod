@@ -136,7 +136,7 @@ fn drawable(order: GunOrder, extras: bool, choice: &Choice) -> bool {
 }
 
 /// The games in the order the built-in lists take them.
-const GAME_ORDER: [&str; 7] = ["MW2", "COD4", "WaW", "BO1", "MW3", "BO2", "CoDOL"];
+const GAME_ORDER: [&str; 8] = ["MW2", "COD4", "WaW", "BO1", "MW3", "BO2", "CoDOL", "NX1"];
 
 fn game_rank(choice: &Choice) -> usize {
     let game = choice.game.unwrap_or("");

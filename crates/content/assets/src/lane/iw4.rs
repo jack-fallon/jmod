@@ -481,7 +481,24 @@ impl ZoneLane for Iw4Lane {
                 let mut map_models = super::build_static_model_draw(&stream, geometry, map_xmodels);
                 let zombies_text = asset_world::map_ents_entity_string(&stream)
                     .filter(|text| text.contains("\"initial_spawn_points\""))
-                    .map(std::sync::Arc::<str>::from);
+                    .map(|text| {
+                        // Some of these maps name their wall guns only in
+                        // the effects that mark them.
+                        let glows = map_sound
+                            .as_ref()
+                            .and_then(|sound| sound.as_ref().ok())
+                            .map(|sound| sound.createfx_oneshots(crate::AssetNamespace::Codol, &path.file_stem().unwrap_or_default().to_string_lossy()))
+                            .unwrap_or_default();
+                        let mut text = text.to_owned();
+                        for glow in glows.iter().filter(|glow| glow.fxid.contains("wallbuy_")) {
+                            let ([x, y, z], [_, yaw, _]) = (glow.origin_inches, glow.angles_deg);
+                            text += &format!(
+                                "\n{{\n\"targetname\" \"wall_gun_glow\"\n\"gun\" \"{}\"\n\"origin\" \"{x} {y} {z}\"\n\"angles\" \"0 {yaw} 0\"\n}}",
+                                glow.fxid
+                            );
+                        }
+                        std::sync::Arc::<str>::from(text)
+                    });
                 // MW2's DLC ports of COD4 maps keep COD4's bomb sites as clip
                 // brush models (`*N`), not map-ents trigger models (`?N`).
                 if let Some(clip) = clip.as_ref() {
@@ -1487,8 +1504,9 @@ fn codol_common_donor(
         catalog.codol_models = asset_transport::CodolModelFiles::for_zone(&path);
         catalog.skip_gun_parts = true;
         sink.models = Some(catalog);
-        // Its characters' parts are in `common_gametype_mp`.
-        if zone == "common_gametype_mp" {
+        // Its characters' parts are in `common_gametype_mp`; in jmod players
+        // on its maps wear the other games' outfits.
+        if zone == "common_gametype_mp" && diag::edition::is_cod_online() {
             sink.codol_parts = asset_transport::CodolModelFiles::for_zone(&path)
                 .map(crate::codol_characters::PartCapture::new);
         }

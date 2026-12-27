@@ -68,7 +68,7 @@ received plus its own presented state; `demo LATEST` plays it back.
   it); the `sandbox` verbs do nothing in any other mode;
 * `JMOD_CLASSES_PATH=<file>` reads classes from another file (a missing one gives
   the presets), for runs with `JMOD_SKIP_GAMES` where the saved class's gun is gone;
-* `JMOD_CODOL_GUNS=0` leaves CoD Online's guns out of jmod.
+* `JMOD_CODOL_GUNS=0` leaves CoD Online's guns out of jmod, `JMOD_NX1_GUNS=0` NX1's.
 
 ## Pictures without a visible window
 

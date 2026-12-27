@@ -900,8 +900,7 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     let mut nx1_sound = None;
     let mut nx1_strings = None;
     let mut nx1_hud = crate::MenuCatalog::default();
-    // NX1's guns are Future Warfare's: jmod does not load them.
-    let nx1_weapons = if diag::edition::is_future_warfare() {
+    let nx1_weapons = if diag::edition::loads_nx1_guns() {
         crate::nx1_map::weapons::load(&material_seed, &common_fx)
     } else {
         Ok(None)

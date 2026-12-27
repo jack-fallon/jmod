@@ -72,7 +72,7 @@ pub(crate) fn load(
     seed: &MaterialCatalog,
     fx_seed: &asset_game::FxDefinitions,
 ) -> Result<Option<WeaponBundle>, String> {
-    let Some(root) = std::env::var_os("JMOD_NX1_ASSETS") else {
+    let Some(root) = asset_transport::nx1_maps::assets_root() else {
         return Ok(None);
     };
     let started = std::time::Instant::now();

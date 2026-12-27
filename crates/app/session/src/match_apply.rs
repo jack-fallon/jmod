@@ -378,8 +378,8 @@ pub fn project_class(
             continue;
         }
         match gamemode_iw4::killstreaks::Killstreak::from_name(name) {
-            // jmod has no NX1 files: a class saved with an NX1-only streak
-            // keeps the slot empty rather than locking the whole class.
+            // NX1's own streaks are Future Warfare's: in jmod a class saved
+            // with one keeps the slot empty rather than locking the whole class.
             Some(streak) if streak.needs_nx1() && !diag::edition::is_future_warfare() => {}
             Some(streak) => *slot = streak.wire_tag(),
             None => append_lock_reason(&mut lock_reason, format!("{name}:killstreak.unknown")),

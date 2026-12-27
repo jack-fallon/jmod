@@ -710,12 +710,18 @@ pub fn switched_off_games() -> Vec<ZoneGame> {
         .map(|name| root.0.join(name))
         .filter(|folder| folder.is_dir())
         .collect();
-    [ZoneGame::Iw3, ZoneGame::T4, ZoneGame::T5, ZoneGame::Iw5, ZoneGame::T6]
+    // NX1 sits outside the games root: the launcher names it as `nx1`.
+    let nx1 = skipped.split(',').any(|name| name.trim() == "nx1").then_some(ZoneGame::Nx1);
+    [ZoneGame::Iw3, ZoneGame::T4, ZoneGame::T5, ZoneGame::Iw5, ZoneGame::T6, ZoneGame::Codol]
         .into_iter()
         .filter(|game| {
             folders
                 .iter()
-                .any(|folder| asset_transport::discover::folder_holds_game(folder, *game))
+                .any(|folder| match game {
+                    ZoneGame::Codol => asset_transport::codol::is_install(folder),
+                    game => asset_transport::discover::folder_holds_game(folder, *game),
+                })
         })
+        .chain(nx1)
         .collect()
 }

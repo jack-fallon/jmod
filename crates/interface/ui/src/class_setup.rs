@@ -357,7 +357,7 @@ pub fn picker_games() -> &'static [assets::AssetNamespace] {
     } else if diag::edition::is_cod_online() {
         &[N::Codol, N::Iw4]
     } else {
-        &[N::Iw4, N::Iw3, N::T4, N::T5, N::Iw5, N::T6, N::Codol]
+        &[N::Iw4, N::Iw3, N::T4, N::T5, N::Iw5, N::T6, N::Codol, N::Nx1]
     }
 }
 
@@ -849,7 +849,8 @@ impl ClassLoadoutCatalog {
         game: assets::AssetNamespace,
     ) -> bool {
         owner == game
-            || (game == assets::AssetNamespace::Nx1
+            || (diag::edition::is_future_warfare()
+                && game == assets::AssetNamespace::Nx1
                 && owner == assets::AssetNamespace::Iw4
                 && !Self::has_categories(row))
     }

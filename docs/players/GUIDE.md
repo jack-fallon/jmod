@@ -174,7 +174,7 @@ In Create a Class, each gun has **Edit Camo** beside it. Pick a game, then one o
 eight, CoD4's six, MW3's thirteen, BO1's fourteen and BO2's forty-five (with gold, diamond and the
 packs that were sold separately). With CoD Online installed, its twenty-two are there too, and so are its
 guns, its grenades (Bouncing Betty, Nova Gas, EMP Grenade, Scrambler) and its gold on those guns.
-Untick **CoD Online (guns)** in the launcher's Games list to load faster without them. Any gun wears any of them, World at War's and pistols included,
+Untick **CoD Online** or **Future Warfare** in the launcher's Games list to load faster without their maps and guns. Any gun wears any of them, World at War's and pistols included,
 and everything is unlocked. Others see your camo, and it stays on a gun you drop. Everyone in a
 match needs the same jmod version.
 
@@ -205,6 +205,14 @@ multiplayer-scale damage: the Sten, MP40, Thompson and Type 100 take four or mor
 the PPSh five or more, the STG-44 and FG42 hit like assault rifles, and the Kar98k and Mosin
 need two body shots unless scoped. A Pack-a-Punched gun hits, fires and holds exactly what its
 plain version does; only its camo and sound differ.
+
+## CoD Online and Future Warfare content in jmod
+
+With their files installed, jmod lists CoD Online's and NX1's maps under the **CODOL** and **NX1** tabs, and
+their guns in Create a Class, Sandbox and Gun Game like any other game's.
+
+`fov <65-120>` in the console sets the field of view; `fov` alone shows it. The pause menu stops the match when
+you play alone or with bots.
 
 ## Zombies in CoD Online
 

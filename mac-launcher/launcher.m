@@ -176,7 +176,7 @@ static BOOL codOnlineUnreadable(NSString *stem) {
 }
 
 // A CoD Online install: its client beside client_shipRetail. Kept in the
-// games list as "codol" (not one of kGames: only CoD Online.app plays its maps).
+// games list as "codol" (not one of kGames: listed after them).
 static BOOL isCodOnlineFolder(NSString *folder) {
     return [NSFileManager.defaultManager fileExistsAtPath:[folder stringByAppendingPathComponent:@"codoMP_client_shipRetail.exe"]]
         && isDir([folder stringByAppendingPathComponent:@"client_shipRetail"]);
@@ -1277,12 +1277,12 @@ static void selectObject(NSPopUpButton *popup, id object) {
         self.gameSizes = [NSMutableDictionary dictionary];
         NSArray *off = prefs[@"games_off"] ?: @[];
         int shown = 0;
-        // CoD Online gives jmod its guns, grenades and camos; its maps play in
-        // its own app.
-        for (int i = 0; i <= kGameCount; i++) {
-            BOOL codol = i == kGameCount;
-            NSString *key = codol ? @"codol" : @(kGames[i].key), *folder = app.games[key];
-            NSString *title = codol ? @"CoD Online (guns)" : @(kGames[i].label);
+        // After kGames: CoD Online and Future Warfare (NX1).
+        for (int i = 0; i < kGameCount + 2; i++) {
+            BOOL own = i < kGameCount;
+            NSString *key = own ? @(kGames[i].key) : i == kGameCount ? @"codol" : @"nx1";
+            NSString *folder = [key isEqual:@"nx1"] ? app.nx1 : app.games[key];
+            NSString *title = own ? @(kGames[i].label) : i == kGameCount ? @"CoD Online" : @"Future Warfare";
             CGFloat x = (shown % 2) * (kWidth / 2), rowY = self.y + (shown / 2) * 24;
             NSButton *box = [NSButton checkboxWithTitle:title target:self action:@selector(gamesChanged:)];
             [box sizeToFit];
@@ -1300,7 +1300,7 @@ static void selectObject(NSPopUpButton *popup, id object) {
         self.y += ((shown + 1) / 2) * 24 + 2;
         [self note:@"Each game added increases load time." x:0];
         for (NSString *key in self.gameSizes) {
-            NSString *folder = app.games[key];
+            NSString *folder = [key isEqual:@"nx1"] ? app.nx1 : app.games[key];
             NSTextField *label = self.gameSizes[key];
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
                 NSString *text = formatSize(folderSize(folder));
@@ -1663,8 +1663,12 @@ static int launch(App *app, NSDictionary *prefs) {
     NSArray *skip = nil;
     env[@"JMOD_GAMES"] = [app gamesRootSkipping:off skip:&skip];
     env[@"JMOD_MAPS_DIR"] = app.maps;
+    if (app.nx1 && [off containsObject:@"nx1"]) skip = [skip ?: @[] arrayByAddingObject:@"nx1"];
     if (skip.count) env[@"JMOD_SKIP_GAMES"] = [skip componentsJoinedByString:@","];
-    if (app.nx1) env[@"JMOD_NX1_ASSETS"] = app.nx1;
+    // NX1 sits outside the games folder. Switched off, it is named as nothing
+    // (left out, a checkout's .env would name it again).
+    if (app.nx1 && ![off containsObject:@"nx1"]) env[@"JMOD_NX1_ASSETS"] = app.nx1;
+    else env[@"JMOD_NX1_ASSETS"] = @"";
     if (app.codol) {
         env[@"JMOD_EDITION"] = @"codol";
         if (!env[@"JMOD_PRESENT_MODE"]) env[@"JMOD_PRESENT_MODE"] = @"Fifo";

@@ -1242,7 +1242,7 @@ const WEAPON_CATEGORIES: [&str; 9] = [
 ];
 
 /// The WEAPONS tab's game filter; the first shows every game.
-pub(crate) const WEAPON_GAMES: [&str; 13] = [
+pub(crate) const WEAPON_GAMES: [&str; 14] = [
     "All Games",
     "COD4",
     "COD4 Campaign",
@@ -1256,6 +1256,7 @@ pub(crate) const WEAPON_GAMES: [&str; 13] = [
     "BO2",
     "BO2 Zombies",
     "CoDOL",
+    "NX1",
 ];
 
 /// The game a weapon key (`iw4:mp5k`) comes from, as players name it: a
@@ -1306,9 +1307,9 @@ fn categories(tab: Tab) -> &'static [&'static str] {
 }
 
 /// The MAPS tab's groups: every map, then one group per game.
-const MAP_CATEGORIES: [&str; 13] = [
+const MAP_CATEGORIES: [&str; 14] = [
     "All", "Sandbox", "MW2", "Campaign", "Zombies", "Spec Ops", "MW3", "BO1", "BO2", "COD4", "WaW",
-    "NX1", "Other",
+    "CoD Online", "NX1", "Other",
 ];
 
 /// The MAPS tab's groups in CoD Online, which lists only its own maps.
@@ -1336,7 +1337,8 @@ fn map_group(map: &str) -> &'static str {
         "t4" => "WaW",
         "nx1" => "NX1",
         "codol" if zone.starts_with("zm_") => "Zombies",
-        "codol" => "Multiplayer",
+        "codol" if diag::edition::is_cod_online() => "Multiplayer",
+        "codol" => "CoD Online",
         _ => "Other",
     }
 }
@@ -2962,8 +2964,9 @@ pub(crate) fn route_sandbox_commands(
                             Some("open") => Z::OpenAll,
                             Some("drop") => Z::Drop(number.unwrap_or(0).clamp(0, 4) as u8),
                             Some("perks") => Z::Perks,
+                            Some("gun") => Z::Gun(number.unwrap_or(0).clamp(0, 255) as u8),
                             _ => {
-                                line.0 = "usage: sandbox zombies points <n> | round <n> | open | drop <0-4> | perks".into();
+                                line.0 = "usage: sandbox zombies points <n> | round <n> | open | drop <0-4> | perks | gun <n>".into();
                                 continue;
                             }
                         };

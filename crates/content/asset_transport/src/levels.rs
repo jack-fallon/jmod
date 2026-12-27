@@ -209,9 +209,13 @@ fn base_candidates(stem: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-/// `MW3: SURVIVAL - DOME`, `BO1: MOON`; every CoD Online map has a title.
+/// `MW3: SURVIVAL - DOME`, `BO1: MOON`; every CoD Online map has a title
+/// (`CODOL: KINO DER TOTEN` among the other games' Zombies maps).
 pub fn level_title(key: &str) -> Option<String> {
     if let Some(zone) = key.strip_prefix("codol:") {
+        if zone.starts_with("zm_") && !diag::edition::is_cod_online() {
+            return Some(format!("CODOL: {}", crate::codol::map_title(zone)));
+        }
         return Some(crate::codol::map_title(zone));
     }
     if diag::edition::is_cod_online()
@@ -503,7 +507,7 @@ mod tests {
     fn cod_online_maps_have_titles_and_pictures() {
         assert_eq!(level_title("codol:mp_backlot_sh").as_deref(), Some("BACKLOT"));
         assert_eq!(level_title("codol:mp_terminal_cls").as_deref(), Some("TERMINAL"));
-        assert_eq!(level_title("codol:zm_theater_sh").as_deref(), Some("KINO DER TOTEN"));
+        assert_eq!(level_title("codol:zm_theater_sh").as_deref(), Some("CODOL: KINO DER TOTEN"));
         assert_eq!(
             level_picture("codol:mp_rust_long").as_deref(),
             Some("codol:material/loadscreen_mp_rust")

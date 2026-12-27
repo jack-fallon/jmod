@@ -1115,11 +1115,7 @@ pub fn list_mp_maps(root: &GamesRoot) -> Vec<String> {
             if game.prefix() == "iw4" && HIDDEN_IW4_MP_MAPS.contains(&stem.as_str()) {
                 continue;
             }
-            // CoD Online's maps are its own edition's: jmod cannot read
-            // their textures and models yet.
-            if game == crate::ZoneGame::Codol
-                && (!diag::edition::is_cod_online() || !is_codol_mp_map(&path, &stem))
-            {
+            if game == crate::ZoneGame::Codol && !is_codol_mp_map(&path, &stem) {
                 continue;
             }
             maps.push(format!("{}:{stem}", game.prefix()));
