@@ -596,8 +596,25 @@ fn apply_final_killcam_timescale(
     seats: Res<ActiveKillcams>,
     clock: Res<AuthorityClock>,
     host: Res<HostTimeScale>,
+    (role, hub, actions): (Res<RuntimeRole>, Option<Res<crate::UdpAuthorityHub>>, Option<Res<ClientActionInbox>>),
+    mut solo: ResMut<SoloPause>,
     mut time: ResMut<bevy::time::Time<bevy::time::Virtual>>,
 ) {
+    let paused = solo.wanted
+        && *role == RuntimeRole::Listen
+        && hub.is_none_or(|hub| hub.connections.is_empty());
+    if solo.paused != paused {
+        solo.paused = paused;
+        diag::info!(Net, "match {}", if paused { "paused" } else { "running again" });
+    }
+    // What the pause menu asks for (another class, leaving) still needs a
+    // moment of the match to happen.
+    if paused && actions.is_none_or(|actions| actions.pending_len() == 0) {
+        if !time.is_paused() {
+            time.pause();
+        }
+        return;
+    }
     let scale = seats.final_slowmo_scale(clock.time_ms).unwrap_or(1.0) * host.0.clamp(0.0, 4.0);
     // Zero holds the clock still (photo mode's freeze).
     if scale <= 1e-4 {
@@ -612,6 +629,16 @@ fn apply_final_killcam_timescale(
     if (time.relative_speed() - scale).abs() > 1e-3 {
         time.set_relative_speed(scale);
     }
+}
+
+/// The pause menu stops the match, for a host with nobody connected (bots
+/// do not mind).
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct SoloPause {
+    /// The pause menu is open.
+    pub wanted: bool,
+    /// The match stands still.
+    pub paused: bool,
 }
 
 /// The host's own speed for its match clock, on top of the final killcam's
@@ -1704,6 +1731,7 @@ pub fn register_listen_runtime(app: &mut App) {
         .init_resource::<LastAuthorityRoster>()
         .init_resource::<PendingConnectionFaults>()
         .init_resource::<HostTimeScale>()
+        .init_resource::<SoloPause>()
         .add_systems(Update, apply_final_killcam_timescale);
     let role = *app.world().resource::<RuntimeRole>();
     if role != RuntimeRole::Dedicated {

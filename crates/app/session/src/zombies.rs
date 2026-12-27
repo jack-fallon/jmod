@@ -60,6 +60,13 @@ pub(crate) fn install(
         .collect();
     let names: Vec<&str> = guns.iter().map(|(name, _)| name.trim_end_matches("_zm")).collect();
     diag::info!(Sim, "zombies: {} Zombies weapons loaded: {}", guns.len(), names.join(" "));
+    let refused: Vec<String> = guns
+        .iter()
+        .filter_map(|(name, id)| weapons.configuration_admission(*id).err().map(|why| format!("{name} ({why:?})")))
+        .collect();
+    if !refused.is_empty() {
+        diag::warn!(Sim, "zombies: {} guns cannot be handed out: {}", refused.len(), refused.join(", "));
+    }
     world
         .install_zombies(map, guns)
         .map_err(|e| format!("Zombies: no room for the map's moving pieces: {e:?}"))

@@ -82,6 +82,7 @@ fn insert_loading_chrome(
     zone_ff: Result<std::path::PathBuf, String>,
     request_id: u64,
     mode: gamemode_iw4::GameModeKind,
+    zombies: bool,
 ) {
     let (title, mode) = if assets::sandbox::is_sandbox_zone(zone) {
         (zone.to_owned(), gamemode_iw4::GameModeKind::Sandbox)
@@ -90,6 +91,8 @@ fn insert_loading_chrome(
     };
     let mode = if assets::minecraft_map::is_minecraft_load(zone) {
         "MINECRAFT".to_owned()
+    } else if zombies {
+        assets::codol_text::tr("ZOMBIES").to_owned()
     } else {
         assets::codol_text::tr(mode.display_name()).to_owned()
     };
@@ -372,7 +375,8 @@ pub(crate) fn begin_load_from_session(
         &zone,
         zone_ff,
         fact.request_id,
-        mode.map_or_else(sim::host_game_mode_kind, |mode| mode.kind()),
+        mode.as_ref().map_or_else(sim::host_game_mode_kind, |mode| mode.kind()),
+        mode.is_some_and(|mode| mode.is_zombies()),
     );
     diag::info!(
         Ui,

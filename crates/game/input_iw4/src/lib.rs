@@ -397,11 +397,9 @@ pub fn cl_input_cmd(
         }
         61 | 62 => apply_pair(&mut client.kb.scores, cmd_id, key, now_msec, frame_msec),
         63 | 64 => apply_pair(&mut client.kb.talk, cmd_id, key, now_msec, frame_msec),
-        65 => panic!("togglemenu not this slice"),
+        // The menu, pause and chat keys are the client's; `centerview` does nothing.
+        65 | 67..=69 | 71 => {}
         66 | 70 => client.weapon_cycles.push(cmd_id == 66),
-        67 => panic!("pause has no case 0x43 in this switch"),
-        68 | 69 => panic!("chatmodepublic/chatmodeteam Cbuf not this slice"),
-        71 => panic!("centerview pitch = -kickAngles not this slice"),
         72 => toggle_crouch(client),
         73 => toggle_prone(client),
         74 => client.stance_latch = STANCE_PRONE,

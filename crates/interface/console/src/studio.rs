@@ -454,6 +454,7 @@ pub(crate) fn register(registry: &mut ConsoleRegistry) {
         crate::CommandSpec::new("photomode")
             .usage("photomode [on|off|shot [name]|at <x> <y> <z> [yaw] [pitch]|freeze <0|1>|fov <deg>|roll <deg>] — free camera for screenshots (pitch: up is positive)".to_owned()),
     );
+    registry.register(crate::CommandSpec::new("fov").usage("fov <65..120> — field of view, as in Options; saved".to_owned()));
     registry.register(crate::CommandSpec::new("timescale").usage("timescale <0..4> — the host's match speed (0 freezes)".to_owned()));
 }
 
@@ -474,6 +475,7 @@ pub(crate) fn route_studio_commands(
     settings: Res<ConsoleSettings>,
     mut line: ResMut<ConsoleLine>,
     authority: Option<Res<net::AuthorityWorld>>,
+    mut game: ResMut<frame::GameSettings>,
 ) {
     for cmd in events.read() {
         let args: Vec<&str> = cmd.args.iter().map(String::as_str).collect();
@@ -482,6 +484,16 @@ pub(crate) fn route_studio_commands(
             "photomode" => {
                 let fov = horizontal_fov(&windows, &lenses);
                 photo_command(&mut studio, &args, cameras.single().ok(), fov, authority.as_deref().map(|a| &a.0))
+            }
+            "fov" => {
+                let (low, high) = (frame::GameSettings::FOV_MIN, frame::GameSettings::FOV_MAX);
+                match args.first().and_then(|v| v.parse::<f32>().ok()) {
+                    Some(v) if v.is_finite() => {
+                        game.fov = v.clamp(low, high);
+                        format!("fov {}", game.fov)
+                    }
+                    _ => format!("fov is {} — usage: fov <{low}..{high}>", game.fov),
+                }
             }
             "timescale" => match args.first().and_then(|v| v.parse::<f32>().ok()) {
                 Some(v) if v.is_finite() => {

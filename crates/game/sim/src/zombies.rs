@@ -29,6 +29,8 @@ const DOG_DAMAGE: i32 = 40;
 const BLEED_OUT_MS: i32 = 45_000;
 const SELF_REVIVE_MS: i32 = 8_000;
 const REVIVE_MS: i32 = 3_000;
+/// Black Ops' knife.
+pub(crate) const KNIFE_DAMAGE: i32 = 150;
 const PACK_COST: i32 = 5_000;
 const BOARD_POINTS: i32 = 10;
 const BOARD_MS: i32 = 900;
@@ -55,41 +57,37 @@ const PISTOLS: [&str; 5] = ["m1911_zm", "colt45_mp", "m1911_mp", "usp_mp", "bere
 const FRAGS: [&str; 2] = ["frag_grenade_zm", "frag_grenade_mp"];
 
 /// What the box can hand out, those this match has.
-const BOX_GUNS: [&str; 34] = [
+const BOX_GUNS: [&str; 30] = [
     "ray_gun_zm",
-    "thundergun_zm",
     "tesla_gun_zm",
-    "freezegun_zm",
-    "ak47_zm",
     "ak104_zm",
     "fal_zm",
     "famas_zm",
-    "aug_acog_zm",
-    "g11_zm",
-    "rpk_zm",
-    "m60_zm",
+    "aug_eotech_zm",
+    "scar_h_eotech_zm",
+    "tavor_zm",
+    "m4a1tech_zm",
+    "m16_zm",
     "l86_zm",
-    "stoner63_zm",
     "spas12_zm",
     "striker_zm",
     "model1887_zm",
+    "ranger_zm",
     "cheytac_zm",
-    "dragunov_zm",
-    "python_zm",
+    "wa2000_zm",
+    "sniper_explosive_zm",
     "coltanaconda_zm",
     "glockdw_zm",
     "p90_zm",
-    "tavor_zm",
-    "scar_h_eotech_zm",
-    "m4a1tech_zm",
-    "m202_flash_zm",
-    "at4_zm",
-    "m79_zm",
-    "crossbow_explosive_zm",
     "ump45_zm",
     "mp5k_zm",
     "uzi_zm",
-    "m16_gl_zm",
+    "tmp_zm",
+    "pp2000_zm",
+    "m79_zm",
+    "at4_zm",
+    "crossbow_explosive_zm",
+    "knife_ballistic_zm",
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -904,6 +902,12 @@ impl PowerUp {
     }
 }
 
+/// The announcer, heard by everyone wherever they stand.
+fn announce(world: &mut FrameWorld, tick: Tick, line: &'static str) {
+    let at = world.zombies.as_ref().and_then(|z| z.map.starts.first()).map_or([0.0; 3], |s| s.0);
+    crate::equipment::push_alias(world, tick, line, 2046, at);
+}
+
 fn drop_power_up(world: &mut FrameWorld, tick: Tick, kind: PowerUp, at: [f32; 3]) {
     let now = crate::level_time_ms(tick);
     let body = CreatureBody {
@@ -944,6 +948,13 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
     diag::info!(Sim, "zombies: {} picked up", kind.title());
     crate::equipment::push_alias(world, tick, "zmb_powerup_grabbed", 2046, body.view.origin);
     let everyone = world.client_ids_sorted();
+    announce(world, tick, match kind {
+        PowerUp::MaxAmmo => "zmb_vox_ann_maxammo",
+        PowerUp::InstaKill => "zmb_vox_ann_instakill",
+        PowerUp::DoublePoints => "zmb_vox_ann_doublepoints",
+        PowerUp::Nuke => "zmb_vox_ann_nuke",
+        PowerUp::Carpenter => "zmb_vox_ann_carpenter",
+    });
     match kind {
         PowerUp::MaxAmmo => {
             crate::equipment::push_alias(world, tick, "zmb_full_ammo", 2046, body.view.origin);
@@ -1167,6 +1178,10 @@ fn hand_gun(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32) {
     });
     crate::step::give_weapon_beside(world, tick, id, weapon, guns < 2);
     fill_ammo(world, id, Some(weapon));
+    let carried: Vec<String> = world.player(id).map_or_else(Vec::new, |ps| {
+        ps.weapons.iter().filter(|&&w| w > 0).map(|&w| world.weapon_script_name(w as u32).to_owned()).collect()
+    });
+    diag::info!(Sim, "zombies: client {} had {guns} guns, now carries {}", id.0, carried.join(", "));
 }
 
 fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, what: Use, now: i32) {
@@ -1382,6 +1397,7 @@ fn advance_box(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
                 z.host.moves.clear();
                 show_chests(world, z);
                 crate::equipment::push_alias(world, tick, "zmb_box_move", 2046, z.map.chests[z.host.chest].origin);
+                announce(world, tick, "zmb_vox_ann_magicbox");
                 diag::info!(Sim, "zombies: the box moves to {}", z.host.chest);
                 return;
             }
@@ -1669,6 +1685,9 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
         _ => "mus_zombie_round_start",
     };
     crate::equipment::push_alias(world, tick, music, 2046, at);
+    if z.host.dog_round {
+        announce(world, tick, "zmb_vox_ann_dogstart");
+    }
     diag::info!(
         Sim,
         "zombies: round {round}, {} {}, {} health",
@@ -1883,6 +1902,13 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     if !z.host.placed {
         z.host.placed = true;
         place_all(world, &z);
+        for gun in &z.map.guns {
+            if let Some(yaw) = gun.hang
+                && let Some(weapon) = wall_gun(world, &gun.weapon)
+            {
+                crate::item::place_map_weapon(world, weapon, [gun.origin[0], gun.origin[1], gun.origin[2] + 4.0], yaw - 90.0);
+            }
+        }
     }
     if !z.host.nav_ready {
         build_paths(world, &mut z);
@@ -1951,6 +1977,13 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             }
             wear_perks(world, &z, id, true);
         }
+        ZombiesCheat::Gun(n) => {
+            let name = BOX_GUNS[usize::from(n) % BOX_GUNS.len()];
+            match first_of(world, &[name]) {
+                Some(weapon) => hand_gun(world, tick, id, weapon),
+                None => diag::info!(Sim, "zombies: {name} is not loaded or cannot be used"),
+            }
+        }
     }
     world.zombies = Some(z);
     if matches!(op, ZombiesCheat::Round(_)) {
@@ -1965,6 +1998,8 @@ pub enum ZombiesCheat {
     OpenAll,
     Drop(u8),
     Perks,
+    /// The mystery box's gun of this number.
+    Gun(u8),
 }
 
 impl ZombiesCheat {
@@ -1975,6 +2010,7 @@ impl ZombiesCheat {
             Self::OpenAll => (2, 0),
             Self::Drop(n) => (3, i32::from(n)),
             Self::Perks => (4, 0),
+            Self::Gun(n) => (5, i32::from(n)),
         }
     }
 
@@ -1985,6 +2021,7 @@ impl ZombiesCheat {
             2 => Self::OpenAll,
             3 => Self::Drop(n as u8),
             4 => Self::Perks,
+            5 => Self::Gun(n as u8),
             _ => return None,
         })
     }

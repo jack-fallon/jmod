@@ -900,6 +900,8 @@ pub(crate) fn melee(
     let Some((id, _)) = near else {
         return false;
     };
+    // One stab for a round 1 zombie, whatever gun the knife goes with.
+    let damage = if crate::zombies::on(world) { damage.max(crate::zombies::KNIFE_DAMAGE) } else { damage };
     hurt(world, tick, id, attacker, damage, false, true);
     true
 }

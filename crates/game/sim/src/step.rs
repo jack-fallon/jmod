@@ -1986,7 +1986,7 @@ fn apply_give_weapon(
         return;
     }
     // The streak this edition calls in with that laptop or marker (jmod
-    // has no NX1 files, so it never hands out an NX1-only streak).
+    // never hands out an NX1-only streak).
     if let Some(streak) = gamemode_iw4::killstreaks::Killstreak::for_weapon(
         world.weapon_script_name(weapon),
         crate::killstreaks::streak_set(),
@@ -3444,7 +3444,7 @@ fn apply_cheats(world: &mut FrameWorld) {
 /// Hand a weapon to a live player outside an action (custom modes).
 /// The same, `beside` the gun held instead of in its place.
 pub(crate) fn give_weapon_beside(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32, beside: bool) {
-    apply_give_weapon(world, tick, id, 0, weapon, beside.then_some(1));
+    apply_give_weapon(world, tick, id, 0, weapon, beside.then_some(crate::sandbox::GIVE_SECONDARY));
 }
 
 pub(crate) fn give_weapon_now(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32) {

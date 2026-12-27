@@ -849,6 +849,9 @@ pub fn sample_client_input(
     if !gate.local_cmds_enabled {
         actions.client.weapon_cycles.clear();
         actions.client.action_slots.clear();
+        // Mouse movement made while loading must not swing the view at the spawn.
+        actions.mouse_x = 0.0;
+        actions.mouse_y = 0.0;
         return;
     }
     actions.frame_msec = key_frame_msec(time.delta_secs());

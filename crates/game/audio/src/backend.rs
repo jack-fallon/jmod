@@ -58,7 +58,7 @@ pub struct Voice {
 pub(crate) fn register(app: &mut App) {
     app.init_resource::<MatchEpoch>().add_systems(
         Update,
-        (cancel_stale_match_voices, advance_voice_phases)
+        (hold_paused_voices, cancel_stale_match_voices, advance_voice_phases)
             .chain()
             .before(reclaim_finished_voices)
             .in_set(ClientSet::Effects),
@@ -172,6 +172,28 @@ fn advance_voice_phases(
                     end_voice(&mut commands, entity, voice.owner);
                 }
             }
+        }
+    }
+}
+
+/// A paused solo match is silent; its sounds go on where they were.
+fn hold_paused_voices(
+    pause: Option<Res<net::SoloPause>>,
+    voices: Query<(Entity, &Voice, &AudioSink)>,
+    mut held: Local<Vec<Entity>>,
+) {
+    if pause.is_some_and(|pause| pause.paused) {
+        for (entity, voice, sink) in &voices {
+            if voice.scope == AudioScope::Match && !sink.is_paused() {
+                sink.pause();
+                held.push(entity);
+            }
+        }
+        return;
+    }
+    for entity in held.drain(..) {
+        if let Ok((_, _, sink)) = voices.get(entity) {
+            sink.play();
         }
     }
 }

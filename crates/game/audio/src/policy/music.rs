@@ -245,6 +245,10 @@ fn drain_level_notifies_to_music(
     let switch_msgs: Vec<RoundSwitchNotify> = round_switch.read().copied().collect();
     let spawned_msgs: Vec<SpawnedPlayerNotify> = spawned.read().copied().collect();
     let _ = glass_destroyed.read().count();
+    // Zombies has its own music and announcer (`sim::zombies`).
+    if authority.0.zombies.is_some() {
+        return;
+    }
     let highest = host.players.first().map(|p| p.client);
     let losing = host.losing.clone();
     let level = match_level(&authority.0, &losing, highest);

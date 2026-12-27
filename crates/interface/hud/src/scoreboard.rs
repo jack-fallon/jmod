@@ -360,7 +360,7 @@ pub(crate) fn update_scoreboard(
     };
 
     draw.picture(0.0, 24.0, 640.0, 25.0, "white", [0.1, 0.1, 0.1, 0.35]);
-    if snap.meta.kind.is_team() {
+    if snap.meta.kind.is_team() && snap.meta.zombies.is_none() {
         for (team, x) in [(2, 32.0), (1, 127.0)] {
             let (_, icon, _) = team_presentation(icons, team, loc);
             if let Some(icon) = icon {
@@ -449,7 +449,11 @@ pub(crate) fn update_scoreboard(
     }
     let mut y = 82.0;
     for team in teams {
-        let (name, icon, back) = team_presentation(icons, team, loc);
+        let (name, icon, back) = match &snap.meta.zombies {
+            // Survivors side by side, not one of multiplayer's teams.
+            Some(_) => (assets::codol_text::tr("Survivors").to_owned(), None, [0.45, 0.05, 0.05, 0.5]),
+            None => team_presentation(icons, team, loc),
+        };
         let count = rows.iter().filter(|r| r.score.team == team).count();
         if let Some(icon) = icon {
             draw.picture(LIST_X, y, 28.0, 28.0, &icon.name, WHITE);

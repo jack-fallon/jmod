@@ -181,7 +181,7 @@ pub(super) fn load_weapon(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSink)
         sz_xanims_right: Some(p.at(ANIM_LISTS + ANIM_LIST)),
         sz_xanims_left: Some(p.at(ANIM_LISTS + 2 * ANIM_LIST)),
         display_name_at_0x8: None,
-        hide_tags: None,
+        hide_tags: Some(p.at(HIDE_TAGS)),
         alternate_weapon_name: None,
         kill_icon_name: None,
         dpad_icon_name: None,
@@ -308,7 +308,10 @@ const BOUNCE_LIST: usize = sz::SURF_TYPE_NUM * 4;
 const BOUNCE: usize = NOTETRACKS + 4 * NOTETRACK_LIST;
 const LOCATION_DAMAGE: usize = BOUNCE + 2 * BOUNCE_LIST;
 const EXTRA: usize = LOCATION_DAMAGE + 20 * 4;
-const _: () = assert!(EXTRA + 4 * 48 <= WEAPON);
+/// Script strings of the gun model's bones a gun hides (`tag_acog_2`).
+const HIDE_TAGS: usize = EXTRA + 4 * 48;
+const HIDE_TAGS_LEN: usize = 32 * 2;
+const _: () = assert!(HIDE_TAGS + HIDE_TAGS_LEN <= WEAPON);
 
 /// WeaponCompleteDef bytes copied from CoD Online's record:
 /// (MW2 start, MW2 end, CoD Online start).
@@ -387,6 +390,7 @@ const NO_DUAL_WIELD: usize = 0x66b;
 /// Notetrack sound keys and values, rumble keys and values: 16 script
 /// strings each.
 const CODOL_NOTETRACKS: usize = 0x2bc;
+const CODOL_HIDE_TAGS: usize = 0x3c;
 /// Parallel and perpendicular bounce factors, one per surface type.
 const CODOL_BOUNCE: usize = 0x7d4;
 /// Damage multiplier per hit location.
@@ -517,6 +521,7 @@ fn translate(s: &mut ZoneStream<'_>, p: Ptr) -> Result<[u8; WEAPON]> {
     copy(GUN_MODELS, 0x14, 4);
     copy(WORLD_MODELS, 0x1c, 4);
     copy(NOTETRACKS, CODOL_NOTETRACKS, 4 * NOTETRACK_LIST);
+    copy(HIDE_TAGS, CODOL_HIDE_TAGS, HIDE_TAGS_LEN);
     copy(BOUNCE, CODOL_BOUNCE, 2 * BOUNCE_LIST);
     copy(LOCATION_DAMAGE, CODOL_LOCATION_DAMAGE, 20 * 4);
     // CoD Online fields MW2 has no place for, in streaming order.

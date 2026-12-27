@@ -99,7 +99,8 @@ pub(crate) fn drive_look_preview(
     mut cache: ResMut<crate::retail_menu::MenuImageCache>,
     mut images: ResMut<Assets<Image>>,
     mut preview: ResMut<LookPreview>,
-    time: Res<Time>,
+    // It turns while the pause menu holds the match still.
+    time: Res<Time<Real>>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,

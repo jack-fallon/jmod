@@ -216,6 +216,7 @@ impl Plugin for MenuPlugin {
             .add_message::<MenuShellCmd>()
             .add_message::<crate::UiIntent>()
             .add_systems(Startup, upload_menu_background)
+            .add_systems(Update, pause_solo_match.after(ClientSet::Ui))
             .add_systems(
                 Update,
                 (
@@ -497,6 +498,32 @@ fn sync_class_select_shell(
         stack.names.clear();
         enabled.0 = false;
         *owned = false;
+    }
+}
+
+/// The pause menu holds a solo match still (`net::SoloPause`), once the
+/// player is in it.
+fn pause_solo_match(
+    enabled: Res<MenuEnabled>,
+    screen: Option<Res<frame::AppScreen>>,
+    presented: Option<Res<net::PresentedSnapshot>>,
+    local: Option<Res<net::LocalPresentClient>>,
+    pause: Option<ResMut<net::SoloPause>>,
+) {
+    let Some(mut pause) = pause else { return };
+    let playing = enabled.0
+        && screen.is_some_and(|screen| *screen == frame::AppScreen::InGame)
+        && presented.zip(local).is_some_and(|(presented, local)| {
+            presented.snapshot().is_some_and(|snapshot| {
+                snapshot.meta.phase == sim::MatchPhase::Playing
+                    && snapshot
+                        .meta
+                        .for_client(local.0)
+                        .is_some_and(|meta| meta.lifecycle == sim::ClientLifecycle::Alive)
+            })
+        });
+    if pause.wanted != playing {
+        pause.wanted = playing;
     }
 }
 

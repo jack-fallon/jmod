@@ -106,6 +106,9 @@ pub struct Door {
 pub struct WallGun {
     pub origin: [f32; 3],
     pub weapon: String,
+    /// The gun is hung here by the match, facing this way out of the wall
+    /// (the map has its own model where this is `None`).
+    pub hang: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -293,9 +296,10 @@ impl ZombieMap {
         for e in of("weapon_upgrade") {
             let weapon = text(e, "zombie_weapon_upgrade");
             if !weapon.is_empty() {
-                map.guns.push(WallGun { origin: at(e, "origin"), weapon: weapon.to_owned() });
+                map.guns.push(WallGun { origin: at(e, "origin"), weapon: weapon.to_owned(), hang: None });
             }
         }
+        map.hang_guns(of("wall_gun_glow").iter().map(|e| (text(e, "gun"), at(e, "origin"), at(e, "angles"))));
         for e in of("zombie_vending") {
             if let Some(perk) = ZombiePerk::of(text(e, "script_noteworthy")) {
                 map.perks.push(PerkMachine { origin: at(e, "origin"), perk });
@@ -339,6 +343,35 @@ impl ZombieMap {
             map.starts = near.into_iter().take(4).map(|n| (n, 90.0)).collect();
         }
         (!map.starts.is_empty() && !map.spawners.is_empty() && !map.nodes.is_empty()).then_some(map)
+    }
+
+    /// Shi No Numa, Der Riese and Kino der Toten have no wall gun of their
+    /// own, only the glow of each spot, named for the gun Black Ops sold
+    /// there. CoD Online's other maps sell these in the same spots.
+    fn hang_guns<'a>(&mut self, glows: impl Iterator<Item = (&'a str, [f32; 3], [f32; 3])>) {
+        if !self.guns.is_empty() {
+            return;
+        }
+        for (name, at, angles) in glows {
+            let weapon = match name.rsplit("wallbuy_").next().unwrap_or(name).trim_start_matches("glow_").trim_end_matches('_') {
+                "m14" => "m14ebr_zm",
+                "rottweil72" => "ranger_zm",
+                "m16" => "m16_zm",
+                "ithaca" => "spas12_zm",
+                "mp5" => "mp5k_zm",
+                "mp40" => "ump45_zm",
+                "mpl" => "uzi_zm",
+                "pm63" => "pp2000_zm",
+                "ak74u" => "tmp_zm",
+                "grenade_bag_chalk" => "frag_grenade_zm",
+                "chalk_explosives" => "claymore_zm",
+                _ => continue,
+            };
+            let yaw = angles[1].to_radians();
+            // A little out of the wall.
+            let origin = [at[0] + 3.0 * yaw.cos(), at[1] + 3.0 * yaw.sin(), at[2]];
+            self.guns.push(WallGun { origin, weapon: weapon.to_owned(), hang: Some(angles[1]) });
+        }
     }
 
     /// Every piece that moves, to be matched to the loaded map.
@@ -387,6 +420,7 @@ pub fn wall_price(weapon: &str) -> i32 {
     let base = weapon.trim_end_matches("_zm").trim_end_matches("_mp");
     match base {
         "m14ebr" => 500,
+        "frag_grenade" => 250,
         "ranger" | "tmp" | "pp2000" => 1_000,
         "m16" => 1_200,
         "spas12" => 1_500,

@@ -2618,7 +2618,7 @@ fn abort_script_on_wait_timeout(
 }
 
 fn dispatch_console_command(
-    (time, real_time): (Res<Time>, Res<Time<Real>>),
+    (time, real_time, pause): (Res<Time>, Res<Time<Real>>, Option<Res<net::SoloPause>>),
     registry: Res<ConsoleRegistry>,
     mut dispatch: ResMut<ConsoleDispatch>,
     mut queue: ResMut<ConsoleCommandQueue>,
@@ -2935,7 +2935,8 @@ fn dispatch_console_command(
     }
     if dispatch.wait_remaining > 0.0 {
         // Photo mode stops the game clock; a script's waits keep counting.
-        let delta = if crate::studio::photo_active() { real_time.delta_secs() } else { time.delta_secs() };
+        let still = crate::studio::photo_active() || pause.is_some_and(|pause| pause.paused);
+        let delta = if still { real_time.delta_secs() } else { time.delta_secs() };
         dispatch.wait_remaining = (dispatch.wait_remaining - delta).max(0.0);
         return;
     }

@@ -739,6 +739,10 @@ impl ConnectionTable {
         self.assigned.remove(&connection)
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.assigned.is_empty()
+    }
+
     pub fn client_of(&self, connection: ConnectionId) -> Option<u32> {
         self.assigned.get(&connection).copied()
     }

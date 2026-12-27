@@ -946,7 +946,13 @@ fn kill_card(paint: &mut Painter, game: &Match, content: &Content, killcam: bool
                     .unwrap_or(meta.name.len());
                 &meta.name[..end] == own.as_bytes()
             });
+    // The final killcam shows the last kill's killer, whoever died of it.
+    let over = game
+        .presented
+        .snapshot()
+        .is_some_and(|snapshot| snapshot.meta.phase != sim::MatchPhase::Playing);
     let (caption, color) = match (card.killed_by, suicide) {
+        (true, _) if over && killcam => ("Final Kill", BLUE),
         (true, true) => ("You Killed Yourself", ORANGE),
         (true, false) => ("Killed By", ORANGE),
         (false, _) => ("You Killed", BLUE),

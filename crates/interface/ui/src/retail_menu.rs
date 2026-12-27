@@ -107,7 +107,8 @@ pub(crate) fn spawn_retail_shell(
                 "MPUI_{}",
                 identity.zone.trim_start_matches("mp_").to_uppercase()
             );
-            let codol = diag::edition::is_cod_online()
+            // CoD Online names its maps itself; in jmod MW2's names come first.
+            let codol = (diag::edition::is_cod_online() || loc.text(&key).is_none())
                 .then(|| assets::codol_text::map_name(&identity.zone))
                 .flatten();
             match_info.map = assets::sandbox::layout::sandbox_map_name(&identity.zone)
@@ -142,9 +143,14 @@ pub(crate) fn spawn_retail_shell(
             match_info.mode = assets::codol_text::tr(snapshot.meta.kind.display_name()).to_owned();
             match_info.team_mode = snapshot.meta.kind.is_team();
             match_info.sandbox = snapshot.meta.kind == gamemode_iw4::GameModeKind::Sandbox;
-            match_info.gun_game = paint.mode.as_deref().is_some_and(|mode| mode.spawns_straight_in());
+            // Zombies has no classes and no sides to choose, however it began.
+            let zombies = snapshot.meta.zombies.is_some();
+            if zombies {
+                match_info.team_mode = false;
+                match_info.icon = None;
+            }
+            match_info.gun_game = zombies || paint.mode.as_deref().is_some_and(|mode| mode.spawns_straight_in());
             if match_info.gun_game {
-                let zombies = snapshot.meta.zombies.is_some();
                 match_info.mode = assets::codol_text::tr(if zombies { "Zombies" } else { "Gun Game" }).to_owned();
             }
             let objective = match snapshot.meta.kind.token() {

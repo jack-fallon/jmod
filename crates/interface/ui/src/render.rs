@@ -730,7 +730,7 @@ fn spawn_font_label(
 }
 
 pub(crate) fn animate_retail_widgets(
-    time: Res<Time>,
+    time: Res<Time<Real>>,
     mut scrolling: Query<(&RetailScrollX, &mut Node)>,
     mut pulsing: Query<(&RetailPulseAlpha, &mut ImageNode)>,
 ) {

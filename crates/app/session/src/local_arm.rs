@@ -86,10 +86,11 @@ pub fn join_local_on_class_select(
     if hold.is_some_and(|h| h.0) {
         return;
     }
+    // Sending the player's name alone gives them a row, still `Connecting`.
     if presented
         .snapshot()
         .and_then(|s| s.meta.for_client(local.0))
-        .is_some()
+        .is_some_and(|meta| meta.lifecycle != sim::ClientLifecycle::Connecting)
     {
         *joining = None;
         return;

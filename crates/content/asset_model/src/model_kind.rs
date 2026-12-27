@@ -56,17 +56,30 @@ fn is_codol_world_part(name: &str) -> bool {
             .is_some_and(|(head, _)| PARTS.contains(&head))
 }
 
+/// CoD Online's Zombies guns (`codo_weapon_fal_world`) and the perk bottles
+/// and scoped rifle held in first person there.
+fn is_codol_zombies_world(name: &str) -> bool {
+    name.starts_with("codo_weapon_") && name.ends_with("_world")
+}
+
+fn is_codol_zombies_view(name: &str) -> bool {
+    (name.starts_with("codo_perk_can_") && !name.ends_with("_world"))
+        || (t5_weapon_rest(name).is_some() && name.ends_with("_view"))
+}
+
 pub fn model_kind(name: &str) -> Option<ModelKind> {
     if name.starts_with("viewmodel_")
         || name.starts_with("viewhands_")
         || name.contains("_viewmodel")
         || is_t5_hand_viewmodel(name)
         || is_codol_view_part(name)
+        || is_codol_zombies_view(name)
     {
         Some(ModelKind::Fpv)
     } else if name.starts_with("weapon_") || name.starts_with("wea_")
         || is_t5_world_weapon(name)
         || is_codol_world_part(name)
+        || is_codol_zombies_world(name)
     {
         Some(ModelKind::WorldWeapon)
     } else if name.starts_with("mp_body_")
