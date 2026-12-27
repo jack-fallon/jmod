@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
 use bevy::mesh::VertexBufferLayout;
@@ -246,11 +247,10 @@ fn build_port(
         Some(shader) => (shader, None),
         None => {
             let wgsl = super::minecraft_light::hooked(source.wgsl(), module.port.vertex_type);
+            let source = slim_module(&wgsl)
+                .map_or(ShaderSource::Wgsl(wgsl), |module| ShaderSource::Naga(Cow::Owned(module)));
             let Some(shader) = scoped_gpu_build(device, &label, || unsafe {
-                device.create_shader_module(ShaderModuleDescriptor {
-                    label: Some(&label),
-                    source: ShaderSource::Wgsl(wgsl),
-                })
+                device.create_shader_module(ShaderModuleDescriptor { label: Some(&label), source })
             }).map(Arc::new) else {
                 return PortBuild {
                     module,
@@ -279,6 +279,16 @@ fn build_port(
         created,
         pipelines,
     }
+}
+
+/// `wgsl` parsed, without what it leaves unused. A pipeline keeps its parsed
+/// shader for life, and thousands of them as parsed came to two gigabytes.
+/// `None` where it does not parse: the driver then reports why.
+fn slim_module(wgsl: &str) -> Option<naga::Module> {
+    let mut module = naga::front::wgsl::parse_str(wgsl).ok()?;
+    naga::compact::compact(&mut module, naga::compact::KeepUnused::No);
+    // Compacting leaves the lists as long as they were; a copy is exact.
+    Some(module.clone())
 }
 
 fn scoped_gpu_build<T>(device: &RenderDevice, label: &str, build: impl FnOnce() -> T) -> Option<T> {

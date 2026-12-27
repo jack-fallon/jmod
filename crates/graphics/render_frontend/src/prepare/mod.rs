@@ -93,6 +93,7 @@ impl Plugin for RenderPreparePlugin {
                 Update,
                 (
                     crate::prepare::scene::look_change::change_looks.after(spawn_world_finish),
+                    crate::prepare::scene::tail_images::fill_drawn_images,
                     crate::prepare::scene::camo_slots::fill_camo_slots
                         .after(crate::prepare::scene::look_change::change_looks),
                 ),

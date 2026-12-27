@@ -758,26 +758,23 @@ impl PreparedRemoteKits {
         self.kits.get(&(key, weapon))
     }
 
-    pub fn prepare(
+    /// An empty table for these soldiers and guns; [`Self::ensure`] fills it.
+    pub fn owned(
         bodies: &assets::PreparedBodies,
         weapons: &assets::PreparedWeapons,
         world_weapons: &assets::PreparedWorldWeapons,
     ) -> Self {
-        let mut out = Self {
+        Self {
             owner: Some((
                 std::sync::Arc::clone(&bodies.0),
                 std::sync::Arc::clone(&weapons.0),
                 world_weapons.0.identity(),
             )),
             kits: std::collections::HashMap::new(),
-        };
-        for axis in [false, true] {
-            out.add(KitKey::team(axis), 0..=weapons.0.len() as u32, bodies, weapons, world_weapons);
         }
-        out
     }
 
-    /// Prepares `key` (a skin someone picked) with `weapon` in hand, once.
+    /// Prepares `key` with `weapon` in hand, once.
     pub fn ensure(
         &mut self,
         key: KitKey,

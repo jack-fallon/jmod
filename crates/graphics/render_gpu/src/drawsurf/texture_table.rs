@@ -146,6 +146,9 @@ impl ExactTextureTable {
                 let index = u16::try_from(index).expect("capacities fit the 16-bit slot half");
                 self.views[lane_i].push(lane.view.clone());
                 self.view_index.insert(lane.view.id(), index);
+                if let UploadedTextureIdentity::Material(image) = lane.identity {
+                    assets::image_handles::note_drawn(image.0 as u32);
+                }
                 if lane.identity == UploadedTextureIdentity::Code(super::CODE_TEXTURE_SHADOWMAP_SUN)
                 {
                     self.sun_shadow_indices.push(index);

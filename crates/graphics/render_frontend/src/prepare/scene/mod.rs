@@ -4,6 +4,7 @@ pub mod cull;
 pub mod frustum;
 pub mod gfx_scene;
 pub(crate) mod camo_slots;
+pub(crate) mod tail_images;
 pub(crate) mod look_change;
 pub mod model_lighting_atlas;
 pub mod model_lighting_cache;

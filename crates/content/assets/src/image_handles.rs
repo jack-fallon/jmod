@@ -15,6 +15,21 @@ pub struct RuntimeLightmapHandles {
     pub sun_mask_diagnostic: Handle<Image>,
 }
 
+/// Image slots something was drawn with for the first time (see
+/// `render_frontend`'s `tail_images`).
+static DRAWN: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+
+/// The renderer read image `slot` for a draw.
+pub fn note_drawn(slot: u32) {
+    if let Ok(mut drawn) = DRAWN.lock() {
+        drawn.push(slot);
+    }
+}
+
+pub fn take_drawn() -> Vec<u32> {
+    DRAWN.lock().map(|mut drawn| std::mem::take(&mut *drawn)).unwrap_or_default()
+}
+
 /// A 1×1 mid-grey image, made once at startup.
 pub static EDITOR_GREY: std::sync::OnceLock<Handle<Image>> = std::sync::OnceLock::new();
 

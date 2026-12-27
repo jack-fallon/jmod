@@ -152,6 +152,8 @@ pub struct ResidentGpuImages {
     profile_id: u64,
     by_variant: std::collections::HashMap<assets::ImageVariantId, Handle<Image>>,
     map: ResidentMapImages,
+    /// Images on the GPU by their small mips only, and the whole of each.
+    pub(super) tails: std::collections::HashMap<AssetId<Image>, Arc<assets::Picture>>,
 }
 
 #[derive(Default)]
@@ -178,6 +180,25 @@ impl ResidentMapImages {
 }
 
 impl ResidentGpuImages {
+    /// Gives an image its small mips only until it is drawn, unless the map
+    /// itself wears it (`whole`).
+    fn add(&mut self, images: &mut Assets<Image>, picture: Arc<assets::Picture>, whole: bool) -> (Handle<Image>, u64) {
+        if !whole && let Some(tail) = picture.tail(super::tail_images::TAIL) {
+            let bytes = image_bytes(&tail);
+            let handle = images.add(tail);
+            self.tails.insert(handle.id(), picture);
+            return (handle, bytes);
+        }
+        (images.add(picture.to_image()), picture.byte_len() as u64)
+    }
+
+    /// Makes sure an image already there is whole.
+    fn fill(&mut self, images: &mut Assets<Image>, handle: &Handle<Image>) {
+        if let Some(picture) = self.tails.remove(&handle.id()) {
+            let _ = images.insert(handle.id(), picture.to_image());
+        }
+    }
+
     fn use_profile(&mut self, profile_id: u64) {
         if self.profile_id != profile_id {
             self.by_variant.clear();
@@ -254,6 +275,8 @@ pub struct WorldImageUpload {
     lightmap_at: usize,
     upload_stage: Option<assets::StageHandle>,
     reachable_exact: HashSet<u32>,
+    /// Slots the map itself wears: these arrive whole.
+    map_exact: HashSet<u32>,
 }
 
 impl WorldImageUpload {
@@ -376,6 +399,7 @@ impl WorldImageUpload {
                 set
             });
         }
+        self.map_exact = map_image_slots(scene, &self.pipeline_world_materials, &self.pipeline_smodel_materials);
         self.probes = std::mem::take(&mut scene.reflection_probes);
         self.probe_handles = vec![None; self.probes.len()];
         self.lightmaps = std::mem::take(&mut scene.lightmaps);
@@ -438,6 +462,9 @@ impl WorldImageUpload {
         paced_byte_budget: u64,
     ) -> bool {
         common.use_profile(self.common_profile_id);
+        if self.done == 0 {
+            common.tails.retain(|id, _| images.contains(*id));
+        }
         if self.done == 0 && self.take_resident(common, images) {
             return true;
         }
@@ -477,14 +504,20 @@ impl WorldImageUpload {
             let mut handed = bytes;
             let variant = self.exact_variants[self.exact_at];
             let common_owned = self.exact_common[self.exact_at];
+            let whole = self.map_exact.is_empty() || self.map_exact.contains(&slot);
             self.exact_handles[self.exact_at] = image.map(|image| {
                 // A slot whose variant is already an asset takes that handle
                 // and lets its own copy go: the two are the same texels under
                 // the same sampler, and a second `add` is a second texture.
                 let Some(variant) = variant else {
-                    return images.add(image.to_image());
+                    let (handle, bytes) = common.add(images, image, whole);
+                    handed = bytes;
+                    return handle;
                 };
                 if let Some(handle) = self.exact_by_variant.get(&variant) {
+                    if whole {
+                        common.fill(images, handle);
+                    }
                     if common_owned && self.common_profile_id != 0 {
                         common.by_variant.insert(variant, handle.clone());
                     }
@@ -504,10 +537,14 @@ impl WorldImageUpload {
                     self.reused_common_handles = self.reused_common_handles.saturating_add(1);
                     self.reused_common_bytes = self.reused_common_bytes.saturating_add(bytes);
                     handed = 0;
+                    if whole {
+                        common.fill(images, &handle);
+                    }
                     self.exact_by_variant.insert(variant, handle.clone());
                     return handle;
                 }
-                let handle = images.add(image.to_image());
+                let (handle, bytes) = common.add(images, image, whole);
+                handed = bytes;
                 if common_owned && self.common_profile_id != 0 {
                     common.by_variant.insert(variant, handle.clone());
                 }
@@ -635,6 +672,31 @@ impl WorldImageUpload {
             stage.set_bytes(self.handed_bytes);
         }
     }
+}
+
+/// The images of the map's own walls, props, sky, lights and built-ins.
+fn map_image_slots(
+    scene: &WorldScene,
+    world: &HashSet<u16>,
+    smodel: &HashSet<u16>,
+) -> HashSet<u32> {
+    let mut slots: HashSet<u32> = scene
+        .runtime_material_catalog
+        .materials
+        .iter()
+        .filter(|material| world.contains(&material.asset_id.0) || smodel.contains(&material.asset_id.0))
+        .flat_map(|material| &material.textures)
+        .filter_map(|(_, texture)| Some(texture.as_ref()?.image.0))
+        .collect();
+    slots.extend(scene.exact_material_names.iter().enumerate().filter(|(_, n)| n.starts_with('$')).map(|(i, _)| i as u32));
+    slots.extend(scene.primary_light_attenuation.iter().filter_map(|light| light.image));
+    slots.extend(scene.dynamic_light.and_then(|light| light.attenuation.image));
+    slots.extend(scene.outdoor_image);
+    if let Some(sun) = scene.sun_effects {
+        slots.extend(sun.sprite_image);
+        slots.extend(sun.flare_image);
+    }
+    slots
 }
 
 fn reachable_exact_image_slots(

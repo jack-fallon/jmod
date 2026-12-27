@@ -10,7 +10,7 @@ asset_iw4.workspace = true
 assets.workspace = true
 bytemuck = { version = "1", features = ["derive"] }
 # Enable thread-local error scopes for parallel pipeline compilation.
-wgpu = { version = "29.0.4", default-features = false, features = ["std"] }
+wgpu = { version = "29.0.4", default-features = false, features = ["std", "naga-ir"] }
 d3d9_decl.workspace = true
 d3d9_sm3.workspace = true
 d3d9_state.workspace = true

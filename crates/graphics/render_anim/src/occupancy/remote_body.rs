@@ -77,7 +77,14 @@ pub fn register_remote_body_systems(app: &mut App) {
         .init_resource::<RemoteBodySkinnedQueue>()
         .init_resource::<RemoteBodyLightingBinds>()
         .init_resource::<PreparedRemoteKits>()
-        .add_systems(Update, prepare_remote_kits.in_set(ClientSet::Load))
+        .add_systems(
+            Update,
+            prepare_remote_kits
+                .after(PresentedPublished)
+                .after(sync_remote_bodies)
+                .before(occupy_remote_scene_ents)
+                .in_set(render_scene::GfxSceneAdd),
+        )
         .init_resource::<crate::anim::dobj_pose::HostDObjPoseFrame>()
         .init_resource::<crate::anim::dobj_pose::PosedPlayerFrame>()
         .add_systems(
@@ -151,23 +158,13 @@ fn prepare_remote_kits(
         return;
     };
     if !kits.owned_by(&bodies, &weapons, &world) {
-        let started = std::time::Instant::now();
-        *kits = PreparedRemoteKits::prepare(&bodies, &weapons, &world);
-        diag::info!(
-            World,
-            "remote kits: prepared for {} weapons in {:.1}ms",
-            weapons.0.len(),
-            started.elapsed().as_secs_f64() * 1000.0
-        );
+        *kits = PreparedRemoteKits::owned(&bodies, &weapons, &world);
     }
-    // Sandbox skins: each worn soldier with the weapon in hand, the first
-    // time it shows (a few ms, not the whole weapon list).
+    // Each worn soldier with the weapon in hand, the first time it shows
+    // (0.1 ms; the whole weapon list for both teams came to a gigabyte).
     let Some(snap) = presented.snapshot() else {
         return;
     };
-    if snap.meta.sandbox_skins.is_empty() && snap.meta.appearances.is_empty() && !bodies.0.has_class_kits() {
-        return;
-    }
     for (identity, runtime) in &players {
         let Some(client) = identity.client() else {
             continue;
@@ -183,19 +180,8 @@ fn prepare_remote_kits(
             &bodies.0,
             Some(&weapons.0),
         );
-        if key.skin.is_none() && key.outfit.is_none() && key.class.is_none() {
-            continue;
-        }
         let held = remote_pose_sample(runtime).weapon;
-        let started = std::time::Instant::now();
-        if kits.ensure(key, held, &bodies, &weapons, &world) {
-            diag::info!(
-                World,
-                "remote kits: {:?} with weapon {held} prepared in {:.1}ms",
-                key.kit(&bodies.0).map(|kit| kit.body.clone()),
-                started.elapsed().as_secs_f64() * 1000.0
-            );
-        }
+        kits.bypass_change_detection().ensure(key, held, &bodies, &weapons, &world);
     }
 }
 

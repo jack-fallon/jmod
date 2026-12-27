@@ -11,7 +11,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use bevy::prelude::Image;
-use bevy::render::render_resource::TextureDescriptor;
+use bevy::render::render_resource::{TextureDescriptor, TextureDimension};
 
 /// Texels, mip levels end to end.
 pub trait Texels: Send + Sync {
@@ -82,6 +82,45 @@ impl Picture {
             Held::Owned(texels) => Cow::Borrowed(texels),
             Held::Shared(texels) => texels.texels(),
         }
+    }
+
+    /// The small end of the mip chain, no wider than `most`, as an image of its
+    /// own. `None` for one that is small already, or not a plain 2D chain.
+    pub fn tail(&self, most: u32) -> Option<Image> {
+        let of = &self.head.texture_descriptor;
+        let plain = of.dimension == TextureDimension::D2
+            && of.size.depth_or_array_layers == 1
+            && of.sample_count == 1
+            && self.head.texture_view_descriptor.is_none();
+        if !plain || of.size.width.max(of.size.height) <= most {
+            return None;
+        }
+        let (bw, bh) = of.format.block_dimensions();
+        let block = of.format.block_copy_size(None)? as usize;
+        let size = |level: u32| ((of.size.width >> level).max(1), (of.size.height >> level).max(1));
+        let bytes = |level: u32| {
+            let (w, h) = size(level);
+            (w.div_ceil(bw) * h.div_ceil(bh)) as usize * block
+        };
+        if (0..of.mip_level_count).map(bytes).sum::<usize>() != self.byte_len() {
+            return None;
+        }
+        let first = (1..of.mip_level_count).find(|&level| {
+            let (w, h) = size(level);
+            w.max(h) <= most
+        })?;
+        let (width, height) = size(first);
+        // A compressed texture's top level is whole blocks.
+        if width % bw != 0 || height % bh != 0 {
+            return None;
+        }
+        let from = (0..first).map(bytes).sum::<usize>();
+        let mut image = self.head.clone();
+        image.data = Some(self.texels().get(from..)?.to_vec());
+        image.texture_descriptor.size.width = width;
+        image.texture_descriptor.size.height = height;
+        image.texture_descriptor.mip_level_count -= first;
+        Some(image)
     }
 
     /// The image itself, with its own copy of the texels.
