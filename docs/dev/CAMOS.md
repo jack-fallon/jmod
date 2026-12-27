@@ -68,9 +68,9 @@ made at load (`grey_undercoat`).
 
 The picker lists the games first, then that game's camos.
 
-CoD Online's guns load only in its own edition, so jmod reads its 22 patterns
-(`weapon_detail_NN`) straight from the image packs (`cross_camos::codol_looks`). Its gold is left
-out: each gun there has a gold skin of its own shape.
+CoD Online's 22 patterns (`weapon_detail_NN`) reach the other games' guns straight from the image
+packs (`cross_camos::codol_looks`), so they are there even with its guns switched off
+(`JMOD_CODOL_GUNS=0`). Its gold stays on its own guns: each has a gold skin of its own shape.
 
 ## Fixed on the way
 

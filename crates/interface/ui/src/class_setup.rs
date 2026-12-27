@@ -52,8 +52,9 @@ const CODOL_TACTICALS: [(&str, &str, bool); 6] = [
 ];
 
 /// CoD Online's name for a lethal or tactical, and whether it can be picked.
+/// jmod keeps MW2's names for MW2's own.
 pub(crate) fn codol_offhand_name(key: &str) -> Option<(&'static str, bool)> {
-    if !diag::edition::is_cod_online() {
+    if !diag::edition::is_cod_online() && !key.starts_with("codol:") {
         return None;
     }
     CODOL_LETHALS
@@ -356,7 +357,7 @@ pub fn picker_games() -> &'static [assets::AssetNamespace] {
     } else if diag::edition::is_cod_online() {
         &[N::Codol, N::Iw4]
     } else {
-        &[N::Iw4, N::Iw3, N::T4, N::T5, N::Iw5, N::T6]
+        &[N::Iw4, N::Iw3, N::T4, N::T5, N::Iw5, N::T6, N::Codol]
     }
 }
 
@@ -486,8 +487,7 @@ impl Default for ClassLoadoutCatalog {
 /// charge, Nova 6, the decoy and WaW's gas and signal flare have no effect
 /// of their own here (the last two only blast-kill), and MW3's EMP grenade
 /// panics on its first bounce (no bounce coefficients). CoD Online's Bouncing
-/// Betty, Nova Gas, EMP Grenade and Scrambler do work (`sim::tacticals`), in
-/// its own edition: jmod does not load its weapons.
+/// Betty, Nova Gas, EMP Grenade and Scrambler do work (`sim::tacticals`).
 pub const OFFHAND_EXTRAS: &[&str] = &[
     "t6:weapon/hatchet_mp",
     "codol:weapon/bouncingbetty_mp",

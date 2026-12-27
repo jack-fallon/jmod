@@ -401,7 +401,11 @@ pub(crate) fn load_class_store(
     } else {
         "classes.txt"
     };
-    let path = diag::home::profile_beside(&identity.artifacts).join(name);
+    // Test runs bring their own classes and leave the player's alone.
+    let path = std::env::var_os("JMOD_CLASSES_PATH").map_or_else(
+        || diag::home::profile_beside(&identity.artifacts).join(name),
+        std::path::PathBuf::from,
+    );
     file.loaded = true;
     let look_name = if diag::edition::is_future_warfare() {
         "appearance-future-warfare.txt"

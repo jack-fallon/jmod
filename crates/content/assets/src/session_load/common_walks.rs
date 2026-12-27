@@ -1457,13 +1457,13 @@ pub(super) fn walk_cod4_weapon_bundle(progress: &LoadProgress) -> crate::lane::C
     }
 }
 
-/// CoD Online's guns, in the CoD Online edition when it is installed: its
+/// CoD Online's guns, when it is installed (not in Future Warfare): its
 /// `common_gametype_mp` read as a weapon bundle under the `codol` namespace,
 /// with its images queued for decoding.
 pub(super) fn walk_codol_weapon_bundle(
     progress: &LoadProgress,
 ) -> (crate::lane::CommonCensus, Option<PendingImages>) {
-    if !diag::edition::is_cod_online() {
+    if !diag::edition::loads_codol_guns() {
         return (crate::lane::CommonCensus::default(), None);
     }
     let find = |zone: &str| {

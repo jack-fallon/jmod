@@ -160,9 +160,9 @@ SCAR SAPR, Type 95, SPBC, FF58 and M14 EBR have no body of their own in the
 files and borrow an older model.
 
 Grenades and equipment in classes come from MW2, plus one BO2 axe. Bouncing
-Betty, Nova Gas, EMP Grenade and Scrambler are CoD Online's own, and only in
-its edition: jmod does not load its weapons. They follow the later game's two
-groups:
+Betty, Nova Gas, EMP Grenade and Scrambler are CoD Online's own; jmod's
+Create a Class offers those four as well, and its guns. In its own edition
+they follow the later game's two groups:
 
 - **Lethal:** M67 Grenade, Throwing Knife, Combat Axe, Semtex, Bouncing
   Betty, C4, Claymore

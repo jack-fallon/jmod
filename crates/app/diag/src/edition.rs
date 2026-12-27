@@ -34,6 +34,17 @@ pub fn is_cod_online() -> bool {
     edition() == Edition::CodOnline
 }
 
+/// Whether CoD Online's guns and grenades load: in its own edition, and in
+/// jmod beside the other games' when CoD Online is installed
+/// (`JMOD_CODOL_GUNS=0` leaves them out of jmod).
+pub fn loads_codol_guns() -> bool {
+    match edition() {
+        Edition::CodOnline => true,
+        Edition::FutureWarfare => false,
+        Edition::Jmod => !std::env::var("JMOD_CODOL_GUNS").is_ok_and(|value| value == "0"),
+    }
+}
+
 /// Whether this edition's menus list `map` (a `game:stem` key). Future
 /// Warfare lists NX1's maps only and CoD Online its own; jmod lists all but
 /// CoD Online's, whose textures and models it cannot read yet.

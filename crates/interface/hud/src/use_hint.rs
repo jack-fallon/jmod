@@ -246,7 +246,11 @@ pub(crate) fn update(
                 weapons
                     .0
                     .kill_icon_image_of(weapon)
-                    .or_else(|| crate::codol_hud::gun_picture(weapons.0.name_of(weapon)))
+                    .or_else(|| {
+                        (weapons.0.namespace_of(weapon) == Some(assets::AssetNamespace::Codol))
+                            .then(|| crate::codol_hud::gun_picture(weapons.0.name_of(weapon)))
+                            .flatten()
+                    })
                     .map(|image| (image, WIDE_ICON))
             })
             .zip(weapons.0.hud_icon_namespace_of(weapon))

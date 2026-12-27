@@ -807,6 +807,31 @@ impl WeaponFamilies {
                 attachments,
             });
         }
+        // Its own grenades: the item tables list guns alone.
+        for base in ["bouncingbetty", "tabun_gas", "emp_grenade", "scrambler"] {
+            let key = FamilyKey::new(namespace, base);
+            let Some(id) = content.lookup(namespace, base) else {
+                continue;
+            };
+            let slot = offhand_slot(crate::cac_offhand_bucket(content.offhand_class(id)));
+            if slot == FamilySlot::Other || self.by_key.contains_key(&key) {
+                continue;
+            }
+            self.by_key.insert(key.clone(), self.families.len());
+            self.families.push(WeaponFamily {
+                key,
+                item_group: String::new(),
+                category: None,
+                slot,
+                display_key: content.class_facts(id).map(|(_, _, display)| display).unwrap_or_default(),
+                image: content
+                    .hud_image(id)
+                    .map(|image| format!("{}:material/{image}", namespace.as_str()))
+                    .unwrap_or_default(),
+                base: Some(id),
+                attachments: Vec::new(),
+            });
+        }
         // A slot holds one part.
         for parts in by_slot.values() {
             for (i, a) in parts.iter().enumerate() {

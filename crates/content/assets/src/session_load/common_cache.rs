@@ -986,7 +986,7 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     ));
     let pap = apply_pap_camo(&mut weapons, &mut fpv_meshes, &mut world_weapons, &mut material_seed);
     common_report.push(format!("pack-a-punch camo: {pap}"));
-    if diag::edition::is_cod_online() {
+    if diag::edition::loads_codol_guns() {
         let codol = crate::AssetNamespace::Codol;
         // A gold gun's colour map is near black: all its gold is in the
         // specular map, which shows too faintly on its own, so that map

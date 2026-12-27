@@ -1242,7 +1242,7 @@ const WEAPON_CATEGORIES: [&str; 9] = [
 ];
 
 /// The WEAPONS tab's game filter; the first shows every game.
-pub(crate) const WEAPON_GAMES: [&str; 12] = [
+pub(crate) const WEAPON_GAMES: [&str; 13] = [
     "All Games",
     "COD4",
     "COD4 Campaign",
@@ -1255,6 +1255,7 @@ pub(crate) const WEAPON_GAMES: [&str; 12] = [
     "MW3",
     "BO2",
     "BO2 Zombies",
+    "CoDOL",
 ];
 
 /// The game a weapon key (`iw4:mp5k`) comes from, as players name it: a

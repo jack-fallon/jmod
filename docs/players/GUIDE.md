@@ -164,7 +164,9 @@ The spawn menu's **SANDBOX** tab has these at the top. They also work in any mat
 
 In Create a Class, each gun has **Edit Camo** beside it. Pick a game, then one of its camos: MW2's
 eight, CoD4's six, MW3's thirteen, BO1's fourteen and BO2's forty-five (with gold, diamond and the
-packs that were sold separately). With CoD Online installed, its twenty-two are there too. Any gun wears any of them, World at War's and pistols included,
+packs that were sold separately). With CoD Online installed, its twenty-two are there too, and so are its
+guns, its grenades (Bouncing Betty, Nova Gas, EMP Grenade, Scrambler) and its gold on those guns.
+Untick **CoD Online (guns)** in the launcher's Games list to load faster without them. Any gun wears any of them, World at War's and pistols included,
 and everything is unlocked. Others see your camo, and it stays on a gun you drop. Everyone in a
 match needs the same jmod version.
 

@@ -108,7 +108,10 @@ fn pick_kill_icon(
         let ns = reg.0.namespace_of(weapon).unwrap_or(chrome);
         if let Some(image) = reg.0.kill_icon_image_of(weapon) {
             (image.to_owned(), ns)
-        } else if let Some(image) = crate::codol_hud::gun_picture(reg.0.name_of(weapon)) {
+        } else if let Some(image) = (ns == assets::AssetNamespace::Codol)
+            .then(|| crate::codol_hud::gun_picture(reg.0.name_of(weapon)))
+            .flatten()
+        {
             (image.to_owned(), ns)
         } else if let Some(name) = reg.0.kill_icon_of(weapon) {
             (name.to_owned(), ns)

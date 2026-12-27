@@ -265,7 +265,7 @@ fn picture_of(
 }
 
 /// CoD Online's camos for the other games' guns, straight from its image
-/// packs: its guns are only loaded in its own edition. Its gold is left out,
+/// packs, for when its own guns are not loaded. Its gold is left out,
 /// as each gun there has a gold skin of its own.
 fn codol_looks() -> Vec<(u8, (AssetNamespace, Look))> {
     let game = AssetNamespace::Codol;
@@ -352,7 +352,9 @@ pub(crate) fn share_camos(
         }
     }
     if !diag::edition::is_cod_online() {
-        looks.extend(codol_looks());
+        for (number, look) in codol_looks() {
+            looks.entry(number).or_insert(look);
+        }
     }
     if looks.is_empty() {
         return "shared camos: none loaded".into();
@@ -451,7 +453,7 @@ pub(crate) fn share_camos(
     } else {
         // WaW has guns but no camos.
         crate::camo_games()
-            .filter(|game| *game != N::Codol)
+            .filter(|game| *game != N::Codol || diag::edition::loads_codol_guns())
             .chain([N::T4])
             .collect()
     };

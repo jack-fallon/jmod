@@ -598,9 +598,6 @@ fn kill_feed(paint: &mut Painter, game: &Match) {
 /// The picture of a CoD Online gun whose own record only names its class
 /// ("smg") for an icon.
 pub(crate) fn gun_picture(weapon: &str) -> Option<&'static str> {
-    if !active() {
-        return None;
-    }
     Some(match weapon.split('+').next()? {
         "aa12" => "hud_aa12",
         "as50" => "hud_as50",

@@ -176,7 +176,7 @@ static BOOL codOnlineUnreadable(NSString *stem) {
 }
 
 // A CoD Online install: its client beside client_shipRetail. Kept in the
-// games list as "codol" (not one of kGames: only CoD Online.app plays it).
+// games list as "codol" (not one of kGames: only CoD Online.app plays its maps).
 static BOOL isCodOnlineFolder(NSString *folder) {
     return [NSFileManager.defaultManager fileExistsAtPath:[folder stringByAppendingPathComponent:@"codoMP_client_shipRetail.exe"]]
         && isDir([folder stringByAppendingPathComponent:@"client_shipRetail"]);
@@ -1277,10 +1277,14 @@ static void selectObject(NSPopUpButton *popup, id object) {
         self.gameSizes = [NSMutableDictionary dictionary];
         NSArray *off = prefs[@"games_off"] ?: @[];
         int shown = 0;
-        for (int i = 0; i < kGameCount; i++) {
-            NSString *key = @(kGames[i].key), *folder = app.games[key];
+        // CoD Online gives jmod its guns, grenades and camos; its maps play in
+        // its own app.
+        for (int i = 0; i <= kGameCount; i++) {
+            BOOL codol = i == kGameCount;
+            NSString *key = codol ? @"codol" : @(kGames[i].key), *folder = app.games[key];
+            NSString *title = codol ? @"CoD Online (guns)" : @(kGames[i].label);
             CGFloat x = (shown % 2) * (kWidth / 2), rowY = self.y + (shown / 2) * 24;
-            NSButton *box = [NSButton checkboxWithTitle:@(kGames[i].label) target:self action:@selector(gamesChanged:)];
+            NSButton *box = [NSButton checkboxWithTitle:title target:self action:@selector(gamesChanged:)];
             [box sizeToFit];
             box.frame = NSMakeRect(x, rowY, box.frame.size.width, 20);
             NSTextField *size = makeLabel(folder ? @"…" : @"not found", 11, YES);
@@ -1655,8 +1659,6 @@ static int launch(App *app, NSDictionary *prefs) {
         for (NSString *key in app.games)
             if (![key isEqual:@"mw2"] && !(app.codol && [key isEqual:@"codol"])) [others addObject:key];
         off = others;
-    } else if (app.games[@"codol"]) {
-        off = [off arrayByAddingObject:@"codol"];
     }
     NSArray *skip = nil;
     env[@"JMOD_GAMES"] = [app gamesRootSkipping:off skip:&skip];

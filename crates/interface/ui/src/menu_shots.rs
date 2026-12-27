@@ -548,13 +548,13 @@ pub(crate) fn run_menu_shots(
             machine.capture_pending = true;
         }
         207 => {
-            scratch.pick_game(&catalog, assets::AssetNamespace::Iw5);
+            scratch.pick_game(&catalog, assets::AssetNamespace::Codol);
             focus.widget = Some(scratch.picker_focus_from(&catalog, ClassEditRow::Lethal, 0));
             machine.wait = MENU_SHOT_SETTLE;
             machine.step = 208;
         }
         208 => {
-            capture_menu(&mut commands, dir, "19-cac-lethal-iw5");
+            capture_menu(&mut commands, dir, "19-cac-lethal-codol");
             machine.wait = MENU_SHOT_WRITE;
             machine.capture_pending = true;
         }

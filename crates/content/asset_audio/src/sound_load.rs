@@ -343,9 +343,9 @@ fn sound_sources(games: &GamesRoot, map: &Path) -> (Vec<SoundSource>, Vec<SoundS
             ));
         }
     }
-    // A CoD Online map's guns keep their own namespace, and their sounds are
+    // CoD Online's guns keep their own namespace, and their sounds are
     // in CoD Online's common zones (MW2's same-named ones are the fallback).
-    if crate::zone_game_for_path(map) == Some(ZoneGame::Codol) {
+    if crate::zone_game_for_path(map) == Some(ZoneGame::Codol) || diag::edition::loads_codol_guns() {
         for zone in CODOL_SOUND_ZONES {
             after_map.push(donor(
                 AssetNamespace::Codol,
