@@ -496,7 +496,12 @@ impl DObj {
 
     /// Composes each virtual spine bone ([`SpineFold`]) into its target, so
     /// the target's local is what the multiplayer chain would have given.
+    /// A clip that drives none of them was made for this very skeleton and
+    /// already says all of it.
     fn apply_folds(&self, locals: &mut [Local], controlled: &mut [bool]) {
+        if !controlled[self.bones.len()..].contains(&true) {
+            return;
+        }
         for (k, fold) in self.folds.iter().enumerate() {
             let virt = locals[self.bones.len() + k];
             let virt_controlled = controlled[self.bones.len() + k];

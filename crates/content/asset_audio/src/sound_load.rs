@@ -216,6 +216,8 @@ pub fn sp_extra_weapons_enabled() -> bool {
     !std::env::var("JMOD_SP_WEAPONS").is_ok_and(|v| v == "0")
 }
 
+/// What CoD Online's Zombies maps sound like, on top of its other zones.
+const CODOL_ZOMBIES_SOUND_ZONES: [&str; 2] = ["common_gametype_zm", "localized_common_gametype_zm"];
 /// CoD Online's zones that hold its guns' sounds, its Chinese announcers and
 /// its fighters' voices.
 const CODOL_SOUND_ZONES: [&str; 4] = [
@@ -346,7 +348,9 @@ fn sound_sources(games: &GamesRoot, map: &Path) -> (Vec<SoundSource>, Vec<SoundS
     // CoD Online's guns keep their own namespace, and their sounds are
     // in CoD Online's common zones (MW2's same-named ones are the fallback).
     if crate::zone_game_for_path(map) == Some(ZoneGame::Codol) || diag::edition::loads_codol_guns() {
-        for zone in CODOL_SOUND_ZONES {
+        // The Zombies maps' own common zones first.
+        let zombies: &[&str] = if asset_transport::codol::is_zombies_map(map) { &CODOL_ZOMBIES_SOUND_ZONES } else { &[] };
+        for zone in zombies.iter().copied().chain(CODOL_SOUND_ZONES) {
             after_map.push(donor(
                 AssetNamespace::Codol,
                 zone,

@@ -1627,13 +1627,16 @@ fn sandbox_picker_of(
         .and_then(|setup| setup.sandbox_pick.as_deref())
         .filter(|pick| maps.iter().any(|map| map == pick))
         .map(str::to_owned);
-    let start = |map: &str| {
+    let start_in = |mode: &str, map: &str| {
         vec![
             ScreenCmd::PlaySound("mouse_click".into()),
-            ScreenCmd::Emit(UiIntent::SelectGameMode("sandbox".into())),
+            ScreenCmd::Emit(UiIntent::SelectGameMode(mode.into())),
             ScreenCmd::Emit(UiIntent::LoadMap(sandbox_menu_zone(map))),
         ]
     };
+    // The Zombies maps play Zombies.
+    let zombies = screen == "codol_zombies";
+    let start = |map: &str| start_in(if zombies { "zombies" } else { "sandbox" }, map);
     let mut widgets = jmod::map_picker(
         screen,
         title,
@@ -1664,6 +1667,17 @@ fn sandbox_picker_of(
     );
     start_button.rect.w = 220.0;
     widgets.push(start_button);
+    if zombies && let Some(map) = pick.as_deref() {
+        let mut explore = retail_button(
+            &format!("{screen}/explore"),
+            388.0,
+            438.0,
+            "EXPLORE IN SANDBOX",
+            start_in("sandbox", map),
+        );
+        explore.rect.w = 220.0;
+        widgets.push(explore);
+    }
     map_picker_screen(screen, widgets)
 }
 

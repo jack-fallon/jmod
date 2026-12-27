@@ -25,6 +25,8 @@ mod killstreaks_mw2;
 mod killstreaks_codol;
 mod creatures;
 mod zombies;
+pub mod zombies_map;
+pub use zombies::{PowerUp, ZombieHint, ZombiePlayer, Zombies, ZombiesCheat, ZombiesPhase, ZombiesView};
 pub use creatures::{
     CREATURE_MODEL_KIND, Creature, CreatureAnim, CreatureKind, CreatureNav, NO_OWNER as CREATURE_NO_OWNER,
 };

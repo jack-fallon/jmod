@@ -1,22 +1,2000 @@
-//! Round-based zombies.
+//! Round-based Zombies: rounds, windows, doors, points, perks, the mystery
+//! box, power-ups, going down and getting up. The host runs it on the map's
+//! own plan (`zombies_map`); everyone else reads its `ZombiesView`.
 
-use crate::creatures::Creature;
+use std::sync::Arc;
+
+use playerstate_iw4::buttons;
+
+use crate::creatures::{Creature, CreatureAnim, CreatureBody, CreatureKind, CreatureNav, NO_OWNER};
 use crate::frame::FrameWorld;
+use crate::match_state::ClientLifecycle;
 use crate::world::{ClientId, Tick};
+use crate::zombies_map::{self as plan, Motion, Piece, ZombieMap, ZombiePerk};
+use crate::{MatchPhase, ScriptModelId};
 
-pub(crate) fn scaled_damage(_world: &FrameWorld, _attacker: ClientId, damage: i32, _now: i32) -> i32 {
+/// Zombies out at once.
+const AT_ONCE: usize = 24;
+const START_POINTS: i32 = 500;
+/// From the end of a round to the start of the next.
+const BREAK_MS: i32 = 9_000;
+const FIRST_BREAK_MS: i32 = 6_000;
+const GAME_OVER_MS: i32 = 9_000;
+const PLAYER_HEALTH: i32 = 100;
+const JUGGERNOG_HEALTH: i32 = 250;
+const ZOMBIE_DAMAGE: i32 = 50;
+const DOG_DAMAGE: i32 = 40;
+/// How long a downed player waits for help, and how long Quick Revive takes
+/// to bring a lone player back.
+const BLEED_OUT_MS: i32 = 45_000;
+const SELF_REVIVE_MS: i32 = 8_000;
+const REVIVE_MS: i32 = 3_000;
+const PACK_COST: i32 = 5_000;
+const BOARD_POINTS: i32 = 10;
+const BOARD_MS: i32 = 900;
+const TEAR_MS: i32 = 1_500;
+const RISE_MS: i32 = 2_600;
+const DROP_MS: i32 = 26_500;
+const EFFECT_MS: i32 = 30_000;
+const DROPS_A_ROUND: u8 = 4;
+const BOX_ROLL_MS: i32 = 4_000;
+const BOX_OFFER_MS: i32 = 12_000;
+/// Box uses before it may move on.
+const BOX_STAYS: u8 = 4;
+/// How near a use trigger's middle one must stand.
+const USE_REACH: f32 = 84.0;
+/// Holding reload this long uses what is in front, as on a controller.
+const RELOAD_HOLD_MS: i32 = 350;
+/// Where a piece goes that is out of the game.
+const AWAY: f32 = -20_000.0;
+
+/// Player, monster and shot clip: what stops a zombie that has no path.
+pub(crate) const WALK_SOLID: u32 = gamemode_iw4::G_CAN_DAMAGE_CONTENTS_MASK | 0x0003_0000;
+
+const PISTOLS: [&str; 5] = ["m1911_zm", "colt45_mp", "m1911_mp", "usp_mp", "beretta_mp"];
+const FRAGS: [&str; 2] = ["frag_grenade_zm", "frag_grenade_mp"];
+
+/// What the box can hand out, those this match has.
+const BOX_GUNS: [&str; 34] = [
+    "ray_gun_zm",
+    "thundergun_zm",
+    "tesla_gun_zm",
+    "freezegun_zm",
+    "ak47_zm",
+    "ak104_zm",
+    "fal_zm",
+    "famas_zm",
+    "aug_acog_zm",
+    "g11_zm",
+    "rpk_zm",
+    "m60_zm",
+    "l86_zm",
+    "stoner63_zm",
+    "spas12_zm",
+    "striker_zm",
+    "model1887_zm",
+    "cheytac_zm",
+    "dragunov_zm",
+    "python_zm",
+    "coltanaconda_zm",
+    "glockdw_zm",
+    "p90_zm",
+    "tavor_zm",
+    "scar_h_eotech_zm",
+    "m4a1tech_zm",
+    "m202_flash_zm",
+    "at4_zm",
+    "m79_zm",
+    "crossbow_explosive_zm",
+    "ump45_zm",
+    "mp5k_zm",
+    "uzi_zm",
+    "m16_gl_zm",
+];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ZombiesPhase {
+    /// Between rounds.
+    #[default]
+    Break,
+    Fight,
+    Over,
+}
+
+/// What pressing use would do for a player now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZombieHint {
+    Door { cost: i32 },
+    Debris { cost: i32 },
+    Gun { weapon: u32, cost: i32 },
+    Ammo { weapon: u32, cost: i32 },
+    Perk { perk: u8, cost: i32 },
+    Box { cost: i32 },
+    TakeGun { weapon: u32 },
+    Pack { cost: i32 },
+    Power,
+    NeedsPower,
+    Repair,
+    Revive { player: ClientId },
+}
+
+impl ZombieHint {
+    /// Tag, price and the thing it is about.
+    pub fn to_wire(self) -> (u8, i32, u32) {
+        match self {
+            Self::Door { cost } => (1, cost, 0),
+            Self::Debris { cost } => (2, cost, 0),
+            Self::Gun { weapon, cost } => (3, cost, weapon),
+            Self::Ammo { weapon, cost } => (4, cost, weapon),
+            Self::Perk { perk, cost } => (5, cost, u32::from(perk)),
+            Self::Box { cost } => (6, cost, 0),
+            Self::TakeGun { weapon } => (7, 0, weapon),
+            Self::Pack { cost } => (8, cost, 0),
+            Self::Power => (9, 0, 0),
+            Self::NeedsPower => (10, 0, 0),
+            Self::Repair => (11, 0, 0),
+            Self::Revive { player } => (12, 0, player.0),
+        }
+    }
+
+    pub fn from_wire((tag, cost, about): (u8, i32, u32)) -> Option<Self> {
+        Some(match tag {
+            1 => Self::Door { cost },
+            2 => Self::Debris { cost },
+            3 => Self::Gun { weapon: about, cost },
+            4 => Self::Ammo { weapon: about, cost },
+            5 => Self::Perk { perk: about as u8, cost },
+            6 => Self::Box { cost },
+            7 => Self::TakeGun { weapon: about },
+            8 => Self::Pack { cost },
+            9 => Self::Power,
+            10 => Self::NeedsPower,
+            11 => Self::Repair,
+            12 => Self::Revive { player: ClientId(about) },
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ZombiePlayer {
+    pub id: ClientId,
+    pub points: i32,
+    /// `ZombiePerk::bit`s.
+    pub perks: u8,
+    pub down: bool,
+    /// Percent of a revival under way.
+    pub reviving: u8,
+    pub hint: Option<ZombieHint>,
+}
+
+/// The state of the game everyone sees.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ZombiesView {
+    pub phase: ZombiesPhase,
+    pub round: u16,
+    /// Zombies still to come or alive.
+    pub left: u16,
+    pub players: Vec<ZombiePlayer>,
+    /// Which doors are open.
+    pub open: Vec<bool>,
+    /// Per window, a bit for each board up.
+    pub boards: Vec<u8>,
+    pub power: bool,
+    pub insta_kill_until_ms: i32,
+    pub double_points_until_ms: i32,
+}
+
+/// Something of the map on its way from one pose to another.
+#[derive(Clone, Debug)]
+struct Move {
+    piece: Piece,
+    start_ms: i32,
+    lasts_ms: i32,
+    kind: MoveKind,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum MoveKind {
+    Open,
+    /// A chest lid back down.
+    Shut,
+    /// A board torn off, thrown this way.
+    Tear([f32; 2]),
+    /// A board flying back in from there.
+    Mend([f32; 2]),
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+enum BoxState {
+    #[default]
+    Shut,
+    Rolling {
+        user: ClientId,
+        until_ms: i32,
+        next_ms: i32,
+    },
+    Offer {
+        user: ClientId,
+        until_ms: i32,
+        weapon: u32,
+    },
+}
+
+#[derive(Clone, Debug, Default)]
+struct PlayerHost {
+    id: ClientId,
+    use_since_ms: Option<i32>,
+    use_spent: bool,
+    reload_since_ms: Option<i32>,
+    next_board_ms: i32,
+    board_points: i32,
+    earned: i32,
+    down_until_ms: Option<i32>,
+    /// Just back on their feet.
+    safe_until_ms: i32,
+    self_revive: bool,
+    revive_since_ms: Option<i32>,
+    /// Guns with no upgraded twin that went through the machine.
+    packed: Vec<u32>,
+    /// Handed their points and pistol.
+    dealt: bool,
+}
+
+/// A path between two nodes that a closed door is in the way of.
+#[derive(Clone, Copy, Debug)]
+struct Edge {
+    from: u16,
+    to: u16,
+    cost: f32,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Host {
+    now_ms: i32,
+    nav_ready: bool,
+    edges: Vec<Edge>,
+    blocked: Vec<Edge>,
+    nodes: Vec<[f32; 3]>,
+    /// From, to, window.
+    climbs: Vec<(u16, u16, u16)>,
+    /// The node each spawner stands at.
+    doorstep: Vec<Option<u16>>,
+    recheck_doors_ms: Option<i32>,
+    to_spawn: u32,
+    next_spawn_ms: i32,
+    phase_until_ms: i32,
+    dog_round: bool,
+    drops_left: u8,
+    drop_at_points: i32,
+    drop_due: bool,
+    last_drop: u8,
+    moves: Vec<Move>,
+    players: Vec<PlayerHost>,
+    switches: Vec<bool>,
+    chest: usize,
+    chest_uses: u8,
+    box_state: BoxState,
+    box_item: Option<i32>,
+    placed: bool,
+    next_groan_ms: i32,
+    bleeding: Option<ClientId>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Zombies {
+    pub map: Arc<ZombieMap>,
+    pub view: ZombiesView,
+    host: Host,
+}
+
+impl Zombies {
+    pub fn new(map: ZombieMap) -> Self {
+        let mut out = Self { map: Arc::new(map), view: ZombiesView::default(), host: Host::default() };
+        out.restart();
+        out
+    }
+
+    /// Everything as when the match begins.
+    pub(crate) fn restart(&mut self) {
+        let map = &self.map;
+        self.view = ZombiesView {
+            open: vec![false; map.doors.len()],
+            boards: map.windows.iter().map(|w| ((1u16 << w.boards.len().min(8)) - 1) as u8).collect(),
+            ..ZombiesView::default()
+        };
+        self.host = Host {
+            switches: vec![false; map.switches.len()],
+            chest: map.chests.iter().position(|c| c.start).unwrap_or(0),
+            drop_at_points: 2_000,
+            ..Host::default()
+        };
+    }
+
+    fn player(&self, id: ClientId) -> Option<&ZombiePlayer> {
+        self.view.players.iter().find(|p| p.id == id)
+    }
+
+    fn player_mut(&mut self, id: ClientId) -> Option<&mut ZombiePlayer> {
+        self.view.players.iter_mut().find(|p| p.id == id)
+    }
+
+    fn host_mut(&mut self, id: ClientId) -> Option<&mut PlayerHost> {
+        self.host.players.iter_mut().find(|p| p.id == id)
+    }
+
+    fn has(&self, id: ClientId, perk: ZombiePerk) -> bool {
+        self.player(id).is_some_and(|p| p.perks & perk.bit() != 0)
+    }
+
+    fn doubled(&self, now: i32) -> i32 {
+        if now < self.view.double_points_until_ms { 2 } else { 1 }
+    }
+
+    /// Whether the machine at `origin` runs: its nearest switch is thrown (a
+    /// map without switches has power from the start).
+    fn powered(&self, origin: [f32; 3]) -> bool {
+        self.map
+            .switches
+            .iter()
+            .zip(&self.host.switches)
+            .min_by(|a, b| dist2(a.0.origin, origin).total_cmp(&dist2(b.0.origin, origin)))
+            .is_none_or(|(_, on)| *on)
+    }
+}
+
+fn dist2(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (0..3).map(|i| (a[i] - b[i]).powi(2)).sum()
+}
+
+fn flat(a: [f32; 3], b: [f32; 3]) -> f32 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
+}
+
+pub(crate) fn on(world: &FrameWorld) -> bool {
+    world.zombies.is_some()
+}
+
+// ---------------------------------------------------------------------------
+// What the rest of the game asks
+// ---------------------------------------------------------------------------
+
+pub(crate) fn first_of(world: &FrameWorld, names: &[&str]) -> Option<u32> {
+    let own = |name: &str| world.zombie_guns.iter().find(|(gun, _)| gun == name).map(|(_, id)| *id);
+    names
+        .iter()
+        .filter_map(|name| own(name).or_else(|| world.weapon_index_by_script_name(name)))
+        .find(|&w| world.weapon_runnable(w))
+}
+
+pub(crate) fn spawn_pistol(world: &FrameWorld) -> Option<u32> {
+    first_of(world, &PISTOLS)
+}
+
+pub(crate) fn spawn_frag(world: &FrameWorld) -> u32 {
+    first_of(world, &FRAGS).unwrap_or(0)
+}
+
+/// Where `id` starts.
+pub(crate) fn spawn_pick(world: &FrameWorld, id: ClientId) -> Option<crate::SpawnPick> {
+    let starts = &world.zombies.as_ref()?.map.starts;
+    let taken = world.alive_origins();
+    let slot = world.client_ids_sorted().iter().position(|&c| c == id).unwrap_or(0);
+    let (origin, yaw) = (0..starts.len())
+        .map(|i| starts[(slot + i) % starts.len()])
+        .find(|(at, _)| taken.iter().all(|t| flat(*t, *at) > 40.0))
+        .unwrap_or(starts[slot % starts.len()]);
+    Some(crate::SpawnPick::At { origin: [origin[0], origin[1], origin[2] + 4.0], yaw })
+}
+
+/// Players cannot hurt each other, nor can anything hurt a downed one.
+pub(crate) fn lets_hurt(world: &FrameWorld, target: ClientId, source: crate::DamageSource) -> bool {
+    let Some(z) = &world.zombies else {
+        return true;
+    };
+    if z.host.bleeding == Some(target) {
+        return true;
+    }
+    z.view.phase != ZombiesPhase::Over
+        && matches!(source, crate::DamageSource::Fall)
+        && !z.player(target).is_some_and(|p| p.down)
+}
+
+/// Whether a killing blow only puts `id` down, and for how long.
+pub(crate) fn goes_down(world: &mut FrameWorld, id: ClientId, now: i32) -> Option<i32> {
+    let others = world
+        .client_ids_sorted()
+        .into_iter()
+        .filter(|&c| c != id && world.client_meta(c).is_some_and(|m| m.lifecycle == ClientLifecycle::Alive))
+        .collect::<Vec<_>>();
+    let z = world.zombies.as_mut()?;
+    if z.host.bleeding == Some(id) {
+        return None;
+    }
+    let helped = others.iter().any(|&c| !z.player(c).is_some_and(|p| p.down));
+    let alone = !helped && z.has(id, ZombiePerk::QuickRevive);
+    if !helped && !alone {
+        return None;
+    }
+    let lasts = if alone { SELF_REVIVE_MS } else { BLEED_OUT_MS };
+    if let Some(player) = z.player_mut(id) {
+        player.down = true;
+        player.perks = 0;
+    }
+    if let Some(host) = z.host_mut(id) {
+        host.down_until_ms = Some(now + lasts);
+        host.self_revive = alone;
+        host.revive_since_ms = None;
+    }
+    // The count that ends Final Stand is this mode's to stop.
+    Some(lasts + 60_000)
+}
+
+/// A player zombies go after.
+pub(crate) fn is_prey(world: &FrameWorld, id: ClientId) -> bool {
+    world.zombies.as_ref().is_none_or(|z| {
+        !z.player(id).is_some_and(|p| p.down)
+            && !z.host.players.iter().any(|p| p.id == id && z.host.now_ms < p.safe_until_ms)
+    })
+}
+
+pub(crate) fn scaled_damage(world: &FrameWorld, attacker: ClientId, damage: i32, now: i32) -> i32 {
+    let Some(z) = &world.zombies else {
+        return damage;
+    };
+    if now < z.view.insta_kill_until_ms {
+        return i32::MAX / 2;
+    }
+    let mut damage = damage;
+    if z.has(attacker, ZombiePerk::DoubleTap) {
+        damage *= 2;
+    }
+    let held = world.player(attacker).map_or(0, |ps| ps.weapon);
+    if z.host.players.iter().any(|p| p.id == attacker && p.packed.contains(&held)) {
+        damage = damage * 5 / 2;
+    }
     damage
 }
 
-pub(crate) fn on_hurt(
-    _world: &mut FrameWorld,
-    _tick: Tick,
-    _attacker: ClientId,
-    _victim: &Creature,
-    _died: bool,
-    _head: bool,
-    _melee: bool,
-) {
+fn award(world: &mut FrameWorld, id: ClientId, points: i32) {
+    let Some(z) = world.zombies.as_mut() else {
+        return;
+    };
+    if let Some(player) = z.player_mut(id) {
+        player.points = player.points.saturating_add(points);
+    }
+    if let Some(host) = z.host_mut(id) {
+        host.earned = host.earned.saturating_add(points);
+    }
+    let total: i32 = z.host.players.iter().map(|p| p.earned).sum();
+    if total >= z.host.drop_at_points {
+        let players = z.host.players.len().max(1) as i32;
+        z.host.drop_at_points = total + 2_000 * players * (100 + 14 * i32::from(z.view.round)) / 100;
+        z.host.drop_due = true;
+    }
+    let meta = world.client_meta_mut(id);
+    meta.score = meta.score.saturating_add(points);
 }
 
-pub(crate) fn attack_sound(_world: &mut FrameWorld, _tick: Tick, _body: &Creature) {}
+pub(crate) fn on_hurt(
+    world: &mut FrameWorld,
+    tick: Tick,
+    attacker: ClientId,
+    victim: &Creature,
+    died: bool,
+    head: bool,
+    melee: bool,
+) {
+    if world.zombies.is_none() || world.client_meta(attacker).is_none() {
+        return;
+    }
+    let now = crate::level_time_ms(tick);
+    let points = match (died, melee, head) {
+        (false, ..) => 10,
+        (true, true, _) => 130,
+        (true, _, true) => 100,
+        _ => 60,
+    };
+    let times = world.zombies.as_ref().map_or(1, |z| z.doubled(now));
+    award(world, attacker, points * times);
+    if !died {
+        return;
+    }
+    world.client_meta_mut(attacker).kills += 1;
+    if victim.kind == CreatureKind::Zombie {
+        crate::creatures::sound(world, tick, victim, if head { "zmb_death_gibs" } else { "zmb_death_vox" });
+    }
+    let lucky = world.combat_rng_mut().next_index(100) < 2;
+    let Some(z) = world.zombies.as_mut() else {
+        return;
+    };
+    let last_dog = z.host.dog_round && z.view.left <= 1;
+    if last_dog || ((z.host.drop_due || lucky) && z.host.drops_left > 0) {
+        z.host.drop_due = false;
+        z.host.drops_left = z.host.drops_left.saturating_sub(1);
+        let kind = if last_dog {
+            PowerUp::MaxAmmo
+        } else {
+            z.host.last_drop = z.host.last_drop.wrapping_add(1);
+            let torn = z.view.boards.iter().filter(|b| **b == 0).count() >= 3;
+            let roll = world.combat_rng_mut().next_index(if torn { 5 } else { 4 });
+            PowerUp::ALL[roll]
+        };
+        drop_power_up(world, tick, kind, victim.origin);
+    }
+}
+
+pub(crate) fn attack_sound(world: &mut FrameWorld, tick: Tick, body: &Creature) {
+    crate::creatures::sound(world, tick, body, "zmb_zombie_nt_vocals_attack");
+}
+
+/// A zombie at the outside of window `index`: whether it may climb. While
+/// there are boards up it tears at them instead.
+pub(crate) fn at_window(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, index: u16, now: i32) -> bool {
+    let index = usize::from(index);
+    let Some(z) = world.zombies.as_mut() else {
+        return true;
+    };
+    let Some(up) = z.view.boards.get(index).copied().filter(|b| *b != 0) else {
+        return true;
+    };
+    let window = &z.map.windows[index];
+    let away = [window.outside[0] - window.inside[0], window.outside[1] - window.inside[1]];
+    let yaw = (-away[1]).atan2(-away[0]).to_degrees();
+    let board = up.trailing_zeros() as usize;
+    z.view.boards[index] &= !(1 << board);
+    let length = (away[0].powi(2) + away[1].powi(2)).sqrt().max(1.0);
+    if let Some(piece) = window.boards.get(board).cloned() {
+        z.host.moves.push(Move {
+            piece,
+            start_ms: now + TEAR_MS / 2,
+            lasts_ms: BOARD_MS,
+            kind: MoveKind::Tear([away[0] / length, away[1] / length]),
+        });
+    }
+    body.view.angles[1] = yaw;
+    body.play(CreatureAnim::Tear);
+    body.view.anim_seq = body.view.anim_seq.wrapping_add(1);
+    body.busy_until_ms = now + TEAR_MS;
+    let view = body.view;
+    crate::creatures::sound(world, tick, &view, "zmb_break_board");
+    false
+}
+
+// ---------------------------------------------------------------------------
+// Paths
+// ---------------------------------------------------------------------------
+
+fn upright(world: &FrameWorld, a: [f32; 3], b: [f32; 3], mask: u32, brushes: bool) -> bool {
+    const HALF: f32 = 9.0;
+    let (mins, maxs) = ([-HALF, -HALF, 0.0], [HALF, HALF, 34.0]);
+    let lift = |p: [f32; 3]| [p[0], p[1], p[2] + 24.0];
+    let hit = if brushes {
+        world.trace_world(lift(a), lift(b), mins, maxs, mask)
+    } else {
+        world.trace_static_world(lift(a), lift(b), mins, maxs, mask)
+    };
+    hit.fraction >= 1.0 && hit.startsolid == 0
+}
+
+/// There is floor all along, near the straight line.
+fn floored(world: &FrameWorld, a: [f32; 3], b: [f32; 3]) -> bool {
+    let steps = (flat(a, b) / 40.0).ceil().max(1.0) as i32;
+    (1..steps).all(|i| {
+        let t = i as f32 / steps as f32;
+        let p: [f32; 3] = std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t);
+        let hit = world.trace_world(
+            [p[0], p[1], p[2] + 40.0],
+            [p[0], p[1], p[2] - 40.0],
+            [0.0; 3],
+            [0.0; 3],
+            WALK_SOLID,
+        );
+        hit.fraction < 1.0 || hit.startsolid != 0
+    })
+}
+
+/// The map's path nodes joined up: by clear straight lines, and by the
+/// climbs through windows. Lines with only a door in the way are kept apart
+/// for when it opens.
+fn build_paths(world: &mut FrameWorld, z: &mut Zombies) {
+    const REACH: f32 = 280.0;
+    const SHOT_SOLID: u32 = gamemode_iw4::G_CAN_DAMAGE_CONTENTS_MASK | 0x0002_0000;
+    let started = std::time::Instant::now();
+    let map = Arc::clone(&z.map);
+    let mut nodes: Vec<[f32; 3]> = map
+        .nodes
+        .iter()
+        .map(|n| {
+            let hit = world.trace_static_world(
+                [n[0], n[1], n[2] + 20.0],
+                [n[0], n[1], n[2] - 80.0],
+                [0.0; 3],
+                [0.0; 3],
+                WALK_SOLID,
+            );
+            let z = if hit.fraction < 1.0 && hit.startsolid == 0 { n[2] + 20.0 - 100.0 * hit.fraction } else { n[2] };
+            [n[0], n[1], z]
+        })
+        .collect();
+    let climbs_at = nodes.len();
+    nodes.extend(map.climbs.iter().flat_map(|(from, to)| [*from, *to]));
+    let mut edges = Vec::new();
+    let mut blocked = Vec::new();
+    for a in 0..nodes.len() {
+        for b in a + 1..nodes.len() {
+            let (pa, pb) = (nodes[a], nodes[b]);
+            let d2 = dist2(pa, pb);
+            if d2 > REACH * REACH {
+                continue;
+            }
+            let cost = d2.sqrt().max(1.0);
+            // Steeper than stairs.
+            if (pa[2] - pb[2]).abs() > flat(pa, pb).mul_add(1.1, 24.0) {
+                continue;
+            }
+            if !upright(world, pa, pb, SHOT_SOLID, false) || !floored(world, pa, pb) {
+                continue;
+            }
+            let shut = upright(world, pa, pb, WALK_SOLID, false) && !upright(world, pa, pb, WALK_SOLID, true);
+            // Player clip with nothing else there is a window's or the edge
+            // of the map: zombies only climb through those.
+            let clipped = !upright(world, pa, pb, WALK_SOLID, false);
+            if clipped {
+                continue;
+            }
+            let row = if shut { &mut blocked } else { &mut edges };
+            row.push(Edge { from: a as u16, to: b as u16, cost });
+            row.push(Edge { from: b as u16, to: a as u16, cost });
+        }
+    }
+    let mut climbs = Vec::new();
+    for (i, (from, to)) in map.climbs.iter().enumerate() {
+        let (a, b) = ((climbs_at + i * 2) as u16, (climbs_at + i * 2 + 1) as u16);
+        edges.push(Edge { from: a, to: b, cost: dist2(*from, *to).sqrt() + 200.0 });
+        let window = map
+            .windows
+            .iter()
+            .position(|w| flat(w.outside, *from) < 80.0 && (w.outside[2] - from[2]).abs() < 60.0)
+            .map_or(u16::MAX, |w| w as u16);
+        climbs.push((a, b, window));
+    }
+    z.host.nodes = nodes;
+    z.host.edges = edges;
+    z.host.blocked = blocked;
+    z.host.climbs = climbs;
+    z.host.nav_ready = true;
+    publish_paths(world, z);
+    let nav = Arc::clone(&world.creatures.nav);
+    z.host.doorstep = map
+        .spawners
+        .iter()
+        .map(|s| nav.nearest(s.origin).filter(|&n| dist2(nav.nodes[usize::from(n)], s.origin) < 260.0 * 260.0))
+        .collect();
+    let start = map.starts.first().and_then(|(at, _)| nav.nearest(*at));
+    let reach = start.map(|s| nav.distances(s));
+    let open = |at: &Option<u16>| {
+        at.is_some_and(|n| reach.as_ref().is_some_and(|r| r[usize::from(n)] != u32::MAX))
+    };
+    diag::info!(
+        Sim,
+        "zombies: {} paths ({} behind doors) over {} nodes, {} of {} windows climbable, {} of {} spawners lead to the start, {} on the map ({:.0}ms)",
+        z.host.edges.len(),
+        z.host.blocked.len(),
+        z.host.nodes.len(),
+        z.host.climbs.iter().filter(|c| c.2 != u16::MAX).count(),
+        map.windows.len(),
+        z.host.doorstep.iter().filter(|d| open(d)).count(),
+        map.spawners.len(),
+        z.host.doorstep.iter().flatten().count(),
+        started.elapsed().as_secs_f32() * 1000.0
+    );
+}
+
+fn publish_paths(world: &mut FrameWorld, z: &Zombies) {
+    let edges = z.host.edges.iter().map(|e| (e.from, e.to, e.cost));
+    let digest = 0x5a4d_0000_0000_0000 | z.host.edges.len() as u64;
+    let nav = CreatureNav::new(digest, z.host.nodes.clone(), edges).with_climbs(z.host.climbs.clone());
+    world.creatures.set_nav(Arc::new(nav));
+}
+
+/// After a door has opened: the lines it stood in are free.
+fn recheck_doors(world: &mut FrameWorld, z: &mut Zombies) {
+    let waiting = std::mem::take(&mut z.host.blocked);
+    let (free, shut): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|e| {
+        let (a, b) = (z.host.nodes[usize::from(e.from)], z.host.nodes[usize::from(e.to)]);
+        upright(world, a, b, WALK_SOLID, true)
+    });
+    diag::info!(Sim, "zombies: a door opened {} paths, {} still shut", free.len(), shut.len());
+    z.host.blocked = shut;
+    z.host.edges.extend(free);
+    publish_paths(world, z);
+}
+
+// ---------------------------------------------------------------------------
+// Pieces of the map
+// ---------------------------------------------------------------------------
+
+fn place(world: &mut FrameWorld, piece: &Piece, origin: [f32; 3], angles: [f32; 3]) {
+    let Some(number) = piece
+        .ordinal
+        .and_then(|o| world.gentity_number(ScriptModelId::from_authored_source_ordinal(o)))
+    else {
+        return;
+    };
+    if let Some(mover) = world.script_mover_mut_by_number(number) {
+        mover.state.tr_base = origin;
+        mover.state.apos_tr_base = angles;
+    }
+}
+
+/// Moves or takes away the collision of a brush.
+fn solid(world: &mut FrameWorld, piece: &Piece, up: bool) {
+    if piece.cmodel == 0 {
+        return;
+    }
+    let origin = if up { piece.origin } else { sunk(piece) };
+    for cap in world.entity_collision_capabilities_mut() {
+        for brush in &mut cap.linked_brushes {
+            if brush.cmodel_handle == piece.cmodel {
+                brush.origin = origin;
+            }
+        }
+    }
+}
+
+fn sunk(piece: &Piece) -> [f32; 3] {
+    [piece.origin[0], piece.origin[1], piece.origin[2] + AWAY]
+}
+
+fn advance_pieces(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
+    let mut moves = std::mem::take(&mut z.host.moves);
+    moves.retain(|m| {
+        if now < m.start_ms {
+            return true;
+        }
+        let t = ((now - m.start_ms) as f32 / m.lasts_ms.max(1) as f32).clamp(0.0, 1.0);
+        let (o, a) = (m.piece.origin, m.piece.angles);
+        let done = t >= 1.0;
+        let (origin, angles) = match m.kind {
+            MoveKind::Open => match m.piece.motion {
+                Motion::Vanish => (sunk(&m.piece), a),
+                Motion::Slide(by) => (std::array::from_fn(|i| o[i] + by[i] * t), a),
+                Motion::Turn(by) => (o, std::array::from_fn(|i| a[i] + by[i] * t)),
+                Motion::Lift if done => (sunk(&m.piece), a),
+                Motion::Lift => {
+                    let shake = (now as f32 * 0.05).sin() * 3.0;
+                    ([o[0] + shake, o[1], o[2] + 220.0 * t * t], a)
+                }
+            },
+            MoveKind::Shut => match m.piece.motion {
+                Motion::Turn(by) => (o, std::array::from_fn(|i| a[i] + by[i] * (1.0 - t))),
+                _ => (o, a),
+            },
+            MoveKind::Tear(_) if done => (sunk(&m.piece), a),
+            MoveKind::Tear(out) => {
+                let far = 70.0 * t;
+                let fall = 30.0 * t - 110.0 * t * t;
+                ([o[0] + out[0] * far, o[1] + out[1] * far, o[2] + fall], [a[0] + 160.0 * t, a[1], a[2] + 70.0 * t])
+            }
+            MoveKind::Mend(from) => {
+                let far = 60.0 * (1.0 - t);
+                let drop = 40.0 * (1.0 - t) * (1.0 - t);
+                (
+                    [o[0] + from[0] * far, o[1] + from[1] * far, o[2] - drop],
+                    [a[0] + 90.0 * (1.0 - t), a[1], a[2]],
+                )
+            }
+        };
+        place(world, &m.piece, origin, angles);
+        !done
+    });
+    // Those begun meanwhile.
+    moves.append(&mut z.host.moves);
+    z.host.moves = moves;
+}
+
+fn open_door(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, index: usize, now: i32) {
+    if std::mem::replace(&mut z.view.open[index], true) {
+        return;
+    }
+    let map = Arc::clone(&z.map);
+    let door = &map.doors[index];
+    for piece in &door.pieces {
+        solid(world, piece, false);
+        z.host.moves.push(Move {
+            piece: piece.clone(),
+            start_ms: now,
+            lasts_ms: if matches!(piece.motion, Motion::Lift) { 1_800 } else { 900 },
+            kind: MoveKind::Open,
+        });
+    }
+    let at = door.triggers[0];
+    crate::equipment::push_alias(world, tick, if door.debris { "zmb_debris_clear" } else { "zmb_door_slide_open" }, 2046, at);
+    z.host.recheck_doors_ms = Some(now + 100);
+}
+
+/// At the start (and after a restart): every piece where the map has it.
+fn place_all(world: &mut FrameWorld, z: &Zombies) {
+    let map = Arc::clone(&z.map);
+    for piece in map
+        .windows
+        .iter()
+        .flat_map(|w| &w.boards)
+        .chain(map.doors.iter().flat_map(|d| &d.pieces))
+        .chain(map.switches.iter().filter_map(|s| s.lever.as_ref()))
+    {
+        place(world, piece, piece.origin, piece.angles);
+        solid(world, piece, true);
+    }
+    show_chests(world, z);
+}
+
+fn show_chests(world: &mut FrameWorld, z: &Zombies) {
+    let map = Arc::clone(&z.map);
+    for (i, chest) in map.chests.iter().enumerate() {
+        for piece in chest.lid.iter().chain(&chest.body) {
+            let origin = if i == z.host.chest { piece.origin } else { sunk(piece) };
+            place(world, piece, origin, piece.angles);
+        }
+    }
+}
+
+/// A client's copy of what is open, for its own walking.
+pub(crate) fn adopt_solids(state: &mut crate::world::SimState) {
+    let Some(z) = &state.zombies else {
+        return;
+    };
+    let gone: Vec<u32> = z
+        .map
+        .doors
+        .iter()
+        .zip(&z.view.open)
+        .filter(|(_, open)| **open)
+        .flat_map(|(door, _)| door.pieces.iter().map(|p| p.cmodel))
+        .filter(|&c| c != 0)
+        .collect();
+    let starts: Vec<(u32, [f32; 3])> = z
+        .map
+        .doors
+        .iter()
+        .flat_map(|d| &d.pieces)
+        .filter(|p| p.cmodel != 0)
+        .map(|p| (p.cmodel, if gone.contains(&p.cmodel) { sunk(p) } else { p.origin }))
+        .collect();
+    for cap in state.entity_collision_capabilities_mut() {
+        for brush in &mut cap.linked_brushes {
+            if let Some((_, at)) = starts.iter().find(|(c, _)| *c == brush.cmodel_handle) {
+                brush.origin = *at;
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Power-ups
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PowerUp {
+    MaxAmmo,
+    InstaKill,
+    DoublePoints,
+    Nuke,
+    Carpenter,
+}
+
+impl PowerUp {
+    pub const ALL: [Self; 5] =
+        [Self::MaxAmmo, Self::InstaKill, Self::DoublePoints, Self::Nuke, Self::Carpenter];
+
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::MaxAmmo => "Max Ammo",
+            Self::InstaKill => "Insta-Kill",
+            Self::DoublePoints => "Double Points",
+            Self::Nuke => "Nuke",
+            Self::Carpenter => "Carpenter",
+        }
+    }
+}
+
+fn drop_power_up(world: &mut FrameWorld, tick: Tick, kind: PowerUp, at: [f32; 3]) {
+    let now = crate::level_time_ms(tick);
+    let body = CreatureBody {
+        view: Creature {
+            kind: CreatureKind::PowerUp,
+            owner: NO_OWNER,
+            origin: [at[0], at[1], at[2] + 40.0],
+            look: kind as u8,
+            ..Creature::default()
+        },
+        health: 1,
+        started_ms: now,
+        expires_at_ms: now + DROP_MS,
+        ..CreatureBody::default()
+    };
+    if crate::creatures::spawn(world, body).is_some() {
+        crate::equipment::push_alias(world, tick, "zmb_spawn_powerup", 2046, at);
+        diag::info!(Sim, "zombies: {} dropped at {at:?}", kind.title());
+    }
+}
+
+/// One tick of a power-up lying there; whether it is done with.
+pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &CreatureBody, now: i32) -> bool {
+    if now >= body.expires_at_ms {
+        return true;
+    }
+    let taker = world.client_ids_sorted().into_iter().find(|&id| {
+        world.client_meta(id).is_some_and(|m| m.lifecycle == ClientLifecycle::Alive)
+            && is_prey(world, id)
+            && world.player(id).is_some_and(|ps| {
+                flat(ps.origin, body.view.origin) < 48.0 && (ps.origin[2] + 40.0 - body.view.origin[2]).abs() < 72.0
+            })
+    });
+    if taker.is_none() {
+        return false;
+    }
+    let kind = PowerUp::ALL[usize::from(body.view.look) % PowerUp::ALL.len()];
+    diag::info!(Sim, "zombies: {} picked up", kind.title());
+    crate::equipment::push_alias(world, tick, "zmb_powerup_grabbed", 2046, body.view.origin);
+    let everyone = world.client_ids_sorted();
+    match kind {
+        PowerUp::MaxAmmo => {
+            crate::equipment::push_alias(world, tick, "zmb_full_ammo", 2046, body.view.origin);
+            for id in everyone {
+                fill_ammo(world, id, None);
+            }
+        }
+        PowerUp::InstaKill => {
+            crate::equipment::push_alias(world, tick, "zmb_insta_kill", 2046, body.view.origin);
+            if let Some(z) = world.zombies.as_mut() {
+                z.view.insta_kill_until_ms = now + EFFECT_MS;
+            }
+        }
+        PowerUp::DoublePoints => {
+            if let Some(z) = world.zombies.as_mut() {
+                z.view.double_points_until_ms = now + EFFECT_MS;
+            }
+        }
+        PowerUp::Nuke => {
+            crate::creatures::kill_zombies(world, tick, now);
+            let times = world.zombies.as_ref().map_or(1, |z| z.doubled(now));
+            for id in everyone {
+                award(world, id, 400 * times);
+            }
+        }
+        PowerUp::Carpenter => {
+            crate::equipment::push_alias(world, tick, "zmb_carpenter", 2046, body.view.origin);
+            if let Some(mut z) = world.zombies.take() {
+                let map = Arc::clone(&z.map);
+                for (w, window) in map.windows.iter().enumerate() {
+                    for board in 0..window.boards.len().min(8) {
+                        mend(&mut z, w, board, now + 120 * board as i32);
+                    }
+                }
+                world.zombies = Some(z);
+            }
+            let times = world.zombies.as_ref().map_or(1, |z| z.doubled(now));
+            for id in everyone {
+                award(world, id, 200 * times);
+            }
+        }
+    }
+    true
+}
+
+/// Fills one gun, or everything carried.
+fn fill_ammo(world: &mut FrameWorld, id: ClientId, only: Option<u32>) {
+    let carried: Vec<u32> = world.player(id).map_or_else(Vec::new, |ps| {
+        ps.weapons.iter().filter_map(|&w| (w > 0).then_some(w as u32)).collect()
+    });
+    for weapon in carried {
+        if only.is_some_and(|w| w != weapon) {
+            continue;
+        }
+        let Some(facts) = world.combat_facts_for(weapon) else {
+            continue;
+        };
+        let (stock, clip) = (facts.max_ammo.max(facts.start_ammo), facts.clip_size.max(0));
+        if let Some(ps) = world.player_mut(id) {
+            crate::step::seed_ps_ammo_tables(ps, weapon, &facts, clip, clip, false, stock);
+        }
+        let meta = world.client_meta_mut(id);
+        meta.set_ammo(weapon, clip, stock);
+        meta.mirror_held_ammo(weapon);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Buying and using
+// ---------------------------------------------------------------------------
+
+/// What a use press goes to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Use {
+    Door(usize),
+    Gun(u32, i32, bool),
+    Perk(ZombiePerk),
+    Box,
+    TakeGun(u32),
+    Pack,
+    Switch(usize),
+    NeedsPower,
+    Window(usize),
+    Revive(ClientId),
+}
+
+fn wall_gun(world: &FrameWorld, name: &str) -> Option<u32> {
+    let base = name.trim_end_matches("_zm");
+    first_of(world, &[name, &format!("{base}_mp")])
+}
+
+fn near(ps: &playerstate_iw4::PlayerState, at: [f32; 3], reach: f32, above: f32) -> Option<f32> {
+    let chest = [ps.origin[0], ps.origin[1], ps.origin[2] + 40.0];
+    let d = flat(chest, at);
+    if d > reach || !(-72.0..above).contains(&(at[2] - chest[2])) {
+        return None;
+    }
+    // In front of them, unless they stand right on it.
+    let yaw = ps.viewangles[1].to_radians();
+    let facing = ((at[0] - chest[0]) * yaw.cos() + (at[1] - chest[1]) * yaw.sin()) / d.max(1.0);
+    (d < 24.0 || facing > 0.25).then_some(d)
+}
+
+fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
+    let ps = world.player(id)?;
+    let mut best: Option<(f32, Use)> = None;
+    let mut offer = |at: [f32; 3], reach: f32, what: Use| {
+        // What blocks a stair is reached from its foot.
+        let above = if matches!(what, Use::Door(_)) { 110.0 } else { 72.0 };
+        if let Some(d) = near(ps, at, reach, above)
+            && best.is_none_or(|(b, _)| d < b)
+        {
+            best = Some((d, what));
+        }
+    };
+    for other in &z.view.players {
+        if other.down
+            && other.id != id
+            && let Some(them) = world.player(other.id)
+        {
+            offer([them.origin[0], them.origin[1], them.origin[2] + 24.0], USE_REACH, Use::Revive(other.id));
+        }
+    }
+    for (i, door) in z.map.doors.iter().enumerate().filter(|(i, _)| !z.view.open[*i]) {
+        for &at in &door.triggers {
+            offer(at, USE_REACH, if door.electric { Use::NeedsPower } else { Use::Door(i) });
+        }
+    }
+    for gun in &z.map.guns {
+        if let Some(weapon) = wall_gun(world, &gun.weapon) {
+            let price = plan::wall_price(&gun.weapon);
+            let owned = ps.weapons.contains(&(weapon as i32));
+            offer(gun.origin, USE_REACH, Use::Gun(weapon, if owned { price / 2 } else { price }, owned));
+        }
+    }
+    let lone = z.view.players.len() == 1;
+    for machine in &z.map.perks {
+        if z.has(id, machine.perk) {
+            continue;
+        }
+        // Quick Revive runs without power for a lone player.
+        let runs = z.powered(machine.origin) || (lone && machine.perk == ZombiePerk::QuickRevive);
+        offer(machine.origin, USE_REACH, if runs { Use::Perk(machine.perk) } else { Use::NeedsPower });
+    }
+    if let Some(at) = z.map.pack {
+        offer(at, USE_REACH, if z.view.power { Use::Pack } else { Use::NeedsPower });
+    }
+    if let Some(chest) = z.map.chests.get(z.host.chest) {
+        match z.host.box_state {
+            BoxState::Shut => offer(chest.origin, USE_REACH, Use::Box),
+            BoxState::Offer { user, weapon, .. } if user == id => {
+                offer(chest.origin, USE_REACH, Use::TakeGun(weapon));
+            }
+            _ => {}
+        }
+    }
+    for (i, switch) in z.map.switches.iter().enumerate().filter(|(i, _)| !z.host.switches[*i]) {
+        offer(switch.origin, USE_REACH, Use::Switch(i));
+    }
+    for (i, window) in z.map.windows.iter().enumerate() {
+        let whole = ((1u16 << window.boards.len().min(8)) - 1) as u8;
+        if z.view.boards[i] != whole {
+            let at = [window.inside[0], window.inside[1], window.inside[2] + 40.0];
+            offer(at, 76.0, Use::Window(i));
+        }
+    }
+    best.map(|(_, what)| what)
+}
+
+fn hint_of(z: &Zombies, what: Use) -> ZombieHint {
+    match what {
+        Use::Door(i) => {
+            let door = &z.map.doors[i];
+            if door.debris {
+                ZombieHint::Debris { cost: door.cost }
+            } else {
+                ZombieHint::Door { cost: door.cost }
+            }
+        }
+        Use::Gun(weapon, cost, true) => ZombieHint::Ammo { weapon, cost },
+        Use::Gun(weapon, cost, false) => ZombieHint::Gun { weapon, cost },
+        Use::Perk(perk) => ZombieHint::Perk { perk: perk as u8, cost: perk_cost(z, perk) },
+        Use::Box => ZombieHint::Box { cost: 950 },
+        Use::TakeGun(weapon) => ZombieHint::TakeGun { weapon },
+        Use::Pack => ZombieHint::Pack { cost: PACK_COST },
+        Use::Switch(_) => ZombieHint::Power,
+        Use::NeedsPower => ZombieHint::NeedsPower,
+        Use::Window(_) => ZombieHint::Repair,
+        Use::Revive(player) => ZombieHint::Revive { player },
+    }
+}
+
+/// Quick Revive is cheap for a lone player.
+fn perk_cost(z: &Zombies, perk: ZombiePerk) -> i32 {
+    if perk == ZombiePerk::QuickRevive && z.view.players.len() == 1 { 500 } else { perk.cost() }
+}
+
+fn pay(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, cost: i32) -> bool {
+    let origin = world.player(id).map_or([0.0; 3], |ps| ps.origin);
+    let Some(player) = z.player_mut(id) else {
+        return false;
+    };
+    let can = player.points >= cost;
+    if can {
+        player.points -= cost;
+    }
+    crate::equipment::push_alias(world, tick, if can { "zmb_cha_ching" } else { "zmb_no_cha_ching" }, 2046, origin);
+    can
+}
+
+/// Puts a gun in `id`'s hands: beside the first, or in place of the one held.
+fn hand_gun(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32) {
+    let guns = world.player(id).map_or(0, |ps| {
+        ps.weapons
+            .iter()
+            .filter(|&&w| {
+                w > 0 && world.combat_facts_for(w as u32).is_some_and(|f| f.inventory_type == 0 && f.clip_size > 0)
+                    && !world.equipment_facts_for(w as u32).is_some_and(|e| e.is_offhand())
+            })
+            .count()
+    });
+    crate::step::give_weapon_beside(world, tick, id, weapon, guns < 2);
+    fill_ammo(world, id, Some(weapon));
+}
+
+fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, what: Use, now: i32) {
+    let map = Arc::clone(&z.map);
+    match what {
+        Use::Door(i) => {
+            if pay(world, tick, z, id, map.doors[i].cost) {
+                diag::info!(Sim, "zombies: client {} opens door {i}", id.0);
+                open_door(world, tick, z, i, now);
+            }
+        }
+        Use::Gun(weapon, cost, owned) => {
+            if pay(world, tick, z, id, cost) {
+                if owned {
+                    fill_ammo(world, id, Some(weapon));
+                } else {
+                    hand_gun(world, tick, id, weapon);
+                }
+            }
+        }
+        Use::Perk(perk) => {
+            let cost = perk_cost(z, perk);
+            if !pay(world, tick, z, id, cost) {
+                return;
+            }
+            diag::info!(Sim, "zombies: client {} drinks {}", id.0, perk.title());
+            if let Some(player) = z.player_mut(id) {
+                player.perks |= perk.bit();
+            }
+            let origin = world.player(id).map_or([0.0; 3], |ps| ps.origin);
+            let sting = match perk {
+                ZombiePerk::Juggernog => "mus_perks_jugganog_sting",
+                ZombiePerk::SpeedCola => "mus_perks_speed_sting",
+                ZombiePerk::QuickRevive => "mus_perks_revive_sting",
+                ZombiePerk::DoubleTap => "mus_perks_doubletap_sting",
+            };
+            crate::equipment::push_alias(world, tick, "evt_perk_bottle_open", 2046, origin);
+            crate::equipment::push_alias(world, tick, sting, 2046, origin);
+            wear_perks(world, z, id, true);
+        }
+        Use::Box => {
+            if pay(world, tick, z, id, 950) {
+                z.host.chest_uses = z.host.chest_uses.saturating_add(1);
+                z.host.box_state = BoxState::Rolling { user: id, until_ms: now + BOX_ROLL_MS, next_ms: now };
+                let chest = &map.chests[z.host.chest];
+                crate::equipment::push_alias(world, tick, "zmb_box_open", 2046, chest.origin);
+                crate::equipment::push_alias(world, tick, "zmb_music_box", 2046, chest.origin);
+                move_lid(z, now, true);
+            }
+        }
+        Use::TakeGun(weapon) => {
+            hand_gun(world, tick, id, weapon);
+            shut_box(world, tick, z, now);
+        }
+        Use::Pack => pack_gun(world, tick, z, id),
+        Use::Switch(i) => {
+            z.host.switches[i] = true;
+            z.view.power = z.host.switches.iter().all(|on| *on);
+            let switch = &map.switches[i];
+            crate::equipment::push_alias(world, tick, "zmb_switch_flip", 2046, switch.origin);
+            crate::equipment::push_alias(world, tick, "zmb_turn_on", 2046, switch.origin);
+            if let Some(piece) = switch.lever.clone() {
+                z.host.moves.push(Move { piece, start_ms: now, lasts_ms: 300, kind: MoveKind::Open });
+            }
+            diag::info!(Sim, "zombies: switch {i} thrown, power {}", z.view.power);
+            if z.view.power {
+                for i in 0..map.doors.len() {
+                    if map.doors[i].electric {
+                        open_door(world, tick, z, i, now);
+                    }
+                }
+            }
+        }
+        Use::Window(_) | Use::Revive(_) | Use::NeedsPower => {}
+    }
+}
+
+fn pack_gun(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId) {
+    let Some(held) = world.player(id).map(|ps| ps.weapon).filter(|w| *w != 0) else {
+        return;
+    };
+    // The map's own name for it, or else the multiplayer gun's.
+    let name = world
+        .zombie_guns
+        .iter()
+        .find(|(_, id)| *id == held)
+        .map_or_else(|| world.weapon_script_name(held).to_owned(), |(name, _)| name.clone());
+    let packed = z.host.players.iter().any(|p| p.id == id && p.packed.contains(&held));
+    if packed || name.contains("_upgraded") || !name.contains('_') {
+        return;
+    }
+    if !pay(world, tick, z, id, PACK_COST) {
+        return;
+    }
+    let base = name.trim_end_matches("_zm").trim_end_matches("_mp");
+    // Three upgrades are filed under another name.
+    let other = match base {
+        "scar_h_eotech" => "mk_scar_h",
+        "aug_acog" => "aug_acog_mk",
+        "m16_gl" | "m16" => "gl_m16",
+        "m1911dw" => "m1911",
+        _ => base,
+    };
+    match first_of(world, &[&format!("{base}_upgraded_zm"), &format!("{other}_upgraded_zm")]) {
+        Some(better) => {
+            crate::step::give_weapon_beside(world, tick, id, better, false);
+            fill_ammo(world, id, Some(better));
+        }
+        None => {
+            if let Some(host) = z.host_mut(id) {
+                host.packed.push(held);
+            }
+            fill_ammo(world, id, Some(held));
+        }
+    }
+    let origin = z.map.pack.unwrap_or_default();
+    crate::equipment::push_alias(world, tick, "zmb_perks_packa_upgrade", 2046, origin);
+    diag::info!(Sim, "zombies: client {} upgrades {name}", id.0);
+}
+
+/// The body's share of the perks owned.
+fn wear_perks(world: &mut FrameWorld, z: &Zombies, id: ClientId, heal: bool) {
+    let most = if z.has(id, ZombiePerk::Juggernog) { JUGGERNOG_HEALTH } else { PLAYER_HEALTH };
+    let quick = z.has(id, ZombiePerk::SpeedCola);
+    if let Some(ps) = world.player_mut(id) {
+        ps.max_health = most;
+        ps.health = if heal { most } else { ps.health.min(most) };
+        if quick {
+            ps.perks[0] |= crate::PERK_FASTRELOAD;
+        } else {
+            ps.perks[0] &= !crate::PERK_FASTRELOAD;
+        }
+    }
+}
+
+fn move_lid(z: &mut Zombies, now: i32, open: bool) {
+    if let Some(piece) = z.map.chests.get(z.host.chest).and_then(|c| c.lid.clone()) {
+        let kind = if open { MoveKind::Open } else { MoveKind::Shut };
+        z.host.moves.push(Move { piece, start_ms: now, lasts_ms: 500, kind });
+    }
+}
+
+fn box_shows(world: &mut FrameWorld, z: &mut Zombies, weapon: Option<u32>, rise: f32) {
+    if let Some(number) = z.host.box_item.take() {
+        if let Some(item) = world.remove_dropped_item_by_number(number) {
+            world.free_dynamic_entity_number(item.state.number);
+        }
+    }
+    if let Some(weapon) = weapon
+        && let Some(chest) = z.map.chests.get(z.host.chest)
+    {
+        let base = chest.body.as_ref().or(chest.lid.as_ref()).map_or(chest.origin, |b| b.origin);
+        let at = [base[0], base[1], base[2] + 18.0 + 26.0 * rise];
+        z.host.box_item = crate::item::place_map_weapon(world, weapon, at, chest.yaw);
+    }
+}
+
+fn shut_box(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    box_shows(world, z, None, 0.0);
+    z.host.box_state = BoxState::Shut;
+    if let Some(chest) = z.map.chests.get(z.host.chest) {
+        let at = chest.origin;
+        crate::equipment::push_alias(world, tick, "zmb_box_close", 2046, at);
+    }
+    move_lid(z, now, false);
+}
+
+fn advance_box(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    match z.host.box_state {
+        BoxState::Shut => {}
+        BoxState::Rolling { user, until_ms, next_ms } => {
+            if now < next_ms {
+                return;
+            }
+            let left = (until_ms - now).max(0);
+            let rise = 1.0 - left as f32 / BOX_ROLL_MS as f32;
+            let carried: Vec<i32> = world.player(user).map_or_else(Vec::new, |ps| ps.weapons.to_vec());
+            let pool: Vec<u32> = BOX_GUNS
+                .iter()
+                .filter_map(|n| first_of(world, &[n]))
+                .filter(|w| left > 0 || !carried.contains(&(*w as i32)))
+                .collect();
+            if pool.is_empty() {
+                diag::warn!(Sim, "zombies: none of the box's guns are loaded");
+                if let Some(p) = z.player_mut(user) {
+                    p.points += 950;
+                }
+                shut_box(world, tick, z, now);
+                return;
+            }
+            let weapon = pool[world.combat_rng_mut().next_index(pool.len())];
+            if left > 0 {
+                box_shows(world, z, Some(weapon), rise);
+                // Slower and slower.
+                let gap = 100 + (rise * rise * 350.0) as i32;
+                z.host.box_state = BoxState::Rolling { user, until_ms, next_ms: (now + gap).min(until_ms) };
+                return;
+            }
+            let moves_on = z.map.chests.len() > 1
+                && z.host.chest_uses > BOX_STAYS
+                && world.combat_rng_mut().next_index(4) == 0;
+            if moves_on {
+                if let Some(p) = z.player_mut(user) {
+                    p.points += 950;
+                }
+                shut_box(world, tick, z, now);
+                let on = 1 + world.combat_rng_mut().next_index(z.map.chests.len() - 1);
+                z.host.chest = (z.host.chest + on) % z.map.chests.len();
+                z.host.chest_uses = 0;
+                z.host.moves.clear();
+                show_chests(world, z);
+                crate::equipment::push_alias(world, tick, "zmb_box_move", 2046, z.map.chests[z.host.chest].origin);
+                diag::info!(Sim, "zombies: the box moves to {}", z.host.chest);
+                return;
+            }
+            box_shows(world, z, Some(weapon), 1.0);
+            diag::info!(Sim, "zombies: the box offers {}", world.weapon_script_name(weapon));
+            z.host.box_state = BoxState::Offer { user, until_ms: now + BOX_OFFER_MS, weapon };
+        }
+        BoxState::Offer { until_ms, .. } => {
+            if now >= until_ms {
+                shut_box(world, tick, z, now);
+            }
+        }
+    }
+}
+
+fn mend(z: &mut Zombies, window: usize, board: usize, now: i32) {
+    let bit = 1u8 << board;
+    if z.view.boards[window] & bit != 0 {
+        return;
+    }
+    z.view.boards[window] |= bit;
+    let w = &z.map.windows[window];
+    let d = [w.inside[0] - w.outside[0], w.inside[1] - w.outside[1]];
+    let length = (d[0].powi(2) + d[1].powi(2)).sqrt().max(1.0);
+    let piece = w.boards[board].clone();
+    z.host.moves.retain(|m| m.piece.cmodel != piece.cmodel);
+    z.host.moves.push(Move {
+        piece,
+        start_ms: now,
+        lasts_ms: 450,
+        kind: MoveKind::Mend([d[0] / length, d[1] / length]),
+    });
+}
+
+fn advance_use(
+    world: &mut FrameWorld,
+    tick: Tick,
+    z: &mut Zombies,
+    cmds: &[(ClientId, playerstate_iw4::UserCmd)],
+    now: i32,
+) {
+    let ids: Vec<ClientId> = z.view.players.iter().map(|p| p.id).collect();
+    for id in ids {
+        let alive = world.client_meta(id).is_some_and(|m| m.lifecycle == ClientLifecycle::Alive);
+        let up = alive && !z.player(id).is_some_and(|p| p.down) && z.view.phase != ZombiesPhase::Over;
+        let what = if up { find_use(world, z, id) } else { None };
+        let hint = what.map(|w| hint_of(z, w));
+        if let Some(player) = z.player_mut(id) {
+            player.hint = hint;
+        }
+        // A command that is late keeps the last one's buttons.
+        let Some(bits) = cmds.iter().find(|(c, _)| *c == id).map(|(_, cmd)| cmd.buttons) else {
+            continue;
+        };
+        let use_down = bits & buttons::USE != 0;
+        let reload_down = bits & buttons::USE_RELOAD != 0;
+        let Some(host) = z.host_mut(id) else {
+            continue;
+        };
+        host.use_since_ms = use_down.then(|| host.use_since_ms.unwrap_or(now));
+        host.reload_since_ms = reload_down.then(|| host.reload_since_ms.unwrap_or(now));
+        if !use_down && !reload_down {
+            host.use_spent = false;
+        }
+        let held = use_down || host.reload_since_ms.is_some_and(|since| now - since >= RELOAD_HOLD_MS);
+        let fresh = held && !host.use_spent;
+        match what {
+            Some(Use::Window(window)) if held => {
+                if now < host.next_board_ms {
+                    continue;
+                }
+                host.next_board_ms = now + BOARD_MS;
+                host.use_spent = true;
+                let pays = host.board_points < 40 + 50 * i32::from(z.view.round).min(9);
+                let up = z.view.boards[window];
+                let board = (0..z.map.windows[window].boards.len().min(8)).rev().find(|b| up & (1 << b) == 0);
+                if let Some(board) = board {
+                    mend(z, window, board, now);
+                    let at = z.map.windows[window].inside;
+                    crate::equipment::push_alias(world, tick, "zmb_repair_boards", 2046, at);
+                    if pays {
+                        let points = BOARD_POINTS * z.doubled(now);
+                        if let Some(player) = z.player_mut(id) {
+                            player.points += points;
+                        }
+                        if let Some(host) = z.host_mut(id) {
+                            host.board_points += BOARD_POINTS;
+                        }
+                    }
+                }
+            }
+            Some(Use::Revive(other)) if held => {
+                host.use_spent = true;
+                let quick = z.has(id, ZombiePerk::QuickRevive);
+                let lasts = if quick { REVIVE_MS / 2 } else { REVIVE_MS };
+                let Some(them) = z.host_mut(other) else {
+                    continue;
+                };
+                let since = *them.revive_since_ms.get_or_insert(now);
+                let share = ((now - since) * 100 / lasts).clamp(0, 100);
+                if let Some(player) = z.player_mut(other) {
+                    player.reviving = share.max(1) as u8;
+                }
+                if share >= 100 {
+                    get_up(world, tick, z, other);
+                }
+            }
+            Some(what) if fresh => {
+                host.use_spent = true;
+                use_it(world, tick, z, id, what, now);
+            }
+            _ => {}
+        }
+    }
+    // A revival nobody holds starts over.
+    let helped: Vec<ClientId> = z
+        .view
+        .players
+        .iter()
+        .filter_map(|p| match p.hint {
+            Some(ZombieHint::Revive { player }) => z
+                .host
+                .players
+                .iter()
+                .any(|h| h.id == p.id && (h.use_since_ms.is_some() || h.reload_since_ms.is_some()))
+                .then_some(player),
+            _ => None,
+        })
+        .collect();
+    for host in z.host.players.iter_mut().filter(|h| !helped.contains(&h.id)) {
+        host.revive_since_ms = None;
+    }
+    for player in z.view.players.iter_mut().filter(|p| !helped.contains(&p.id)) {
+        player.reviving = 0;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Down and up again
+// ---------------------------------------------------------------------------
+
+fn get_up(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId) {
+    if let Some(player) = z.player_mut(id) {
+        player.down = false;
+        player.reviving = 0;
+    }
+    if let Some(host) = z.host_mut(id) {
+        host.down_until_ms = None;
+        host.revive_since_ms = None;
+        host.safe_until_ms = crate::level_time_ms(tick) + 3_000;
+    }
+    wear_perks(world, z, id, false);
+    // Final Stand's own end stands them up.
+    world.client_meta_mut(id).laststand_until_ms = Some(crate::hudelem::hud_level_time_ms(tick));
+    let origin = world.player(id).map_or([0.0; 3], |ps| ps.origin);
+    crate::equipment::push_alias(world, tick, "zmb_player_revive", 2046, origin);
+    diag::info!(Sim, "zombies: client {} is back up", id.0);
+}
+
+fn advance_downed(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    let due: Vec<(ClientId, bool)> = z
+        .host
+        .players
+        .iter()
+        .filter(|p| p.down_until_ms.is_some_and(|until| now >= until))
+        .map(|p| (p.id, p.self_revive))
+        .collect();
+    for (id, helps_itself) in due {
+        if helps_itself {
+            get_up(world, tick, z, id);
+            continue;
+        }
+        if let Some(host) = z.host_mut(id) {
+            host.down_until_ms = None;
+        }
+        if let Some(player) = z.player_mut(id) {
+            player.down = false;
+        }
+        z.host.bleeding = Some(id);
+    }
+}
+
+/// The one whose time ran out, once the state is back in the world.
+fn bleed_out(world: &mut FrameWorld, tick: Tick) {
+    let Some(id) = world.zombies.as_ref().and_then(|z| z.host.bleeding) else {
+        return;
+    };
+    let life = world.client_meta(id).map(|m| m.life_sequence);
+    if let Some(life) = life {
+        let _ = crate::damage::apply_damage_attempt(
+            world,
+            tick,
+            &crate::DamageAttempt {
+                source: crate::DamageSource::Fall,
+                pellet: crate::PelletId(0),
+                attacker: id,
+                attacker_life: life,
+                target: id,
+                target_life: life,
+                weapon: 0,
+                amount: 100_000,
+                killcam_entity_start_time: crate::level_time_ms(tick),
+                inflictor_origin: None,
+                hitloc: 0,
+            },
+        );
+    }
+    if let Some(z) = world.zombies.as_mut() {
+        z.host.bleeding = None;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Rounds
+// ---------------------------------------------------------------------------
+
+fn sync_players(world: &mut FrameWorld, z: &mut Zombies) {
+    let ids = world.client_ids_sorted();
+    z.view.players.retain(|p| ids.contains(&p.id));
+    z.host.players.retain(|p| ids.contains(&p.id));
+    for id in ids {
+        if world.client_meta(id).is_none_or(|m| m.lifecycle == ClientLifecycle::Connecting) {
+            continue;
+        }
+        if z.player(id).is_none() {
+            z.view.players.push(ZombiePlayer {
+                id,
+                points: START_POINTS,
+                perks: 0,
+                down: false,
+                reviving: 0,
+                hint: None,
+            });
+            z.host.players.push(PlayerHost { id, ..PlayerHost::default() });
+        }
+        let alive = world.client_meta(id).is_some_and(|m| m.lifecycle == ClientLifecycle::Alive);
+        let Some(host) = z.host_mut(id) else {
+            continue;
+        };
+        if alive && !host.dealt {
+            host.dealt = true;
+            wear_perks(world, z, id, true);
+        } else if !alive && host.dealt {
+            // Dead: the next life starts over, points kept.
+            host.dealt = false;
+            host.packed.clear();
+            host.down_until_ms = None;
+            if let Some(player) = z.player_mut(id) {
+                player.perks = 0;
+                player.down = false;
+            }
+        }
+    }
+}
+
+fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    z.view.round += 1;
+    let round = u32::from(z.view.round);
+    let players = z.view.players.len().max(1) as u32;
+    let dogs = z.map.spawners.iter().any(|s| s.dog);
+    z.host.dog_round = dogs && round % 5 == 0;
+    z.host.to_spawn = if z.host.dog_round {
+        players * if round < 10 { 6 } else { 8 }
+    } else {
+        plan::zombies_in_round(round, players)
+    };
+    z.host.next_spawn_ms = now + 500;
+    z.host.drops_left = DROPS_A_ROUND;
+    z.view.phase = ZombiesPhase::Fight;
+    for host in &mut z.host.players {
+        host.board_points = 0;
+    }
+    // Those who died get another go.
+    for id in world.client_ids_sorted() {
+        let meta = world.client_meta_mut(id);
+        if meta.lifecycle == ClientLifecycle::Dead && meta.loadout.is_some() {
+            meta.lifecycle = ClientLifecycle::RespawnPending;
+            meta.dead_since_tick = None;
+        }
+    }
+    let at = z.map.starts.first().map_or([0.0; 3], |s| s.0);
+    let music = match (round, z.host.dog_round) {
+        (1, _) => "mus_zombie_start",
+        (_, true) => "mus_zombie_dog_start",
+        _ => "mus_zombie_round_start",
+    };
+    crate::equipment::push_alias(world, tick, music, 2046, at);
+    diag::info!(
+        Sim,
+        "zombies: round {round}, {} {}, {} health",
+        z.host.to_spawn,
+        if z.host.dog_round { "dogs" } else { "zombies" },
+        plan::zombie_health(round)
+    );
+}
+
+fn living_zombies(world: &FrameWorld) -> usize {
+    world
+        .creatures
+        .list
+        .iter()
+        .filter(|c| {
+            c.alive() && c.view.owner == NO_OWNER && matches!(c.view.kind, CreatureKind::Zombie | CreatureKind::HellHound)
+        })
+        .count()
+}
+
+fn send_one(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) -> bool {
+    let prey: Vec<[f32; 3]> = z
+        .view
+        .players
+        .iter()
+        .filter(|p| !p.down && world.client_meta(p.id).is_some_and(|m| m.lifecycle == ClientLifecycle::Alive))
+        .filter_map(|p| world.player(p.id).map(|ps| ps.origin))
+        .collect();
+    if prey.is_empty() {
+        return false;
+    }
+    let after = prey[world.combat_rng_mut().next_index(prey.len())];
+    let nav = Arc::clone(&world.creatures.nav);
+    let Some(goal) = nav.nearest(after) else {
+        return false;
+    };
+    let far = nav.distances(goal);
+    // The spawners one can come from, nearest by the way they must walk.
+    let map = Arc::clone(&z.map);
+    let mut ways: Vec<(u32, usize, u16)> = map
+        .spawners
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.dog == z.host.dog_round)
+        .filter_map(|(i, _)| {
+            let node = z.host.doorstep.get(i).copied().flatten()?;
+            let d = far[usize::from(node)];
+            (d != u32::MAX).then_some((d, i, node))
+        })
+        .collect();
+    ways.sort_unstable();
+    let Some(&(nearest, ..)) = ways.first() else {
+        return false;
+    };
+    ways.retain(|w| w.0 <= nearest.saturating_add(1_100 * 8));
+    ways.truncate(10);
+    let (_, index, node) = ways[world.combat_rng_mut().next_index(ways.len())];
+    let spawner = &map.spawners[index];
+    let round = u32::from(z.view.round);
+    let look = world.combat_rng_mut().next_index(256) as u8;
+    let mut body = CreatureBody {
+        view: Creature {
+            kind: CreatureKind::Zombie,
+            owner: NO_OWNER,
+            origin: spawner.origin,
+            angles: [0.0, spawner.yaw],
+            look,
+            ..Creature::default()
+        },
+        started_ms: now,
+        expires_at_ms: i32::MAX,
+        ..CreatureBody::default()
+    };
+    if z.host.dog_round {
+        body.view.kind = CreatureKind::HellHound;
+        body.health = match round {
+            0..=5 => 400,
+            6..=10 => 900,
+            11..=15 => 1_300,
+            _ => 1_600,
+        };
+        body.speed = 260.0;
+        body.damage = DOG_DAMAGE;
+    } else {
+        body.health = plan::zombie_health(round);
+        // Faster every round: walkers, then runners, then sprinters.
+        let pace = round * 8 + world.combat_rng_mut().next_index(35) as u32;
+        let jitter = world.combat_rng_mut().next_index(12) as f32;
+        body.speed = match pace {
+            0..=35 => 42.0 + jitter,
+            36..=70 => 112.0 + jitter,
+            _ => 186.0 + jitter,
+        };
+        body.damage = ZOMBIE_DAMAGE;
+        // Inside the walls there is no way in but up.
+        if !nav.climbs_on_way(&nav.field(goal), node) {
+            body.play(CreatureAnim::Rise);
+            body.busy_until_ms = now + RISE_MS;
+        }
+    }
+    let view = body.view;
+    if crate::creatures::spawn(world, body).is_none() {
+        return false;
+    }
+    if z.host.dog_round {
+        crate::equipment::push_alias(world, tick, "zmb_hellhound_spawn", 2046, view.origin);
+    }
+    true
+}
+
+fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    let someone = z
+        .view
+        .players
+        .iter()
+        .any(|p| world.client_meta(p.id).is_some_and(|m| m.lifecycle == ClientLifecycle::Alive));
+    let standing = z.view.players.iter().any(|p| {
+        (!p.down || z.host.players.iter().any(|h| h.id == p.id && h.self_revive))
+            && world.client_meta(p.id).is_some_and(|m| m.lifecycle == ClientLifecycle::Alive)
+    });
+    let waiting = world.client_ids_sorted().into_iter().any(|id| {
+        world.client_meta(id).is_some_and(|m| {
+            matches!(m.lifecycle, ClientLifecycle::SpawnPending | ClientLifecycle::RespawnPending)
+        })
+    });
+    let living = living_zombies(world);
+    z.view.left = (z.host.to_spawn as usize + living).min(usize::from(u16::MAX)) as u16;
+    if z.view.round > 0 && z.view.phase != ZombiesPhase::Over && !standing && !waiting {
+        z.view.phase = ZombiesPhase::Over;
+        z.host.phase_until_ms = now + GAME_OVER_MS;
+        let at = z.map.starts.first().map_or([0.0; 3], |s| s.0);
+        crate::equipment::push_alias(world, tick, "mus_zombie_game_over", 2046, at);
+        diag::info!(Sim, "zombies: game over in round {}", z.view.round);
+        return;
+    }
+    match z.view.phase {
+        ZombiesPhase::Break => {
+            if !someone {
+                z.host.phase_until_ms = now + FIRST_BREAK_MS;
+            } else if now >= z.host.phase_until_ms {
+                start_round(world, tick, z, now);
+            }
+        }
+        ZombiesPhase::Fight => {
+            if z.host.to_spawn > 0 && now >= z.host.next_spawn_ms && living < AT_ONCE {
+                if send_one(world, tick, z, now) {
+                    z.host.to_spawn -= 1;
+                    let gap = if z.host.dog_round { 1_200 } else { plan::spawn_gap_ms(u32::from(z.view.round)) };
+                    z.host.next_spawn_ms = now + gap;
+                } else {
+                    z.host.next_spawn_ms = now + 1_000;
+                }
+            }
+            if z.host.to_spawn == 0 && living == 0 {
+                z.view.phase = ZombiesPhase::Break;
+                z.host.phase_until_ms = now + BREAK_MS;
+                let at = z.map.starts.first().map_or([0.0; 3], |s| s.0);
+                let music = if z.host.dog_round { "mus_zombie_dog_end" } else { "mus_zombie_round_over" };
+                crate::equipment::push_alias(world, tick, music, 2046, at);
+            }
+        }
+        ZombiesPhase::Over => {}
+    }
+}
+
+/// Zombies left behind come round again nearer to the players.
+fn call_back(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
+    let players: Vec<[f32; 3]> =
+        z.view.players.iter().filter_map(|p| world.player(p.id).map(|ps| ps.origin)).collect();
+    let lost: Vec<u32> = world
+        .creatures
+        .list
+        .iter()
+        .filter(|c| c.alive() && c.view.owner == NO_OWNER && c.view.kind == CreatureKind::Zombie)
+        .filter(|c| now - c.started_ms > 25_000 && (now - c.started_ms) % 5_000 < 50)
+        .filter(|c| c.lost || players.iter().all(|p| flat(*p, c.view.origin) > 1_800.0))
+        .map(|c| c.view.id)
+        .collect();
+    for id in lost {
+        crate::creatures::take_away(world, id);
+        z.host.to_spawn += 1;
+    }
+}
+
+fn groan(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    if now < z.host.next_groan_ms {
+        return;
+    }
+    z.host.next_groan_ms = now + 700 + world.combat_rng_mut().next_index(900) as i32;
+    let voices: Vec<Creature> = world
+        .creatures
+        .list
+        .iter()
+        .filter(|c| c.alive() && c.view.owner == NO_OWNER && c.view.kind == CreatureKind::Zombie)
+        .map(|c| c.view)
+        .collect();
+    if !voices.is_empty() {
+        let voice = voices[world.combat_rng_mut().next_index(voices.len())];
+        crate::creatures::sound(world, tick, &voice, "zmb_zombie_amb");
+    }
+}
+
+pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, playerstate_iw4::UserCmd)]) {
+    if world.zombies.is_none() || !world.publishes_snapshot() || world.phase() != MatchPhase::Playing {
+        return;
+    }
+    let Some(mut z) = world.zombies.take() else {
+        return;
+    };
+    let now = crate::level_time_ms(tick);
+    z.host.now_ms = now;
+    if !z.host.placed {
+        z.host.placed = true;
+        place_all(world, &z);
+    }
+    if !z.host.nav_ready {
+        build_paths(world, &mut z);
+    }
+    if z.host.recheck_doors_ms.is_some_and(|at| now >= at) {
+        z.host.recheck_doors_ms = None;
+        recheck_doors(world, &mut z);
+    }
+    sync_players(world, &mut z);
+    advance_downed(world, tick, &mut z, now);
+    advance_rounds(world, tick, &mut z, now);
+    advance_use(world, tick, &mut z, cmds, now);
+    advance_box(world, tick, &mut z, now);
+    advance_pieces(world, &mut z, now);
+    call_back(world, &mut z, now);
+    groan(world, tick, &mut z, now);
+    let over = z.view.phase == ZombiesPhase::Over && now >= z.host.phase_until_ms;
+    world.zombies = Some(z);
+    bleed_out(world, tick);
+    if over {
+        crate::score::end_match_now(world, tick);
+    }
+}
+
+/// Testing: what the `zombies …` console command does.
+pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: ZombiesCheat) {
+    let now = crate::level_time_ms(tick);
+    let Some(mut z) = world.zombies.take() else {
+        return;
+    };
+    match op {
+        ZombiesCheat::Points(points) => {
+            if let Some(player) = z.player_mut(id) {
+                player.points = player.points.saturating_add(points);
+            }
+        }
+        ZombiesCheat::Round(round) => {
+            z.view.round = round.max(1) - 1;
+            z.view.phase = ZombiesPhase::Break;
+            z.host.to_spawn = 0;
+            z.host.phase_until_ms = now + 1_000;
+        }
+        ZombiesCheat::OpenAll => {
+            for i in 0..z.host.switches.len() {
+                z.host.switches[i] = true;
+            }
+            z.view.power = true;
+            for i in 0..z.map.doors.len() {
+                open_door(world, tick, &mut z, i, now);
+            }
+        }
+        ZombiesCheat::Drop(kind) => {
+            let at = world.player(id).map(|ps| {
+                let yaw = ps.viewangles[1].to_radians();
+                [ps.origin[0] + yaw.cos() * 90.0, ps.origin[1] + yaw.sin() * 90.0, ps.origin[2]]
+            });
+            if let Some(at) = at {
+                drop_power_up(world, tick, PowerUp::ALL[usize::from(kind) % PowerUp::ALL.len()], at);
+            }
+        }
+        ZombiesCheat::Perks => {
+            if let Some(player) = z.player_mut(id) {
+                player.perks = ZombiePerk::ALL.iter().fold(0, |bits, p| bits | p.bit());
+            }
+            wear_perks(world, &z, id, true);
+        }
+    }
+    world.zombies = Some(z);
+    if matches!(op, ZombiesCheat::Round(_)) {
+        crate::creatures::kill_zombies(world, tick, now);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZombiesCheat {
+    Points(i32),
+    Round(u16),
+    OpenAll,
+    Drop(u8),
+    Perks,
+}
+
+impl ZombiesCheat {
+    pub fn to_wire(self) -> (u8, i32) {
+        match self {
+            Self::Points(n) => (0, n),
+            Self::Round(n) => (1, i32::from(n)),
+            Self::OpenAll => (2, 0),
+            Self::Drop(n) => (3, i32::from(n)),
+            Self::Perks => (4, 0),
+        }
+    }
+
+    pub fn from_wire((tag, n): (u8, i32)) -> Option<Self> {
+        Some(match tag {
+            0 => Self::Points(n),
+            1 => Self::Round(n as u16),
+            2 => Self::OpenAll,
+            3 => Self::Drop(n as u8),
+            4 => Self::Perks,
+            _ => return None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hints_survive_the_wire() {
+        for hint in [
+            ZombieHint::Door { cost: 750 },
+            ZombieHint::Ammo { weapon: 12, cost: 250 },
+            ZombieHint::Perk { perk: 2, cost: 1_500 },
+            ZombieHint::Revive { player: ClientId(3) },
+            ZombieHint::NeedsPower,
+        ] {
+            assert_eq!(ZombieHint::from_wire(hint.to_wire()), Some(hint));
+        }
+        assert_eq!(ZombieHint::from_wire((0, 0, 0)), None);
+    }
+}

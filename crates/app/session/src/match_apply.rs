@@ -688,6 +688,7 @@ pub fn apply_prepared_match(
             animated,
             model_spawns,
             map_doors,
+            zombies,
             radiation_diggers,
             radiation_moving_diggers,
             radiation_conveyer,
@@ -881,6 +882,7 @@ pub fn apply_prepared_match(
             campaign_map,
             gravity,
             &map_settings,
+            zombies.is_some(),
         )?;
         sim.objectives.flag_models = objective_flags;
         sim.objectives.attackers = objective_attackers;
@@ -965,6 +967,9 @@ pub fn apply_prepared_match(
             crate::map_doors::install(&mut sim, doors).map_err(|error| {
                 InstallRefusal::new(format!("Door installation refused: {error:?}"))
             })?;
+        }
+        if let Some(map) = zombies {
+            crate::zombies::install(&mut sim, map, &weapons.0).map_err(InstallRefusal::new)?;
         }
         if let Some(lights) = radiation_lights {
             crate::map_lights::install(&mut sim, lights);
@@ -1170,6 +1175,7 @@ struct MatchInstallPlan {
     animated: AnimatedPropAnims,
     model_spawns: Vec<(sim::ScriptModelId, [f32; 3], [f32; 3])>,
     map_doors: Option<sim::MapDoors>,
+    zombies: Option<sim::zombies_map::ZombieMap>,
     radiation_diggers: Vec<sim::RadiationDigger>,
     radiation_moving_diggers: Vec<sim::RadiationMovingDigger>,
     radiation_conveyer: Option<sim::RadiationConveyer>,
@@ -1446,6 +1452,21 @@ fn preflight_match_install(
     let map_use_triggers = std::mem::take(&mut prepared.world.map_use_triggers);
     let map_doors = crate::map_doors::prepare(zone, &prepared.world, &map_use_triggers)
         .map_err(|error| InstallRefusal::new(format!("Door preparation refused: {error:?}")))?;
+    let zombies = mode_selection
+        .copied()
+        .unwrap_or_else(sim::HostGameModeSelection::from_env)
+        .is_zombies()
+        .then(|| crate::zombies::prepare(zone, &prepared.world))
+        .transpose()
+        .map_err(|error| InstallRefusal::new(format!("Zombies refused: {error}")))?;
+    for piece in zombies.iter().flat_map(|map| &map.doors).flat_map(|door| &door.pieces) {
+        if let Some(draw) = prepared.world.draw.as_mut().filter(|_| piece.cmodel != 0) {
+            assets::sandbox::in_place::stand_brush(draw, piece.cmodel as usize, piece.origin);
+        }
+    }
+    prepared.world.zombie_doors = zombies.iter().flat_map(|map| &map.doors).map(|door| {
+        door.pieces.iter().filter(|p| p.cmodel != 0).filter_map(|p| u16::try_from(p.cmodel).ok()).collect()
+    }).collect();
     let radiation_lights = crate::map_lights::prepare(zone, &prepared.world);
     let radiation_diggers = crate::map_diggers::prepare(zone, &prepared.world);
     let radiation_moving_diggers = crate::map_moving_diggers::prepare(zone, &prepared.world);
@@ -1598,6 +1619,7 @@ fn preflight_match_install(
         animated,
         model_spawns,
         map_doors,
+        zombies,
         radiation_diggers,
         radiation_moving_diggers,
         radiation_conveyer,
@@ -1728,7 +1750,8 @@ fn match_kind(
             .unwrap_or(gamemode_iw4::GameModeKind::Sandbox));
     }
     match std::env::var("JMOD_GAMETYPE") {
-        Ok(s) if !s.trim().is_empty() => gamemode_iw4::GameModeKind::parse_ascii_ignore_case(&s)
+        Ok(s) if !s.trim().is_empty() => sim::HostGameModeSelection::from_token(&s)
+            .map(sim::HostGameModeSelection::kind)
             .ok_or("JMOD_GAMETYPE out of scope — not dm/dd/dom (gsc.mode.out-of-scope)"),
         _ => Ok(gamemode_iw4::GameModeKind::FreeForAll),
     }
@@ -2237,6 +2260,7 @@ fn install_clip_and_player(
     campaign_map: bool,
     gravity: Option<i32>,
     map_settings: &assets::sandbox::layout::MapSettings,
+    zombies_mode: bool,
 ) -> Result<(&'static str, Vec<Option<String>>, Vec<sim::ClassId>), InstallRefusal> {
     let clip = clip.ok_or_else(|| InstallRefusal::new("Required collision geometry is missing"))?;
     let static_models = &clip.static_models;
@@ -2407,6 +2431,8 @@ fn install_clip_and_player(
             "campaign map in Sandbox: player clip and scripted door/blocker brushes don't stop the player"
         );
     }
+    // Rounds end a Zombies match, not points or a clock.
+    let zombies = zombies_mode;
     let mut lobby = sim::rules::lobby_limits();
     // Test override for Game Setup's time limit, in minutes (0: unlimited).
     if let Some(minutes) = std::env::var("JMOD_TIME_LIMIT").ok().and_then(|s| s.parse().ok()) {
@@ -2429,11 +2455,13 @@ fn install_clip_and_player(
         score_limit: std::env::var("JMOD_SCORE_LIMIT")
             .ok()
             .and_then(|s| s.parse().ok())
+            .or(zombies.then_some(0))
             .or(lobby.score_limit.filter(|_| kind != gamemode_iw4::GameModeKind::Sandbox))
             .or(map_settings.score_limit.filter(|_| kind != gamemode_iw4::GameModeKind::Sandbox))
             .unwrap_or(sim::rules::default_score_limit(kind)),
         time_limit_ms: match kind {
             gamemode_iw4::GameModeKind::Sandbox => 0,
+            _ if zombies => 0,
             // The lobby's Game Setup pick (0: no limit); rounds keep their own.
             _ if lobby.time_limit_minutes.is_some() && !kind.is_bomb_mode() => {
                 lobby.time_limit_minutes.unwrap_or(0).min(120) * 60_000

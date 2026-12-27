@@ -43,6 +43,9 @@ fn ladder(world: &FrameWorld) -> Vec<u32> {
 
 /// The primary this mode hands out at spawn, if it overrides the class.
 pub(crate) fn spawn_primary(world: &FrameWorld, id: ClientId) -> Option<u32> {
+    if crate::zombies::on(world) {
+        return crate::zombies::spawn_pistol(world);
+    }
     match world.mode() {
         CustomMode::GunGame => {
             let ladder = ladder(world);
@@ -151,9 +154,10 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick) {
     }
 }
 
-/// Search and Destroy, and Sabotage's overtime, have no respawns at all.
+/// Search and Destroy, and Sabotage's overtime, have no respawns at all; in
+/// Zombies the next round brings the dead back.
 pub(crate) fn out_of_lives(world: &FrameWorld, _id: ClientId) -> bool {
-    crate::objectives::respawn_blocked(world)
+    crate::objectives::respawn_blocked(world) || crate::zombies::on(world)
 }
 
 /// Re-arm everyone alive when the mode changes, so it applies without dying.

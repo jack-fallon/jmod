@@ -1413,10 +1413,67 @@ pub fn extra_weapon_group(namespace: AssetNamespace, name: &str) -> Option<&'sta
     })
 }
 
+/// The Zombies-only guns and the upgraded ones, which CoD Online names in a
+/// zone jmod does not read for text: the wonder weapons, then what Black
+/// Ops calls the upgrade each one follows.
+fn codol_zombies_caption(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "ray_gun" => "Ray Gun",
+        "thundergun" => "Thundergun",
+        "tesla_gun" => "Wunderwaffe DG-2",
+        "freezegun" => "Winter's Howl",
+        "crossbow_explosive" => "Crossbow",
+        "knife_ballistic" | "knife_ballistic_bowie" => "Ballistic Knife",
+        "sniper_explosive" => "Scavenger",
+        "m1911dw" => "M1911 Akimbo",
+        "m1911_upgraded" | "m1911dw_upgraded" => "Mustang & Sally",
+        "coltanaconda_upgraded" | "python_upgraded" => "Cobra",
+        "glock_upgraded" => "Calamity",
+        "glockdw_upgraded" => "Calamity & Jane",
+        "m14ebr_upgraded" => "Mnesia",
+        "gl_m16_upgraded" | "m16_gl_upgraded" => "Skullcrusher",
+        "p90_upgraded" => "Passive Aggressor",
+        "famas_upgraded" => "G16-GL35",
+        "ump45_upgraded" => "AK74fu2",
+        "mp5k_upgraded" => "MP115 Kollider",
+        "uzi_upgraded" => "The Afterburner",
+        "pp2000_upgraded" => "MPL-LF",
+        "tmp_upgraded" => "Tokyo & Rose",
+        "tavor_upgraded" => "Phantom",
+        "spas12_upgraded" => "Raid",
+        "striker_upgraded" => "SPAZ-24",
+        "ranger_upgraded" => "Hades",
+        "model1887_upgraded" => "Typhoid & Mary",
+        "mk_scar_h_upgraded" | "aug_acog_mk_upgraded" => "AUG-50M3",
+        "ak104_upgraded" => "Lamentation",
+        "m4a1tech_upgraded" => "Predator",
+        "fal_upgraded" => "EPC WN",
+        "wa2000_upgraded" => "D115 Disassembler",
+        "cheytac_upgraded" => "L115 Isolator",
+        "aug_eotech_upgraded" => "R115 Resonator",
+        "l86_upgraded" => "H115 Oscillator",
+        "at4_upgraded" => "M72 Anarchy",
+        "m79_upgraded" => "China Beach",
+        "ray_gun_upgraded" => "Porter's X2 Ray Gun",
+        "thundergun_upgraded" => "Zeus Cannon",
+        "tesla_gun_upgraded" => "Wunderwaffe DG-3 JZ",
+        "freezegun_upgraded" => "Winter's Fury",
+        "crossbow_explosive_upgraded" => "Awful Lawton",
+        "knife_ballistic_upgraded" | "knife_ballistic_bowie_upgraded" => "The Krauss Refibrillator",
+        "sniper_explosive_upgraded" => "Hyena Infra-Dead",
+        _ => return None,
+    })
+}
+
 /// The name of a CoD Online gun whose own is missing, wrong for its model,
 /// or shared with another. `name` may carry the variant and `_mp`. Guns
 /// marked MW2 are MW2's old models, listed beside CoD Online's own ones.
 pub fn codol_gun_caption(name: &str) -> Option<&'static str> {
+    if let Some(name) = name.strip_suffix("_mp").unwrap_or(name).strip_suffix("_zm")
+        && let Some(caption) = codol_zombies_caption(name)
+    {
+        return Some(caption);
+    }
     let base = name.split(|c: char| !c.is_ascii_alphanumeric()).next()?;
     Some(match base {
         "tar21" => "MTAR-X",

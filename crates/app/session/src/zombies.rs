@@ -1,0 +1,66 @@
+//! Puts the Zombies mode on a map made for it.
+
+use sim::zombies_map::{Piece, ZombieMap};
+
+/// The map's plan with its moving pieces matched to what was loaded.
+pub(crate) fn prepare(zone: &str, world: &assets::PreparedWorld) -> Result<ZombieMap, String> {
+    let mut map = world
+        .zombies_text
+        .as_deref()
+        .and_then(ZombieMap::parse)
+        .ok_or_else(|| format!("{zone} is not a Zombies map"))?;
+    let mut missing = 0;
+    for piece in map.pieces_mut() {
+        piece.ordinal = find(world, piece);
+        missing += usize::from(piece.ordinal.is_none());
+    }
+    diag::info!(
+        Sim,
+        "zombies: {zone} has {} starts, {} spawners, {} windows, {} doors, {} wall guns, {} perks, {} boxes, {} switches; {missing} pieces not found",
+        map.starts.len(),
+        map.spawners.len(),
+        map.windows.len(),
+        map.doors.len(),
+        map.guns.len(),
+        map.perks.len(),
+        map.chests.len(),
+        map.switches.len()
+    );
+    Ok(map)
+}
+
+fn find(world: &assets::PreparedWorld, piece: &Piece) -> Option<u32> {
+    if piece.cmodel != 0 {
+        return world
+            .script_brush_models
+            .iter()
+            .find(|b| b.cmodel_handle == piece.cmodel)
+            .map(|b| b.source_ordinal);
+    }
+    let at = bevy::math::Vec3::from(piece.origin);
+    world
+        .script_model_instances
+        .iter()
+        .filter(|m| m.current_model.0 == piece.model)
+        .map(|m| (m.transform.translation.distance(at), m.id.source_ordinal()))
+        .filter(|(d, _)| *d < 1.0)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, ordinal)| ordinal)
+}
+
+pub(crate) fn install(
+    world: &mut sim::SimWorld,
+    map: ZombieMap,
+    weapons: &assets::WeaponRegistry,
+) -> Result<(), String> {
+    let guns: Vec<(String, u32)> = (1..weapons.script_names_table().len() as u32)
+        .filter(|&id| weapons.namespace_of(id) == Some(assets::AssetNamespace::Codol))
+        .map(|id| (weapons.name_of(id).to_owned(), id))
+        .filter(|(name, _)| name.ends_with("_zm"))
+        .collect();
+    let names: Vec<&str> = guns.iter().map(|(name, _)| name.trim_end_matches("_zm")).collect();
+    diag::info!(Sim, "zombies: {} Zombies weapons loaded: {}", guns.len(), names.join(" "));
+    world
+        .install_zombies(map, guns)
+        .map_err(|e| format!("Zombies: no room for the map's moving pieces: {e:?}"))
+}

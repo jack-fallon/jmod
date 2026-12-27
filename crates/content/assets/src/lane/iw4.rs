@@ -479,6 +479,9 @@ impl ZoneLane for Iw4Lane {
             Ok((draw, map_materials)) => {
                 let stage = progress.begin_scoped(StageId::MapAssets, "models", None);
                 let mut map_models = super::build_static_model_draw(&stream, geometry, map_xmodels);
+                let zombies_text = asset_world::map_ents_entity_string(&stream)
+                    .filter(|text| text.contains("\"initial_spawn_points\""))
+                    .map(std::sync::Arc::<str>::from);
                 // MW2's DLC ports of COD4 maps keep COD4's bomb sites as clip
                 // brush models (`*N`), not map-ents trigger models (`?N`).
                 if let Some(clip) = clip.as_ref() {
@@ -823,6 +826,8 @@ impl ZoneLane for Iw4Lane {
                         static_model_meshes,
                         static_model_instances,
                         static_script_models: Vec::new(),
+                        zombies_text,
+                        zombie_doors: Vec::new(),
                         map_xmodel_scene_assets,
                         script_model_instances,
                         script_brush_models,

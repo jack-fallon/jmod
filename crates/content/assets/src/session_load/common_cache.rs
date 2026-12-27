@@ -6,6 +6,8 @@ static NEXT_COMMON_PROFILE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic:
 pub struct CommonKey {
     pub(super) runtime: Option<PathBuf>,
     pub(super) foreign: Option<PathBuf>,
+    /// With CoD Online's Zombies content (its guns, animations, sounds).
+    pub(super) zombies: bool,
 }
 
 impl CommonKey {
@@ -17,6 +19,7 @@ impl CommonKey {
         Self {
             runtime: runtime.map(Path::to_path_buf),
             foreign: resolve_foreign_material_donor(zone_ff, runtime, report),
+            zombies: zone_ff.is_some_and(asset_transport::codol::is_zombies_map),
         }
     }
 
@@ -31,6 +34,7 @@ impl CommonKey {
         Self {
             runtime,
             foreign: None,
+            zombies: false,
         }
     }
 }
@@ -43,6 +47,9 @@ impl std::fmt::Display for CommonKey {
         }
         if let Some(foreign) = &self.foreign {
             write!(f, " + {}", foreign.display())?;
+        }
+        if self.zombies {
+            f.write_str(" + zombies")?;
         }
         Ok(())
     }
@@ -363,7 +370,8 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     };
     let codol_weapon_walk = {
         let progress = progress.clone();
-        pool.spawn(async move { walk_codol_weapon_bundle(&progress) })
+        let zombies = key.zombies;
+        pool.spawn(async move { walk_codol_weapon_bundle(&progress, zombies) })
     };
     // COD4's campaign guns, WaW's zombies guns and MW3's campaign AK-74u.
     let sp_extra_walks: Vec<_> = [
@@ -727,27 +735,30 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
         weapons.namespace_count(crate::AssetNamespace::T5)
     ));
     let mut sp_extra_materials = MaterialCatalog::default();
-    let (codol, codol_images) = codol_weapon_walk.await;
-    common_report.extend(codol.report);
-    let codol_weapon_n = codol.weapons.len();
-    weapons.absorb(codol.weapons);
-    // CoD Online's gun part tables, for its guns' parts and attachments.
-    let codol_tables = codol.cac_tables;
-    let codol_fpv_added = fpv_meshes.absorb(codol.fpv);
-    let codol_world_added = world_weapons.absorb(codol.world_weapons);
-    projectile_meshes.absorb(codol.projectile_meshes);
-    let codol_xanim_added = xanims.absorb(codol.xanims);
-    common_fx.absorb_missing(codol.fx);
-    common_fx_models.absorb(codol.fx_models);
-    let codol_material_n = codol.material_population.materials.len();
-    sp_extra_materials.absorb_asset_population(codol.material_population);
-    common_report.push(format!(
-        "codol weapon absorb: weapons={codol_weapon_n} fpv=+{codol_fpv_added} world_guns=+{codol_world_added} xanims=+{codol_xanim_added} materials={codol_material_n}; registry now {} (codol={})",
-        weapons.len(),
-        weapons.namespace_count(crate::AssetNamespace::Codol)
-    ));
     let mut sp_extra_images = Vec::new();
-    sp_extra_images.extend(codol_images.map(|pending| ("codol", pending)));
+    let mut codol_tables = Vec::new();
+    for (codol, codol_images) in codol_weapon_walk.await {
+        common_report.extend(codol.report);
+        let codol_weapon_n = codol.weapons.len();
+        // The Zombies zone brings copies of some multiplayer weapons.
+        weapons.absorb_new(codol.weapons);
+        // CoD Online's gun part tables, for its guns' parts and attachments.
+        codol_tables.extend(codol.cac_tables);
+        let codol_fpv_added = fpv_meshes.absorb(codol.fpv);
+        let codol_world_added = world_weapons.absorb(codol.world_weapons);
+        projectile_meshes.absorb(codol.projectile_meshes);
+        let codol_xanim_added = xanims.absorb(codol.xanims);
+        common_fx.absorb_missing(codol.fx);
+        common_fx_models.absorb(codol.fx_models);
+        let codol_material_n = codol.material_population.materials.len();
+        sp_extra_materials.absorb_asset_population(codol.material_population);
+        common_report.push(format!(
+            "codol weapon absorb: weapons={codol_weapon_n} fpv=+{codol_fpv_added} world_guns=+{codol_world_added} xanims=+{codol_xanim_added} materials={codol_material_n}; registry now {} (codol={})",
+            weapons.len(),
+            weapons.namespace_count(crate::AssetNamespace::Codol)
+        ));
+        sp_extra_images.extend(codol_images.map(|pending| ("codol", pending)));
+    }
     for task in sp_extra_walks {
         let (namespace, extra) = task.await;
         let T5ExtraWeapons {

@@ -113,6 +113,12 @@ pub struct PreparedWorld {
 
     pub map_use_triggers: Vec<crate::MapUseTrigger>,
 
+    /// The entity text of a map with zombies in it, for the Zombies mode.
+    pub zombies_text: Option<Arc<str>>,
+
+    /// The brush models of each door of a Zombies match, to draw while shut.
+    pub zombie_doors: Vec<Vec<u16>>,
+
     pub flag_descriptors: Vec<crate::FlagDescriptor>,
 
     pub script_structs: Vec<crate::MapScriptStruct>,

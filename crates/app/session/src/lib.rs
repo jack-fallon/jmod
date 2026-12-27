@@ -39,6 +39,7 @@ pub use plugin::SessionPlugin;
 mod map_conveyer;
 mod map_diggers;
 mod map_doors;
+mod zombies;
 mod map_lights;
 mod map_moving_diggers;
 

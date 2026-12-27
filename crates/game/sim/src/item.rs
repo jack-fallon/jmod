@@ -389,7 +389,7 @@ pub(crate) fn try_drop_scavenger_for_death(
     let Some(attacker) = attacker else {
         return;
     };
-    if attacker == victim || world.mode() == crate::CustomMode::GunGame {
+    if attacker == victim || world.mode() == crate::CustomMode::GunGame || crate::zombies::on(world) {
         return;
     }
     let Some(weapon) = world.weapon_index_by_script_name(SCAVENGER_BAG_SCRIPT) else {
@@ -403,7 +403,7 @@ pub(crate) fn try_drop_scavenger_for_death(
 
 pub(crate) fn try_drop_weapon_for_death(world: &mut FrameWorld, tick: Tick, victim: ClientId) {
     // Gun Game's guns come from the ladder only: nothing to pick up.
-    if world.mode() == crate::CustomMode::GunGame {
+    if world.mode() == crate::CustomMode::GunGame || crate::zombies::on(world) {
         return;
     }
     let Some(ps) = world.player(victim).copied() else {
@@ -498,7 +498,7 @@ fn try_touch_one(world: &mut FrameWorld, walker: ClientId) {
     let Some(ps) = world.player(walker).copied() else {
         return;
     };
-    if !walker_can_touch(world, walker, &ps) {
+    if crate::zombies::on(world) || !walker_can_touch(world, walker, &ps) {
         return;
     }
     let candidates = world.dropped_item_numbers_sorted();
@@ -877,6 +877,7 @@ fn grab_knife(world: &mut FrameWorld, walker: ClientId, number: i32, tick: Tick)
 
 fn selected_item(world: &FrameWorld, walker: ClientId, ps: &PlayerState) -> Option<UseItem> {
     if !walker_can_touch(world, walker, ps)
+        || crate::zombies::on(world)
         || world.mode() == crate::CustomMode::GunGame
         || ps.pm_flags & (4 | 0x4000) != 0
         || (16..=20).contains(&ps.weaponstate_primary)

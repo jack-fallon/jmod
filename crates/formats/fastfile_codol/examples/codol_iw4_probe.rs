@@ -278,7 +278,7 @@ fn main() {
                 break;
             }
             Err(e) => {
-                println!("{label}: error after {} bytes: {e:?}", s.cursor() - start);
+                println!("{label}: at {start:#x}: error after {} bytes: {e:?}", s.cursor() - start);
                 print_trace(start);
                 break;
             }

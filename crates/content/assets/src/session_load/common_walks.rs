@@ -1463,11 +1463,15 @@ pub(super) fn walk_cod4_weapon_bundle(progress: &LoadProgress) -> crate::lane::C
 /// CoD Online's guns, when it is installed (not in Future Warfare): its
 /// `common_gametype_mp` read as a weapon bundle under the `codol` namespace,
 /// with its images queued for decoding.
+///
+/// `zombies` adds `common_gametype_zm`: the Zombies guns, animations and
+/// power-ups.
 pub(super) fn walk_codol_weapon_bundle(
     progress: &LoadProgress,
-) -> (crate::lane::CommonCensus, Option<PendingImages>) {
+    zombies: bool,
+) -> Vec<(crate::lane::CommonCensus, Option<PendingImages>)> {
     if !diag::edition::loads_codol_guns() {
-        return (crate::lane::CommonCensus::default(), None);
+        return Vec::new();
     }
     let find = |zone: &str| {
         games_root_from_env().ok().and_then(|root| {
@@ -1485,7 +1489,7 @@ pub(super) fn walk_codol_weapon_bundle(
             report: vec!["codol weapons: CoD Online not installed".into()],
             ..Default::default()
         };
-        return (census, None);
+        return vec![(census, None)];
     };
     // Many of the weapon zone's shaders are references whose bodies live in
     // CoD Online's `code_post_gfx_mp` and `common_mp`; walking their
@@ -1514,7 +1518,8 @@ pub(super) fn walk_codol_weapon_bundle(
             }
         }
     }
-    match open_zone_shared(&path) {
+    let zombies_seed = zombies.then(|| seed.clone());
+    let mut out = vec![match open_zone_shared(&path) {
         Ok(image) => {
             let mut census =
                 lane(image.game).load_common_mp(&path, &image, progress, true, seed);
@@ -1548,7 +1553,22 @@ pub(super) fn walk_codol_weapon_bundle(
             };
             (census, None)
         }
+    }];
+    if let Some(seed) = zombies_seed
+        && let Some(path) = find("common_gametype_zm")
+    {
+        match open_zone_shared(&path) {
+            Ok(image) => {
+                let mut census = lane(image.game).load_common_mp(&path, &image, progress, true, seed);
+                let job = load_jobs::open(JobKind::ImageDecode).namespace("codol");
+                let images = hold_image_plan("CoD Online Zombies", census.pending_images.take(), job)
+                    .map(|held| held.enqueue(progress));
+                out.push((census, images));
+            }
+            Err(error) => diag::warn!(World, "zombies: open {}: {error}", path.display()),
+        }
     }
+    out
 }
 
 /// BO1 zones walked for their weapons on top of `common_mp`: the zombies

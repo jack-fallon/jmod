@@ -286,6 +286,11 @@ fn advance_prematch(world: &mut FrameWorld, tick: Tick) {
         crate::sandbox::spawn_placed(world);
         return;
     }
+    // The first round has its own wait.
+    if crate::zombies::on(world) {
+        finish_prematch(world, tick);
+        return;
+    }
     let alive = world
         .clients_scoreboard()
         .iter()

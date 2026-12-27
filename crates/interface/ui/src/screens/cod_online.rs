@@ -5,9 +5,10 @@
 //! Its menus are Scaleform movies; this draws their pictures, read from the
 //! install, in jmod's own widgets.
 //!
-//! Multiplayer creates a local match on CoD Online's maps. Spec Ops and
-//! Zombies list their maps to explore in Sandbox (Spec Ops: the multiplayer
-//! maps its missions are played on): neither mode is played yet.
+//! Multiplayer creates a local match on CoD Online's maps. Zombies lists its
+//! maps and starts a match of `sim::zombies` on the one picked. Spec Ops is
+//! not played yet: it lists the multiplayer maps its missions are played on
+//! to explore in Sandbox.
 //!
 //! The menu reads in English or in Chinese, CoD Online's own language (the
 //! button at the top right and in the pause menu, `GameSettings::codol_chinese`); in Chinese every
@@ -71,8 +72,8 @@ const TEXT: [(&str, &str, &str); 44] = [
     ),
     (
         "zombies_note",
-        "Explore the Zombies maps in Sandbox",
-        "在沙盒模式中探索僵尸模式地图",
+        "Survive round after round of zombies",
+        "在一波又一波的僵尸中生存",
     ),
     (
         "no_maps",
@@ -947,7 +948,8 @@ pub(super) fn map_tabs(counts: &[usize]) -> Vec<usize> {
 
 /// The shared menus' text in Chinese, by their English (any case) or their
 /// localize key. A caption `NAME: VALUE` is looked up in two parts.
-const SHARED_TEXT: [(&str, &str); 103] = [
+const SHARED_TEXT: [(&str, &str); 104] = [
+    ("EXPLORE IN SANDBOX", "在沙盒中探索"),
     ("MAKE PUBLIC (MASTER NOT CONFIGURED)", "公开房间（未设置主服务器）"),
     ("Shown on kill cards, the scoreboard and over your head.", "显示在击杀名片、计分板和头顶。"),
     ("Start the match with these players.", "与当前玩家开始比赛。"),

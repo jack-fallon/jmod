@@ -142,9 +142,10 @@ pub(crate) fn spawn_retail_shell(
             match_info.mode = assets::codol_text::tr(snapshot.meta.kind.display_name()).to_owned();
             match_info.team_mode = snapshot.meta.kind.is_team();
             match_info.sandbox = snapshot.meta.kind == gamemode_iw4::GameModeKind::Sandbox;
-            match_info.gun_game = paint.mode.as_deref().is_some_and(|mode| mode.is_gun_game());
+            match_info.gun_game = paint.mode.as_deref().is_some_and(|mode| mode.spawns_straight_in());
             if match_info.gun_game {
-                match_info.mode = assets::codol_text::tr("Gun Game").to_owned();
+                let zombies = snapshot.meta.zombies.is_some();
+                match_info.mode = assets::codol_text::tr(if zombies { "Zombies" } else { "Gun Game" }).to_owned();
             }
             let objective = match snapshot.meta.kind.token() {
                 "dm" => Some("OBJECTIVES_DM"),
@@ -976,7 +977,7 @@ pub(crate) fn handle_menu_back(
             occupancy.enabled.0 = true;
             let sandbox = !diag::edition::is_future_warfare() && presented.snapshot()
                 .is_some_and(|snapshot| snapshot.meta.kind == gamemode_iw4::GameModeKind::Sandbox);
-            let gun_game = mode.as_deref().is_some_and(|mode| mode.is_gun_game());
+            let gun_game = mode.as_deref().is_some_and(|mode| mode.spawns_straight_in());
             focus.widget = Some(if sandbox { "ingame_options/change_skin" } else if gun_game { "ingame_options/options" } else { "ingame_options/choose_class" }.into());
         }
         return;

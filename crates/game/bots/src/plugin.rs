@@ -591,6 +591,11 @@ fn prepare_navigation(
         ready.0 = true;
         return;
     }
+    // Zombies walk the map's own paths.
+    if world.0.zombies.is_some() {
+        ready.0 = true;
+        return;
+    }
     // Sandbox starts without bots: let the player in and keep baking behind
     // them, so a map with tens of thousands of brushes does not hold the
     // load for minutes.

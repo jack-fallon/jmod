@@ -2852,6 +2852,8 @@ impl ZoneLane for T6Lane {
                 static_model_meshes,
                 static_model_instances,
                 static_script_models,
+                zombies_text: None,
+                zombie_doors: Vec::new(),
                 smodel_lighting_samples,
                 policy: WorldDrawPolicy::iw4(),
                 intermission_view: {

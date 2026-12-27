@@ -645,6 +645,12 @@ pub(crate) fn encode_action(out: &mut WireWriter, action: &ClientAction) {
                     out.put_i8(steps);
                 }
                 sim::SandboxOp::EndMatch => out.put_u8(12),
+                sim::SandboxOp::Zombies(cheat) => {
+                    let (tag, n) = cheat.to_wire();
+                    out.put_u8(14);
+                    out.put_u8(tag);
+                    out.put_i32(n);
+                }
                 sim::SandboxOp::Streak(tag) => {
                     out.put_u8(13);
                     out.put_u8(tag);
@@ -813,6 +819,10 @@ pub(crate) fn decode_action(input: &mut WireReader<'_>) -> Result<ClientAction, 
                 1 => sim::SandboxOp::Undo,
                 12 => sim::SandboxOp::EndMatch,
                 13 => sim::SandboxOp::Streak(input.get_u8()?),
+                14 => {
+                    let cheat = sim::ZombiesCheat::from_wire((input.get_u8()?, input.get_i32()?));
+                    sim::SandboxOp::Zombies(cheat.unwrap_or(sim::ZombiesCheat::Points(0)))
+                }
                 2 => sim::SandboxOp::Clear,
                 3 => sim::SandboxOp::CarePackage,
                 4 => sim::SandboxOp::Unarm,
@@ -1107,6 +1117,7 @@ pub fn encode_snapshot_meta_sections(
     sizes.area_entities = section_span(out, mark);
     mark = out.len();
     encode_map_doors(out, meta.map_doors.as_ref());
+    encode_zombies(out, meta.zombies.as_ref());
     sizes.map_doors = section_span(out, mark);
     mark = out.len();
     encode_objectives(out, &meta.objectives);
@@ -1299,6 +1310,7 @@ pub fn decode_snapshot_meta(
     let item_pickups = decode_item_pickups(input)?;
     let area_entities = decode_area_entities(input)?;
     let map_doors = decode_map_doors(input)?;
+    let zombies = decode_zombies(input)?;
     let objectives = decode_objectives(input)?;
     let wire_len = input.get_u16()? as usize;
     let mut wire = vec![0u8; wire_len];
@@ -1333,6 +1345,7 @@ pub fn decode_snapshot_meta(
             world_objects,
             area_entities,
             map_doors,
+            zombies,
             objectives,
             entity_dobjs,
             entities,
@@ -3207,6 +3220,80 @@ fn get_optional_text(input: &mut WireReader<'_>) -> Result<Option<String>, WireE
         1 => get_text(input).map(Some),
         _ => Err(WireError::Malformed("unknown optional text tag")),
     }
+}
+
+fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
+    let Some(view) = view else {
+        out.put_u8(0);
+        return;
+    };
+    out.put_u8(match view.phase {
+        sim::ZombiesPhase::Break => 1,
+        sim::ZombiesPhase::Fight => 2,
+        sim::ZombiesPhase::Over => 3,
+    });
+    out.put_u16(view.round);
+    out.put_u16(view.left);
+    out.put_u8(u8::from(view.power));
+    out.put_i32(view.insta_kill_until_ms);
+    out.put_i32(view.double_points_until_ms);
+    out.put_u8(view.players.len() as u8);
+    for player in &view.players {
+        out.put_u32(player.id.0);
+        out.put_i32(player.points);
+        out.put_u8(player.perks);
+        out.put_u8(u8::from(player.down));
+        out.put_u8(player.reviving);
+        let (tag, cost, about) = player.hint.map_or((0, 0, 0), sim::ZombieHint::to_wire);
+        out.put_u8(tag);
+        if tag != 0 {
+            out.put_i32(cost);
+            out.put_u32(about);
+        }
+    }
+    out.put_u8(view.open.len() as u8);
+    for open in &view.open {
+        out.put_u8(u8::from(*open));
+    }
+    out.put_u8(view.boards.len() as u8);
+    for boards in &view.boards {
+        out.put_u8(*boards);
+    }
+}
+
+fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>, WireError> {
+    let phase = match input.get_u8()? {
+        0 => return Ok(None),
+        1 => sim::ZombiesPhase::Break,
+        2 => sim::ZombiesPhase::Fight,
+        _ => sim::ZombiesPhase::Over,
+    };
+    let mut view = sim::ZombiesView {
+        phase,
+        round: input.get_u16()?,
+        left: input.get_u16()?,
+        power: input.get_u8()? != 0,
+        insta_kill_until_ms: input.get_i32()?,
+        double_points_until_ms: input.get_i32()?,
+        ..Default::default()
+    };
+    for _ in 0..input.get_u8()? {
+        let (id, points) = (ClientId(input.get_u32()?), input.get_i32()?);
+        let (perks, down) = (input.get_u8()?, input.get_u8()? != 0);
+        let reviving = input.get_u8()?;
+        let hint = match input.get_u8()? {
+            0 => None,
+            tag => sim::ZombieHint::from_wire((tag, input.get_i32()?, input.get_u32()?)),
+        };
+        view.players.push(sim::ZombiePlayer { id, points, perks, down, reviving, hint });
+    }
+    for _ in 0..input.get_u8()? {
+        view.open.push(input.get_u8()? != 0);
+    }
+    for _ in 0..input.get_u8()? {
+        view.boards.push(input.get_u8()?);
+    }
+    Ok(Some(view))
 }
 
 fn encode_map_doors(out: &mut WireWriter, doors: Option<&sim::MapDoors>) {

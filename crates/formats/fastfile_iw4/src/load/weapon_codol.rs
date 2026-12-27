@@ -58,13 +58,17 @@ const HEAD: &[(usize, Field)] = &[
     (0x28, Field::Asset(AssetType::XModel)),
     (0x2c, Field::Asset(AssetType::XModel)),
     (0x30, Field::Asset(AssetType::XModel)),
+    // The ballistic knife's blade (view, world).
+    (0x34, Field::Asset(AssetType::XModel)),
+    (0x38, Field::Asset(AssetType::XModel)),
 ];
 /// Three lists of animation names, 48 apart; the last list stops at 47,
 /// where the notetrack lists start.
 const ANIMS: [(usize, Field); 143] = run(0x80, Field::Str);
 /// Muzzle flashes (view, world), then the weapon's sounds.
 const FLASHES: [(usize, Field); 2] = run(0x35c, Field::Asset(AssetType::Fx));
-const SOUNDS: [(usize, Field); 49] = run(0x364, Field::Sound);
+/// The last is a few Zombies rifles' own.
+const SOUNDS: [(usize, Field); 50] = run(0x364, Field::Sound);
 
 /// Bounce sounds, shell-eject effects (view, world, last shot view, last
 /// shot world), reticle materials (centre, side) and on to the AI accuracy
@@ -132,9 +136,13 @@ const TAIL: &[(usize, Field)] = &[
 
 /// Turret barrel spin (max, 4 up, 4 down) and missile cone sounds.
 const TURRET_SOUNDS: [(usize, Field); 11] = run(0xadc, Field::Sound);
-/// A name, then the D-pad and other icons, after the turret sounds.
+/// The Zombies minigun's barrel sounds.
+const BARREL_SOUNDS: [(usize, Field); 6] = run(0xb48, Field::Sound);
+/// Names, then the D-pad and other icons, after those.
 const ICONS: &[(usize, Field)] = &[
     (0xb78, Field::Str),
+    // The weapon an explosive bolt goes off as.
+    (0xb84, Field::Str),
     (0xb90, Field::Asset(AssetType::Material)),
     (0xb94, Field::Asset(AssetType::Material)),
     (0xb98, Field::Asset(AssetType::Material)),
@@ -148,6 +156,7 @@ const FIELDS: &[&[(usize, Field)]] = &[
     MIDDLE,
     TAIL,
     &TURRET_SOUNDS,
+    &BARREL_SOUNDS,
     ICONS,
 ];
 
@@ -718,4 +727,16 @@ fn load_weapon_attach(s: &mut ZoneStream<'_>) -> Result<(Ptr, Option<Ptr>, usize
     }
     s.pop()?;
     Ok((p, list, count))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The fields MW2 has no place for fit their slots.
+    #[test]
+    fn extra_fields_fit() {
+        let extra = fields().filter(|(field, _)| place(*field).is_none()).count();
+        assert!(EXTRA + 4 * extra <= WEAPON, "{extra} extra fields");
+    }
 }

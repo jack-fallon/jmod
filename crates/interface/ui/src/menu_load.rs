@@ -112,7 +112,7 @@ pub(crate) fn begin_map_from_menu(
     mut commands: Commands,
     mut pending: ResMut<PendingMenuMap>,
     mut swap: ResMut<session::SessionSwapRequest>,
-    game_setup: Res<crate::menu::GameSetupDraft>,
+    mut game_setup: ResMut<crate::menu::GameSetupDraft>,
     mut lobby_bots: ResMut<PendingLobbyBots>,
     mut lobby_teams: ResMut<LobbyTeams>,
     mut ssx: Option<ResMut<frame::SsxMode>>,
@@ -121,6 +121,11 @@ pub(crate) fn begin_map_from_menu(
         return;
     };
     commands.insert_resource(game_setup.selected_mode);
+    // Zombies is picked on its own screen and never stays in Game Setup.
+    let zombies = game_setup.selected_mode.is_zombies();
+    if zombies {
+        game_setup.selected_mode = crate::menu::GameSetupDraft::default().selected_mode;
+    }
     // The main menu's SSX: its map as Sandbox, on the board at the run.
     let ssx_run = requested.starts_with("ssx:");
     let requested = match requested.strip_prefix("ssx:") {
@@ -145,8 +150,9 @@ pub(crate) fn begin_map_from_menu(
         Ok(id) => {
             // The lobby's Game Setup picks how many bots join the match.
             // The SSX course is ridden alone: no bots on the mountain.
-            lobby_bots.0 = Some((id, if ssx_run { 0 } else { game_setup.bot_count }));
+            lobby_bots.0 = Some((id, if ssx_run || zombies { 0 } else { game_setup.bot_count }));
             lobby_teams.pending = (!ssx_run
+                && !zombies
                 && game_setup.selected_mode.kind().is_team()
                 && (game_setup.team != 0 || game_setup.bot_teams != 0))
                 .then_some((id, game_setup.team, game_setup.bot_teams));

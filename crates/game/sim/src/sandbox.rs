@@ -113,6 +113,8 @@ pub enum SandboxOp {
     Give { weapon: u32, slot: u8 },
     /// Hand over a killstreak, by its `wire_tag`, ready to call in.
     Streak(u8),
+    /// Testing a Zombies match: points, rounds, open doors, power-ups.
+    Zombies(crate::ZombiesCheat),
     /// End the match now (Leave Game after a kill): the same intermission,
     /// final killcam and exit as a score-limit end. Host only.
     EndMatch,
@@ -215,6 +217,8 @@ fn model_id(id: u32) -> crate::ScriptModelId {
 pub(crate) fn apply(world: &mut FrameWorld, tick: Tick, id: ClientId, op: SandboxOp) {
     match op {
         SandboxOp::SpawnProp(def) => spawn_prop(world, id, def),
+        // Only means something in a Zombies match (`step`).
+        SandboxOp::Zombies(_) => {}
         SandboxOp::Streak(tag) => {
             use gamemode_iw4::killstreaks::Killstreak;
             let offered = Killstreak::offered(crate::streak_set());

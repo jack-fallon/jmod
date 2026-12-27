@@ -122,6 +122,31 @@ impl SimWorld {
         self.frame().spawn_script_mover(id, origin, angles)
     }
 
+    /// Plays Zombies on `map`: gives each of its moving brushes a place in
+    /// the entity list (its models have theirs).
+    /// `guns` are the Zombies guns loaded, by name.
+    pub fn install_zombies(
+        &mut self,
+        mut map: crate::zombies_map::ZombieMap,
+        guns: Vec<(String, u32)>,
+    ) -> Result<(), crate::EntityAllocError> {
+        self.zombie_guns = std::sync::Arc::new(guns);
+        for piece in map.pieces_mut().filter(|p| p.cmodel != 0) {
+            let Some(ordinal) = piece.ordinal else {
+                continue;
+            };
+            let id = ScriptModelId::from_authored_source_ordinal(ordinal);
+            let number = self.spawn_script_mover(id, piece.origin, piece.angles)?;
+            let mut frame = self.frame();
+            if let Some(mover) = frame.script_mover_mut_by_number(number) {
+                mover.state.index = piece.cmodel as i32;
+                mover.state.solid = entity_iw4::SCRIPT_MOVER_BMODEL_SOLID;
+            }
+        }
+        self.zombies = Some(crate::Zombies::new(map));
+        Ok(())
+    }
+
     pub fn gentity_number(&self, id: ScriptModelId) -> Option<i32> {
         self.script_mover_by_id(id).map(|mover| mover.state.number)
     }

@@ -106,6 +106,12 @@ pub fn install_root_for(path: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
+/// Whether `path` is one of an install's Zombies maps.
+pub fn is_zombies_map(path: &Path) -> bool {
+    path.file_stem().and_then(|stem| stem.to_str()).is_some_and(|stem| stem.starts_with("zm_"))
+        && install_root_for(path).is_some()
+}
+
 /// Whether `folder` is a CoD Online install.
 pub fn is_install(folder: &Path) -> bool {
     folder.join(CLIENT_EXE).is_file() && folder.join(ZONE_DIRS[1]).is_dir()

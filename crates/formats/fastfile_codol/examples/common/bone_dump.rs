@@ -62,6 +62,7 @@ pub fn xanim(s: &ZoneStream<'_>, strings: &ScriptStrings, g: &XAnimPartsGeometry
         g.delta_trans,
         bones.len()
     );
+    println!("  bones {}", bones.join(" "));
     if std::env::var_os("BONE_DATA").is_some() {
         let shorts: Vec<i16> = (0..g.data_short_count)
             .map(|i| {
@@ -71,6 +72,10 @@ pub fn xanim(s: &ZoneStream<'_>, strings: &ScriptStrings, g: &XAnimPartsGeometry
             })
             .collect();
         println!("  short {shorts:?}");
+        let random: Vec<i16> = (0..g.random_data_short_count)
+            .map(|i| g.random_data_short.and_then(|p| s.i16_at(p, i * 2).ok()).unwrap_or(0))
+            .collect();
+        println!("  rshort {random:?}");
         let ints: Vec<String> = (0..g.data_int_count)
             .map(|i| {
                 let v = g

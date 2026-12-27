@@ -33,6 +33,8 @@ pub enum CreatureKind {
     HunterKiller,
     Zombie,
     HellHound,
+    /// A Zombies power-up, floating where its zombie fell.
+    PowerUp,
 }
 
 impl CreatureKind {
@@ -43,6 +45,7 @@ impl CreatureKind {
             Self::HunterKiller => 2,
             Self::Zombie => 3,
             Self::HellHound => 4,
+            Self::PowerUp => 5,
         }
     }
 
@@ -52,6 +55,7 @@ impl CreatureKind {
             2 => Self::HunterKiller,
             3 => Self::Zombie,
             4 => Self::HellHound,
+            5 => Self::PowerUp,
             _ => Self::Dog,
         }
     }
@@ -63,6 +67,7 @@ impl CreatureKind {
             Self::RcXd => (14.0, 16.0),
             Self::HunterKiller => (18.0, 18.0),
             Self::Zombie => (15.0, 70.0),
+            Self::PowerUp => (0.0, 0.0),
         }
     }
 
@@ -92,6 +97,10 @@ pub enum CreatureAnim {
     Death,
     /// Coming up out of the ground.
     Rise,
+    /// Tearing a board off a window.
+    Tear,
+    /// Over a window sill.
+    Climb,
 }
 
 impl CreatureAnim {
@@ -107,6 +116,8 @@ impl CreatureAnim {
             4 => Self::Attack,
             5 => Self::Death,
             6 => Self::Rise,
+            7 => Self::Tear,
+            8 => Self::Climb,
             _ => Self::Idle,
         }
     }
@@ -150,7 +161,21 @@ pub(crate) struct CreatureBody {
     pub started_ms: i32,
     /// How often in a row it could not get anywhere.
     pub stuck: u8,
+    /// Nowhere it stands leads to anyone.
+    pub lost: bool,
+    pub climb: Option<Climb>,
 }
+
+/// On its way over a window sill.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Climb {
+    from: [f32; 3],
+    to: [f32; 3],
+    start_ms: i32,
+}
+
+/// How long a climb takes.
+const CLIMB_MS: i32 = 1_400;
 
 impl CreatureBody {
     pub fn alive(&self) -> bool {
@@ -173,6 +198,8 @@ pub struct CreatureNav {
     pub nodes: Vec<[f32; 3]>,
     /// For each node, the nodes one can come from, and at what cost.
     incoming: Vec<Vec<(u16, f32)>>,
+    /// Climbs through windows: from, to, which window.
+    climbs: Vec<(u16, u16, u16)>,
 }
 
 impl CreatureNav {
@@ -184,7 +211,32 @@ impl CreatureNav {
                 row.push((from, cost));
             }
         }
-        Self { digest, nodes, incoming }
+        Self { digest, nodes, incoming, climbs: Vec::new() }
+    }
+
+    pub(crate) fn with_climbs(mut self, climbs: Vec<(u16, u16, u16)>) -> Self {
+        self.climbs = climbs;
+        self
+    }
+
+    fn climb(&self, from: u16, to: u16) -> Option<u16> {
+        self.climbs.iter().find(|(a, b, _)| (*a, *b) == (from, to)).map(|c| c.2)
+    }
+
+    /// Whether the way `field` leads from `node` goes through a window.
+    pub(crate) fn climbs_on_way(&self, field: &[u16], node: u16) -> bool {
+        let mut at = node;
+        for _ in 0..field.len() {
+            let next = field[usize::from(at)];
+            if next == u16::MAX || next == at {
+                return false;
+            }
+            if self.climb(at, next).is_some() {
+                return true;
+            }
+            at = next;
+        }
+        false
     }
 
     pub fn digest(&self) -> u64 {
@@ -209,7 +261,17 @@ impl CreatureNav {
 
     /// From every node, the next one on the shortest way to `goal`
     /// (`u16::MAX`: no way there).
-    fn field(&self, goal: u16) -> Vec<u16> {
+    pub(crate) fn field(&self, goal: u16) -> Vec<u16> {
+        self.ways(goal).0
+    }
+
+    /// How far each node's way to `goal` is, in eighths of a unit
+    /// (`u32::MAX`: none).
+    pub(crate) fn distances(&self, goal: u16) -> Vec<u32> {
+        self.ways(goal).1
+    }
+
+    fn ways(&self, goal: u16) -> (Vec<u16>, Vec<u32>) {
         let mut next = vec![u16::MAX; self.nodes.len()];
         let mut best = vec![u32::MAX; self.nodes.len()];
         let mut open = BinaryHeap::new();
@@ -229,7 +291,7 @@ impl CreatureNav {
                 }
             }
         }
-        next
+        (next, best)
     }
 }
 
@@ -268,6 +330,15 @@ impl Creatures {
         self.packs.clear();
     }
 
+    /// Other paths for everyone: what was planned over the old ones goes.
+    pub fn set_nav(&mut self, nav: Arc<CreatureNav>) {
+        self.nav = nav;
+        self.fields.clear();
+        for body in &mut self.list {
+            body.node = None;
+        }
+    }
+
     pub fn views(&self) -> Vec<Creature> {
         self.list.iter().map(|c| c.view).collect()
     }
@@ -298,6 +369,12 @@ fn lerp(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
 
 fn clear_line(world: &FrameWorld, from: [f32; 3], to: [f32; 3], half: f32) -> bool {
     let hit = world.trace_world(from, to, [-half, -half, 0.0], [half, half, half * 2.0], SOLID);
+    hit.fraction >= 1.0 && hit.startsolid == 0
+}
+
+/// The same with player and monster clip in the way too.
+fn clear_of_clip(world: &FrameWorld, from: [f32; 3], to: [f32; 3]) -> bool {
+    let hit = world.trace_world(from, to, [-6.0, -6.0, 0.0], [6.0, 6.0, 12.0], crate::zombies::WALK_SOLID);
     hit.fraction >= 1.0 && hit.startsolid == 0
 }
 
@@ -341,8 +418,9 @@ fn nearest_target(world: &FrameWorld, body: &CreatureBody, now: i32) -> Option<C
         .client_ids_sorted()
         .into_iter()
         .filter(|&id| alive(world, id) && hunts(world, body.view.owner, body.view.team, id))
+        .filter(|&id| body.view.owner != NO_OWNER || crate::zombies::is_prey(world, id))
         .filter(|&id| {
-            body.view.kind == CreatureKind::Zombie
+            body.view.owner == NO_OWNER
                 || world.client_meta(id).is_some_and(|m| {
                     now.saturating_sub(m.item_use_spawn_ms) >= killstreaks::PAVELOW_SPAWN_PROTECTION_MS / 2
                 })
@@ -385,14 +463,19 @@ fn field_to(world: &mut FrameWorld, target: ClientId, now: i32) -> Option<Arc<Ve
 }
 
 /// Moves a walker one tick toward `target`.
-fn walk(world: &mut FrameWorld, body: &mut CreatureBody, target: ClientId, now: i32, dt: f32) {
+fn walk(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, target: ClientId, now: i32, dt: f32) {
     let Some(goal) = world.player(target).map(|ps| ps.origin) else {
         return;
     };
     let at = body.view.origin;
     let chest = |p: [f32; 3]| [p[0], p[1], p[2] + 22.0];
     let close = dist2_xy(at, goal) < 500.0 * 500.0 && (at[2] - goal[2]).abs() < 48.0;
-    let heading = if close && clear_line(world, chest(at), chest(goal), 12.0) {
+    // Zombies do not cut through the clip in a window.
+    let open = |world: &FrameWorld| {
+        clear_line(world, chest(at), chest(goal), 12.0)
+            && (body.view.owner != NO_OWNER || clear_of_clip(world, chest(at), chest(goal)))
+    };
+    let heading = if close && open(world) {
         body.node = None;
         goal
     } else {
@@ -413,6 +496,19 @@ fn walk(world: &mut FrameWorld, body: &mut CreatureBody, target: ClientId, now: 
             let here = nav.nodes[usize::from(node)];
             let next = field[usize::from(node)];
             if dist2_xy(here, at) < 28.0 * 28.0 && next != u16::MAX && next != node {
+                if let Some(window) = nav.climb(node, next) {
+                    body.node = Some(node);
+                    // Lined up with the window first.
+                    if dist2_xy(here, at) > 10.0 * 10.0 {
+                        break;
+                    }
+                    if crate::zombies::at_window(world, tick, body, window, now) {
+                        body.climb = Some(Climb { from: at, to: nav.nodes[usize::from(next)], start_ms: now });
+                        body.node = Some(next);
+                        body.play(CreatureAnim::Climb);
+                    }
+                    return;
+                }
                 node = next;
             } else {
                 break;
@@ -421,9 +517,11 @@ fn walk(world: &mut FrameWorld, body: &mut CreatureBody, target: ClientId, now: 
         if field[usize::from(node)] == u16::MAX {
             // Off the paths that lead there: look for another way on.
             body.stuck = body.stuck.saturating_add(1);
+            body.lost = true;
             body.node = None;
             goal
         } else {
+            body.lost = false;
             body.node = Some(node);
             nav.nodes[usize::from(node)]
         }
@@ -538,6 +636,16 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
         kill(world, tick, body, now);
         return;
     }
+    if let Some(climb) = body.climb {
+        let t = ((now - climb.start_ms) as f32 / CLIMB_MS as f32).clamp(0.0, 1.0);
+        body.view.origin = lerp(climb.from, climb.to, t);
+        let d = sub(climb.to, climb.from);
+        body.view.angles[1] = turn(body.view.angles[1], d[1].atan2(d[0]).to_degrees(), 720.0 * dt);
+        if t >= 1.0 {
+            body.climb = None;
+        }
+        return;
+    }
     if let Some(at) = body.strike_ms
         && now >= at
     {
@@ -596,7 +704,7 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
         _ => CreatureAnim::Run,
     };
     body.play(gait);
-    walk(world, body, target, now, dt);
+    walk(world, tick, body, target, now, dt);
     let moved = dist2_xy(body.view.origin, at);
     if moved < 1.0 {
         body.stuck = body.stuck.saturating_add(1);
@@ -623,6 +731,7 @@ pub(crate) fn kill(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, 
         body.play(CreatureAnim::Death);
         body.strike_ms = None;
         body.gone_at_ms = Some(now + CORPSE_MS);
+        body.climb = None;
         if body.view.kind != CreatureKind::Zombie {
             let view = body.view;
             sound(world, tick, &view, "anml_dog_die_front");
@@ -636,6 +745,25 @@ pub(crate) fn kill(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, 
         let at = [body.view.origin[0], body.view.origin[1], body.view.origin[2] + 12.0];
         crate::killstreaks_mw2::burst(world, tick, body.view.owner, at, radius, damage);
     }
+}
+
+/// Gone, without a body.
+pub(crate) fn take_away(world: &mut FrameWorld, id: u32) {
+    remove_model(world, CREATURE_MODEL_KIND, id);
+    world.creatures.list.retain(|c| c.view.id != id);
+}
+
+/// Every zombie falls at once.
+pub(crate) fn kill_zombies(world: &mut FrameWorld, tick: Tick, now: i32) {
+    let mut list = std::mem::take(&mut world.creatures.list);
+    for body in &mut list {
+        if body.view.owner == NO_OWNER && body.view.kind.walks() {
+            kill(world, tick, body, now);
+        }
+    }
+    // Whatever that called into being meanwhile.
+    list.append(&mut world.creatures.list);
+    world.creatures.list = list;
 }
 
 /// `damage` from `attacker` to the creature `id`; whether that killed it.
@@ -710,7 +838,7 @@ fn first_hit(
         .creatures
         .list
         .iter()
-        .filter(|c| c.alive() && c.view.owner != attacker)
+        .filter(|c| c.alive() && c.view.owner != attacker && c.view.kind != CreatureKind::PowerUp)
         .filter(|c| hunts(world, c.view.owner, c.view.team, attacker))
         .filter_map(|c| ray_hit(&c.view, from, dir, range).map(|(t, head)| (c.view.id, t, head)))
         .min_by(|a, b| a.1.total_cmp(&b.1))?;
@@ -757,7 +885,7 @@ pub(crate) fn melee(
         .creatures
         .list
         .iter()
-        .filter(|c| c.alive() && c.view.owner != attacker)
+        .filter(|c| c.alive() && c.view.owner != attacker && c.view.kind != CreatureKind::PowerUp)
         .filter(|c| hunts(world, c.view.owner, c.view.team, attacker))
         .filter_map(|c| {
             let (_, tall) = c.view.kind.hull();
@@ -785,7 +913,7 @@ pub(crate) fn blast(world: &mut FrameWorld, tick: Tick, blast: &ExplosionBlast) 
         .creatures
         .list
         .iter()
-        .filter(|c| c.alive())
+        .filter(|c| c.alive() && c.view.kind != CreatureKind::PowerUp)
         .filter_map(|c| {
             let (_, tall) = c.view.kind.hull();
             let mid = [c.view.origin[0], c.view.origin[1], c.view.origin[2] + tall * 0.5];
@@ -821,14 +949,19 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick) {
         let mut body = world.creatures.list[at].clone();
         if let Some(gone) = body.gone_at_ms {
             if now >= gone {
-                remove_model(world, CREATURE_MODEL_KIND, id);
-                world.creatures.list.retain(|c| c.view.id != id);
+                take_away(world, id);
             }
             continue;
         }
         match body.view.kind {
             CreatureKind::Dog | CreatureKind::Zombie | CreatureKind::HellHound => {
                 advance_walker(world, tick, &mut body, now, dt);
+            }
+            CreatureKind::PowerUp => {
+                if crate::zombies::advance_power_up(world, tick, &body, now) {
+                    take_away(world, id);
+                }
+                continue;
             }
             CreatureKind::RcXd => advance_rcxd(world, tick, &mut body, now, dt),
             CreatureKind::HunterKiller => advance_hunter(world, tick, &mut body, now, dt),
@@ -1049,7 +1182,7 @@ fn advance_rcxd(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, now
     let Some(target) = body.target else {
         return;
     };
-    walk(world, body, target, now, dt);
+    walk(world, tick, body, target, now, dt);
     if world
         .player(target)
         .is_some_and(|ps| dist2_xy(ps.origin, body.view.origin) < 90.0 * 90.0 && (ps.origin[2] - body.view.origin[2]).abs() < 72.0)

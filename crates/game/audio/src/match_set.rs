@@ -29,6 +29,45 @@ const CREATURE_ALIASES: [&str; 8] = [
     crate::creature_loops::CAR,
 ];
 
+/// What a Zombies match plays by name (`sim::zombies`).
+const ZOMBIES_ALIASES: [&str; 35] = [
+    "evt_perk_bottle_open",
+    "mus_perks_doubletap_sting",
+    "mus_perks_jugganog_sting",
+    "mus_perks_revive_sting",
+    "mus_perks_speed_sting",
+    "mus_zombie_dog_end",
+    "mus_zombie_dog_start",
+    "mus_zombie_game_over",
+    "mus_zombie_round_over",
+    "mus_zombie_round_start",
+    "mus_zombie_start",
+    "zmb_box_close",
+    "zmb_box_move",
+    "zmb_box_open",
+    "zmb_break_board",
+    "zmb_carpenter",
+    "zmb_cha_ching",
+    "zmb_death_gibs",
+    "zmb_death_vox",
+    "zmb_debris_clear",
+    "zmb_door_slide_open",
+    "zmb_full_ammo",
+    "zmb_hellhound_spawn",
+    "zmb_insta_kill",
+    "zmb_music_box",
+    "zmb_no_cha_ching",
+    "zmb_perks_packa_upgrade",
+    "zmb_player_revive",
+    "zmb_powerup_grabbed",
+    "zmb_repair_boards",
+    "zmb_spawn_powerup",
+    "zmb_switch_flip",
+    "zmb_turn_on",
+    "zmb_zombie_amb",
+    "zmb_zombie_nt_vocals_attack",
+];
+
 #[derive(Resource, Default)]
 pub struct AudioReady(pub bool);
 
@@ -226,7 +265,11 @@ fn queue_match_clips(
         };
         request_named(clips, &bank.0, ns, alias, &mut set);
     }
-    for alias in TACTICAL_ALIASES.into_iter().chain(CREATURE_ALIASES) {
+    // Only a Zombies map's sound zones have these.
+    let zombies = ZOMBIES_ALIASES
+        .into_iter()
+        .filter(|alias| bank.0.index_in(alias_home(&bank.0, alias), alias).is_some());
+    for alias in TACTICAL_ALIASES.into_iter().chain(CREATURE_ALIASES).chain(zombies) {
         aliases += 1;
         request_named(clips, &bank.0, alias_home(&bank.0, alias), alias, &mut set);
     }

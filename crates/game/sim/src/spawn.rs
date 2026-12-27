@@ -118,7 +118,15 @@ pub fn host_game_mode_kind() -> GameModeKind {
 #[derive(bevy_ecs::prelude::Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HostGameModeSelection {
     kind: GameModeKind,
-    gun_game: bool,
+    rules: Rules,
+}
+
+/// What a selection plays by on top of its retail mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rules {
+    Retail,
+    GunGame,
+    Zombies,
 }
 
 impl HostGameModeSelection {
@@ -126,7 +134,7 @@ impl HostGameModeSelection {
     /// rules) right after Free-for-all.
     pub const ALL: [Self; 9] = [
         Self::retail(GameModeKind::FreeForAll),
-        Self { kind: GameModeKind::FreeForAll, gun_game: true },
+        Self { kind: GameModeKind::FreeForAll, rules: Rules::GunGame },
         Self::retail(GameModeKind::TeamDeathmatch),
         Self::retail(GameModeKind::Domination),
         Self::retail(GameModeKind::Demolition),
@@ -136,13 +144,21 @@ impl HostGameModeSelection {
         Self::retail(GameModeKind::Headquarters),
     ];
 
+    /// Round-based Zombies, everyone on one side. Not in `ALL`: only a map
+    /// made for it can play it.
+    pub const ZOMBIES: Self = Self { kind: GameModeKind::TeamDeathmatch, rules: Rules::Zombies };
+
     const fn retail(kind: GameModeKind) -> Self {
-        Self { kind, gun_game: false }
+        Self { kind, rules: Rules::Retail }
     }
 
     pub fn from_token(token: &str) -> Option<Self> {
-        let gun_game = matches!(token.trim().to_ascii_lowercase().as_str(), "gun" | "gungame" | "gun_game");
-        GameModeKind::parse_ascii_ignore_case(token).map(|kind| Self { kind, gun_game })
+        let rules = match token.trim().to_ascii_lowercase().as_str() {
+            "zombies" | "zom" => return Some(Self::ZOMBIES),
+            "gun" | "gungame" | "gun_game" => Rules::GunGame,
+            _ => Rules::Retail,
+        };
+        GameModeKind::parse_ascii_ignore_case(token).map(|kind| Self { kind, rules })
     }
 
     pub fn from_env() -> Self {
@@ -155,15 +171,32 @@ impl HostGameModeSelection {
     }
 
     pub const fn is_gun_game(self) -> bool {
-        self.gun_game
+        matches!(self.rules, Rules::GunGame)
+    }
+
+    pub const fn is_zombies(self) -> bool {
+        matches!(self.rules, Rules::Zombies)
+    }
+
+    /// There is no class to choose: who joins spawns straight in.
+    pub const fn spawns_straight_in(self) -> bool {
+        !matches!(self.rules, Rules::Retail)
     }
 
     pub fn token(self) -> &'static str {
-        if self.gun_game { "gun" } else { self.kind.token() }
+        match self.rules {
+            Rules::GunGame => "gun",
+            Rules::Zombies => "zombies",
+            Rules::Retail => self.kind.token(),
+        }
     }
 
     pub fn display_name(self) -> &'static str {
-        if self.gun_game { "GUN GAME" } else { self.kind.display_name() }
+        match self.rules {
+            Rules::GunGame => "GUN GAME",
+            Rules::Zombies => "ZOMBIES",
+            Rules::Retail => self.kind.display_name(),
+        }
     }
 }
 

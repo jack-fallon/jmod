@@ -501,6 +501,7 @@ pub struct ClientSnapshotMeta {
 pub struct SnapshotMeta {
     pub objectives: crate::ObjectiveMatch,
     pub map_doors: Option<crate::MapDoors>,
+    pub zombies: Option<crate::ZombiesView>,
     pub phase: MatchPhase,
 
     pub match_elapsed_ms: u32,

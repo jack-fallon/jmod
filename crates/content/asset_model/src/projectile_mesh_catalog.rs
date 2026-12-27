@@ -28,7 +28,7 @@ pub const BOMBSQUAD_MODELS: [(&str, &str); 8] = [
 /// Models the killstreaks MW2 has nothing like draw: the attack dog, the
 /// RC-XD, the Hunter Killer drone, the SAM turret and the Juggernaut. Each
 /// game's zone keeps the ones it has.
-pub const STREAK_MODELS: [&str; 9] = [
+pub const STREAK_MODELS: [&str; 14] = [
     "german_shepherd",
     "t5_veh_rcbomb_allies",
     "t5_veh_rcbomb_axis",
@@ -38,6 +38,12 @@ pub const STREAK_MODELS: [&str; 9] = [
     "mp_fullbody_ally_juggernaut",
     "mp_fullbody_opforce_juggernaut",
     "zombie_wolf",
+    // The Zombies power-ups.
+    "zombie_ammocan",
+    "zombie_skull",
+    "zombie_x2_icon",
+    "zombie_bomb",
+    "zombie_carpenter",
 ];
 
 pub fn is_streak_model(name: &str) -> bool {

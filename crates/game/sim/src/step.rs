@@ -986,6 +986,7 @@ fn dispatch_touches_system(ecs: &mut World) {
         .collect();
     let presses = crate::collect_use_presses(&command_buttons, &old);
     crate::map_doors::advance(&mut world, tick, &latest_cmds);
+    crate::zombies::advance(&mut world, tick, &latest_cmds);
     crate::map_lights::advance(&mut world, tick);
     crate::map_diggers::advance(&mut world, tick);
     crate::map_moving_diggers::advance(&mut world, tick);
@@ -1222,13 +1223,13 @@ fn apply_actions(world: &mut FrameWorld, tick: Tick, actions: &[(ClientId, Clien
     for (id, action) in actions {
         match *action {
             ClientAction::JoinMatch { request_id: _ } => {
-                let gun_game = world.mode() == crate::CustomMode::GunGame;
+                let gun_game = world.mode() == crate::CustomMode::GunGame || crate::zombies::on(world);
                 let meta = world.client_meta_mut(*id);
                 if meta.lifecycle == ClientLifecycle::Connecting {
                     meta.lifecycle = ClientLifecycle::ChoosingClass;
                 }
-                // Gun Game has no class to choose: the ladder hands out the
-                // gun and the mode the perks, so a joining player spawns.
+                // Gun Game and Zombies have no class to choose: the mode hands
+                // out the gun and the perks, so a joining player spawns.
                 if gun_game && meta.lifecycle == ClientLifecycle::ChoosingClass {
                     meta.loadout.get_or_insert_with(crate::match_state::LoadoutSpec::default);
                     meta.dead_since_tick = None;
@@ -1432,6 +1433,13 @@ fn apply_actions(world: &mut FrameWorld, tick: Tick, actions: &[(ClientId, Clien
                 }
                 if !crate::score::apply_give_last(world, tick, *id) {
                     diag::info!(Sim, "givelast: this mode has no kill score limit");
+                }
+            }
+            ClientAction::Sandbox { op: crate::sandbox::SandboxOp::Zombies(cheat), .. }
+                if crate::zombies::on(world) =>
+            {
+                if world.bootstrap_ref().allow_debug_actions {
+                    crate::zombies::cheat(world, tick, *id, cheat);
                 }
             }
             ClientAction::Sandbox { request_id, op } => {
@@ -2637,6 +2645,7 @@ fn resolve_pending_spawns(world: &mut FrameWorld, tick: Tick) {
             .map(|m| m.client_state_team)
             .unwrap_or(entity_iw4::TEAM_FREE);
         let forced = world.client_meta_mut(id).forced_spawn.take();
+        let forced = forced.or_else(|| crate::zombies::spawn_pick(world, id));
         let report = if let Some(pick) = forced {
             let report = crate::spawn::decide_forced_spawn(world, pick, &avoid, client_state_team);
             log_forced_spawn(id, pick, &report);
@@ -2733,10 +2742,15 @@ fn resolve_pending_spawns(world: &mut FrameWorld, tick: Tick) {
         }
         // Gun Game: everyone runs the same perks and no killstreaks,
         // whatever class they last picked.
-        let gun_game = world.mode() == crate::CustomMode::GunGame;
+        let zombies = crate::zombies::on(world);
+        let gun_game = world.mode() == crate::CustomMode::GunGame || zombies;
         if gun_game {
-            loadout.perks = crate::modes::GUN_GAME_PERKS;
+            loadout.perks = if zombies { [0; 4] } else { crate::modes::GUN_GAME_PERKS };
             loadout.streaks = [gamemode_iw4::killstreaks::NO_STREAK_TAG; 3];
+        }
+        if zombies {
+            loadout.lethal = crate::zombies::spawn_frag(world);
+            loadout.camos = [0; 2];
         }
         // A map's own starting guns, over the class's.
         let map_guns = world.map_spawn_weapons.clone();
@@ -3428,6 +3442,11 @@ fn apply_cheats(world: &mut FrameWorld) {
 }
 
 /// Hand a weapon to a live player outside an action (custom modes).
+/// The same, `beside` the gun held instead of in its place.
+pub(crate) fn give_weapon_beside(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32, beside: bool) {
+    apply_give_weapon(world, tick, id, 0, weapon, beside.then_some(1));
+}
+
 pub(crate) fn give_weapon_now(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32) {
     apply_give_weapon(world, tick, id, 0, weapon, None);
 }

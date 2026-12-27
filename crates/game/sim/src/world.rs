@@ -603,6 +603,10 @@ pub struct SimState {
     last_use_presses: Vec<crate::gentity::UsePress>,
 
     pub map_doors: Option<crate::MapDoors>,
+    /// Round-based Zombies, when that is what is played.
+    pub zombies: Option<crate::Zombies>,
+    /// The Zombies guns loaded (`ak47_zm`), by name.
+    pub zombie_guns: Arc<Vec<(String, u32)>>,
     pub radiation_diggers: Vec<crate::RadiationDigger>,
     pub radiation_moving_diggers: Vec<crate::RadiationMovingDigger>,
     pub radiation_conveyer: Option<crate::RadiationConveyer>,
@@ -770,6 +774,8 @@ impl Default for SimState {
             last_think_dispatch: Vec::new(),
             last_use_presses: Vec::new(),
             map_doors: None,
+            zombies: None,
+            zombie_guns: Arc::default(),
             radiation_diggers: Vec::new(),
             radiation_moving_diggers: Vec::new(),
             radiation_conveyer: None,
@@ -880,6 +886,9 @@ impl SimState {
         self.pave_lows.clear();
         self.uavs.clear();
         self.creatures.clear();
+        if let Some(zombies) = &mut self.zombies {
+            zombies.restart();
+        }
         self.sam_missiles.clear();
         self.emp = None;
         self.nuke = None;
@@ -3524,6 +3533,7 @@ impl SimState {
             projectiles,
             meta: SnapshotMeta {
                 map_doors: self.map_doors.clone(),
+                zombies: self.zombies.as_ref().map(|z| z.view.clone()),
                 objectives: self.objectives.clone(),
                 phase: self.phase,
                 match_elapsed_ms: self.match_elapsed_ms,
@@ -3690,6 +3700,13 @@ impl SimState {
 
         self.map_doors = snapshot.meta.map_doors.clone();
         self.objectives = snapshot.meta.objectives.clone();
+        if let (Some(zombies), Some(view)) = (&mut self.zombies, &snapshot.meta.zombies) {
+            let changed = zombies.view.open != view.open;
+            zombies.view = view.clone();
+            if changed {
+                crate::zombies::adopt_solids(self);
+            }
+        }
         if let Some(doors) = &self.map_doors {
             for leaf in &doors.leaves {
                 let id = ScriptModelId::from_authored_source_ordinal(leaf.brush);

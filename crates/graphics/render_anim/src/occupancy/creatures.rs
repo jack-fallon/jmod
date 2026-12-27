@@ -50,7 +50,17 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
     ];
     const ZOMBIE: &[Look] = &[
         Look { body: "c_zom_garbageman_body", head: Some("c_zom_garbageman_head"), scale: 1.0 },
-        Look { body: "c_zom_ger_body1", head: Some("c_zom_ger_head1"), scale: 1.0 },
+        Look { body: "c_zom_ger_body1", head: Some("c_zom_ger_head"), scale: 1.0 },
+        Look { body: "c_zom_secunityguard_body", head: Some("c_zom_secunityguard_head"), scale: 1.0 },
+        Look { body: "c_zom_worker_body", head: Some("c_zom_worker_head"), scale: 1.0 },
+    ];
+    // In `sim::PowerUp`'s order.
+    const POWER_UP: &[Look] = &[
+        plain("zombie_ammocan"),
+        plain("zombie_skull"),
+        plain("zombie_x2_icon"),
+        plain("zombie_bomb"),
+        plain("zombie_carpenter"),
     ];
     match kind {
         CreatureKind::Dog => DOG,
@@ -58,6 +68,7 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         CreatureKind::RcXd => CAR,
         CreatureKind::HunterKiller => DRONE,
         CreatureKind::Zombie => ZOMBIE,
+        CreatureKind::PowerUp => POWER_UP,
     }
 }
 
@@ -70,7 +81,8 @@ fn clips(kind: CreatureKind, anim: CreatureAnim) -> &'static [&'static str] {
             _ => &["german_shepherd_run"],
         },
         CreatureKind::Zombie => match anim {
-            CreatureAnim::Idle => &["ai_zombie_idle_v1"],
+            // The idle clips only add to another; these stand on their own.
+            CreatureAnim::Idle => &["ai_zombie_taunts_4", "ai_zombie_taunts_7", "ai_zombie_taunts_9"],
             CreatureAnim::Walk => &[
                 "ai_zombie_walk_v1",
                 "ai_zombie_walk_v2",
@@ -84,13 +96,18 @@ fn clips(kind: CreatureKind, anim: CreatureAnim) -> &'static [&'static str] {
             CreatureAnim::Attack => &["ai_zombie_attack_v1", "ai_zombie_attack_v2", "ai_zombie_attack_v4"],
             CreatureAnim::Death => &["ai_zombie_death_v1", "ai_zombie_death_v2"],
             CreatureAnim::Rise => &["ai_zombie_traverse_ground_v1_walk", "ai_zombie_traverse_ground_v2_walk"],
+            CreatureAnim::Tear => &["ai_zombie_boardtear_m_1", "ai_zombie_boardtear_l_2", "ai_zombie_boardtear_r_3"],
+            CreatureAnim::Climb => &["ai_zombie_traverse_v1", "ai_zombie_traverse_v2"],
         },
-        CreatureKind::RcXd | CreatureKind::HunterKiller => &[],
+        CreatureKind::RcXd | CreatureKind::HunterKiller | CreatureKind::PowerUp => &[],
     }
 }
 
 fn loops(anim: CreatureAnim) -> bool {
-    !matches!(anim, CreatureAnim::Attack | CreatureAnim::Death | CreatureAnim::Rise)
+    !matches!(
+        anim,
+        CreatureAnim::Attack | CreatureAnim::Death | CreatureAnim::Rise | CreatureAnim::Tear | CreatureAnim::Climb
+    )
 }
 
 fn loaded(assets: &assets::MapXModelSceneCatalog, name: &str) -> bool {
@@ -106,6 +123,10 @@ fn loaded(assets: &assets::MapXModelSceneCatalog, name: &str) -> bool {
 
 /// The body for `creature` among those this match has.
 fn look_of(assets: &assets::MapXModelSceneCatalog, creature: &Creature) -> Option<(&'static Look, bool)> {
+    if creature.kind == CreatureKind::PowerUp {
+        let look = looks(creature.kind).get(usize::from(creature.look))?;
+        return loaded(assets, look.body).then_some((look, false));
+    }
     let have: Vec<_> = looks(creature.kind).iter().filter(|look| loaded(assets, look.body)).collect();
     // Zombies mix; the rest take the best.
     let pick = if creature.kind == CreatureKind::Zombie {
@@ -194,7 +215,9 @@ pub(crate) fn sync_creatures(
             Some((clip, if loops(creature.anim) { share.fract() } else { share.min(0.999) }))
         };
         let pos = Vec3::from_array(creature.origin);
-        let rotation = Quat::from_rotation_z(creature.angles[1].to_radians())
+        // A power-up turns on the spot.
+        let spin = if creature.kind == CreatureKind::PowerUp { time.elapsed_secs_wrapped() * 2.0 } else { 0.0 };
+        let rotation = Quat::from_rotation_z(creature.angles[1].to_radians() + spin)
             * Quat::from_rotation_y(creature.angles[0].to_radians());
         let scale = Vec3::splat(look.scale);
         let held = existing.iter_mut().find(|(_, model, ..)| model.source == source);

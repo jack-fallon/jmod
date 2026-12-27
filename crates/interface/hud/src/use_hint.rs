@@ -115,6 +115,25 @@ pub(crate) fn update(
                 None,
             )));
         }
+        if let Some(view) = &snapshot.meta.zombies {
+            let Some(hint) = view.players.iter().find(|p| p.id == local.0).and_then(|p| p.hint) else {
+                return Ok(None);
+            };
+            let bind = input
+                .use_key
+                .as_deref()
+                .or_else(|| strings.as_ref()?.0.text(hud_iw4::KEY_UNBOUND))
+                .ok_or_else(|| "KEY_UNBOUND localization missing".to_owned())?;
+            let gun = |weapon: u32| {
+                weapons
+                    .as_ref()
+                    .zip(strings.as_ref())
+                    .and_then(|(weapons, strings)| gun_name(&weapons.0, &strings.0, weapon).ok())
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            return Ok(Some((zombie_text(hint, bind, gun), "jmod_zombies".to_owned(), None)));
+        }
         if ps.cursor_hint <= 4
             && !snapshot
                 .meta
@@ -219,23 +238,7 @@ pub(crate) fn update(
             .0
             .text(key)
             .ok_or_else(|| format!("missing {key}"))?;
-        let name = match crate::weapon_name::codol_name(&weapons.0, weapon) {
-            Some(name) => name,
-            None => {
-                let name_key = weapons
-                    .0
-                    .display_name_key_of(weapon)
-                    .ok_or_else(|| format!("weapon {weapon}: display name missing"))?;
-                weapons
-                    .0
-                    .identity_namespace_of(weapon)
-                    .map_or_else(
-                        || strings.0.text(name_key),
-                        |ns| strings.0.text_in(ns, name_key),
-                    )
-                    .unwrap_or_else(|| weapons.0.name_of(weapon))
-            }
-        };
+        let name = gun_name(&weapons.0, &strings.0, weapon)?;
         let text = format!("{} {}", template.replace("&&1", bind), name);
         // A gun without a picture of its own (many of CoD Online's, COD4's
         // and WaW's name only a kill icon) still gets its prompt.
@@ -416,4 +419,50 @@ pub(crate) fn update(
     } else {
         pass.use_hint = TessJob::Quads(quads);
     }
+}
+
+/// What a gun is called in a prompt.
+fn gun_name<'a>(
+    weapons: &'a assets::WeaponRegistry,
+    strings: &'a assets::LocalizeCatalog,
+    weapon: u32,
+) -> Result<&'a str, String> {
+    if let Some(name) = crate::weapon_name::codol_name(weapons, weapon) {
+        return Ok(name);
+    }
+    let key = weapons
+        .display_name_key_of(weapon)
+        .ok_or_else(|| format!("weapon {weapon}: display name missing"))?;
+    Ok(weapons
+        .identity_namespace_of(weapon)
+        .map_or_else(|| strings.text(key), |ns| strings.text_in(ns, key))
+        .unwrap_or_else(|| weapons.name_of(weapon)))
+}
+
+/// What the thing in front does in a Zombies match, and its price.
+fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -> String {
+    use assets::codol_text::{shown, tr};
+    use sim::ZombieHint as Z;
+    let cost = |text: String, cost: i32| format!("{text} {}", tr("[Cost: &&1]").replace("&&1", &cost.to_string()));
+    let text = match hint {
+        Z::Door { cost: c } => cost(tr("Hold ^3&&1^7 to Open Door").to_owned(), c),
+        Z::Debris { cost: c } => cost(tr("Hold ^3&&1^7 to Clear Debris").to_owned(), c),
+        Z::Gun { weapon, cost: c } => cost(tr("Hold ^3&&1^7 for &&2").replace("&&2", &gun(weapon)), c),
+        Z::Ammo { weapon, cost: c } => cost(tr("Hold ^3&&1^7 for &&2 Ammo").replace("&&2", &gun(weapon)), c),
+        Z::Perk { perk, cost: c } => {
+            let title = sim::zombies_map::ZombiePerk::ALL
+                .into_iter()
+                .find(|p| *p as u8 == perk)
+                .map_or("", |p| p.title());
+            cost(tr("Hold ^3&&1^7 for &&2").replace("&&2", &shown(title)), c)
+        }
+        Z::Box { cost: c } => cost(tr("Hold ^3&&1^7 for a Random Weapon").to_owned(), c),
+        Z::TakeGun { weapon } => tr("Hold ^3&&1^7 to Take &&2").replace("&&2", &gun(weapon)),
+        Z::Pack { cost: c } => cost(tr("Hold ^3&&1^7 to Pack-a-Punch Your Weapon").to_owned(), c),
+        Z::Power => tr("Hold ^3&&1^7 to Turn On the Power").to_owned(),
+        Z::NeedsPower => tr("You must turn on the power first").to_owned(),
+        Z::Repair => tr("Hold ^3&&1^7 to Rebuild Barrier").to_owned(),
+        Z::Revive { .. } => tr("Hold ^3&&1^7 to Revive").to_owned(),
+    };
+    text.replace("&&1", bind)
 }

@@ -245,8 +245,8 @@ fn sync_class_select_overlay_to_screen(
         .as_ref()
         .and_then(|presented| presented.snapshot())
         .is_some_and(|snapshot| snapshot.meta.kind == gamemode_iw4::GameModeKind::Sandbox);
-    // Gun Game spawns straight in: the sim spawns a player who joins.
-    let gun_game = mode.is_some_and(|mode| mode.is_gun_game());
+    // Gun Game and Zombies spawn straight in: the sim spawns a player who joins.
+    let gun_game = mode.is_some_and(|mode| mode.spawns_straight_in());
     let failed = signon.is_some_and(|signon| signon.phase.is_failed());
     let next = !sandbox && !gun_game && overlay_open_after_screen(*last, *screen, replay, failed, overlay.0);
     if overlay.0 != next {

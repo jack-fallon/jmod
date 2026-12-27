@@ -8,6 +8,7 @@
 //! runs after them and draws over their jobs.
 
 mod paint;
+mod zombies;
 
 use assets::codol_font::HudFace;
 use assets::{AssetNamespace, MenuCatalog, PreparedLocalizedStrings, PreparedWeapons};
@@ -96,6 +97,13 @@ pub(crate) struct Match<'w> {
     view: Option<Res<'w, frame::ViewSubject>>,
 }
 
+impl Match<'_> {
+    /// Round-based Zombies is played.
+    fn zombies(&self) -> bool {
+        self.presented.snapshot().is_some_and(|s| s.meta.zombies.is_some())
+    }
+}
+
 #[derive(SystemParam)]
 pub(crate) struct Content<'w> {
     catalog: Option<Res<'w, MenuCatalog>>,
@@ -144,12 +152,20 @@ pub(crate) fn update(
     }
 
     if matches!(pass.scorebar, TessJob::Quads(_)) {
-        score_block(&mut paint, &game);
+        if game.zombies() {
+            zombies::block(&mut paint, &game);
+            zombies::middle(&mut paint, &game);
+        } else {
+            score_block(&mut paint, &game);
+        }
         score_tag(&mut paint, &game);
         pass.scorebar = TessJob::Quads(paint.take());
     }
 
-    if matches!(pass.killfeed, TessJob::Quads(_)) {
+    if game.zombies() {
+        // Only one's own end would show here.
+        pass.killfeed = TessJob::Hide;
+    } else if matches!(pass.killfeed, TessJob::Quads(_)) {
         kill_feed(&mut paint, &game);
         pass.killfeed = job(paint.take());
     }
@@ -169,7 +185,7 @@ pub(crate) fn update(
     }
 
     let killcam = game.view.as_deref().is_some_and(|view| view.hides_hud());
-    if killcam || matches!(pass.scorebar, TessJob::Quads(_)) {
+    if !game.zombies() && (killcam || matches!(pass.scorebar, TessJob::Quads(_))) {
         kill_card(&mut paint, &game, &content, killcam);
         let card = paint.take();
         match &mut pass.playercard {
@@ -182,11 +198,17 @@ pub(crate) fn update(
     if matches!(pass.weaponbar, TessJob::Quads(_)) {
         if let Some(ps) = game.presented.alive_player(game.local.0) {
             weapon_panel(&mut paint, &game, &content, ps, &mut gaps);
-            streaks(&mut paint, &game);
+            if !game.zombies() {
+                streaks(&mut paint, &game);
+            }
         }
         pass.weaponbar = job(paint.take());
     }
 
+    // Teams and their objective say nothing here.
+    if game.zombies() {
+        pass.match_start = TessJob::Hide;
+    }
     if matches!(pass.splash, TessJob::Quads(_)) {
         splash(&mut paint, &game, &content);
         let quads = paint.take();
@@ -825,6 +847,10 @@ fn rounds(paint: &mut Painter, [right, top]: [f32; 2], height: f32, clip: i32, s
 }
 
 fn perks(paint: &mut Painter, game: &Match, panel: f32) {
+    // The class's perks do nothing in Zombies.
+    if game.zombies() {
+        return;
+    }
     let Some(loadout) = game
         .presented
         .snapshot()

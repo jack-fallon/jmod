@@ -308,9 +308,13 @@ pub(crate) fn draw(
         }
     }
     list.cmds.extend(graphics);
-    list.cmds.extend(outcome_panel(
-        surface, font, strings, teams, state, mode, team, cg_time,
-    ));
+    // A Zombies match has nobody to win against; its own end says how far it
+    // got.
+    if snapshot.meta.zombies.is_none() {
+        list.cmds.extend(outcome_panel(
+            surface, font, strings, teams, state, mode, team, cg_time,
+        ));
+    }
     if let Some(cmd) = spectating_caption(surface, font, snapshot, local) {
         list.cmds.push(cmd);
     }

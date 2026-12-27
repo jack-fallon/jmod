@@ -161,6 +161,7 @@ fn exec_cell_dyn_brush_cmds(
     mut scene: Option<ResMut<WorldScene>>,
     mut stats: Option<ResMut<DpvsFrameStats>>,
     membership: Res<DynEntBrushCellBits>,
+    presented: Option<Res<net::PresentedSnapshot>>,
     mut worker_cmds: ResMut<FrontendWorkerCmds>,
 ) {
     let planes: Vec<[f32; 4]> = stats
@@ -219,9 +220,22 @@ fn exec_cell_dyn_brush_cmds(
             }
         })
         .collect();
+    let mut shut: Vec<u16> = Vec::new();
+    if !scene.zombie_doors.is_empty()
+        && let Some(zombies) = presented
+            .as_ref()
+            .and_then(|p| p.snapshot())
+            .and_then(|s| s.meta.zombies.as_ref())
+    {
+        for (door, open) in scene.zombie_doors.iter().zip(&zombies.open) {
+            if !open {
+                shut.extend(door);
+            }
+        }
+    }
     // Nothing admitted is the usual frame: skip the tables and the surface
     // set this would otherwise build over every drawn world surface.
-    if admitted.iter().all(|&brush_model| brush_model == 0) {
+    if shut.is_empty() && admitted.iter().all(|&brush_model| brush_model == 0) {
         return;
     }
     let baked_material_keys: Vec<Option<u64>> = scene
@@ -260,6 +274,26 @@ fn exec_cell_dyn_brush_cmds(
             &baked_material_keys,
             &batch_primary_lights,
         );
+        added = added.saturating_add(span_added);
+    }
+    // A shut door's vertices were set down in the world at load.
+    for brush_model in shut {
+        let Some(model) = cull.brush_models.get(usize::from(brush_model)).copied() else {
+            continue;
+        };
+        let first = cull.draw_items.len();
+        let (span_added, _) = append_bmodel_colour_span(
+            cull,
+            model.start_surf,
+            model.surface_count,
+            &mut already,
+            &baked_material_keys,
+            &batch_primary_lights,
+        );
+        for item in &mut cull.draw_items[first..] {
+            item.kind = crate::WorldDrawItemKind::Bsp(asset_world::CameraRangeKind::LitOpaque);
+            item.setup_key_changed = true;
+        }
         added = added.saturating_add(span_added);
     }
     if added == 0 {

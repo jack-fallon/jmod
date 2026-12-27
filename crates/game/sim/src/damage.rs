@@ -745,6 +745,9 @@ pub(crate) fn apply_damage_attempt(
         return DamageOutcome::Refused(DamageRefusal::StaleLife);
     }
 
+    if !crate::zombies::lets_hurt(world, intent.target, intent.source) {
+        return DamageOutcome::Refused(DamageRefusal::ModeRule);
+    }
     let Some(mode_amount) = crate::modes::filter_damage(
         world,
         intent.source,
@@ -910,13 +913,19 @@ pub(crate) fn apply_damage_attempt(
         .client_meta(intent.target)
         .is_some_and(|m| m.pistoldeath_this_life);
     let knife = gamemode_iw4::cac_weapon_is_throwingknife(world.weapon_script_name(intent.weapon));
-    if !already_down
-        && armed
-        && gamemode_iw4::may_do_laststand(
-            means,
-            hud_iw4::obituary_is_headshot(intent.hitloc),
-            knife,
-        )
+    let zombies_down = if already_down {
+        None
+    } else {
+        crate::zombies::goes_down(world, intent.target, crate::level_time_ms(tick))
+    };
+    if zombies_down.is_some()
+        || (!already_down
+            && armed
+            && gamemode_iw4::may_do_laststand(
+                means,
+                hud_iw4::obituary_is_headshot(intent.hitloc),
+                knife,
+            ))
     {
         if let Some(ps) = world.player_mut(intent.target) {
             ps.health = 1;
@@ -925,7 +934,7 @@ pub(crate) fn apply_damage_attempt(
             ps.pm_flags |= playerstate_iw4::pm_flags::LAST_STAND;
         }
         world.client_meta_mut(intent.target).laststand_until_ms =
-            Some(now.saturating_add(gamemode_iw4::FINALSTAND_DURATION_MS));
+            Some(now.saturating_add(zombies_down.unwrap_or(gamemode_iw4::FINALSTAND_DURATION_MS)));
         apply_concussion_leftover(world, tick, intent);
         return DamageOutcome::Nonlethal { health_after: 1 };
     }

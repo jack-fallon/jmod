@@ -209,6 +209,27 @@ fn edit_draw(draw: &mut WorldDraw, edits: &Edits<'_>) {
     diag::info!(World, "map edits: {hidden} faces hidden, {moved} moved");
 }
 
+/// Sets a brush model's own vertices down where it stands, so its surfaces
+/// draw as the walls do.
+pub fn stand_brush(draw: &mut WorldDraw, model: usize, origin: [f32; 3]) {
+    let Some(surfs) = draw.brush_models.get(model).copied() else {
+        return;
+    };
+    let first = usize::from(surfs.start_surf);
+    let mut vertices = std::collections::BTreeSet::new();
+    for surf in first..first + usize::from(surfs.surface_count) {
+        if let Some(&(start, count)) = draw.surface_index_ranges.get(surf) {
+            let at = start as usize..start as usize + count as usize;
+            vertices.extend(draw.packed_indices.get(at).unwrap_or_default().iter().map(|&i| i as usize));
+        }
+    }
+    for i in vertices {
+        if let Some(p) = draw.positions.get(i).copied() {
+            set_position(draw, i, std::array::from_fn(|a| p[a] + origin[a]));
+        }
+    }
+}
+
 /// A copy of a vertex at the end of every vertex list: its index.
 fn copy_vertex(draw: &mut WorldDraw, i: usize) -> usize {
     fn dup<T: Copy + Default>(v: &mut Vec<T>, i: usize, n: usize) {
