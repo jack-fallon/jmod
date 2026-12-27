@@ -809,7 +809,7 @@ fn open_door(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, index: usize, 
             kind: MoveKind::Open,
         });
     }
-    let at = door.triggers[0];
+    let at = door.triggers.first().copied().unwrap_or_default();
     crate::equipment::push_alias(world, tick, if door.debris { "zmb_debris_clear" } else { "zmb_door_slide_open" }, 2046, at);
     z.host.recheck_doors_ms = Some(now + 100);
 }
@@ -826,6 +826,10 @@ fn place_all(world: &mut FrameWorld, z: &Zombies) {
     {
         place(world, piece, piece.origin, piece.angles);
         solid(world, piece, true);
+    }
+    for piece in &map.cleared {
+        place(world, piece, sunk(piece), piece.angles);
+        solid(world, piece, false);
     }
     show_chests(world, z);
 }
@@ -861,6 +865,7 @@ pub(crate) fn adopt_solids(state: &mut crate::world::SimState) {
         .flat_map(|d| &d.pieces)
         .filter(|p| p.cmodel != 0)
         .map(|p| (p.cmodel, if gone.contains(&p.cmodel) { sunk(p) } else { p.origin }))
+        .chain(z.map.cleared.iter().filter(|p| p.cmodel != 0).map(|p| (p.cmodel, sunk(p))))
         .collect();
     for cap in state.entity_collision_capabilities_mut() {
         for brush in &mut cap.linked_brushes {
@@ -1083,7 +1088,7 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         let runs = z.powered(machine.origin) || (lone && machine.perk == ZombiePerk::QuickRevive);
         offer(machine.origin, USE_REACH, if runs { Use::Perk(machine.perk) } else { Use::NeedsPower });
     }
-    if let Some(at) = z.map.pack {
+    if let Some(at) = z.map.pack.filter(|_| !z.view.power || packable(world, z, id).is_some()) {
         offer(at, USE_REACH, if z.view.power { Use::Pack } else { Use::NeedsPower });
     }
     if let Some(chest) = z.map.chests.get(z.host.chest) {
@@ -1239,10 +1244,9 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
     }
 }
 
-fn pack_gun(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId) {
-    let Some(held) = world.player(id).map(|ps| ps.weapon).filter(|w| *w != 0) else {
-        return;
-    };
+/// The name of the gun in hand if the machine would take it.
+fn packable(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<(u32, String)> {
+    let held = world.player(id).map(|ps| ps.weapon).filter(|w| *w != 0)?;
     // The map's own name for it, or else the multiplayer gun's.
     let name = world
         .zombie_guns
@@ -1250,9 +1254,13 @@ fn pack_gun(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId) {
         .find(|(_, id)| *id == held)
         .map_or_else(|| world.weapon_script_name(held).to_owned(), |(name, _)| name.clone());
     let packed = z.host.players.iter().any(|p| p.id == id && p.packed.contains(&held));
-    if packed || name.contains("_upgraded") || !name.contains('_') {
+    (!packed && !name.contains("_upgraded") && name.contains('_')).then_some((held, name))
+}
+
+fn pack_gun(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId) {
+    let Some((held, name)) = packable(world, z, id) else {
         return;
-    }
+    };
     if !pay(world, tick, z, id, PACK_COST) {
         return;
     }
@@ -1923,7 +1931,9 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             }
             z.view.power = true;
             for i in 0..z.map.doors.len() {
-                open_door(world, tick, &mut z, i, now);
+                if !z.map.doors[i].triggers.is_empty() {
+                    open_door(world, tick, &mut z, i, now);
+                }
             }
         }
         ZombiesCheat::Drop(kind) => {

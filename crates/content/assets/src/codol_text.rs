@@ -238,6 +238,7 @@ const OWN_TEXTS: &[(&str, &str)] = &[
     ("Insta-Kill", "一击必杀"),
     ("Double Points", "双倍点数"),
     ("Zombies", "僵尸模式"),
+    ("Round &&1", "第&&1回合"),
     ("Defeat", "失败"),
     ("Draw", "平局"),
     ("Victory", "胜利"),

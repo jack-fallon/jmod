@@ -387,8 +387,16 @@ pub(crate) fn update_scoreboard(
             "" => localized(loc, key),
             name => name.to_owned(),
         });
+    let title = match &snap.meta.zombies {
+        Some(zombies) => format!(
+            "{}  {}",
+            assets::codol_text::tr("Zombies"),
+            assets::codol_text::tr("Round &&1").replace("&&1", &zombies.round.to_string())
+        ),
+        None => title,
+    };
     draw.text(226.0, 41.0, 295.0, 0.35, true, &title, WHITE);
-    if snap.meta.score_limit > 0 {
+    if snap.meta.score_limit > 0 && snap.meta.zombies.is_none() {
         let score = if snap.meta.kind.is_team() {
             snap.meta
                 .objectives

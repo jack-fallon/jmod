@@ -232,6 +232,9 @@ fn exec_cell_dyn_brush_cmds(
                 shut.extend(door);
             }
         }
+        for (boards, up) in scene.zombie_boards.iter().zip(&zombies.boards) {
+            shut.extend(boards.iter().enumerate().filter(|&(i, &b)| b != 0 && up & (1 << i) != 0).map(|(_, b)| b));
+        }
     }
     // Nothing admitted is the usual frame: skip the tables and the surface
     // set this would otherwise build over every drawn world surface.

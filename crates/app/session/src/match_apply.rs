@@ -1459,11 +1459,15 @@ fn preflight_match_install(
         .then(|| crate::zombies::prepare(zone, &prepared.world))
         .transpose()
         .map_err(|error| InstallRefusal::new(format!("Zombies refused: {error}")))?;
-    for piece in zombies.iter().flat_map(|map| &map.doors).flat_map(|door| &door.pieces) {
+    let boards = zombies.iter().flat_map(|map| &map.windows).flat_map(|window| &window.boards);
+    for piece in zombies.iter().flat_map(|map| &map.doors).flat_map(|door| &door.pieces).chain(boards) {
         if let Some(draw) = prepared.world.draw.as_mut().filter(|_| piece.cmodel != 0) {
             assets::sandbox::in_place::stand_brush(draw, piece.cmodel as usize, piece.origin);
         }
     }
+    prepared.world.zombie_boards = zombies.iter().flat_map(|map| &map.windows).map(|window| {
+        window.boards.iter().take(8).map(|p| u16::try_from(p.cmodel).unwrap_or(0)).collect()
+    }).collect();
     prepared.world.zombie_doors = zombies.iter().flat_map(|map| &map.doors).map(|door| {
         door.pieces.iter().filter(|p| p.cmodel != 0).filter_map(|p| u16::try_from(p.cmodel).ok()).collect()
     }).collect();

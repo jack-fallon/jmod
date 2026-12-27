@@ -774,6 +774,27 @@ Two traps met on the way:
   never by its `ProjectileId`: that counts up from 1 through the players' numbers, and the first
   throws of a match vanished whenever that player was out of view, in every edition.
 
+## Zombies
+
+`HostGameModeSelection::ZOMBIES` (token `zombies`) plays rounds on the six `zm_` maps. The menu's
+Zombies cards start it; "Explore in Sandbox" keeps the old walk-around.
+
+- `sim/zombies_map.rs` reads the map's entity text: starts, spawners, windows and their boards, doors,
+  debris, wall guns, perk machines, the mystery box's spots, Pack-a-Punch, power switches and path nodes.
+- `sim/zombies.rs` is the mode: rounds and their numbers (Black Ops'), dogs every fifth round, tearing
+  and rebuilding boards, points, power-ups, going down, reviving, paths that open with the doors. Zombies
+  themselves are `creatures.rs` bodies. `ZombiesView` is what goes to clients.
+- `common_gametype_zm` brings the guns (with their upgrades), zombies and clips. Its weapons have fields
+  the multiplayer zones never use: `load/weapon_codol.rs`.
+- Doors and boards that are brushes are drawn from `WorldScene::zombie_doors` / `zombie_boards`: their
+  vertices are set down in the world at load, as nothing draws script brushes otherwise.
+- What a map lacks is so in its files: Sumpf, Factory and Theater have no wall guns, Theater no perk
+  machines, Prototype, Asylum and Training no Pack-a-Punch. Training starts past its scripted lesson,
+  whose rooms have no paths for zombies.
+- A clip made for a body's own skeleton must skip `apply_folds` (`xmodel_runtime/dobj.rs`), or the torso
+  bends double.
+- To test: `sandbox zombies points <n> | round <n> | open | drop <0-4> | perks`.
+
 ## Radiation's doors
 
 `mp_radiation_sh` runs the script of BO1's `mp_radiation` (`gamemode_iw4::is_radiation`). Its switches

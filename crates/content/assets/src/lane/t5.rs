@@ -601,7 +601,7 @@ impl ZoneLane for T5Lane {
                         static_model_instances,
                         static_script_models: Vec::new(),
                         zombies_text: None,
-                        zombie_doors: Vec::new(),
+                        zombie_doors: Vec::new(), zombie_boards: Vec::new(),
                         map_xmodel_scene_assets,
                         script_model_instances,
                         script_brush_models,

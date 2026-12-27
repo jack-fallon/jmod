@@ -118,6 +118,8 @@ pub struct PreparedWorld {
 
     /// The brush models of each door of a Zombies match, to draw while shut.
     pub zombie_doors: Vec<Vec<u16>>,
+    /// The brush model of each board of each window, 0 where it is not one.
+    pub zombie_boards: Vec<Vec<u16>>,
 
     pub flag_descriptors: Vec<crate::FlagDescriptor>,
 

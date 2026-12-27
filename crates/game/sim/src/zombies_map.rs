@@ -135,6 +135,9 @@ pub struct ZombieMap {
     pub starts: Vec<([f32; 3], f32)>,
     pub spawners: Vec<Spawner>,
     pub windows: Vec<Window>,
+    /// Brushes the map's own script would have moved away before the first
+    /// round.
+    pub cleared: Vec<Piece>,
     pub doors: Vec<Door>,
     pub guns: Vec<WallGun>,
     pub perks: Vec<PerkMachine>,
@@ -319,6 +322,21 @@ impl ZombieMap {
                 .min_by(|a, b| flat2(at(a, "origin"), origin).total_cmp(&flat2(at(b, "origin"), origin)))
                 .map(|l| piece(l, Motion::Turn([0.0, 0.0, -90.0])));
             map.switches.push(Switch { origin, lever });
+        }
+        // The training map opens as a lesson, through rooms zombies have no
+        // paths in. A match starts in the hall behind them, with the way back
+        // shut and the lesson's currents across the later doors off.
+        if let Some(back) = map.doors.iter().position(|d| d.target == "zm_door_02") {
+            for name in ["elec_door_02", "elec_door_04", "elec_door_05", "elec_door_fk"] {
+                map.cleared.extend(of(name).iter().map(|p| piece(p, Motion::Vanish)));
+            }
+            let door = map.doors[back].triggers[0];
+            map.doors[back].triggers.clear();
+            map.doors.retain(|d| !matches!(d.target.as_str(), "zm_main_gate" | "zm_door_01"));
+            let mut near = map.nodes.clone();
+            near.retain(|n| n[1] > door[1] + 60.0);
+            near.sort_by(|a, b| flat2(*a, door).total_cmp(&flat2(*b, door)));
+            map.starts = near.into_iter().take(4).map(|n| (n, 90.0)).collect();
         }
         (!map.starts.is_empty() && !map.spawners.is_empty() && !map.nodes.is_empty()).then_some(map)
     }

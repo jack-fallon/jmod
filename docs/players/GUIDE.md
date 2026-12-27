@@ -206,6 +206,14 @@ the PPSh five or more, the STG-44 and FG42 hit like assault rifles, and the Kar9
 need two body shots unless scoped. A Pack-a-Punched gun hits, fires and holds exactly what its
 plain version does; only its camo and sound differ.
 
+## Zombies in CoD Online
+
+In CoD Online, pick **Zombies** and one of its six maps. It is the classic game: start with a pistol and
+500 points, hold the windows, buy guns off the wall or from the mystery box, open doors, turn on the power,
+drink perks and Pack-a-Punch your gun. Hell hounds come every fifth round. Quick Revive picks you up alone.
+Some maps have no wall guns, perk machines or Pack-a-Punch: that is how CoD Online made them. To only walk
+around one, choose **Explore in Sandbox**.
+
 ## Minecraft Zombies
 
 In the Minecraft world (`map minecraft:overworld`), `mczombies on` (or the SANDBOX tab's tile)
