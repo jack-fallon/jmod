@@ -168,7 +168,7 @@ fn build(
                 .iter()
                 .filter(|zone| zone.zone.starts_with(&prefix))
                 .filter(|zone| zone.names.iter().any(|n| n == record.model))
-                .min_by_key(|zone| (!zone.lends_head_for(record.model), zone.bytes))
+                .min_by_key(|zone| zone.lending_order(record.model))
         });
         row.zone = source.map(|zone| zone.zone.clone());
         row.status = if let Some(gap) = lane_gap(record.game) {

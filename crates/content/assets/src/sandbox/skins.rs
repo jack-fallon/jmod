@@ -358,7 +358,8 @@ fn save_index(index: &SkinIndex, path: &Path, what: &str) {
 /// 3: zones list their first-person sleeves (`arms`).
 /// 4: WaW's `localized_mp_*` (its multiplayer teams) and Black Ops'
 /// `common_zombie`; COD4's multiplayer sleeves.
-const OTHER_INDEX_VERSION: u32 = 4;
+/// 6: Black Ops II's campaign levels, read to their end.
+const OTHER_INDEX_VERSION: u32 = 6;
 static OTHER_INDEX: RwLock<Option<Arc<SkinIndex>>> = RwLock::new(None);
 static OTHER_BUILDING: Mutex<Option<(usize, usize)>> = Mutex::new(None);
 
@@ -397,11 +398,18 @@ pub fn source_in(game: &str, name: &str) -> Option<IndexedZone> {
         .iter()
         .filter(|zone| zone.zone.starts_with(&prefix))
         .filter(|zone| zone.names.iter().chain(&zone.vehicles).any(|n| n == name))
-        .min_by_key(|zone| (!zone.lends_head_for(name), zone.bytes))
+        .min_by_key(|zone| zone.lending_order(name))
         .cloned()
 }
 
 impl IndexedZone {
+    /// Which zone lends `name` first, lowest: one with a head for it, a whole
+    /// zone before a part of a level (which needs its level's too), then the
+    /// smallest.
+    pub fn lending_order(&self, name: &str) -> (bool, bool, u64) {
+        (!self.lends_head_for(name), self.zone.contains("_gump_"), self.bytes)
+    }
+
     /// Whether a body worn from this zone comes with a head: it has its own,
     /// or the zone has one that goes with it (a World at War honor guard
     /// is in Nacht der Untoten with only Marine heads).
@@ -477,10 +485,17 @@ fn other_indexed_zones(root: &crate::GamesRoot) -> Vec<(String, PathBuf, bool)> 
 }
 
 /// A Black Ops II zone with soldiers of its own: a faction zone, a Zombies
-/// map (not its patch, streaming `gump` or preallocation zones), or a
+/// map (not its patch, streaming `gump` or preallocation zones), a
 /// Zombies mode zone (`so_zclassic_zm_transit`: Transit's and Buried's
-/// cast live there, not in the map).
+/// cast live there, not in the map), or a campaign level or one of its
+/// `gump` parts (`la_1_gump_1a`), which bring in much of its cast.
 fn t6_soldier_zone(stem: &str) -> bool {
+    let campaign = !["faction_", "mp_", "zm_", "so_", "su_", "weapon"]
+        .iter()
+        .any(|other| stem.starts_with(other));
+    if campaign {
+        return true;
+    }
     (stem.starts_with("faction_") && stem.ends_with("_mp"))
         || stem.starts_with("so_z")
         || (stem.starts_with("zm_")

@@ -695,6 +695,17 @@ const CHARACTERS: &[(&str, &str)] = &[
     ("ansel", "Ansel"),
     ("vip", "VIP"),
     ("moss", "Moss"),
+    ("masonjr", "David Mason"),
+    ("haper", "Harper"),
+    ("defalco", "DeFalco"),
+    ("briggs", "Briggs"),
+    ("chloe", "Karma"),
+    ("noriega", "Noriega"),
+    ("savimbi", "Savimbi"),
+    ("zhao", "Zhao"),
+    ("crosby", "Crosby"),
+    ("mcknight", "McKnight"),
+    ("anderson", "Anderson"),
 ];
 
 /// Uniforms, by the tokens that name them (longest match wins).

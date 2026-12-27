@@ -2341,3 +2341,134 @@ t6	h	c_zom_zombie_hellcatraz_head	ax	z	Generic Zombies
 t6	h	c_zom_zombie_mask_head	ax	z	Generic Zombies
 t6	h	c_zom_zombie_mask_head_device	ax	z	Generic Zombies
 t6	h	c_zom_zombie_slackjaw_head	ax	z	Generic Zombies
+t6	b	c_afr_mpla_body1	ax	c	MPLA
+t6	b	c_afr_mpla_body2	ax	c	MPLA
+t6	b	c_afr_savimbi_fb	al	c	
+t6	b	c_afr_unitas_body1	al	c	UNITA
+t6	b	c_afr_unitas_body2	al	c	UNITA
+t6	b	c_chn_afghan_zhao_beatup_cin_fb	al	c	
+t6	b	c_chn_oldgeneral_zhao_fb	al	c	
+t6	b	c_chn_pla_body	ax	c	PLA
+t6	b	c_mul_al_jinan_bellhop_body	bo	c	Colossus staff civilians
+t6	b	c_mul_al_jinan_receptionist_body	bo	c	Colossus staff civilians
+t6	b	c_mul_civ_cwrkr_female_body1_1	bo	c	Coca worker civilians
+t6	b	c_mul_civ_cwrkr_female_body1_2	bo	c	Coca worker civilians
+t6	b	c_mul_civ_cwrkr_female_body1_3	bo	c	Coca worker civilians
+t6	b	c_mul_civ_cwrkr_female_body2_1	bo	c	Coca worker civilians
+t6	b	c_mul_civ_cwrkr_female_body2_2	bo	c	Coca worker civilians
+t6	b	c_mul_civ_cwrkr_female_body2_3	bo	c	Coca worker civilians
+t6	b	c_mul_civ_cwrkr_male_body1_1	bo	c	Coca worker civilians
+t6	b	c_mul_civ_cwrkr_male_body1_2	bo	c	Coca worker civilians
+t6	b	c_mul_civ_cwrkr_male_body1_3	bo	c	Coca worker civilians
+t6	b	c_mul_civ_cwrkr_male_body2_1	bo	c	Coca worker civilians
+t6	b	c_mul_civ_cwrkr_male_body2_2	bo	c	Coca worker civilians
+t6	b	c_mul_civ_cwrkr_male_body2_3	bo	c	Coca worker civilians
+t6	b	c_mul_civ_cwrkr_male_body3_1	bo	c	Coca worker civilians
+t6	b	c_mul_civ_cwrkr_male_body3_2	bo	c	Coca worker civilians
+t6	b	c_mul_civ_cwrkr_male_body3_3	bo	c	Coca worker civilians
+t6	b	c_mul_cordis_body1_2	ax	c	Cordis Die (Campaign)
+t6	b	c_mul_cordis_body1_3	ax	c	Cordis Die (Campaign)
+t6	b	c_mul_cordis_body1_4	ax	c	Cordis Die (Campaign)
+t6	b	c_mul_cordis_body2_1	ax	c	Cordis Die (Campaign)
+t6	b	c_mul_cordis_body2_2	ax	c	Cordis Die (Campaign)
+t6	b	c_mul_cordis_body2_3	ax	c	Cordis Die (Campaign)
+t6	b	c_mul_cordis_body2_4	ax	c	Cordis Die (Campaign)
+t6	b	c_mul_cordis_body3_1	ax	c	Cordis Die (Campaign)
+t6	b	c_mul_cuban_forces_body1	ax	c	Cuban Forces
+t6	b	c_mul_defalco_karma_cin_fb	ax	c	
+t6	b	c_mul_defalco_seal6_fb	ax	c	
+t6	b	c_mul_farid_yemen_fb	al	c	
+t6	b	c_mul_jinan_baghandler_body	bo	c	Colossus staff civilians
+t6	b	c_mul_jinan_bouncer_body	ax	c	Colossus Security
+t6	b	c_mul_jinan_guard_body	ax	c	Colossus Security
+t6	b	c_mul_jinan_it_highres_fb	bo	c	Colossus staff civilians
+t6	b	c_mul_menendez_drugged_fb	ax	c	
+t6	b	c_mul_menendez_old_captured_body	ax	c	
+t6	b	c_mul_menendez_old_seal6_body	al	c	SEAL Team Six (Campaign)
+t6	b	c_mul_menendez_suit_body	ax	c	
+t6	b	c_mul_menendez_young_body	ax	c	
+t6	b	c_mul_menendez_young_scar_fb	ax	c	
+t6	b	c_mul_menendez_young_scar_rage_fb	ax	c	
+t6	b	c_mul_pmc_body_1_1	ax	c	Mercs (Campaign)
+t6	b	c_mul_pmc_body_1_1_fr	ax	c	Mercs (Campaign)
+t6	b	c_mul_pmc_body_1_1_ol	ax	c	Mercs (Campaign)
+t6	b	c_mul_pmc_body_1_1_wt	ax	c	Mercs (Campaign)
+t6	b	c_mul_pmc_undercover_body1	ax	c	Undercover Mercs
+t6	b	c_mul_redcross_doctor_body	bo	c	Red Cross civilians
+t6	b	c_mul_redcross_nurse_body	bo	c	Red Cross civilians
+t6	b	c_mul_vtol_pilot_body	al	c	VTOL Pilots
+t6	b	c_mul_yemen_defalco_bloody_body	ax	c	
+t6	b	c_mul_yemen_defalco_body	ax	c	
+t6	b	c_pak_civ_male_body1_1	bo	c	Pakistani civilians
+t6	b	c_pak_civ_male_body1_2	bo	c	Pakistani civilians
+t6	b	c_pak_civ_male_body1_3	bo	c	Pakistani civilians
+t6	b	c_pak_civ_male_body2_1	bo	c	Pakistani civilians
+t6	b	c_pak_civ_male_body2_2	bo	c	Pakistani civilians
+t6	b	c_pak_civ_male_body2_3	bo	c	Pakistani civilians
+t6	b	c_pak_isi_body_m	ax	c	ISI
+t6	b	c_pan_civ_female_body1_1	bo	c	Panamanian civilians
+t6	b	c_pan_civ_female_body1_2	bo	c	Panamanian civilians
+t6	b	c_pan_civ_female_body1_3	bo	c	Panamanian civilians
+t6	b	c_pan_civ_female_body2_1	bo	c	Panamanian civilians
+t6	b	c_pan_civ_female_body2_2	bo	c	Panamanian civilians
+t6	b	c_pan_civ_female_body2_3	bo	c	Panamanian civilians
+t6	b	c_pan_civ_male_body1_1	bo	c	Panamanian civilians
+t6	b	c_pan_civ_male_body1_2	bo	c	Panamanian civilians
+t6	b	c_pan_civ_male_body1_3	bo	c	Panamanian civilians
+t6	b	c_pan_civ_male_body2_1	bo	c	Panamanian civilians
+t6	b	c_pan_civ_male_body2_2	bo	c	Panamanian civilians
+t6	b	c_pan_civ_male_body2_3	bo	c	Panamanian civilians
+t6	b	c_pan_civ_male_body3_1	bo	c	Panamanian civilians
+t6	b	c_pan_civ_male_body3_2	bo	c	Panamanian civilians
+t6	b	c_pan_civ_male_body3_3	bo	c	Panamanian civilians
+t6	b	c_pan_dingbats_body_1	ax	c	Dignity Battalions
+t6	b	c_pan_dingbats_body_2	ax	c	Dignity Battalions
+t6	b	c_pan_noriega_body1	ax	c	
+t6	b	c_pan_noriega_military_body	ax	c	
+t6	b	c_pan_pdf_body1	ax	c	PDF
+t6	b	c_rus_afghan_reznov_fb	al	c	
+t6	b	c_rus_afghan_spetsnaz_body_1	ax	c	Spetsnaz (Afghanistan)
+t6	b	c_rus_afghan_spetsnaz_body_2	ax	c	Spetsnaz (Afghanistan)
+t6	b	c_usa_7thinf_body_1	al	c	7th Infantry
+t6	b	c_usa_afghan_hudson_beatup_fb	al	c	
+t6	b	c_usa_afghan_woods_beatup_cin_fb	al	c	
+t6	b	c_usa_angola_hudson_fb	al	c	
+t6	b	c_usa_angola_woods_fb	al	c	
+t6	b	c_usa_captain_anderson_fb	al	c	
+t6	b	c_usa_captured_mason_body	al	c	
+t6	b	c_usa_cc_briggs_fb	al	c	
+t6	b	c_usa_chloe_karma_body	al	c	
+t6	b	c_usa_cia_combat_harper_body	al	c	
+t6	b	c_usa_cia_combat_harper_body_assault	al	c	
+t6	b	c_usa_cia_combat_harper_body_wt	al	c	
+t6	b	c_usa_cia_combat_masonjr_fb	al	c	
+t6	b	c_usa_cia_combat_salazar_fb	al	c	
+t6	b	c_usa_cia_combat_salazar_wt_fb	al	c	
+t6	b	c_usa_f35pilot_fb	al	c	F-35 Pilot
+t6	b	c_usa_gov_presstaff_fb	bo	c	Press staff civilians
+t6	b	c_usa_lapd_medic_body	al	c	LAPD
+t6	b	c_usa_lapd_motocop_fb	al	c	LAPD
+t6	b	c_usa_lapd_streetcop_body	al	c	LAPD
+t6	b	c_usa_milcas_mason_fb	al	c	
+t6	b	c_usa_milcas_mcknight_fb	al	c	
+t6	b	c_usa_navy_body	al	c	US Navy
+t6	b	c_usa_nicaragua_hudson_fb	al	c	
+t6	b	c_usa_nicaragua_mason_fb	al	c	
+t6	b	c_usa_nicaragua_woods_fb	al	c	
+t6	b	c_usa_seal6_ass_sqrl_haper_wt_fb	al	c	
+t6	b	c_usa_seal6_ass_sqrl_salazar_wt_fb	al	c	
+t6	b	c_usa_seal6_assault_crosby_wt_fb	al	c	
+t6	b	c_usa_seal6_assault_haper_wt_fb	al	c	
+t6	b	c_usa_seal6_assault_salazar_wt_fb	al	c	
+t6	b	c_usa_seal6_assault_squirrel_wt_fb	al	c	SEAL Team Six (Wingsuit)
+t6	b	c_usa_seal6_body	al	c	SEAL Team Six (Campaign)
+t6	b	c_usa_seal80s_body	al	c	Navy SEALs (1989)
+t6	b	c_usa_seal80s_body_gloves	al	c	Navy SEALs (1989)
+t6	b	c_usa_seal80s_mason_fb	al	c	
+t6	b	c_usa_secserv_body	al	c	Secret Service
+t6	b	c_usa_unioninsp_harper_cin_fb	al	c	
+t6	b	c_usa_unioninsp_salazar_cin_fb	al	c	
+t6	b	c_yem_repguard_body	ax	c	Yemeni Republican Guard
+t6	b	c_usa_angola_hudson_wet_fb	al	c	
+t6	b	c_usa_milcas_woods_fb	al	c	
+t6	b	c_usa_unioninsp_harper_scar_cin_fb	al	c	

@@ -1882,8 +1882,11 @@ pub(crate) fn walk_soldier_donor_t6(
 ) -> Result<super::iw4::SoldierDonor, String> {
     let started = std::time::Instant::now();
     let image = asset_transport::open_t6_zone(path).map_err(|error| format!("open: {error:?}"))?;
+    // A faction or Zombies zone has its cast before its sounds, where the
+    // walk may stop; a campaign level goes on with more of it after them.
+    let whole = part_of(path) == Part::Campaign;
     let (load, walked) = fastfile_t6::load_zone(schema()?, &image.bytes, |_, ty| {
-        ty != fastfile_t6::AssetType::SoundBank
+        whole || ty != fastfile_t6::AssetType::SoundBank
     });
     drop(image);
     let mut report = vec![match &walked {
@@ -1937,11 +1940,17 @@ pub(crate) fn walk_soldier_donor_t6(
         let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
         let shared_names = shared_zone_names(path);
         // A Zombies mode zone (`so_zclassic_zm_prison`) names its map's
-        // materials too.
+        // materials too, and a part of a campaign level (`angola_2_gump_river`)
+        // its level's.
         let map_zone = stem
             .strip_prefix("so_")
             .and_then(|rest| rest.split_once("_zm_"))
-            .map(|(_, map)| format!("zm_{map}.ff"));
+            .map(|(_, map)| format!("zm_{map}.ff"))
+            .into_iter()
+            .chain(stem.split_once("_gump_").into_iter().flat_map(|(level, _)| {
+                // Afghanistan keeps its cast's in its `so_cmp_` zone.
+                [format!("{level}.ff"), format!("so_cmp_{level}.ff")]
+            }));
         let shared: Vec<fastfile_t6::ZoneLoad> = shared_names
             .into_iter()
             .map(str::to_owned)
@@ -1949,7 +1958,7 @@ pub(crate) fn walk_soldier_donor_t6(
             .filter_map(|name| {
                 let image = asset_transport::open_t6_zone(path.with_file_name(&name)).ok()?;
                 let (load, result) = fastfile_t6::load_zone(schema().ok()?, &image.bytes, |_, ty| {
-                    ty != fastfile_t6::AssetType::SoundBank
+                    whole || ty != fastfile_t6::AssetType::SoundBank
                 });
                 if let Err(error) = result {
                     report.push(format!("shared zone {name}: {error:?}"));
