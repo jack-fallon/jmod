@@ -78,9 +78,11 @@ player's.
 
 ## What is using the memory
 
-A full install (every game) holds about 17 GB on Rust. Textures stay in the mip
-cache's files, mapped, and materials are prepared when first drawn; keep both
-that way. To see what holds the rest, by call stack:
+A full install (every game) holds about 17 GB on Rust. Keep these that way:
+textures and shader text stay in the cache's files, mapped; only the map's own
+textures go to the GPU whole, the rest by their small mips until first drawn
+(`scene/tail_images.rs`; `JMOD_WHOLE_TEXTURES=1` turns that off, to compare
+pictures); materials and third-person skeletons are made when first shown. To see what holds the rest, by call stack:
 
 ```bash
 cargo build --profile perf -p launcher --features heap_profile --target-dir target/heap
