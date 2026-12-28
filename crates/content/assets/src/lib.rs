@@ -261,7 +261,7 @@ pub use clip_scheduler::{ActiveAnim, ClipScheduler, ClipSchedulerError};
 pub use compass_map::{
     MapCompassDeclaration, MapCompassSource, compass_max_range, setup_minimap_material,
 };
-pub use createart::{
+pub use createart::{vol_fog, 
     ExpFog, SunFog, VolFog, decode_rawfile_text, is_createart_fog_file, is_createart_source,
     parse_createart_rawfile, parse_set_exp_fog, parse_set_vol_fog, parse_vision_set_fog,
 };

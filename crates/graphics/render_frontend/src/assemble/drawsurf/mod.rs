@@ -29,6 +29,7 @@ pub mod sun_shadow;
 mod sun_shadow_clip;
 mod t5_fog;
 pub mod tess;
+pub mod two_skies;
 mod wgsl_disk_cache;
 
 pub use command_context::*;

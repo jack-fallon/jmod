@@ -71,9 +71,14 @@ impl Plugin for RenderAssemblePlugin {
                 .in_set(frame::WorkerCmdSet::AddSceneEnt),
         );
 
+        app.init_resource::<crate::assemble::drawsurf::two_skies::EarthSky>();
         app.add_systems(
             Update,
-            crate::assemble::drawsurf::update_command_context_code_sources
+            (
+                crate::assemble::drawsurf::two_skies::choose_sky,
+                crate::assemble::drawsurf::update_command_context_code_sources,
+            )
+                .chain()
                 .after(crate::prepare::scene::view_parms::stamp_prepared_scene_view)
                 .in_set(net::ClientSet::Present),
         );

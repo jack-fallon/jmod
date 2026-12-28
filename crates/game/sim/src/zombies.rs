@@ -3550,8 +3550,8 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
                 let clip = crate::zombie_clips::clip(v.kind, v.anim, v.look, v.anim_seq).map_or("", |c| c.name);
                 diag::info!(
                     Sim,
-                    "zombies:   {} {:?} at {:.0?} {:?} {clip} speed {:.0} health {} node {:?}",
-                    v.id, v.kind, v.origin, v.anim, c.speed, c.health, c.node
+                    "zombies:   {} {:?} at {:.0?} facing {:.0} {:?} {clip} speed {:.0} health {} node {:?}, player at {:.0?}",
+                    v.id, v.kind, v.origin, v.angles[1], v.anim, c.speed, c.health, c.node, world.player(id).map(|ps| ps.origin)
                 );
             }
         }

@@ -772,7 +772,7 @@ fn produce_t6_frame_consts(
     }
 }
 
-fn produce_t5_sky_constants(sources: &mut RuntimeCodeSources, authored: [f32; 4], forward_z: f32) {
+fn produce_t5_sky_constants(sources: &mut RuntimeCodeSources, authored: [f32; 4], forward_z: f32, transition: f32) {
     for (index, row) in [
         (18, [1.0, 0.0, 0.0, 0.0]),
         (19, [0.0, 1.0, 0.0, 0.0]),
@@ -782,7 +782,7 @@ fn produce_t5_sky_constants(sources: &mut RuntimeCodeSources, authored: [f32; 4]
     }
     sources.set_constant_rows(
         assets::LEFTOVER_T5_CODE_BASE + assets::T5_CODE_SKY_TRANSITION,
-        &[float4_bits([0.0; 4])],
+        &[float4_bits([transition; 4])],
     );
     let intensity = t5_sky_intensity(authored, forward_z);
     sources.set_constant_rows(
@@ -1008,6 +1008,7 @@ pub(crate) fn update_command_context_code_sources(
     prepared: Res<PreparedSceneView>,
     cameras: Query<&Camera, With<FpvLens>>,
     scene: Option<Res<crate::prepare::scene::world::WorldScene>>,
+    earth_sky: Res<super::two_skies::EarthSky>,
     kick: Option<Res<crate::adapters::anim::view_kick::SessionViewKick>>,
     sm_sun: Res<crate::prepare::scene::view_parms::SmSunEnableDvar>,
 ) {
@@ -1204,7 +1205,7 @@ pub(crate) fn update_command_context_code_sources(
         .set_constant_rows(CODE_ZNEAR, &[float4_bits([prepared.near, 0.0, 0.0, 0.0])]);
     if let Some(authored) = scene.as_ref().and_then(|s| s.t5_sky_dynamic_intensity) {
         let forward_z = view.inverse().transform_vector3(Vec3::NEG_Z).z;
-        produce_t5_sky_constants(&mut mat_frame.code_sources, authored, forward_z);
+        produce_t5_sky_constants(&mut mat_frame.code_sources, authored, forward_z, f32::from(earth_sky.0));
     }
     produce_leftover_t5_light_hero_scale(&mut mat_frame.code_sources);
     produce_leftover_t5_hero_lighting_matrix(&mut mat_frame.code_sources);

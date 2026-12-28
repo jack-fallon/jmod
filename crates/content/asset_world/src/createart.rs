@@ -481,7 +481,8 @@ pub fn is_createart_fog_file(name: &str) -> bool {
     base.contains("_fog")
 }
 
-fn vol_fog(v: [f32; 18]) -> ExpFog {
+/// `setVolFog`'s numbers, in its order.
+pub fn vol_fog(v: [f32; 18]) -> ExpFog {
     ExpFog {
         start_dist: v[0],
         halfway_dist: v[1],
