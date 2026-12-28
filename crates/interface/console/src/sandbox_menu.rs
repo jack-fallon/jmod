@@ -2965,9 +2965,10 @@ pub(crate) fn route_sandbox_commands(
                             Some("drop") => Z::Drop(number.unwrap_or(0).clamp(0, 5) as u8),
                             Some("perks") => Z::Perks,
                             Some("status") => Z::Status,
+                            Some("special") => Z::Special(number == Some(1)),
                             Some("gun") => Z::Gun(number.unwrap_or(0).clamp(0, 255) as u8),
                             _ => {
-                                line.0 = "usage: sandbox zombies points <n> | round <n> | open | drop <0-5> | perks | gun <n> | status".into();
+                                line.0 = "usage: sandbox zombies points <n> | round <n> | open | drop <0-5> | perks | gun <n> | special <0-1> | status".into();
                                 continue;
                             }
                         };

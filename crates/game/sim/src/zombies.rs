@@ -7,6 +7,7 @@ mod lander;
 mod lifts;
 mod outpost;
 mod shrine;
+mod special;
 
 pub use lander::LanderView;
 pub use lifts::LiftView;
@@ -482,6 +483,10 @@ struct Host {
     lifts: Vec<lifts::LiftHost>,
     lander: lander::LanderHost,
     shrine: shrine::ShrineHost,
+    special: special::SpecialHost,
+    /// Who is to be hurt once the state is back in the world: how much and
+    /// from where.
+    harm: Vec<(ClientId, i32, [f32; 3])>,
     gateways: gateways::GatewayHost,
     outpost: outpost::OutpostHost,
     /// Testing: lifts hardly rest.
@@ -787,6 +792,11 @@ pub(crate) fn on_hurt(
         crate::creatures::sound(world, tick, victim, "zmb_quad_explo");
         if let Some(z) = world.zombies.as_mut() {
             z.host.gas.push((victim.origin, now + 7_000));
+        }
+    }
+    if victim.kind == CreatureKind::Burner {
+        for id in world.client_ids_sorted() {
+            award(world, id, 300);
         }
     }
     if victim.kind == CreatureKind::Zombie {
@@ -3026,6 +3036,13 @@ fn bleed_out(world: &mut FrameWorld, tick: Tick) {
     let Some(id) = world.zombies.as_ref().and_then(|z| z.host.bleeding) else {
         return;
     };
+    harm_player(world, tick, id, 100_000, None);
+    if let Some(z) = world.zombies.as_mut() {
+        z.host.bleeding = None;
+    }
+}
+
+fn harm_player(world: &mut FrameWorld, tick: Tick, id: ClientId, amount: i32, from: Option<[f32; 3]>) {
     let life = world.client_meta(id).map(|m| m.life_sequence);
     if let Some(life) = life {
         let _ = crate::damage::apply_damage_attempt(
@@ -3039,15 +3056,12 @@ fn bleed_out(world: &mut FrameWorld, tick: Tick) {
                 target: id,
                 target_life: life,
                 weapon: 0,
-                amount: 100_000,
+                amount,
                 killcam_entity_start_time: crate::level_time_ms(tick),
-                inflictor_origin: None,
+                inflictor_origin: from,
                 hitloc: 0,
             },
         );
-    }
-    if let Some(z) = world.zombies.as_mut() {
-        z.host.bleeding = None;
     }
 }
 
@@ -3532,6 +3546,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     lifts::advance(world, tick, &mut z, now);
     lander::advance(world, tick, &mut z, now);
     shrine::advance(world, tick, &mut z, now);
+    special::advance(world, tick, &mut z, now);
     gateways::advance(world, tick, &mut z, now);
     outpost::advance(world, tick, &mut z, now);
     advance_coming(world, tick, &mut z, now);
@@ -3540,7 +3555,9 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     for i in 0..z.view.players.len() {
         let id = z.view.players[i].id;
         let at = world.player(id).map(|ps| ps.origin);
-        z.view.players[i].gassed = at.is_some_and(|at| z.host.gas.iter().any(|(gas, _)| in_gas(at, *gas)));
+        z.view.players[i].gassed = z.view.phase != ZombiesPhase::Over
+            && (at.is_some_and(|at| z.host.gas.iter().any(|(gas, _)| in_gas(at, *gas)))
+                || z.host.special.blurred.iter().any(|b| b.0 == id));
         z.view.players[i].riding = match (&z.host.gate, &z.host.relay.trip) {
             (Gate::Riding { next: Stop::At(_), riders, .. }, _) => riders.contains(&id),
             (_, Some(trip)) => trip.stage == 1 && trip.riders.contains(&id),
@@ -3554,6 +3571,10 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     let over = z.view.phase == ZombiesPhase::Over && now >= z.host.phase_until_ms;
     world.zombies = Some(z);
     bleed_out(world, tick);
+    let harm = world.zombies.as_mut().map(|z| std::mem::take(&mut z.host.harm)).unwrap_or_default();
+    for (id, amount, from) in harm {
+        harm_player(world, tick, id, amount, Some(from));
+    }
     if over {
         crate::score::end_match_now(world, tick);
     }
@@ -3624,6 +3645,12 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
                 );
             }
         }
+        ZombiesCheat::Special(shrieks) => {
+            let kind = if shrieks { CreatureKind::Shrieker } else { CreatureKind::Burner };
+            if !special::send(world, tick, &mut z, kind, now) {
+                diag::info!(Sim, "zombies: nowhere for a {kind:?} to come up");
+            }
+        }
         ZombiesCheat::Gun(n) => {
             let guns = box_guns(&z.map);
             let name = guns[usize::from(n) % guns.len()];
@@ -3648,6 +3675,8 @@ pub enum ZombiesCheat {
     Perks,
     /// The mystery box's gun of this number.
     Gun(u8),
+    /// The burning zombie, or the shrieking one.
+    Special(bool),
     /// Says in the log where everything is and what it is doing.
     Status,
 }
@@ -3662,6 +3691,7 @@ impl ZombiesCheat {
             Self::Perks => (4, 0),
             Self::Gun(n) => (5, i32::from(n)),
             Self::Status => (6, 0),
+            Self::Special(shrieks) => (7, i32::from(shrieks)),
         }
     }
 
@@ -3674,6 +3704,7 @@ impl ZombiesCheat {
             4 => Self::Perks,
             5 => Self::Gun(n as u8),
             6 => Self::Status,
+            7 => Self::Special(n != 0),
             _ => return None,
         })
     }

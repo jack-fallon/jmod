@@ -41,6 +41,19 @@ fn worn(kind: CreatureKind, anim: CreatureAnim) -> &'static [(&'static str, Opti
     match kind {
         _ if anim == CreatureAnim::Death => &[],
         CreatureKind::Zombie => &[(EYE, Some("j_eyeball_le")), (EYE, Some("j_eyeball_ri"))],
+        // Swelling up it burns brighter.
+        CreatureKind::Burner if anim == CreatureAnim::Reach => &[
+            ("maps/zombie_temple/fx_ztem_napalm_zombie_torso_end", Some("j_spinelower")),
+            ("maps/zombie_temple/fx_ztem_napalm_zombie_forearm_end", Some("j_elbow_le")),
+            ("maps/zombie_temple/fx_ztem_napalm_zombie_forearm_end", Some("j_elbow_ri")),
+        ],
+        CreatureKind::Burner => &[
+            ("maps/zombie_temple/fx_ztem_napalm_zombie_torso", Some("j_spinelower")),
+            ("maps/zombie_temple/fx_ztem_napalm_zombie_forearm", Some("j_elbow_le")),
+            ("maps/zombie_temple/fx_ztem_napalm_zombie_forearm", Some("j_elbow_ri")),
+            ("maps/zombie_temple/fx_ztem_napalm_zombie_heat", None),
+        ],
+        CreatureKind::Shrieker => &[(EYE, Some("j_eyeball_le")), (EYE, Some("j_eyeball_ri"))],
         CreatureKind::HellHound => &[
             ("maps/zombie/fx_zombie_dog_eyes", Some("j_eyeball_le")),
             ("maps/zombie/fx_zombie_dog_fire_trail", None),

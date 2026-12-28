@@ -118,7 +118,13 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
     ];
     const CRAWLER: &[Look] =
         &[Look { body: "c_zom_quad_body", head: Some("c_zom_quad_head"), scale: 1.0 }];
+    const BURNER: &[Look] =
+        &[Look { body: "c_viet_zombie_napalm", head: Some("c_viet_zombie_napalm_head"), scale: 1.0 }];
+    const SHRIEKER: &[Look] =
+        &[Look { body: "c_viet_zombie_sonic_body", head: Some("c_viet_zombie_sonic_head"), scale: 1.0 }];
     match kind {
+        CreatureKind::Burner => BURNER,
+        CreatureKind::Shrieker => SHRIEKER,
         CreatureKind::Dog => DOG,
         CreatureKind::HellHound => HOUND,
         CreatureKind::RcXd => CAR,
@@ -156,7 +162,7 @@ fn clips(kind: CreatureKind, anim: CreatureAnim) -> &'static [&'static str] {
             CreatureAnim::Tear => &["ai_zombie_boardtear_m_1", "ai_zombie_boardtear_l_2", "ai_zombie_boardtear_r_3"],
             CreatureAnim::Climb | CreatureAnim::Vault | CreatureAnim::Leap | CreatureAnim::Drop => &["ai_zombie_traverse_v1", "ai_zombie_traverse_v2"],
         },
-        CreatureKind::RcXd | CreatureKind::HunterKiller | CreatureKind::PowerUp | CreatureKind::Crawler => &[],
+        _ => &[],
     }
 }
 

@@ -335,6 +335,8 @@ pub struct ZombieMap {
     pub lifts: Vec<Lift>,
     pub lander: Option<Lander>,
     pub shrine: Option<Shrine>,
+    /// Where its special zombies come up, and which way they face.
+    pub specials: Vec<([f32; 3], f32)>,
     pub gateways: Option<Gateways>,
     pub outpost: Option<Outpost>,
     pub nodes: Vec<[f32; 3]>,
@@ -978,6 +980,8 @@ impl ZombieMap {
             });
         }
         map.lifts = lifts::read(&all, &|name| of(name).to_vec(), &mut map.doors);
+        map.specials =
+            of("special_zombie_spawn").iter().map(|e| (at(e, "origin"), at(e, "angles")[1])).collect();
         map.shrine = shrine::read(&|name| of(name).to_vec());
         // Only ever there to tell zombies the way.
         for name in ["brush_pap_traversal", "brush_pap_side_l", "brush_pap_side_r", "brush_pap_pathing_ramp_l", "brush_pap_pathing_ramp_r"] {

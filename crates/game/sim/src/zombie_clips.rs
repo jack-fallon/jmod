@@ -152,6 +152,29 @@ const CRAWL_IDLE: [Clip; 1] = [act("ai_zombie_quad_idle", 17_767, [0, 0])];
 const CRAWL_CLIMB: [Clip; 1] = [act("ai_zombie_traverse_v3", 3_567, [0, 0])];
 const CRAWL_DROP: [Clip; 1] = [act("ai_zombie_quad_jump_down_128", 1_500, [0, 0])];
 
+const BURN_WALK: [Clip; 3] = [
+    go("ai_zombie_napalm_run_01", 3_933, 40.2),
+    go("ai_zombie_napalm_run_02", 4_000, 38.8),
+    go("ai_zombie_napalm_run_03", 4_600, 36.7),
+];
+/// Swelling up, at twice the pace it was made in.
+const BURN_SWELL: [Clip; 1] = [act("ai_zombie_napalm_attack_01", 1_000, [0, 0])];
+const BURN_DEATH: [Clip; 1] = [act("ai_zombie_napalm_death_01", 533, [0, 0])];
+const SHRIEK_RUN: [Clip; 3] = [
+    go("ai_zombie_sonic_run_01", 1_833, 177.2),
+    go("ai_zombie_sonic_run_02", 1_667, 206.3),
+    go("ai_zombie_sonic_run_03", 1_800, 224.8),
+];
+const SHRIEK: [Clip; 3] = [
+    act("ai_zombie_sonic_attack_01", 3_133, [700, 0]),
+    act("ai_zombie_sonic_attack_02", 2_533, [600, 0]),
+    act("ai_zombie_sonic_attack_03", 2_667, [1_000, 0]),
+];
+const SHRIEK_DEATH: [Clip; 2] = [
+    act("ai_zombie_sonic_death_02", 467, [0, 0]),
+    act("ai_zombie_sonic_death_03", 1_000, [0, 0]),
+];
+
 fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
     use CreatureAnim as A;
     match kind {
@@ -179,6 +202,18 @@ fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
             A::Climb | A::Vault | A::Leap => &CRAWL_CLIMB,
             A::Drop | A::Rise => &CRAWL_DROP,
             _ => &CRAWL,
+        },
+        CreatureKind::Burner => match anim {
+            A::Idle | A::Walk | A::Run | A::Sprint => &BURN_WALK,
+            A::Reach => &BURN_SWELL,
+            A::Death => &BURN_DEATH,
+            _ => list(CreatureKind::Zombie, anim),
+        },
+        CreatureKind::Shrieker => match anim {
+            A::Walk | A::Run | A::Sprint => &SHRIEK_RUN,
+            A::Reach => &SHRIEK,
+            A::Death => &SHRIEK_DEATH,
+            _ => list(CreatureKind::Zombie, anim),
         },
         CreatureKind::HellHound => match anim {
             A::Attack | A::RunAttack => &HOUND_ATTACK,
