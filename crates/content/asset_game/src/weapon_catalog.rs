@@ -7744,6 +7744,7 @@ impl WeaponBuild {
             balanced += 1;
         }
         // Pack-a-Punch: the plain version's numbers, all of them.
+        strengthen_mosins(rows);
         let mut pap = 0;
         let upgraded: Vec<usize> = (1..rows.len())
             .filter(|&i| rows[i].namespace == T5 && rows[i].name.contains("upgraded"))
@@ -11732,13 +11733,42 @@ fn t5_extra_own_damage(stem: &str) -> Option<(&'static str, [i32; 2])> {
         "fg42" => ("rpk", [38, 30]),
         "gewehr43" | "m1carbine" => ("m14", [50, 40]),
         // Bolt rifles: a chest shot kills only scoped, as MW2's snipers.
-        "kar98k" | "mosin" => ("l96a1", [60, 60]),
-        "mosin_scope" => ("l96a1", [70, 70]),
+        "kar98k" => ("l96a1", [60, 60]),
+        // The Mosins hit harder, as WaW's here do (`strengthen_mosins`).
+        "mosin" => ("l96a1", MOSIN_DAMAGE),
+        "mosin_scope" => ("l96a1", MOSIN_SCOPED_DAMAGE),
         "ray_gun" => ("china_lake", [40, 40]),
         "microwavegundw" | "microwavegunlh" => ("china_lake", [45, 0]),
         "knife_ballistic" | "knife_ballistic_bowie" => ("crossbow_explosive", [150, 0]),
         _ => return None,
     })
+}
+
+/// Close and far damage of the Mosin-Nagants, plain and scoped: a plain one
+/// kills with a chest shot at any range, a scoped one wherever a sniper does.
+const MOSIN_DAMAGE: [i32; 2] = [85, 75];
+const MOSIN_SCOPED_DAMAGE: [i32; 2] = [95, 95];
+
+/// Gives WaW's Mosin-Nagants that damage in place of their own.
+fn strengthen_mosins(rows: &mut [WeaponRow]) {
+    const TORSO_UPPER: usize = 4;
+    for row in rows {
+        let name = normalize_weapon_name(&row.name);
+        if row.namespace != crate::AssetNamespace::T4
+            || !name.starts_with("mosin")
+            || name.contains("zombie")
+            || name.contains("_zm")
+            || name.contains("bayonet_")
+        {
+            continue;
+        }
+        let [near, far] = if name.contains("scope") { MOSIN_SCOPED_DAMAGE } else { MOSIN_DAMAGE };
+        row.facts.damage = near;
+        row.facts.min_damage = far;
+        let mut parts = row.facts.location_damage_mult.unwrap_or([1.0; 20]);
+        parts[TORSO_UPPER] = parts[TORSO_UPPER].max(1.5);
+        row.facts.location_damage_mult = Some(parts);
+    }
 }
 
 /// The plain gun a Pack-a-Punched one was made from, by the names it may

@@ -563,8 +563,9 @@ fn sync_class_select_shell(
     }
 }
 
-/// The pause menu holds a solo match still (`net::SoloPause`), once the
-/// player is in it.
+/// The pause menu holds a solo Zombies, campaign or Sandbox game still
+/// (`net::SoloPause`), once the player is in it. A match against bots goes on
+/// behind it, as online.
 fn pause_solo_match(
     enabled: Res<MenuEnabled>,
     screen: Option<Res<frame::AppScreen>>,
@@ -577,7 +578,10 @@ fn pause_solo_match(
         && screen.is_some_and(|screen| *screen == frame::AppScreen::InGame)
         && presented.zip(local).is_some_and(|(presented, local)| {
             presented.snapshot().is_some_and(|snapshot| {
-                snapshot.meta.phase == sim::MatchPhase::Playing
+                let alone = snapshot.meta.zombies.is_some()
+                    || snapshot.meta.kind == gamemode_iw4::GameModeKind::Sandbox;
+                alone
+                    && snapshot.meta.phase == sim::MatchPhase::Playing
                     && snapshot
                         .meta
                         .for_client(local.0)

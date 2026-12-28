@@ -27,13 +27,13 @@ const HITLOC_TORSO_UPPER: u8 = 4;
 
 /// Sniper rifles of the games that file them as rifles (COD4, WaW, BO1,
 /// BO2), by the weapon's base name.
-const RIFLE_CLASS_SNIPERS: [&str; 14] = [
+const RIFLE_CLASS_SNIPERS: [&str; 15] = [
     // COD4
     "m40a3", "m21", "dragunov", "remington700", "barrett",
     // WaW
     "ptrs41",
     // BO1
-    "l96a1", "wa2000", "psg1",
+    "l96a1", "wa2000", "psg1", "mosin_scope",
     // BO2
     "dsr50", "ballista", "as50", "svu", "xpr50",
 ];

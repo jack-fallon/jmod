@@ -867,6 +867,7 @@ impl WeaponFamilies {
             .iter()
             .any(|word| name.contains(word));
         let category = match weap_class {
+            _ if name.contains("riotshield") => Some(C::Riot),
             0 | 1 if sniper => Some(C::Sniper),
             0 => Some(C::Assault),
             1 => Some(C::Sniper),
