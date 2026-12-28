@@ -179,13 +179,14 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
             effect(world, tick, "maps/zombie/fx_transporter_start", *at);
             play(world, tick, "evt_teleporter_out", 2046, *at);
             let (spot, yaw) = gates.all[to].lands;
+            let spot = standing_room(world, spot);
             crate::map_pieces::teleport(world, *id, spot, yaw);
             effect(world, tick, "maps/zombie/fx_transporter_beam", spot);
             play(world, tick, "evt_teleporter_go", 2046, spot);
             host.cooling.push((*id, to, now + COOLS_MS));
             diag::info!(
                 Sim,
-                "zombies: client {} goes from portal {from} to {to}",
+                "zombies: client {} goes from portal {from} to {to}, at {spot:?}",
                 id.0
             );
             if to_pack && host.alert_until_ms.is_none() {
@@ -253,6 +254,19 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         }
     }
     z.host.gateways = host;
+}
+
+/// `spot`, raised until someone fits: the marks lie a little inside the
+/// ramps the portals stand on, which would hold a player fast.
+fn standing_room(world: &FrameWorld, spot: [f32; 3]) -> [f32; 3] {
+    let (mins, maxs) = ([-15.0, -15.0, 0.0], [15.0, 15.0, 70.0]);
+    (0..16)
+        .map(|step| [spot[0], spot[1], spot[2] + 1.0 + step as f32 * 3.0])
+        .find(|at| {
+            let up = [at[0], at[1], at[2] + 0.5];
+            world.trace_world(*at, up, mins, maxs, crate::MASK_PLAYER_SOLID).startsolid == 0
+        })
+        .unwrap_or(spot)
 }
 
 fn near_door(door: &plan::Door, at: [f32; 3]) -> bool {

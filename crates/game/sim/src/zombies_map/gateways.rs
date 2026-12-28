@@ -37,6 +37,15 @@ pub struct Gateways {
 /// The zone the switches send everyone to.
 pub const PACK_ZONE: &str = "conference_level2";
 
+const SHUTTERS: [(&str, [f32; 3]); 6] = [
+    ("yellow_conf_screen", [0.0, 0.0, 116.0]),
+    ("power_room_screen", [0.0, 0.0, 116.0]),
+    ("jfk_room_screen", [0.0, 0.0, 150.0]),
+    ("war_room_screen_north", [0.0, 0.0, -122.0]),
+    ("war_room_screen_south", [0.0, 0.0, -120.0]),
+    ("war_room_screen_ramp", [0.0, 46.0, 0.0]),
+];
+
 pub(super) fn read<'a>(
     of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>,
     doors: &mut Vec<Door>,
@@ -87,6 +96,24 @@ pub(super) fn read<'a>(
                     .map(|p| piece(p, Motion::Vanish)),
             );
         }
+    }
+    // The shutters before the portals, up or down once there is power.
+    let shutters: Vec<Piece> = SHUTTERS
+        .iter()
+        .flat_map(|(name, by)| {
+            of(name)
+                .into_iter()
+                .map(|e| piece(e, Motion::Slide(*by)))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if !shutters.is_empty() {
+        doors.push(Door {
+            target: "portal_shutters".to_owned(),
+            electric: true,
+            pieces: shutters,
+            ..Door::default()
+        });
     }
     if let Some(e) = of("pack_room_door").first() {
         out.way_out = Some(doors.len());

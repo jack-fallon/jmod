@@ -553,6 +553,15 @@ fn scripted_menu_start(
         .ok()
         .and_then(|n| n.trim().parse().ok())
         .unwrap_or(9);
+    // `JMOD_MENU_START_ZOMBIES=2,3`: Zombies' first round and starting points,
+    // by their place in Game Setup.
+    if let Some((round, points)) = std::env::var("JMOD_MENU_START_ZOMBIES")
+        .ok()
+        .and_then(|steps| steps.split_once(',').map(|(r, p)| (r.parse().ok(), p.parse().ok())))
+    {
+        setup.zombies_round_step = round.unwrap_or(0);
+        setup.zombies_points_step = points.unwrap_or(0);
+    }
     diag::info!(
         Ui,
         "menu-start: Start Game `{zone}` ({}, {} bots)",
