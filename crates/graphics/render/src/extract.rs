@@ -175,9 +175,10 @@ pub fn seal_render_frame(
         Option<Res<render_frontend::assemble::drawsurf::MapSunEffects>>,
         Option<Res<render_frontend::assemble::drawsurf::SunEffectsFrameInput>>,
     ),
-    (existing_world, existing_frame): (
+    (existing_world, existing_frame, moved): (
         Option<Res<InstalledRenderWorld>>,
         Option<Res<PublishedRenderFrame>>,
+        Option<Res<render_frontend::MovedBrushes>>,
     ),
 ) {
     let (retained, world_generation, world_products) = static_identity;
@@ -595,6 +596,8 @@ pub fn seal_render_frame(
             .as_ref()
             .map(|job| job.pipeline_demand_revision)
             .unwrap_or(0),
+        world_vb_patches: moved.as_ref().map(|m| Arc::clone(&m.patches)).unwrap_or_default(),
+        world_vb_revision: moved.as_ref().map_or(0, |m| m.revision),
         smc_vb_patches,
         smc_ib_patches,
         xmodel_vertices,

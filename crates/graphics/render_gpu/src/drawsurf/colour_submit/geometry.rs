@@ -31,6 +31,17 @@ pub(super) fn upload_exact_geometry(
                 .clone_from(source.world.static_geometry.world_surface_ranges.as_ref());
         }
     }
+    if geometry.world_vb_revision != source.frame.world_vb_revision
+        && let Some(buffer) = &geometry.world_vertex
+    {
+        const STRIDE: usize = asset_iw4::size::GFX_WORLD_VERTEX;
+        for (first, bytes) in source.frame.world_vb_patches.iter() {
+            if *first as usize + bytes.len() / STRIDE <= geometry.world_vertex_count {
+                queue.write_buffer(buffer, u64::from(*first) * STRIDE as u64, bytes);
+            }
+        }
+        geometry.world_vb_revision = source.frame.world_vb_revision;
+    }
     let empty_source = source.world.static_geometry.world_vertices.is_empty()
         && source.world.static_geometry.smodel_vertices.is_empty();
     if empty_source && geometry.world_products.0.is_some() {
@@ -54,6 +65,7 @@ pub(super) fn upload_exact_geometry(
     if !static_matches {
         geometry.world_products = source.world.world_products;
         geometry.world_vertex = None;
+        geometry.world_vb_revision = 0;
         geometry.world_layer = None;
         geometry.world_index = None;
         geometry.world_cpu_indices.clear();
@@ -86,7 +98,7 @@ pub(super) fn upload_exact_geometry(
                 contents: bytemuck::cast_slice(
                     source.world.static_geometry.world_vertices.as_slice(),
                 ),
-                usage: BufferUsages::VERTEX,
+                usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
             }));
             geometry.world_index = Some(device.create_buffer_with_data(&BufferInitDescriptor {
                 label: Some("iw4_exact_colour_world_ib"),

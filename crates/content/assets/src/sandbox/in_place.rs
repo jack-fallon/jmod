@@ -210,11 +210,9 @@ fn edit_draw(draw: &mut WorldDraw, edits: &Edits<'_>) {
 }
 
 /// Sets a brush model's own vertices down where it stands, so its surfaces
-/// draw as the walls do.
-pub fn stand_brush(draw: &mut WorldDraw, model: usize, origin: [f32; 3]) {
-    let Some(surfs) = draw.brush_models.get(model).copied() else {
-        return;
-    };
+/// draw as the walls do. `ordinal` is its place in the map's entity list.
+pub fn stand_brush(draw: &mut WorldDraw, model: usize, ordinal: u32, origin: [f32; 3]) -> Option<crate::MovingBrush> {
+    let surfs = draw.brush_models.get(model).copied()?;
     let first = usize::from(surfs.start_surf);
     let mut vertices = std::collections::BTreeSet::new();
     for surf in first..first + usize::from(surfs.surface_count) {
@@ -223,11 +221,21 @@ pub fn stand_brush(draw: &mut WorldDraw, model: usize, origin: [f32; 3]) {
             vertices.extend(draw.packed_indices.get(at).unwrap_or_default().iter().map(|&i| i as usize));
         }
     }
+    let mut rows = Vec::new();
     for i in vertices {
         if let Some(p) = draw.positions.get(i).copied() {
             set_position(draw, i, std::array::from_fn(|a| p[a] + origin[a]));
+            if let RetailWorldVertexPayload::Iw4(retail)
+            | RetailWorldVertexPayload::Iw5(retail)
+            | RetailWorldVertexPayload::T5(retail)
+            | RetailWorldVertexPayload::T6(retail) = &draw.retail_vertices
+                && let Some(bytes) = retail.get(i)
+            {
+                rows.push((i as u32, *bytes, p));
+            }
         }
     }
+    Some(crate::MovingBrush { model: u16::try_from(model).ok()?, ordinal, vertices: rows })
 }
 
 /// A copy of a vertex at the end of every vertex list: its index.

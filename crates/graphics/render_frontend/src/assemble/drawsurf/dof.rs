@@ -235,7 +235,7 @@ fn update_dof(
             DepthOfField {
                 near_blur: 6.0,
                 far_start: 1.0,
-                far_end: 2.0 + (1.0 - *gas) * 2000.0,
+                far_end: 4.0 + (1.0 - *gas) * 2000.0,
                 far_blur: 4.0,
                 ..Default::default()
             }

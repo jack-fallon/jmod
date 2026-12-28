@@ -183,10 +183,8 @@ pub struct WorldScene {
     pub script_brush_targetnames: Vec<String>,
 
     pub script_brush_models: Vec<assets::ScriptBrushModelPlacement>,
-    /// The brush models of each Zombies door, drawn while it is shut.
-    pub zombie_doors: Vec<Vec<u16>>,
-    /// The brush models of each window's boards, drawn while they are up.
-    pub zombie_boards: Vec<Vec<u16>>,
+    /// The brush models a match moves about.
+    pub moving_brushes: std::sync::Arc<Vec<assets::MovingBrush>>,
 
     pub static_model_instances: Vec<Option<WorldStaticModelInstance>>,
 
@@ -700,8 +698,7 @@ impl WorldScene {
             script_brush_exploders: Vec::new(),
             script_brush_targetnames: Vec::new(),
             script_brush_models: Vec::new(),
-            zombie_doors: Vec::new(),
-            zombie_boards: Vec::new(),
+            moving_brushes: Default::default(),
             static_model_instances: Vec::new(),
             smodel_mark_cpu: None,
             map_xmodel_scene_assets: assets::MapXModelSceneCatalog::default(),
@@ -801,8 +798,7 @@ impl WorldScene {
             script_brush_exploders: Vec::new(),
             script_brush_targetnames: Vec::new(),
             script_brush_models: Vec::new(),
-            zombie_doors: Vec::new(),
-            zombie_boards: Vec::new(),
+            moving_brushes: Default::default(),
             static_model_instances: draw.static_model_instances,
             smodel_mark_cpu: None,
             map_xmodel_scene_assets: draw.map_xmodel_scene_assets,
@@ -1067,8 +1063,7 @@ pub fn world_scene_from_draw(
     let fx_glass = world.fx_glass;
     let world_bounds = world.world_bounds;
     let script_brush_models = world.script_brush_models.clone();
-    let zombie_doors = world.zombie_doors.clone();
-    let zombie_boards = world.zombie_boards.clone();
+    let moving_brushes = world.moving_brushes.clone();
     let script_brush_gameobjects: Vec<String> = script_brush_models
         .iter()
         .map(|brush| brush.gameobject.clone())
@@ -1705,8 +1700,7 @@ pub fn world_scene_from_draw(
     scene.script_brush_exploders = script_brush_exploders;
     scene.script_brush_targetnames = script_brush_targetnames;
     scene.script_brush_models = script_brush_models;
-    scene.zombie_doors = zombie_doors;
-    scene.zombie_boards = zombie_boards;
+    scene.moving_brushes = moving_brushes;
     scene.dyn_ent_instances = dyn_ent_instances;
     scene.dyn_ent_brush_n = dyn_ent_brush_n;
     scene.dyn_ent_brushes = dyn_ent_brushes;

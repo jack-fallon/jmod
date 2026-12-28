@@ -5,6 +5,7 @@ pub mod assemble;
 pub mod prepare;
 
 pub use adapters::RenderAdaptersPlugin;
+pub use adapters::anim::moving_brush::MovedBrushes;
 pub use assemble::RenderAssemblePlugin;
 pub use prepare::RenderPreparePlugin;
 

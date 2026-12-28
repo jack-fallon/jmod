@@ -844,7 +844,7 @@ impl ZoneLane for Iw4Lane {
                         static_model_instances,
                         static_script_models: Vec::new(),
                         zombies_text,
-                        zombie_doors: Vec::new(), zombie_boards: Vec::new(),
+                        moving_brushes: Default::default(),
                         map_xmodel_scene_assets,
                         script_model_instances,
                         script_brush_models,

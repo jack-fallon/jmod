@@ -69,7 +69,18 @@ const ZOMBIES_ALIASES: [&str; 35] = [
 ];
 
 /// How the names of what a BO1 Zombies map plays begin.
-const BO1_ZOMBIES_SOUNDS: [&str; 15] = [
+const BO1_ZOMBIES_SOUNDS: [&str; 26] = [
+    "amb_sparks_l_b",
+    "belt_loop",
+    "blade_right",
+    "bridge_",
+    "clock_tick",
+    "linkall_2d",
+    "motor_st",
+    "pa_buzz",
+    "packa_door",
+    "platform_bang",
+    "tele",
     "zmb_",
     "evt_",
     "mus_zombie",

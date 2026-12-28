@@ -10,3 +10,4 @@ pub use render_anim::occupancy::{
 pub mod dyn_ent;
 pub mod dyn_ent_brush;
 pub mod dyn_ent_wake;
+pub mod moving_brush;

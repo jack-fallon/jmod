@@ -9,6 +9,7 @@ pub(crate) fn prepare(zone: &str, world: &assets::PreparedWorld, clip: Option<&a
         .as_deref()
         .and_then(ZombieMap::parse)
         .ok_or_else(|| format!("{zone} is not a Zombies map"))?;
+    map.name = zone.rsplit(':').next().unwrap_or(zone).to_owned();
     if let Some(clip) = clip {
         for zone in &mut map.zones {
             zone.boxes = zone

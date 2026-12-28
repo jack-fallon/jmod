@@ -58,11 +58,13 @@ impl SceneEntCellBits {
 pub fn register_dyn_ent_brush_systems(app: &mut App) {
     app.init_resource::<DynEntBrushCellBits>()
         .init_resource::<DynEntBrushPrimaryLightVis>()
+        .init_resource::<super::moving_brush::MovedBrushes>()
         .init_resource::<SceneEntCellBits>()
         .add_systems(
             Update,
             (
                 link_dyn_ent_brush_cells,
+                super::moving_brush::move_brushes.before(exec_cell_dyn_brush_cmds),
                 exec_cell_dyn_brush_cmds
                     .after(link_dyn_ent_brush_cells)
                     .after(frame::WorkerCmdSet::CellStatic),
@@ -161,7 +163,7 @@ fn exec_cell_dyn_brush_cmds(
     mut scene: Option<ResMut<WorldScene>>,
     mut stats: Option<ResMut<DpvsFrameStats>>,
     membership: Res<DynEntBrushCellBits>,
-    presented: Option<Res<net::PresentedSnapshot>>,
+    moved: Res<super::moving_brush::MovedBrushes>,
     mut worker_cmds: ResMut<FrontendWorkerCmds>,
 ) {
     let planes: Vec<[f32; 4]> = stats
@@ -220,22 +222,7 @@ fn exec_cell_dyn_brush_cmds(
             }
         })
         .collect();
-    let mut shut: Vec<u16> = Vec::new();
-    if !scene.zombie_doors.is_empty()
-        && let Some(zombies) = presented
-            .as_ref()
-            .and_then(|p| p.snapshot())
-            .and_then(|s| s.meta.zombies.as_ref())
-    {
-        for (door, open) in scene.zombie_doors.iter().zip(&zombies.open) {
-            if !open {
-                shut.extend(door);
-            }
-        }
-        for (boards, up) in scene.zombie_boards.iter().zip(&zombies.boards) {
-            shut.extend(boards.iter().enumerate().filter(|&(i, &b)| b != 0 && up & (1 << i) != 0).map(|(_, b)| b));
-        }
-    }
+    let shut = moved.shown.clone();
     // Nothing admitted is the usual frame: skip the tables and the surface
     // set this would otherwise build over every drawn world surface.
     if shut.is_empty() && admitted.iter().all(|&brush_model| brush_model == 0) {
@@ -279,7 +266,7 @@ fn exec_cell_dyn_brush_cmds(
         );
         added = added.saturating_add(span_added);
     }
-    // A shut door's vertices were set down in the world at load.
+    // What moves is drawn wherever its vertices are now.
     for brush_model in shut {
         let Some(model) = cull.brush_models.get(usize::from(brush_model)).copied() else {
             continue;

@@ -468,10 +468,15 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
         Z::Power => tr("Hold ^3&&1^7 to Turn On the Power").to_owned(),
         Z::NeedsPower => tr("You must turn on the power first").to_owned(),
         Z::Repair => tr("Hold ^3&&1^7 to Rebuild Barrier").to_owned(),
-        Z::Trap { cost: c, fire } => {
-            let what = if fire { "Hold ^3&&1^7 to Activate the Fire Trap" } else { "Hold ^3&&1^7 to Activate the Electric Barrier" };
+        Z::Trap { cost: c, kind } => {
+            let what = match kind {
+                1 => "Hold ^3&&1^7 to Activate the Fire Trap",
+                2 => "Hold ^3&&1^7 to Activate the Flogger",
+                _ => "Hold ^3&&1^7 to Activate the Electric Barrier",
+            };
             cost(tr(what).to_owned(), c)
         }
+        Z::Teleporter { step: 4 } => cost(tr("Hold ^3&&1^7 to Teleport").to_owned(), 1_500),
         Z::Teleporter { step } => tr(match step {
             0 => "Hold ^3&&1^7 to Initiate Link to Mainframe",
             1 => "Hold ^3&&1^7 to Link Pad to Mainframe",

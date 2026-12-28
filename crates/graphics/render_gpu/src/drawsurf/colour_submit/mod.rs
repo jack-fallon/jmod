@@ -196,6 +196,9 @@ pub struct RenderFrameData {
     pub pipeline_demand_revision: u64,
     pub smc_vb_patches: Vec<(lighting_iw4::SmcPatchLock, Vec<u8>)>,
     pub smc_ib_patches: Vec<(u32, Vec<u8>)>,
+    /// World vertices that have moved, and the number of this set of them.
+    pub world_vb_patches: Arc<Vec<(u32, Vec<u8>)>>,
+    pub world_vb_revision: u64,
     pub xmodel_vertices: Arc<Vec<[u8; asset_iw4::size::GFX_PACKED_VERTEX]>>,
     pub xmodel_indices: Arc<Vec<u32>>,
     pub xmodel_surface_ranges: Arc<Vec<(u32, u32)>>,
@@ -260,6 +263,8 @@ struct ExactColourGeometry {
     world_index: Option<Buffer>,
     world_surface_ranges: Vec<(u32, u32)>,
     world_vertex_count: usize,
+    /// The set of moved vertices this buffer has.
+    world_vb_revision: u64,
     world_layer_count: usize,
     world_index_count: usize,
 

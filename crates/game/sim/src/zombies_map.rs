@@ -59,6 +59,17 @@ pub enum Motion {
     Turn([f32; 3]),
     /// Floats up and is gone.
     Lift,
+    /// Hangs turned by this until it comes down to where the map has it.
+    Settle([f32; 3]),
+    /// Away until then.
+    Appear,
+}
+
+impl Motion {
+    /// It is walked on once opened, not before.
+    pub const fn arrives(self) -> bool {
+        matches!(self, Self::Settle(_) | Self::Appear)
+    }
 }
 
 /// A brush or a model of the map that moves.
@@ -136,9 +147,15 @@ impl Rules {
         }
         match weapon.trim_end_matches("_zm") {
             "frag_grenade" => 250,
+            "stielhandgranate" => 250,
+            "zombie_kar98k" | "zombie_type99_rifle" => 200,
             "m14" | "rottweil72" => 500,
-            "m16" | "ak74u" => 1_200,
-            "ithaca" => 1_500,
+            "zombie_m1carbine" | "zombie_m1garand" | "zombie_gewehr43" => 600,
+            "m16" | "ak74u" | "zombie_stg44" | "zombie_thompson" => 1_200,
+            "zombie_doublebarrel" | "zombie_doublebarrel_sawed" => 1_200,
+            "ithaca" | "zombie_shotgun" | "zombie_fg42" | "kar98k_scoped_zombie" => 1_500,
+            "zombie_bar" => 1_800,
+            "zombie_bar_bipod" => 2_500,
             "bowie_knife" => 3_000,
             _ => 1_000,
         }
@@ -213,6 +230,8 @@ pub struct Door {
     pub electric: bool,
     pub debris: bool,
     pub pieces: Vec<Piece>,
+    /// How long it takes, where that is not the usual.
+    pub lasts_ms: Option<i32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -249,6 +268,8 @@ pub struct Switch {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ZombieMap {
+    /// The map's file name.
+    pub name: String,
     pub rules: Rules,
     pub zones: Vec<Zone>,
     pub links: Vec<(usize, usize, Link)>,
@@ -269,6 +290,7 @@ pub struct ZombieMap {
     pub switches: Vec<Switch>,
     pub traps: Vec<Trap>,
     pub teleporter: Option<Teleporter>,
+    pub relay: Option<Relay>,
     pub nodes: Vec<[f32; 3]>,
     /// Climbs: from, to.
     pub climbs: Vec<([f32; 3], [f32; 3])>,
@@ -279,13 +301,30 @@ pub struct ZombieMap {
 pub struct Trap {
     /// Where it is switched on.
     pub uses: Vec<[f32; 3]>,
-    pub fire: bool,
+    pub kind: TrapKind,
+    pub cost: i32,
+    /// How long it kills, and how long it rests after.
+    pub lasts_ms: i32,
+    pub rests_ms: i32,
+    /// Thrown while it runs.
+    pub levers: Vec<Piece>,
+    /// The log on its axle, with its wheel.
+    pub blades: Vec<Piece>,
     pub cmodel: u32,
     pub origin: [f32; 3],
     /// Its corners, once the collision is known.
     pub bounds: Option<([f32; 3], [f32; 3])>,
     /// Where it burns or sparks.
     pub flames: Vec<[f32; 3]>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TrapKind {
+    #[default]
+    Electric,
+    Fire,
+    /// Shi No Numa's log on an axle.
+    Flogger,
 }
 
 impl Trap {
@@ -312,6 +351,22 @@ pub struct Teleporter {
     pub detours: Vec<Spot>,
     /// Its cable, dark and lit.
     pub cables: [Option<Piece>; 2],
+}
+
+/// Der Riese's three pads: each is linked to the mainframe against the
+/// clock, and with all three its door lets go of the Pack-a-Punch.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Relay {
+    pub pads: Vec<[f32; 3]>,
+    /// Where the link is made.
+    pub core: [f32; 3],
+    pub between: Vec<Spot>,
+    pub back: Vec<Spot>,
+    pub shutter: Option<Piece>,
+    /// The door that stands for the way in.
+    pub way_in: Option<usize>,
+    /// Where each trip leaves a power-up.
+    pub bonus: Option<[f32; 3]>,
 }
 
 type Entity<'a> = HashMap<&'a str, &'a str>;
@@ -576,6 +631,7 @@ impl ZombieMap {
                     electric: text(e, "script_noteworthy").ends_with("electric_door"),
                     debris,
                     pieces,
+                    lasts_ms: None,
                 });
             }
         }
@@ -626,14 +682,103 @@ impl ZombieMap {
             };
             map.traps.push(Trap {
                 uses: spots("trigger_use"),
-                fire: text(e, "script_noteworthy") == "fire",
+                kind: if text(e, "script_noteworthy") == "fire" { TrapKind::Fire } else { TrapKind::Electric },
+                cost: 1_000,
+                lasts_ms: 40_000,
+                rests_ms: 60_000,
+                levers: Vec::new(),
+                blades: Vec::new(),
                 cmodel: brush.cmodel,
                 origin: brush.origin,
                 bounds: None,
                 flames: spots("script_struct"),
             });
         }
-        if let Some(pad) = of("trigger_teleport_pad_0").first() {
+        // The older maps' traps hang on their switches instead.
+        for e in all.iter().filter(|e| {
+            let name = text(e, "targetname");
+            matches!(name, "gas_access" | "elec_trap_trig" | "pendulum_buy_trigger") || name.ends_with("_electric_trap")
+        }) {
+            let flogger = text(e, "targetname") == "pendulum_buy_trigger";
+            // The log's switches know it through their levers.
+            let own_lever = of(text(e, "target")).first().filter(|_| flogger);
+            let target = own_lever.map_or(text(e, "target"), |l| text(l, "target"));
+            let parts = of(target);
+            let Some(floor) = parts.iter().find(|p| text(p, "classname") == "trigger_multiple") else {
+                continue;
+            };
+            let linked = Some(text(e, "script_linkto")).filter(|to| !to.is_empty());
+            let lever = own_lever
+                .copied()
+                .or_else(|| all.iter().find(|l| linked.is_some_and(|to| text(l, "script_linkname") == to)))
+                .map(|l| piece(l, Motion::Turn([180.0, 0.0, 0.0])));
+            let brush = piece(floor, Motion::Vanish);
+            if let Some(trap) = map.traps.iter_mut().find(|t| t.cmodel == brush.cmodel) {
+                trap.uses.push(at(e, "origin"));
+                trap.levers.extend(lever);
+                continue;
+            }
+            let log = of(text(floor, "target")).first().filter(|_| flogger);
+            let wheel = log.and_then(|l| of(text(l, "target")).first());
+            map.traps.push(Trap {
+                uses: vec![at(e, "origin")],
+                kind: if flogger { TrapKind::Flogger } else { TrapKind::Electric },
+                cost: if flogger { 750 } else { 1_000 },
+                lasts_ms: if flogger { 30_000 } else { 25_000 },
+                rests_ms: if flogger { 45_000 } else { 25_000 },
+                levers: lever.into_iter().collect(),
+                blades: log.into_iter().chain(wheel).map(|p| piece(p, Motion::Vanish)).collect(),
+                cmodel: brush.cmodel,
+                origin: brush.origin,
+                bounds: None,
+                flames: parts
+                    .iter()
+                    .filter(|p| text(p, "classname") == "script_struct")
+                    .map(|p| at(p, "origin"))
+                    .collect(),
+            });
+        }
+        // Der Riese's drawbridge comes down with the power.
+        if !of("wnuen_bridge").is_empty() {
+            let mut pieces = Vec::new();
+            for (name, up) in [("wnuen_bridge", 90.0), ("warehouse_bridge", -90.0)] {
+                pieces.extend(of(name).iter().map(|p| piece(p, Motion::Settle([up, 0.0, 0.0]))));
+                pieces.extend(of(&format!("{name}_coils")).iter().map(|p| piece(p, Motion::Appear)));
+                pieces.extend(of(&format!("{name}_clip")).iter().map(|p| piece(p, Motion::Vanish)));
+            }
+            map.doors.push(Door {
+                target: "bridge".to_owned(),
+                electric: true,
+                pieces,
+                lasts_ms: Some(4_000),
+                ..Door::default()
+            });
+        }
+        if let Some(core) = of("trigger_teleport_core").first() {
+            let spots = |name: &str| -> Vec<Spot> {
+                (0..4)
+                    .filter_map(|i| of(&format!("{name}{i}")).first())
+                    .map(|e| (at(e, "origin"), at(e, "angles")[1]))
+                    .collect()
+            };
+            map.doors.push(Door {
+                target: "pack_door".to_owned(),
+                pieces: of("pack_door_clip").iter().map(|p| piece(p, Motion::Vanish)).collect(),
+                ..Door::default()
+            });
+            map.relay = Some(Relay {
+                pads: (0..3)
+                    .filter_map(|i| of(&format!("trigger_teleport_pad_{i}")).first())
+                    .map(|e| at(e, "origin"))
+                    .collect(),
+                core: at(core, "origin"),
+                between: spots("teleport_room_"),
+                back: spots("origin_teleport_player_"),
+                shutter: of("pack_door").first().map(|e| piece(e, Motion::Vanish)),
+                way_in: Some(map.doors.len() - 1),
+                bonus: of("teleporter_powerup").first().map(|e| at(e, "origin")),
+            });
+        } else if let Some(pad) = of("trigger_teleport_pad_0").first() {
             let spots = |name: &str| -> Vec<Spot> {
                 (0..4)
                     .filter_map(|i| of(&format!("{name}{i}")).first())
@@ -662,6 +807,7 @@ impl ZombieMap {
                 electric: true,
                 debris: false,
                 pieces: vec![piece(clip, Motion::Vanish)],
+                lasts_ms: None,
             });
         }
         map.link_zones();
@@ -753,6 +899,8 @@ impl ZombieMap {
             .chain(self.chests.iter_mut().flat_map(|c| c.lid.iter_mut().chain(c.body.iter_mut())))
             .chain(self.switches.iter_mut().filter_map(|s| s.lever.as_mut()))
             .chain(self.teleporter.iter_mut().flat_map(|t| t.cables.iter_mut().flatten()))
+            .chain(self.relay.iter_mut().filter_map(|r| r.shutter.as_mut()))
+            .chain(self.traps.iter_mut().flat_map(|t| t.levers.iter_mut().chain(t.blades.iter_mut())))
     }
 }
 

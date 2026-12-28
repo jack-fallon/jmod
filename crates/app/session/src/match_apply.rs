@@ -1463,18 +1463,15 @@ fn preflight_match_install(
         let restored = Arc::make_mut(&mut weapons.0).restore_t5_zombies();
         diag::info!(Sim, "zombies: {restored} guns hit as their own files say");
     }
-    let boards = zombies.iter().flat_map(|map| &map.windows).flat_map(|window| &window.boards);
-    for piece in zombies.iter().flat_map(|map| &map.doors).flat_map(|door| &door.pieces).chain(boards) {
-        if let Some(draw) = prepared.world.draw.as_mut().filter(|_| piece.cmodel != 0) {
-            assets::sandbox::in_place::stand_brush(draw, piece.cmodel as usize, piece.origin);
-        }
+    if let (Some(mut map), Some(draw)) = (zombies.clone(), prepared.world.draw.as_mut()) {
+        let mut stood = std::collections::HashSet::new();
+        let moving = map
+            .pieces_mut()
+            .filter(|p| p.cmodel != 0 && stood.insert(p.cmodel))
+            .filter_map(|p| assets::sandbox::in_place::stand_brush(draw, p.cmodel as usize, p.ordinal?, p.origin))
+            .collect();
+        prepared.world.moving_brushes = Arc::new(moving);
     }
-    prepared.world.zombie_boards = zombies.iter().flat_map(|map| &map.windows).map(|window| {
-        window.boards.iter().take(8).map(|p| u16::try_from(p.cmodel).unwrap_or(0)).collect()
-    }).collect();
-    prepared.world.zombie_doors = zombies.iter().flat_map(|map| &map.doors).map(|door| {
-        door.pieces.iter().filter(|p| p.cmodel != 0).filter_map(|p| u16::try_from(p.cmodel).ok()).collect()
-    }).collect();
     let radiation_lights = crate::map_lights::prepare(zone, &prepared.world);
     let radiation_diggers = crate::map_diggers::prepare(zone, &prepared.world);
     let radiation_moving_diggers = crate::map_moving_diggers::prepare(zone, &prepared.world);

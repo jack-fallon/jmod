@@ -94,6 +94,17 @@ fn set_thread_cpus(cpus: &[usize]) {
 #[cfg(not(target_os = "linux"))]
 fn set_thread_cpus(_cpus: &[usize]) {}
 
+/// A brush model of the map that moves while it is played.
+#[derive(Clone, Debug)]
+pub struct MovingBrush {
+    pub model: u16,
+    /// Its place in the map's entity list.
+    pub ordinal: u32,
+    /// Its vertices in order: which of the world's, its bytes, and where it
+    /// is on the brush itself.
+    pub vertices: Vec<(u32, [u8; asset_iw4::size::GFX_WORLD_VERTEX], [f32; 3])>,
+}
+
 #[derive(Default, Clone)]
 pub struct PreparedWorld {
     pub draw: Option<WorldDraw>,
@@ -116,10 +127,8 @@ pub struct PreparedWorld {
     /// The entity text of a map with zombies in it, for the Zombies mode.
     pub zombies_text: Option<Arc<str>>,
 
-    /// The brush models of each door of a Zombies match, to draw while shut.
-    pub zombie_doors: Vec<Vec<u16>>,
-    /// The brush model of each board of each window, 0 where it is not one.
-    pub zombie_boards: Vec<Vec<u16>>,
+    /// The brush models a match moves about.
+    pub moving_brushes: std::sync::Arc<Vec<crate::MovingBrush>>,
 
     pub flag_descriptors: Vec<crate::FlagDescriptor>,
 

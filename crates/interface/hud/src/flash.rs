@@ -48,6 +48,9 @@ fn skip_rewrite(latch: &FlashWhiteoutLatch, alpha: (f32, f32), win_w: f32, win_h
         && latch.last_h == Some(win_h)
 }
 
+/// The electric blue between a teleporter's two ends.
+const RIDE_TINT: [f32; 3] = [0.42, 0.68, 1.0];
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn update_flash_whiteout(
     cg_clock: Res<CgFrameClock>,
@@ -91,12 +94,25 @@ pub(crate) fn update_flash_whiteout(
         SCREEN_BLEND_FLASHED,
     );
     let gassed = ps.shellshock_index == HOST_SHOCK_TABUN_GAS_MP;
-    let blend = if gassed {
+    // A teleporter's electric haze hides the room between its two ends.
+    let riding = presented
+        .snapshot()
+        .and_then(|s| s.meta.zombies.as_ref())
+        .is_some_and(|z| z.players.iter().any(|p| p.id == local.0 && p.riding));
+    let blend = if riding {
+        let t = cg_clock.time() as f32 / 1_000.0;
+        let flicker = (t * 37.0).sin() * (t * 23.0).sin();
+        Some((0.88 + 0.1 * flicker, 0.0))
+    } else if gassed {
         (remaining > 0).then(|| (gas_haze(remaining) * GAS_ALPHA, 0.0))
     } else {
         cg_shellshock_flash_blend(remaining, FLASHBANG_WHITE_FADE_MS, FLASHBANG_SHOT_FADE_MS)
     };
-    let tint = if gassed { GAS_TINT } else { [1.0; 3] };
+    let tint = match () {
+        () if riding => RIDE_TINT,
+        () if gassed => GAS_TINT,
+        () => [1.0; 3],
+    };
     let Some((white, shot)) = blend else {
         latch.last_start = None;
         request_hide(&mut job, latch.packed.is_empty());

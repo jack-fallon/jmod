@@ -457,7 +457,7 @@ pub use projectile_mesh_catalog::{
     ProjectileMeshBuild, ProjectileMeshCatalog, ProjectileMeshEntry, ProjectileMeshKey,
 };
 pub use session_load::{
-    MatchLoadOutcome, MatchMaterialSeed, PreparedMatch, PreparedWorld, ShellCommon,
+    MatchLoadOutcome, MatchMaterialSeed, PreparedMatch, MovingBrush, PreparedWorld, ShellCommon,
     WorldDrawPolicy, apply_match_material_map, load_match_material_catalog,
     load_match_material_seed, load_pool, load_prepared_match, load_shell_common, load_workers,
     publish_process_cpus,

@@ -10,7 +10,7 @@ use crate::creatures::{Creature, CreatureAnim, CreatureBody, CreatureKind, Creat
 use crate::frame::FrameWorld;
 use crate::match_state::ClientLifecycle;
 use crate::world::{ClientId, Tick};
-use crate::zombies_map::{self as plan, Motion, Piece, Rules, ZombieMap, ZombiePerk};
+use crate::zombies_map::{self as plan, Motion, Piece, TrapKind, ZombieMap, ZombiePerk};
 use crate::{MatchPhase, ScriptModelId};
 
 /// Zombies out at once.
@@ -69,7 +69,7 @@ const AWAY: f32 = -20_000.0;
 pub(crate) const WALK_SOLID: u32 = gamemode_iw4::G_CAN_DAMAGE_CONTENTS_MASK | 0x0003_0000;
 
 const PISTOLS: [&str; 5] = ["m1911_zm", "colt45_mp", "m1911_mp", "usp_mp", "beretta_mp"];
-const FRAGS: [&str; 2] = ["frag_grenade_zm", "frag_grenade_mp"];
+const FRAGS: [&str; 3] = ["stielhandgranate", "frag_grenade_zm", "frag_grenade_mp"];
 
 /// What the box can hand out, those this match has.
 const BOX_GUNS: [&str; 30] = [
@@ -105,10 +105,9 @@ const BOX_GUNS: [&str; 30] = [
     "knife_ballistic_zm",
 ];
 
-/// The same of Kino der Toten. What a wall sells is not among it.
-const BO1_BOX_GUNS: [&str; 23] = [
+/// The same of every Black Ops map. What a wall sells is not among it.
+const BO1_BOX_GUNS: [&str; 22] = [
     "ray_gun_zm",
-    "thundergun_zm",
     "zombie_cymbal_monkey",
     "crossbow_explosive_zm",
     "knife_ballistic_zm",
@@ -132,8 +131,29 @@ const BO1_BOX_GUNS: [&str; 23] = [
     "china_lake_zm",
 ];
 
-fn box_guns(rules: Rules) -> &'static [&'static str] {
-    if rules.black_ops() { &BO1_BOX_GUNS } else { &BOX_GUNS }
+/// What the box of `map` hands out. Each Black Ops map has its own wonders
+/// beside what all of them share.
+fn box_guns(map: &ZombieMap) -> Vec<&'static str> {
+    if !map.rules.black_ops() {
+        return BOX_GUNS.to_vec();
+    }
+    let wonders: &[&str] = match map.name.as_str() {
+        "zombie_cod5_asylum" | "zombie_pentagon" => &["freezegun_zm"],
+        "zombie_cod5_sumpf" | "zombie_cod5_factory" => &["tesla_gun_zm"],
+        "zombie_cosmodrome" => &["thundergun_zm", "zombie_black_hole_bomb", "zombie_nesting_dolls"],
+        "zombie_coast" => &["humangun_zm", "sniper_explosive_zm", "zombie_nesting_dolls"],
+        "zombie_temple" => &["shrink_ray_zm"],
+        "zombie_moon" => &["microwavegundw_zm", "zombie_quantum_bomb", "zombie_black_hole_bomb"],
+        _ => &["thundergun_zm"],
+    };
+    let monkeys = !matches!(map.name.as_str(), "zombie_cosmodrome" | "zombie_coast" | "zombie_moon");
+    let bow = map.name != "zombie_moon";
+    wonders
+        .iter()
+        .copied()
+        .chain(BO1_BOX_GUNS)
+        .filter(|gun| (monkeys || *gun != "zombie_cymbal_monkey") && (bow || *gun != "crossbow_explosive_zm"))
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -160,8 +180,10 @@ pub enum ZombieHint {
     NeedsPower,
     Repair,
     Revive { player: ClientId },
-    Trap { cost: i32, fire: bool },
-    /// 0 links the pad, 1 the mainframe, 2 rides it, 3 is cooling down.
+    /// Electric, fire or the log.
+    Trap { cost: i32, kind: u8 },
+    /// 0 links the pad, 1 the mainframe, 2 rides it, 3 is cooling down, 4
+    /// rides it for a price.
     Teleporter { step: u8 },
 }
 
@@ -181,7 +203,7 @@ impl ZombieHint {
             Self::NeedsPower => (10, 0, 0),
             Self::Repair => (11, 0, 0),
             Self::Revive { player } => (12, 0, player.0),
-            Self::Trap { cost, fire } => (13, cost, u32::from(fire)),
+            Self::Trap { cost, kind } => (13, cost, u32::from(kind)),
             Self::Teleporter { step } => (14, 0, u32::from(step)),
         }
     }
@@ -200,7 +222,7 @@ impl ZombieHint {
             10 => Self::NeedsPower,
             11 => Self::Repair,
             12 => Self::Revive { player: ClientId(about) },
-            13 => Self::Trap { cost, fire: about != 0 },
+            13 => Self::Trap { cost, kind: about as u8 },
             14 => Self::Teleporter { step: about as u8 },
             _ => return None,
         })
@@ -221,6 +243,8 @@ pub struct ZombiePlayer {
     pub bowie: bool,
     /// Standing in a crawler's gas.
     pub gassed: bool,
+    /// Between the two ends of a teleporter.
+    pub riding: bool,
 }
 
 /// The state of the game everyone sees.
@@ -261,6 +285,8 @@ enum MoveKind {
     Tear([f32; 2]),
     /// A board flying back in from there.
     Mend([f32; 2]),
+    /// From this high to that high, beside where the map has it.
+    Shift(f32, f32),
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -311,6 +337,31 @@ enum Gate {
     Riding { next: Stop, at_ms: i32, riders: Vec<ClientId> },
     Cooling { until_ms: i32 },
 }
+
+/// How far Der Riese's three pads are.
+#[derive(Clone, Debug, Default)]
+struct RelayHost {
+    linked: Vec<bool>,
+    /// The pad waiting for the mainframe, and until when.
+    timing: Option<(usize, i32)>,
+    next_tick_ms: i32,
+    busy_until_ms: i32,
+    trip: Option<Trip>,
+}
+
+/// One use of a pad.
+#[derive(Clone, Debug)]
+struct Trip {
+    pad: usize,
+    stage: u8,
+    at_ms: i32,
+    riders: Vec<ClientId>,
+}
+
+/// What a trip costs once the pad is linked.
+const TRIP_COST: i32 = 1_500;
+/// How long there is to reach the mainframe.
+const LINK_MS: i32 = 30_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Stop {
@@ -399,7 +450,10 @@ struct Host {
     /// Per trap: until when it kills, and when it can be bought again.
     traps: Vec<(i32, i32)>,
     trap_burns_ms: i32,
+    /// Per trap: whether its levers are thrown.
+    trap_levers: Vec<bool>,
     gate: Gate,
+    relay: RelayHost,
     /// Monkey bombs already singing.
     monkeys: Vec<i32>,
     pack_item: Option<i32>,
@@ -1116,6 +1170,8 @@ fn advance_pieces(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
                 Motion::Vanish => (sunk(&m.piece), a),
                 Motion::Slide(by) => (std::array::from_fn(|i| o[i] + by[i] * t), a),
                 Motion::Turn(by) => (o, std::array::from_fn(|i| a[i] + by[i] * t)),
+                Motion::Settle(up) => (o, std::array::from_fn(|i| a[i] + up[i] * (1.0 - t * t))),
+                Motion::Appear => (if done { o } else { sunk(&m.piece) }, a),
                 Motion::Lift if done => (sunk(&m.piece), a),
                 Motion::Lift => {
                     let shake = (now as f32 * 0.05).sin() * 3.0;
@@ -1126,6 +1182,7 @@ fn advance_pieces(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
                 Motion::Turn(by) => (o, std::array::from_fn(|i| a[i] + by[i] * (1.0 - t))),
                 _ => (o, a),
             },
+            MoveKind::Shift(from, to) => ([o[0], o[1], o[2] + from + (to - from) * t], a),
             MoveKind::Tear(_) if done => (sunk(&m.piece), a),
             MoveKind::Tear(out) => {
                 let far = 70.0 * t;
@@ -1156,16 +1213,21 @@ fn open_door(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, index: usize, 
     let map = Arc::clone(&z.map);
     let door = &map.doors[index];
     for piece in &door.pieces {
-        solid(world, piece, false);
+        solid(world, piece, piece.motion.arrives());
         z.host.moves.push(Move {
             piece: piece.clone(),
             start_ms: now,
-            lasts_ms: if matches!(piece.motion, Motion::Lift) { 1_800 } else { 900 },
+            lasts_ms: door.lasts_ms.unwrap_or(if matches!(piece.motion, Motion::Lift) { 1_800 } else { 900 }),
             kind: MoveKind::Open,
         });
     }
-    let at = door.triggers.first().copied().unwrap_or_default();
-    play(world, tick, if door.debris { "zmb_debris_clear" } else { "zmb_door_slide_open" }, 2046, at);
+    let at = door.triggers.first().copied().or_else(|| door.pieces.first().map(|p| p.origin)).unwrap_or_default();
+    let sound = match () {
+        () if door.lasts_ms.is_some() => "bridge_lower",
+        () if door.debris => "zmb_debris_clear",
+        () => "zmb_door_slide_open",
+    };
+    play(world, tick, sound, 2046, at);
     z.host.recheck_doors_ms = Some(now + 100);
 }
 
@@ -1186,8 +1248,28 @@ fn place_all(world: &mut FrameWorld, z: &Zombies) {
         place(world, piece, sunk(piece), piece.angles);
         solid(world, piece, false);
     }
+    for piece in map.traps.iter().flat_map(|t| t.levers.iter().chain(&t.blades)).chain(map.relay.iter().filter_map(|r| r.shutter.as_ref())) {
+        place(world, piece, piece.origin, piece.angles);
+    }
     show_cables(world, z);
     show_chests(world, z);
+}
+
+/// What only comes once its door opens is put away, after the paths over it
+/// were found.
+fn put_away(world: &mut FrameWorld, z: &Zombies) {
+    let map = Arc::clone(&z.map);
+    for (door, open) in map.doors.iter().zip(&z.view.open) {
+        for piece in door.pieces.iter().filter(|p| p.motion.arrives() && !open) {
+            solid(world, piece, false);
+            match piece.motion {
+                Motion::Settle(up) => {
+                    place(world, piece, piece.origin, std::array::from_fn(|i| piece.angles[i] + up[i]));
+                }
+                _ => place(world, piece, sunk(piece), piece.angles),
+            }
+        }
+    }
 }
 
 fn show_chests(world: &mut FrameWorld, z: &Zombies) {
@@ -1211,8 +1293,7 @@ pub(crate) fn adopt_solids(state: &mut crate::world::SimState) {
         .doors
         .iter()
         .zip(&z.view.open)
-        .filter(|(_, open)| **open)
-        .flat_map(|(door, _)| door.pieces.iter().map(|p| p.cmodel))
+        .flat_map(|(door, open)| door.pieces.iter().filter(move |p| p.motion.arrives() != *open).map(|p| p.cmodel))
         .filter(|&c| c != 0)
         .collect();
     let starts: Vec<(u32, [f32; 3])> = z
@@ -1484,6 +1565,8 @@ enum Use {
     Bowie(u32),
     Trap(usize),
     Teleporter(u8),
+    /// One of three pads, and what is done there.
+    Pad(usize, u8),
     Switch(usize),
     NeedsPower,
     Window(usize),
@@ -1564,13 +1647,14 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         let runs = z.powered(machine.origin) || (lone && machine.perk == ZombiePerk::QuickRevive);
         offer(machine.origin, USE_REACH, if runs { Use::Perk(machine.perk) } else { Use::NeedsPower });
     }
-    if let (PackState::Ready { user, weapon, .. }, Some(at)) = (z.host.pack, z.map.pack)
+    let pack = z.map.pack.filter(|_| z.map.relay.as_ref().and_then(|r| r.way_in).is_none_or(|door| z.view.open[door]));
+    if let (PackState::Ready { user, weapon, .. }, Some(at)) = (z.host.pack, pack)
         && user == id
     {
         offer(at, USE_REACH, Use::TakePacked(weapon));
     }
     let idle = matches!(z.host.pack, PackState::Idle);
-    if let Some(at) = z.map.pack.filter(|_| idle && (!z.view.power || packable(world, z, id).is_some())) {
+    if let Some(at) = pack.filter(|_| idle && (!z.view.power || packable(world, z, id).is_some())) {
         offer(at, USE_REACH, if z.view.power { Use::Pack } else { Use::NeedsPower });
     }
     let chest = if matches!(z.host.box_state, BoxState::Shut) { nearest_chest(world, z, id) } else { Some(z.host.chest) };
@@ -1587,6 +1671,22 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         let ready = z.host.traps.get(i).is_none_or(|(_, ready)| z.host.now_ms >= *ready);
         for at in trap.uses.iter().filter(|_| ready) {
             offer(*at, USE_REACH, if z.view.power { Use::Trap(i) } else { Use::NeedsPower });
+        }
+    }
+    if let Some(relay) = &z.map.relay {
+        let host = &z.host.relay;
+        let resting = host.trip.is_some() || z.host.now_ms < host.busy_until_ms;
+        for (i, pad) in relay.pads.iter().enumerate() {
+            let linked = host.linked.get(i).copied().unwrap_or(false);
+            match () {
+                () if !z.view.power => offer(*pad, 100.0, Use::NeedsPower),
+                () if host.timing.is_some() => {}
+                () if resting => offer(*pad, 100.0, Use::Pad(i, 3)),
+                () => offer(*pad, 100.0, Use::Pad(i, if linked { 4 } else { 0 })),
+            }
+        }
+        if let Some((i, _)) = host.timing {
+            offer(relay.core, 130.0, Use::Pad(i, 1));
         }
     }
     if let Some(gate) = &z.map.teleporter {
@@ -1635,8 +1735,8 @@ fn hint_of(z: &Zombies, what: Use) -> ZombieHint {
         Use::NeedsPower => ZombieHint::NeedsPower,
         Use::Window(_) => ZombieHint::Repair,
         Use::Revive(player) => ZombieHint::Revive { player },
-        Use::Trap(i) => ZombieHint::Trap { cost: TRAP_COST, fire: z.map.traps[i].fire },
-        Use::Teleporter(step) => ZombieHint::Teleporter { step },
+        Use::Trap(i) => ZombieHint::Trap { cost: z.map.traps[i].cost, kind: z.map.traps[i].kind as u8 },
+        Use::Teleporter(step) | Use::Pad(_, step) => ZombieHint::Teleporter { step },
     }
 }
 
@@ -1826,11 +1926,18 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
             }
         }
         Use::Trap(i) => {
-            if pay(world, tick, z, id, TRAP_COST) {
+            let trap = &map.traps[i];
+            if pay(world, tick, z, id, trap.cost) {
                 z.host.traps.resize(map.traps.len(), (0, 0));
-                z.host.traps[i] = (now + 40_000, now + 100_000);
-                let at = map.traps[i].uses.first().copied().unwrap_or(map.traps[i].origin);
-                play(world, tick, if map.traps[i].fire { "zmb_firetrap_start" } else { "zmb_elec_start" }, 2046, at);
+                z.host.traps[i] = (now + trap.lasts_ms, now + trap.lasts_ms + trap.rests_ms);
+                let at = trap.uses.first().copied().unwrap_or(trap.origin);
+                let start = match trap.kind {
+                    TrapKind::Fire => "zmb_firetrap_start",
+                    TrapKind::Electric => "zmb_elec_start",
+                    TrapKind::Flogger => "motor_start_left",
+                };
+                play(world, tick, start, 2046, at);
+                throw_levers(world, tick, z, i, true, now);
                 diag::info!(Sim, "zombies: trap {i} on");
             }
         }
@@ -1858,6 +1965,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                 _ => {}
             }
         }
+        Use::Pad(pad, step) => use_pad(world, tick, z, id, pad, step, now),
         Use::Switch(i) => {
             z.host.switches[i] = true;
             z.view.power = z.host.switches.iter().all(|on| *on);
@@ -1994,8 +2102,6 @@ fn advance_busy(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
     }
 }
 
-const TRAP_COST: i32 = 1_000;
-
 /// Plays one of the map's effects at `at` for everyone.
 fn effect(world: &mut FrameWorld, tick: Tick, name: &str, at: [f32; 3]) {
     let event_parm = i32::from(world.effect_name_index(name));
@@ -2023,7 +2129,64 @@ fn show_cables(world: &mut FrameWorld, z: &Zombies) {
     }
 }
 
+/// The switches of trap `i`, down while it runs and rests.
+fn throw_levers(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, i: usize, down: bool, now: i32) {
+    let map = Arc::clone(&z.map);
+    z.host.trap_levers.resize(map.traps.len(), false);
+    z.host.trap_levers[i] = down;
+    for piece in &map.traps[i].levers {
+        play(world, tick, "amb_sparks_l_b", 2046, piece.origin);
+        let kind = if down { MoveKind::Open } else { MoveKind::Shut };
+        z.host.moves.push(Move { piece: piece.clone(), start_ms: now, lasts_ms: 500, kind });
+    }
+}
+
+/// How far the log has turned `at` seconds into its `whole` seconds: it
+/// gathers speed for six, and loses it over the last six.
+fn log_turn(at: f32, whole: f32) -> f32 {
+    const RAMP: f32 = 6.0;
+    let total = 14_040.0;
+    let speed = total / (whole - RAMP);
+    if at < RAMP {
+        speed * at * at / (2.0 * RAMP)
+    } else if at < whole - RAMP {
+        speed * (at - RAMP / 2.0)
+    } else {
+        total - speed * (whole - at).max(0.0).powi(2) / (2.0 * RAMP)
+    }
+}
+
+/// The log goes round and round; whatever is under it is thrown.
+fn advance_log(world: &mut FrameWorld, tick: Tick, trap: &plan::Trap, left_ms: i32, now: i32, players: &[(ClientId, [f32; 3])]) {
+    let whole = trap.lasts_ms as f32 / 1_000.0;
+    let at = whole - left_ms as f32 / 1_000.0;
+    let (turn, before) = (log_turn(at, whole), log_turn((at - 0.05).max(0.0), whole));
+    for piece in &trap.blades {
+        place(world, piece, piece.origin, [piece.angles[0] - turn.rem_euclid(360.0), piece.angles[1], piece.angles[2]]);
+    }
+    if (turn / 180.0).floor() > (before / 180.0).floor() {
+        play(world, tick, "blade_right", 2046, trap.origin);
+    }
+    // Barely moving, it only gets in the way.
+    if turn - before < 4.0 {
+        return;
+    }
+    crate::creatures::kill_where(world, tick, now, |c| trap.holds(c.origin));
+    if now % 200 == 0 {
+        for (id, at) in players {
+            if trap.holds([at[0], at[1], at[2] + 10.0]) {
+                crate::map_pieces::burn(world, tick, *id, 75);
+            }
+        }
+    }
+}
+
 fn advance_traps(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    for i in 0..z.host.traps.len() {
+        if now >= z.host.traps[i].1 && z.host.trap_levers.get(i).copied().unwrap_or(false) {
+            throw_levers(world, tick, z, i, false, now);
+        }
+    }
     if !z.host.traps.iter().any(|(until, _)| now < *until) {
         return;
     }
@@ -2034,12 +2197,18 @@ fn advance_traps(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) 
     }
     let fast = world.players_on_foot();
     for (trap, _) in map.traps.iter().zip(&z.host.traps).filter(|(_, state)| now < state.0) {
+        if trap.kind == TrapKind::Flogger {
+            let left = z.host.traps[map.traps.iter().position(|t| std::ptr::eq(t, trap)).unwrap_or(0)].0 - now;
+            advance_log(world, tick, trap, left, now, &fast);
+            continue;
+        }
+        let fire = trap.kind == TrapKind::Fire;
         if burns {
-            let name = if trap.fire { "maps/zombie/fx_zombie_fire_trap_med" } else { "misc/fx_zombie_electric_trap" };
+            let name = if fire { "maps/zombie/fx_zombie_fire_trap_med" } else { "misc/fx_zombie_electric_trap" };
             for at in &trap.flames {
                 effect(world, tick, name, *at);
             }
-            play(world, tick, if trap.fire { "zmb_firetrap_loop" } else { "zmb_elec_arc" }, 2046, trap.origin);
+            play(world, tick, if fire { "zmb_firetrap_loop" } else { "zmb_elec_arc" }, 2046, trap.origin);
         }
         // Each lasts up to a second and a quarter in it.
         let luck = world.combat_rng_mut().next_index(100) as u32;
@@ -2170,6 +2339,114 @@ fn advance_teleporter(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
             }
         }
     }
+}
+
+fn use_pad(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, pad: usize, step: u8, now: i32) {
+    let map = Arc::clone(&z.map);
+    let Some(relay) = &map.relay else {
+        return;
+    };
+    let depart = |world: &mut FrameWorld, z: &mut Zombies| {
+        effect(world, tick, "maps/zombie/fx_transporter_start", relay.pads[pad]);
+        play(world, tick, "tele_spark_hit", 2046, relay.pads[pad]);
+        z.host.relay.trip = Some(Trip { pad, stage: 0, at_ms: now + 2_000, riders: Vec::new() });
+    };
+    match step {
+        0 => {
+            z.host.relay.timing = Some((pad, now + LINK_MS));
+            z.host.relay.next_tick_ms = now + 1_000;
+            play(world, tick, "pa_buzz", 2046, relay.pads[pad]);
+            effect(world, tick, "maps/zombie/fx_transporter_pad_start", relay.pads[pad]);
+            diag::info!(Sim, "zombies: pad {pad} waits for the mainframe");
+        }
+        1 => {
+            z.host.relay.timing = None;
+            z.host.relay.linked.resize(relay.pads.len(), false);
+            z.host.relay.linked[pad] = true;
+            // The shutter goes down a notch with each.
+            const NOTCHES: [f32; 4] = [0.0, -35.0, -60.0, -120.0];
+            let links = z.host.relay.linked.iter().filter(|l| **l).count().min(3);
+            if let Some(piece) = relay.shutter.clone() {
+                play(world, tick, if links == 1 { "packa_door_1" } else { "packa_door_2" }, 2046, piece.origin);
+                let kind = MoveKind::Shift(NOTCHES[links - 1], NOTCHES[links]);
+                z.host.moves.push(Move { piece, start_ms: now, lasts_ms: 1_500, kind });
+            }
+            effect(world, tick, "maps/zombie/fx_zombie_mainframe_link_single", relay.core);
+            if let Some(door) = relay.way_in.filter(|_| links == relay.pads.len()) {
+                play(world, tick, "linkall_2d", 2046, relay.core);
+                open_door(world, tick, z, door, now);
+            }
+            diag::info!(Sim, "zombies: pad {pad} linked, {links} of {}", relay.pads.len());
+            depart(world, z);
+        }
+        4 => {
+            if pay(world, tick, z, id, TRIP_COST) {
+                depart(world, z);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Nothing within this of a trip's ends survives it.
+const TRIP_KILLS: f32 = 300.0;
+
+fn advance_relay(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    let map = Arc::clone(&z.map);
+    let Some(relay) = &map.relay else {
+        return;
+    };
+    if let Some((pad, until)) = z.host.relay.timing {
+        if now >= until {
+            z.host.relay.timing = None;
+            play(world, tick, "pa_buzz", 2046, relay.pads[pad]);
+            diag::info!(Sim, "zombies: pad {pad} was not linked in time");
+        } else if now >= z.host.relay.next_tick_ms {
+            z.host.relay.next_tick_ms += 1_000;
+            for (_, at) in world.players_on_foot() {
+                play(world, tick, "clock_tick_1sec", 2046, at);
+            }
+        }
+    }
+    let Some(mut trip) = z.host.relay.trip.take_if(|t| now >= t.at_ms) else {
+        return;
+    };
+    let pad = relay.pads[trip.pad];
+    trip.riders.retain(|id| world.players_on_foot().iter().any(|(on, _)| on == id));
+    trip.at_ms = now + 2_000;
+    match trip.stage {
+        0 => {
+            trip.riders = world
+                .players_on_foot()
+                .into_iter()
+                .filter(|(_, at)| flat(*at, pad) < 176.0 && (at[2] - pad[2]).abs() < 100.0)
+                .map(|(id, _)| id)
+                .collect();
+            effect(world, tick, "maps/zombie/fx_transporter_beam", pad);
+            crate::creatures::kill_where(world, tick, now, |c| dist2(c.origin, pad) < TRIP_KILLS * TRIP_KILLS);
+            set_down(world, &trip.riders, &relay.between);
+            for id in &trip.riders {
+                let at = world.player(*id).map_or(pad, |ps| ps.origin);
+                play(world, tick, "teleport_2d_fnt", 2046, at);
+            }
+        }
+        1 => {
+            effect(world, tick, "maps/zombie/fx_zombie_mainframe_beam", relay.core);
+            crate::creatures::kill_where(world, tick, now, |c| dist2(c.origin, relay.core) < TRIP_KILLS * TRIP_KILLS);
+            set_down(world, &trip.riders, &relay.back);
+            z.host.relay.busy_until_ms = now + 5_000;
+            diag::info!(Sim, "zombies: pad {} sends {} to the mainframe", trip.pad, trip.riders.len());
+        }
+        _ => {
+            if let Some(at) = relay.bonus {
+                let kind = PowerUp::ALL[world.combat_rng_mut().next_index(PowerUp::ALL.len())];
+                drop_power_up(world, tick, kind, at);
+            }
+            return;
+        }
+    }
+    trip.stage += 1;
+    z.host.relay.trip = Some(trip);
 }
 
 fn now_of(z: &Zombies) -> i32 {
@@ -2309,7 +2586,7 @@ fn advance_box(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
             let left = (until_ms - now).max(0);
             let rise = 1.0 - left as f32 / BOX_ROLL_MS as f32;
             let carried: Vec<i32> = world.player(user).map_or_else(Vec::new, |ps| ps.weapons.to_vec());
-            let pool: Vec<u32> = box_guns(z.map.rules)
+            let pool: Vec<u32> = box_guns(&z.map)
                 .iter()
                 .filter_map(|n| first_of(world, &[n]))
                 .filter(|w| left > 0 || !carried.contains(&(*w as i32)))
@@ -2611,6 +2888,7 @@ fn sync_players(world: &mut FrameWorld, z: &mut Zombies) {
                 hint: None,
                 bowie: false,
                 gassed: false,
+                riding: false,
             });
             z.host.players.push(PlayerHost { id, ..PlayerHost::default() });
         }
@@ -3029,6 +3307,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     }
     if !z.host.nav_ready {
         build_paths(world, &mut z);
+        put_away(world, &z);
     }
     if z.host.recheck_doors_ms.is_some_and(|at| now >= at) {
         z.host.recheck_doors_ms = None;
@@ -3045,6 +3324,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     advance_monkeys(world, tick, &mut z, now);
     advance_nuke(world, tick, now);
     advance_teleporter(world, tick, &mut z, now);
+    advance_relay(world, tick, &mut z, now);
     advance_coming(world, tick, &mut z, now);
     hurry_last(world, &z);
     z.host.gas.retain(|g| now < g.1);
@@ -3052,6 +3332,11 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         let id = z.view.players[i].id;
         let at = world.player(id).map(|ps| ps.origin);
         z.view.players[i].gassed = at.is_some_and(|at| z.host.gas.iter().any(|(gas, _)| in_gas(at, *gas)));
+        z.view.players[i].riding = match (&z.host.gate, &z.host.relay.trip) {
+            (Gate::Riding { next: Stop::At(_), riders, .. }, _) => riders.contains(&id),
+            (_, Some(trip)) => trip.stage == 1 && trip.riders.contains(&id),
+            _ => false,
+        };
         z.view.players[i].bowie = z.host.players.iter().any(|p| p.id == id && p.bowie);
     }
     advance_pieces(world, &mut z, now);
@@ -3091,7 +3376,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             }
             z.view.power = true;
             for i in 0..z.map.doors.len() {
-                if !z.map.doors[i].triggers.is_empty() {
+                if !z.map.doors[i].triggers.is_empty() || z.map.doors[i].electric {
                     open_door(world, tick, &mut z, i, now);
                 }
             }
@@ -3129,7 +3414,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             }
         }
         ZombiesCheat::Gun(n) => {
-            let guns = box_guns(z.map.rules);
+            let guns = box_guns(&z.map);
             let name = guns[usize::from(n) % guns.len()];
             match first_of(world, &[name]) {
                 Some(weapon) => hand_gun(world, tick, id, weapon),
