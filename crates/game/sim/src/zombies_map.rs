@@ -234,6 +234,8 @@ pub struct PerkMachine {
 pub struct Chest {
     pub origin: [f32; 3],
     pub start: bool,
+    /// One Kino der Toten may start with; it picks any but the foyer's.
+    pub maybe_start: bool,
     pub yaw: f32,
     pub lid: Option<Piece>,
     pub body: Option<Piece>,
@@ -261,6 +263,8 @@ pub struct ZombieMap {
     pub guns: Vec<WallGun>,
     pub perks: Vec<PerkMachine>,
     pub pack: Option<[f32; 3]>,
+    /// Where the Bowie knife hangs.
+    pub bowie: Option<[f32; 3]>,
     pub chests: Vec<Chest>,
     pub switches: Vec<Switch>,
     pub traps: Vec<Trap>,
@@ -538,12 +542,17 @@ impl ZombieMap {
             }
         }
         map.pack = of("zombie_vending_upgrade").first().map(|e| at(e, "origin"));
+        for e in of("claymore_purchase") {
+            map.guns.push(WallGun { origin: at(e, "origin"), weapon: "claymore_zm".to_owned(), hang: None });
+        }
+        map.bowie = of("bowie_upgrade").first().map(|e| at(e, "origin"));
         for e in of("treasure_chest_use") {
             let lid = of(text(e, "target")).first();
             let spot = lid.and_then(|l| of(text(l, "target")).first());
             let body = spot.and_then(|s| of(text(s, "target")).first());
             map.chests.push(Chest {
                 origin: at(e, "origin"),
+                maybe_start: !of("theater_curtains").is_empty() && text(e, "script_noteworthy") != "foyer_chest",
                 start: matches!(text(e, "script_noteworthy"), "start_chest" | "chest"),
                 yaw: lid.map_or(0.0, |l| at(l, "angles")[1]),
                 lid: lid.map(|l| piece(l, Motion::Turn([0.0, 0.0, 105.0]))),

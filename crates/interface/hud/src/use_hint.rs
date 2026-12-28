@@ -125,6 +125,9 @@ pub(crate) fn update(
                 .or_else(|| strings.as_ref()?.0.text(hud_iw4::KEY_UNBOUND))
                 .ok_or_else(|| "KEY_UNBOUND localization missing".to_owned())?;
             let gun = |weapon: u32| {
+                if weapons.as_ref().is_some_and(|w| w.0.name_of(weapon).starts_with("bowie_knife")) {
+                    return "Bowie Knife".to_owned();
+                }
                 weapons
                     .as_ref()
                     .zip(strings.as_ref())

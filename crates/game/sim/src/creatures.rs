@@ -1030,6 +1030,23 @@ pub(crate) fn trace_shots(world: &mut FrameWorld, tick: Tick, shots: &[crate::co
     }
 }
 
+/// Whether a zombie stands in front of a claymore at `at`.
+pub(crate) fn stands_before(world: &FrameWorld, at: [f32; 3], facing: [f32; 3]) -> bool {
+    const RADIUS: f32 = 96.0;
+    let eye = [at[0], at[1], at[2] + 8.0];
+    world.creatures.list.iter().any(|c| {
+        let d = sub(c.view.origin, at);
+        let flat = (d[0] * d[0] + d[1] * d[1]).sqrt();
+        c.alive()
+            && c.view.owner == NO_OWNER
+            && c.view.kind.walks()
+            && flat < RADIUS
+            && d[2].abs() < RADIUS
+            && (flat < 20.0 || (d[0] * facing[0] + d[1] * facing[1]) / flat > 0.34)
+            && clear_line(world, eye, [c.view.origin[0], c.view.origin[1], c.view.origin[2] + 32.0], 0.0)
+    })
+}
+
 /// A knife swing; whether it struck a creature.
 pub(crate) fn melee(
     world: &mut FrameWorld,
@@ -1063,7 +1080,7 @@ pub(crate) fn melee(
         return false;
     };
     // One stab for a round 1 zombie, whatever gun the knife goes with.
-    let damage = if crate::zombies::on(world) { damage.max(crate::zombies::KNIFE_DAMAGE) } else { damage };
+    let damage = if crate::zombies::on(world) { damage.max(crate::zombies::knife_damage(world, attacker)) } else { damage };
     hurt(world, tick, id, attacker, damage, Hit::Knife);
     true
 }

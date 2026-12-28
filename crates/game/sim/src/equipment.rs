@@ -74,7 +74,7 @@ pub enum PlacedKind {
 impl PlacedKind {
     pub fn of_script_name(name: &str) -> Option<Self> {
         match name {
-            "claymore_mp" => Some(Self::Claymore),
+            "claymore_mp" | "claymore_zm" | "claymore_zm_mp" => Some(Self::Claymore),
             "c4_mp" => Some(Self::C4),
             "flare_mp" => Some(Self::TacticalInsertion),
             "bouncingbetty_mp" => Some(Self::BouncingBetty),
@@ -566,6 +566,18 @@ pub(crate) fn advance_placed(world: &mut FrameWorld, tick: Tick) {
                 } else {
                     claymore_trigger(world, entry, origin)
                 };
+                // The dead trip them too, and get no benefit of the doubt.
+                let walked = tripped.is_none()
+                    && !betty
+                    && crate::creatures::stands_before(world, origin, forward([0.0, entry.yaw, 0.0]));
+                if walked {
+                    entry.tripped = true;
+                    if let Some(p) = world.projectile_mut_by_number(entry.entnum) {
+                        p.detonate_at_ms = Some(now.saturating_add(400));
+                    }
+                    push_alias(world, tick, "claymore_activated_SP", entry.entnum, origin);
+                    continue;
+                }
                 let Some(victim) = tripped else {
                     continue;
                 };

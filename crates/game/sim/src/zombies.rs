@@ -27,7 +27,14 @@ const DOG_DAMAGE: i32 = 40;
 const BLEED_OUT_MS: i32 = 45_000;
 const REVIVE_MS: i32 = 3_000;
 /// Black Ops' knife.
-pub(crate) const KNIFE_DAMAGE: i32 = 150;
+const KNIFE_DAMAGE: i32 = 150;
+const BOWIE_DAMAGE: i32 = 1_000;
+const BOWIE_COST: i32 = 3_000;
+
+pub(crate) fn knife_damage(world: &FrameWorld, id: ClientId) -> i32 {
+    let bowie = world.zombies.as_ref().is_some_and(|z| z.host.players.iter().any(|p| p.id == id && p.bowie));
+    if bowie { BOWIE_DAMAGE } else { KNIFE_DAMAGE }
+}
 const PACK_COST: i32 = 5_000;
 const BOARD_POINTS: i32 = 10;
 const BOARD_MS: i32 = 900;
@@ -324,6 +331,7 @@ struct PlayerHost {
     packed: Vec<u32>,
     /// Handed their points and pistol.
     dealt: bool,
+    bowie: bool,
     /// Both hands are busy until then.
     busy: Option<Busy>,
 }
@@ -1319,6 +1327,7 @@ enum Use {
     TakeGun(u32),
     TakePacked(u32),
     Pack,
+    Bowie(u32),
     Trap(usize),
     Teleporter(u8),
     Switch(usize),
@@ -1376,8 +1385,18 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         if let Some(weapon) = wall_gun(world, &gun.weapon) {
             let price = z.map.rules.wall_price(&gun.weapon);
             let owned = ps.weapons.contains(&(weapon as i32));
+            // Once; every round brings two more.
+            if owned && gun.weapon == "claymore_zm" && z.view.black_ops {
+                continue;
+            }
             offer(gun.origin, USE_REACH, Use::Gun(weapon, if owned { price / 2 } else { price }, owned));
         }
+    }
+    if let Some(at) = z.map.bowie
+        && !z.host.players.iter().any(|p| p.id == id && p.bowie)
+        && let Some(knife) = first_of(world, &["bowie_knife_zm"])
+    {
+        offer(at, USE_REACH, Use::Bowie(knife));
     }
     let lone = z.view.players.len() == 1;
     for machine in &z.map.perks {
@@ -1456,6 +1475,7 @@ fn hint_of(z: &Zombies, what: Use) -> ZombieHint {
         Use::Perk(perk) => ZombieHint::Perk { perk: perk as u8, cost: perk_cost(z, perk) },
         Use::Box => ZombieHint::Box { cost: box_cost(z) },
         Use::TakeGun(weapon) | Use::TakePacked(weapon) => ZombieHint::TakeGun { weapon },
+        Use::Bowie(weapon) => ZombieHint::Gun { weapon, cost: BOWIE_COST },
         Use::Pack => ZombieHint::Pack { cost: PACK_COST },
         Use::Switch(_) => ZombieHint::Power,
         Use::NeedsPower => ZombieHint::NeedsPower,
@@ -1490,6 +1510,10 @@ fn pay(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, cost: 
 
 /// Puts a gun in `id`'s hands: beside the first, or in place of the one held.
 fn hand_gun(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32) {
+    if world.creatures.black_ops && world.weapon_script_name(weapon).starts_with("claymore") {
+        hand_claymores(world, id, weapon);
+        return;
+    }
     let guns = world.player(id).map_or(0, |ps| {
         ps.weapons
             .iter()
@@ -1505,6 +1529,36 @@ fn hand_gun(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32) {
         ps.weapons.iter().filter(|&&w| w > 0).map(|&w| world.weapon_script_name(w as u32).to_owned()).collect()
     });
     diag::info!(Sim, "zombies: client {} had {guns} guns, now carries {}", id.0, carried.join(", "));
+}
+
+/// Two claymores on the fourth action slot, as Black Ops has them.
+fn hand_claymores(world: &mut FrameWorld, id: ClientId, weapon: u32) {
+    let Some(facts) = world.combat_facts_for(weapon) else {
+        return;
+    };
+    let Some(ps) = world.player_mut(id) else {
+        return;
+    };
+    crate::world::inventory_add_weapon(ps, weapon, false);
+    ps.action_slot_type[3] = 1;
+    ps.action_slot_param[3] = weapon as i32;
+    crate::step::seed_ps_ammo_tables(ps, weapon, &facts, 2, 2, false, 0);
+    world.client_meta_mut(id).set_ammo(weapon, 2, 0);
+}
+
+/// Everyone who bought claymores gets two for the new round.
+fn refill_claymores(world: &mut FrameWorld) {
+    if !world.creatures.black_ops {
+        return;
+    }
+    let Some(weapon) = wall_gun(world, "claymore_zm") else {
+        return;
+    };
+    for (id, _) in world.players_on_foot() {
+        if world.player(id).is_some_and(|ps| ps.weapons.contains(&(weapon as i32))) {
+            hand_claymores(world, id, weapon);
+        }
+    }
 }
 
 fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, what: Use, now: i32) {
@@ -1591,6 +1645,16 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
             hand_gun(world, tick, id, weapon);
         }
         Use::Pack => pack_gun(world, tick, z, id),
+        Use::Bowie(_) => {
+            if pay(world, tick, z, id, BOWIE_COST) {
+                if let Some(host) = z.host_mut(id) {
+                    host.bowie = true;
+                }
+                // Its flourish shows no hands here, so it is simply theirs.
+                let at = world.player(id).map_or([0.0; 3], |ps| ps.origin);
+                play(world, tick, "zmb_bowie_flourish_start", 2046, at);
+            }
+        }
         Use::Trap(i) => {
             if pay(world, tick, z, id, TRAP_COST) {
                 z.host.traps.resize(map.traps.len(), (0, 0));
@@ -2676,6 +2740,7 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
             if z.host.to_spawn == 0 && living == 0 {
                 z.view.phase = ZombiesPhase::Break;
                 z.host.phase_until_ms = now + if z.map.rules.black_ops() { 12_000 } else { BREAK_MS };
+                refill_claymores(world);
                 let at = z.map.starts.first().map_or([0.0; 3], |s| s.0);
                 let music = if z.host.dog_round { "mus_zombie_dog_end" } else { "mus_zombie_round_over" };
                 play(world, tick, music, 2046, at);
@@ -2734,6 +2799,10 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     world.creatures.black_ops = z.map.rules.black_ops();
     if !z.host.placed {
         z.host.placed = true;
+        let rooms: Vec<usize> = (0..z.map.chests.len()).filter(|&i| z.map.chests[i].maybe_start).collect();
+        if !rooms.is_empty() {
+            z.host.chest = rooms[world.combat_rng_mut().next_index(rooms.len())];
+        }
         place_all(world, &z);
         for gun in &z.map.guns {
             if let Some(yaw) = gun.hang
