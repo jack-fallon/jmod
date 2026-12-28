@@ -5,6 +5,7 @@
 mod gateways;
 mod coast;
 mod lander;
+mod monkeys;
 mod lifts;
 mod outpost;
 mod shrine;
@@ -12,6 +13,7 @@ mod shrine;
 pub use gateways::{Gateway, Gateways, PACK_ZONE};
 pub use outpost::{Outpost, Pad, on_earth};
 pub use coast::{Coast, Thrower};
+pub use monkeys::Monkeys;
 pub use shrine::Shrine;
 pub use lander::{Lander, LanderPad};
 pub use lifts::{Lift, LiftKind};
@@ -344,6 +346,7 @@ pub struct ZombieMap {
     pub lander: Option<Lander>,
     pub shrine: Option<Shrine>,
     pub coast: Option<Coast>,
+    pub monkeys: Option<Monkeys>,
     /// Where its special zombies come up, and which way they face.
     pub specials: Vec<([f32; 3], f32)>,
     pub gateways: Option<Gateways>,
@@ -1016,6 +1019,10 @@ impl ZombieMap {
             &mut doors,
         );
         map.doors = doors;
+        map.monkeys = monkeys::read(
+            &|name| of(name).to_vec(),
+            &|name| map.zones.iter().position(|z| z.name == name),
+        );
         // Moon's tunnels as an excavator leaves them.
         for name in ["tunnel_6_destroyed", "tunnel_11_destroyed"] {
             map.cleared.extend(of(name).iter().map(|p| piece(p, Motion::Vanish)));

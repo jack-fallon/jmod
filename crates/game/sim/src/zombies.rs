@@ -8,6 +8,7 @@ mod coast;
 mod director;
 mod lander;
 mod lifts;
+mod monkeys;
 mod outpost;
 mod shrine;
 mod special;
@@ -515,6 +516,7 @@ struct Host {
     astronaut: astronaut::AstronautHost,
     coast: coast::CoastHost,
     director: director::DirectorHost,
+    monkey: monkeys::MonkeyHost,
     turned: turned::TurnedHost,
     /// Who is to be hurt once the state is back in the world: how much and
     /// from where.
@@ -840,7 +842,7 @@ pub(crate) fn on_hurt(
     }
     let now = crate::level_time_ms(tick);
     let rules = world.zombies.as_ref().map(|z| z.map.rules).unwrap_or_default();
-    let points = if died { rules.kill_points(hit) } else { 10 };
+    let points = if died && !monkeys::is_thief(victim) { rules.kill_points(hit) } else { 10 };
     let head = hit == plan::Hit::Head;
     let times = world.zombies.as_ref().map_or(1, |z| z.doubled(now));
     award(world, attacker, points * times);
@@ -877,7 +879,7 @@ pub(crate) fn on_hurt(
     };
     let last_dog = z.host.dog_round && z.view.left <= 1;
     // Nothing falls where nobody can get to it.
-    let reachable = z.map.zones.is_empty() || z.map.zone_at(victim.origin).is_some();
+    let reachable = victim.kind != CreatureKind::Monkey && (z.map.zones.is_empty() || z.map.zone_at(victim.origin).is_some());
     if last_dog || (reachable && !(z.host.dog_round && rules.black_ops())) && ((z.host.drop_due || lucky) && z.host.drops_left > 0) {
         z.host.drop_due = false;
         z.host.drops_left = z.host.drops_left.saturating_sub(1);
@@ -1625,8 +1627,9 @@ fn drop_power_up(world: &mut FrameWorld, tick: Tick, kind: PowerUp, at: [f32; 3]
         expires_at_ms: now + DROP_MS,
         ..CreatureBody::default()
     };
-    if crate::creatures::spawn(world, body).is_some() {
+    if let Some(id) = crate::creatures::spawn(world, body) {
         play(world, tick, "zmb_spawn_powerup", 2046, at);
+        world.creatures.fallen = Some((id, [at[0], at[1], at[2] + 40.0]));
         diag::info!(Sim, "zombies: {} dropped at {at:?}", kind.title());
     }
 }
@@ -1642,6 +1645,14 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
         return true;
     }
     let up = usize::from(body.view.look);
+    if up == CAPSULE {
+        monkeys::fall(world, body, now);
+        return false;
+    }
+    // In the thief's hands.
+    if body.heads_for.is_some() {
+        return false;
+    }
     if up == TEDDY {
         // The box's bear waits, then flies off with it.
         let rise = (body.expires_at_ms - now < 3_500).then_some(6.0);
@@ -2930,6 +2941,8 @@ const TEDDY_MS: i32 = 6_500;
 
 /// The look after the power-ups' own: the bear the box laughs with.
 const TEDDY: usize = PowerUp::ALL.len();
+/// What Ascension's monkeys come down in.
+const CAPSULE: usize = TEDDY + 1;
 
 fn box_shows(world: &mut FrameWorld, z: &mut Zombies, weapon: Option<u32>, rise: f32) {
     if let Some(number) = z.host.box_item.take() {
@@ -3336,6 +3349,11 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
         plan::zombies_in_round(round, players)
     };
     let quiet = if z.host.dog_round && z.map.rules.black_ops() { 7_000 } else { 500 };
+    if let Some(monkeys) = monkeys::takes_round(world, z) {
+        z.host.dog_round = false;
+        z.host.to_spawn = monkeys;
+    }
+    let quiet = if z.host.monkey.round { 7_000 } else { quiet };
     z.host.next_spawn_ms = now + quiet;
     z.host.drops_left = DROPS_A_ROUND;
     z.view.phase = ZombiesPhase::Fight;
@@ -3354,6 +3372,7 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
     let music = match (first, z.host.dog_round) {
         (true, _) => "mus_zombie_start",
         (_, true) => "mus_zombie_dog_start",
+        _ if z.host.monkey.round => "mus_zombie_dog_start",
         _ => "mus_zombie_round_start",
     };
     play(world, tick, music, 2046, at);
@@ -3371,7 +3390,7 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
         Sim,
         "zombies: round {round}, {} {}, {} health",
         z.host.to_spawn,
-        if z.host.dog_round { "dogs" } else { "zombies" },
+        if z.host.dog_round { "dogs" } else if z.host.monkey.round { "monkeys" } else { "zombies" },
         plan::zombie_health(round)
     );
 }
@@ -3382,7 +3401,7 @@ fn living_zombies(world: &FrameWorld) -> usize {
         .list
         .iter()
         .filter(|c| {
-            c.alive() && c.view.owner == NO_OWNER && matches!(
+            c.alive() && c.view.owner == NO_OWNER && !monkeys::is_thief(&c.view) && matches!(
                 c.view.kind,
                 CreatureKind::Zombie
                     | CreatureKind::HellHound
@@ -3600,7 +3619,7 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
             matches!(m.lifecycle, ClientLifecycle::SpawnPending | ClientLifecycle::RespawnPending)
         })
     });
-    let living = living_zombies(world) + z.host.coming.len();
+    let living = living_zombies(world) + z.host.coming.len() + monkeys::coming(z);
     z.view.left = (z.host.to_spawn as usize + living).min(usize::from(u16::MAX)) as u16;
     if z.view.round > 0 && z.view.phase != ZombiesPhase::Over && !standing && !waiting {
         z.view.phase = ZombiesPhase::Over;
@@ -3623,7 +3642,11 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
             let most = if black_dogs { z.view.players.len().max(1) * 2 } else { AT_ONCE };
             // None come while the lander is up.
             let aloft = z.view.lander.is_some_and(|l| l.moving);
-            if z.host.to_spawn > 0 && now >= z.host.next_spawn_ms && living < most && !aloft {
+            if z.host.monkey.round && z.host.to_spawn > 0 && now >= z.host.next_spawn_ms && living < 12 && !aloft {
+                let gap = monkeys::send(world, tick, z, now);
+                z.host.to_spawn -= u32::from(gap.is_some());
+                z.host.next_spawn_ms = now + gap.unwrap_or(1_000);
+            } else if z.host.to_spawn > 0 && !z.host.monkey.round && now >= z.host.next_spawn_ms && living < most && !aloft {
                 if send_one(world, tick, z, now) {
                     z.host.to_spawn -= 1;
                     z.host.dogs_sent += 1;
@@ -3647,7 +3670,7 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
                 z.host.phase_until_ms = now + if z.map.rules.black_ops() { 12_000 } else { BREAK_MS };
                 refill_claymores(world);
                 let at = z.map.starts.first().map_or([0.0; 3], |s| s.0);
-                let music = if z.host.dog_round { "mus_zombie_dog_end" } else { "mus_zombie_round_over" };
+                let music = if z.host.dog_round || z.host.monkey.round { "mus_zombie_dog_end" } else { "mus_zombie_round_over" };
                 play(world, tick, music, 2046, at);
             }
         }
@@ -3761,6 +3784,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     vacuum::advance(world, tick, &mut z, now);
     astronaut::advance(world, tick, &mut z, now);
     coast::advance(world, tick, &mut z, now);
+    monkeys::advance(world, tick, &mut z, now);
     turned::advance(world, tick, &mut z, now);
     gateways::advance(world, tick, &mut z, now);
     outpost::advance(world, tick, &mut z, now);
@@ -3772,7 +3796,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         let at = world.player(id).map(|ps| ps.origin);
         z.view.players[i].gassed = z.view.phase != ZombiesPhase::Over
             && (at.is_some_and(|at| z.host.gas.iter().any(|(gas, _)| in_gas(at, *gas)))
-                || z.host.special.blurred.iter().chain(&z.host.vacuum.dimmed).any(|b| b.0 == id));
+                || z.host.special.blurred.iter().chain(&z.host.vacuum.dimmed).any(|b| b.0 == id && now < b.1));
         z.view.players[i].riding = match (&z.host.gate, &z.host.relay.trip) {
             (Gate::Riding { next: Stop::At(_), riders, .. }, _) => riders.contains(&id),
             (_, Some(trip)) => trip.stage == 1 && trip.riders.contains(&id),
@@ -3937,6 +3961,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
                 diag::info!(Sim, "zombies: the director is here already or has nowhere to come from");
             }
         }
+        ZombiesCheat::Monkeys => monkeys::hurry(&mut z),
         ZombiesCheat::Special(shrieks) => {
             let kind = if shrieks { CreatureKind::Shrieker } else { CreatureKind::Burner };
             if !special::send(world, tick, &mut z, kind, now) {
@@ -3986,6 +4011,8 @@ pub enum ZombiesCheat {
     Special(bool),
     Astronaut,
     Director,
+    /// The next round is the monkeys'.
+    Monkeys,
     /// Says in the log where everything is and what it is doing.
     Status,
 }
@@ -4012,6 +4039,7 @@ impl ZombiesCheat {
             Self::OneShot => (16, 0),
             Self::Ignored => (17, 0),
             Self::Director => (18, 0),
+            Self::Monkeys => (19, 0),
         }
     }
 
@@ -4036,6 +4064,7 @@ impl ZombiesCheat {
             16 => Self::OneShot,
             17 => Self::Ignored,
             18 => Self::Director,
+            19 => Self::Monkeys,
             _ => return None,
         })
     }

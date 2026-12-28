@@ -117,6 +117,7 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         plain("zombie_pickup_minigun"),
         plain("zombie_pickup_perk_bottle"),
         plain("zombie_teddybear"),
+        plain("zombie_lander_crashed"),
     ];
     const CRAWLER: &[Look] =
         &[Look { body: "c_zom_quad_body", head: Some("c_zom_quad_head"), scale: 1.0 }];
@@ -134,7 +135,7 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         &[plain("c_zom_george_romero_light_fb"), plain("c_zom_george_romero_zombiefied_fb")];
     const TURNED: &[Look] =
         &[Look { body: "c_usa_pent_ciaagent_body", head: Some("c_zom_head_human"), scale: 1.0 }];
-    const MONKEY: &[Look] = &[plain("c_zombie_monkey"), plain("c_zom_monkey_body")];
+    const MONKEY: &[Look] = &[plain("c_zombie_monkey"), plain("c_zom_monkey_01"), plain("c_zom_monkey_02"), plain("c_zom_monkey_03")];
     match kind {
         CreatureKind::Director => DIRECTOR,
         CreatureKind::Turned => TURNED,
@@ -300,6 +301,7 @@ fn look_of(assets: &assets::MapXModelSceneCatalog, creature: &Creature) -> Optio
     let pick = match creature.kind {
         _ if zombie => usize::from(creature.look) % have.len().max(1),
         CreatureKind::Director => usize::from(creature.look & 1) % have.len().max(1),
+        CreatureKind::Monkey => creature.id as usize % have.len().max(1),
         _ => 0,
     };
     let look = have.get(pick).copied()?;
@@ -405,7 +407,7 @@ pub(crate) fn sync_creatures(
         };
         let pos = Vec3::from_array(creature.origin);
         // A power-up turns on the spot.
-        let spin = if creature.kind == CreatureKind::PowerUp { time.elapsed_secs_wrapped() * 2.0 } else { 0.0 };
+        let spin = if creature.kind == CreatureKind::PowerUp && creature.look < 9 { time.elapsed_secs_wrapped() * 2.0 } else { 0.0 };
         let rotation = Quat::from_rotation_z(creature.angles[1].to_radians() + spin)
             * Quat::from_rotation_y(creature.angles[0].to_radians());
         let small = if creature.kind == CreatureKind::Small { 0.3 } else { 1.0 };

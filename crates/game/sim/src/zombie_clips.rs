@@ -244,6 +244,47 @@ const DIRECTOR_SLAM: [Clip; 1] = [act("ai_zombie_boss_run_hitground_coast", 767,
 const DIRECTOR_STUMBLE: [Clip; 1] = [act("ai_zombie_boss_stumble_coast", 7_200, [0, 0])];
 const DIRECTOR_CALM: [Clip; 1] = [act("ai_zombie_boss_sprint_2_walk_coast", 1_733, [0, 0])];
 
+const MONKEY_IDLE: [Clip; 3] = [
+    act("ai_zombie_monkey_taunt_01", 2_933, [0, 0]),
+    act("ai_zombie_monkey_taunt_02", 1_733, [0, 0]),
+    act("ai_zombie_monkey_taunt_04", 3_000, [0, 0]),
+];
+const MONKEY_RUN: [Clip; 2] = [
+    go("ai_zombie_monkey_run_01", 1_800, 117.7),
+    go("ai_zombie_monkey_run_02", 1_900, 111.9),
+];
+const MONKEY_SPRINT: [Clip; 4] = [
+    go("ai_zombie_monkey_sprint_01", 1_067, 168.6),
+    go("ai_zombie_monkey_sprint_02", 1_100, 163.8),
+    go("ai_zombie_monkey_sprint_03", 2_000, 165.3),
+    go("ai_zombie_monkey_sprint_04", 2_333, 141.8),
+];
+const MONKEY_ATTACK: [Clip; 7] = [
+    act("ai_zombie_monkey_attack_01", 1_467, [467, 767]),
+    act("ai_zombie_monkey_attack_02", 2_067, [333, 567]),
+    act("ai_zombie_monkey_attack_03", 2_533, [667, 1_100]),
+    act("ai_zombie_monkey_attack_04", 2_000, [567, 1_233]),
+    act("ai_zombie_monkey_attack_05", 2_400, [567, 0]),
+    act("ai_zombie_monkey_attack_06", 1_467, [600, 0]),
+    act("ai_zombie_monkey_attack_07", 1_333, [533, 0]),
+];
+const MONKEY_POUND: [Clip; 4] = [
+    act("ai_zombie_monkey_groundpound_01", 2_667, [1_267, 0]),
+    act("ai_zombie_monkey_groundpound_02", 2_667, [1_033, 0]),
+    act("ai_zombie_monkey_groundpound_03", 2_133, [1_033, 0]),
+    act("ai_zombie_monkey_groundpound_04", 2_867, [1_133, 0]),
+];
+const MONKEY_BEAT: [Clip; 3] = [
+    act("ai_zombie_monkey_attack_perks_front", 2_000, [0, 0]),
+    act("ai_zombie_monkey_attack_perks_left", 2_000, [0, 0]),
+    act("ai_zombie_monkey_attack_perks_right", 2_000, [0, 0]),
+];
+const MONKEY_DEATH: [Clip; 3] = [
+    act("ai_zombie_monkey_death_01", 1_400, [0, 0]),
+    act("ai_zombie_monkey_death_02", 1_067, [0, 0]),
+    act("ai_zombie_monkey_death_03", 1_267, [0, 0]),
+];
+
 const TURNED_REACT: [Clip; 1] = [act("ai_zombie_humangun_react", 1_333, [0, 0])];
 const TURNED_RUN: [Clip; 2] = [
     go("ai_zombie_humangun_run_a", 1_767, 176.4),
@@ -295,6 +336,15 @@ fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
             A::Sink => &DIRECTOR_SINK,
             A::Calm => &DIRECTOR_CALM,
             _ => list(CreatureKind::Zombie, anim),
+        },
+        CreatureKind::Monkey => match anim {
+            A::Walk | A::Run => &MONKEY_RUN,
+            A::Sprint => &MONKEY_SPRINT,
+            A::Attack | A::RunAttack => &MONKEY_ATTACK,
+            A::Slam => &MONKEY_POUND,
+            A::Reach => &MONKEY_BEAT,
+            A::Death => &MONKEY_DEATH,
+            _ => &MONKEY_IDLE,
         },
         CreatureKind::Crawler => match anim {
             A::Idle => &CRAWL_IDLE,

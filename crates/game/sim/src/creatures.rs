@@ -454,6 +454,8 @@ pub(crate) struct Creatures {
     fields: Vec<CreatureField>,
     /// Where a monkey bomb plays: every zombie near goes there.
     pub lure: Option<[f32; 3]>,
+    /// The power-up that fell last: which and where.
+    pub fallen: Option<(u32, [f32; 3])>,
     /// Places some have headed for (`CreatureBody::heads_for`).
     goals: Vec<[f32; 3]>,
     /// Bolts and grenades stuck in one: where on it, turned with it.
@@ -751,7 +753,14 @@ fn settle(world: &FrameWorld, body: &mut CreatureBody, dt: f32) {
     let at = body.view.origin;
     let from = [at[0], at[1], at[2] + 40.0];
     let to = [at[0], at[1], at[2] - 600.0];
-    let hit = world.trace_world(from, to, [0.0; 3], [0.0; 3], SOLID);
+    let mut hit = world.trace_world(from, to, [0.0; 3], [0.0; 3], SOLID);
+    // Some gratings only hold up what walks.
+    if world.creatures.black_ops {
+        let grating = world.trace_world(from, to, [0.0; 3], [0.0; 3], crate::MASK_PLAYER_SOLID);
+        if grating.startsolid == 0 && grating.fraction < hit.fraction {
+            hit = grating;
+        }
+    }
     if hit.fraction >= 1.0 || hit.startsolid != 0 {
         body.fall_speed = 0.0;
         return;
@@ -1020,7 +1029,7 @@ pub(crate) fn kill(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, 
             CreatureKind::Zombie | CreatureKind::Burner | CreatureKind::Shrieker | CreatureKind::Astronaut => {}
             CreatureKind::Director | CreatureKind::Small => {}
             CreatureKind::Turned => sound(world, tick, &view, "vox_zmb_human_scream"),
-            CreatureKind::Monkey => sound(world, tick, &view, "zmb_monkey_death"),
+            CreatureKind::Monkey => sound(world, tick, &view, "zmb_vocals_monkey_death"),
             CreatureKind::Crawler => sound(world, tick, &view, "zmb_vocals_quad_death"),
             _ => sound(world, tick, &view, "anml_dog_die_front"),
         }
