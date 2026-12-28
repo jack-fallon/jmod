@@ -6,9 +6,11 @@ mod gateways;
 mod lander;
 mod lifts;
 mod outpost;
+mod shrine;
 
 pub use gateways::{Gateway, Gateways, PACK_ZONE};
 pub use outpost::{Outpost, Pad, on_earth};
+pub use shrine::Shrine;
 pub use lander::{Lander, LanderPad};
 pub use lifts::{Lift, LiftKind};
 
@@ -332,6 +334,7 @@ pub struct ZombieMap {
     pub relay: Option<Relay>,
     pub lifts: Vec<Lift>,
     pub lander: Option<Lander>,
+    pub shrine: Option<Shrine>,
     pub gateways: Option<Gateways>,
     pub outpost: Option<Outpost>,
     pub nodes: Vec<[f32; 3]>,
@@ -901,8 +904,8 @@ impl ZombieMap {
                 body: body.map(|b| piece(b, Motion::Vanish)),
             });
         }
-        let levers: Vec<_> = of("elec_switch").iter().chain(of("master_switch")).chain(of("power_switch")).collect();
-        for e in of("use_elec_switch").iter().chain(of("use_master_switch")).chain(of("use_power_switch")) {
+        let levers: Vec<_> = of("elec_switch").iter().chain(of("master_switch")).chain(of("power_switch")).chain(of("elec_switch_left")).chain(of("elec_switch_right")).collect();
+        for e in of("use_elec_switch").iter().chain(of("power_trigger_left")).chain(of("power_trigger_right")).chain(of("use_master_switch")).chain(of("use_power_switch")) {
             let origin = at(e, "origin");
             let lever = levers
                 .iter()
@@ -975,6 +978,11 @@ impl ZombieMap {
             });
         }
         map.lifts = lifts::read(&all, &|name| of(name).to_vec(), &mut map.doors);
+        map.shrine = shrine::read(&|name| of(name).to_vec());
+        // Only ever there to tell zombies the way.
+        for name in ["brush_pap_traversal", "brush_pap_side_l", "brush_pap_side_r", "brush_pap_pathing_ramp_l", "brush_pap_pathing_ramp_r"] {
+            map.cleared.extend(of(name).iter().map(|p| piece(p, Motion::Vanish)));
+        }
         map.lander = lander::read(&all, &|name| of(name).to_vec(), &mut map.doors);
         map.outpost = outpost::read(&all, &|name| of(name).to_vec(), &map.zones, &map.perks);
         map.gateways = gateways::read(&|name| of(name).to_vec(), &mut map.doors);
@@ -1157,6 +1165,7 @@ impl ZombieMap {
             .chain(self.traps.iter_mut().flat_map(|t| t.levers.iter_mut().chain(t.blades.iter_mut())))
             .chain(self.lifts.iter_mut().flat_map(Lift::pieces_mut))
             .chain(self.lander.iter_mut().flat_map(Lander::pieces_mut))
+            .chain(self.shrine.iter_mut().flat_map(Shrine::pieces_mut))
             .chain(self.outpost.iter_mut().flat_map(|o| o.pads.iter_mut()).flat_map(|p| p.gates.iter_mut().map(|g| &mut g.0)))
             .chain(self.gateways.iter_mut().flat_map(|g| {
                 g.wall.iter_mut().chain(g.switches.iter_mut().filter_map(|s| s.handle.as_mut()))

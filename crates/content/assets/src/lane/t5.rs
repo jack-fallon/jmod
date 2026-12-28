@@ -395,7 +395,7 @@ impl ZoneLane for T5Lane {
                 } = map_models;
                 let zombies_text = asset_world::map_ents_entity_string_t5(&stream)
                     .filter(|text| text.contains("\"initial_spawn_points\""))
-                    .map(std::sync::Arc::<str>::from);
+                    .map(|text| std::sync::Arc::<str>::from(&*text));
                 let intermission_view = intermission_view_t5(&stream);
                 let minimap_corners = minimap_corners_t5(&stream);
                 let north_yaw = crate::worldspawn_north_yaw_t5(&stream);

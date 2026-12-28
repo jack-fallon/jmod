@@ -940,7 +940,53 @@ pub fn script_model_placements_t5(s: &fastfile_t5::ZoneStream<'_>) -> Vec<Script
     let Some(text) = entity_string_t5(s) else {
         return Vec::new();
     };
-    script_model_placements_from_entity_text(text)
+    script_model_placements_from_entity_text(&with_perk_machines(text))
+}
+
+/// Shangri-La draws lots for which perk stands where: every machine is the
+/// same in its text. Here each gets one of its own, and the match shuffles
+/// them.
+fn with_perk_machines(text: &str) -> std::borrow::Cow<'_, str> {
+    const RANDOM: &str = "\"zombie_vending_random\"";
+    if !text.contains(RANDOM) {
+        return text.into();
+    }
+    // Two machines only ever sell one of the first two.
+    let mut few = [("specialty_armorvest", "jugg"), ("specialty_fastreload", "sleight")].into_iter();
+    let mut any = [
+        ("specialty_longersprint", "marathon"),
+        ("specialty_flakjacket", "nuke"),
+        ("specialty_deadshot", "ads"),
+        ("specialty_rof", "doubletap"),
+    ]
+    .into_iter();
+    let value = |block: &str, key: &str| {
+        let (_, rest) = block.split_once(&format!("\"{key}\" \""))?;
+        rest.split_once('"').map(|(v, _)| v.to_owned())
+    };
+    let mut models = Vec::new();
+    let sold: Vec<String> = text
+        .split('}')
+        .map(|block| {
+            if !block.contains(RANDOM) {
+                return block.to_owned();
+            }
+            let lot = if block.contains("\"script_parameters\"") { few.next() } else { any.next() };
+            let (Some((perk, model)), Some(target)) = (lot, value(block, "target")) else {
+                return block.to_owned();
+            };
+            models.push((format!("\"targetname\" \"{target}\""), format!("\"zombie_vending_{model}\"")));
+            block.replace(RANDOM, &format!("\"zombie_vending\"\n\"script_noteworthy\" \"{perk}\""))
+        })
+        .collect();
+    sold.iter()
+        .map(|block| match models.iter().find(|(name, _)| block.contains(name.as_str())) {
+            Some((_, model)) => block.replace("\"zombie_vending_sleight\"", model),
+            None => block.clone(),
+        })
+        .collect::<Vec<_>>()
+        .join("}")
+        .into()
 }
 
 pub fn dm_spawn_points_iw5(
@@ -1006,8 +1052,8 @@ pub fn map_ents_entity_string<'a>(s: &'a ZoneStream<'_>) -> Option<&'a str> {
     entity_string(s)
 }
 
-pub fn map_ents_entity_string_t5<'a>(s: &'a fastfile_t5::ZoneStream<'_>) -> Option<&'a str> {
-    entity_string_t5(s)
+pub fn map_ents_entity_string_t5<'a>(s: &'a fastfile_t5::ZoneStream<'_>) -> Option<std::borrow::Cow<'a, str>> {
+    entity_string_t5(s).map(with_perk_machines)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

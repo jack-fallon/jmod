@@ -6,6 +6,7 @@ mod gateways;
 mod lander;
 mod lifts;
 mod outpost;
+mod shrine;
 
 pub use lander::LanderView;
 pub use lifts::LiftView;
@@ -281,6 +282,8 @@ pub struct ZombiesView {
     pub power: bool,
     pub lifts: Vec<LiftView>,
     pub lander: Option<LanderView>,
+    /// The stairs of Shangri-La are up.
+    pub stairs: bool,
     /// Five's alert, 1 to 5.
     pub alert: u8,
     pub insta_kill_until_ms: i32,
@@ -478,6 +481,7 @@ struct Host {
     relay: RelayHost,
     lifts: Vec<lifts::LiftHost>,
     lander: lander::LanderHost,
+    shrine: shrine::ShrineHost,
     gateways: gateways::GatewayHost,
     outpost: outpost::OutpostHost,
     /// Testing: lifts hardly rest.
@@ -1334,10 +1338,12 @@ fn place_all(world: &mut FrameWorld, z: &Zombies) {
 }
 
 /// Shi No Numa's perk machines change huts every game.
-fn shuffle_perks(world: &mut FrameWorld, z: &mut Zombies) {
+/// The machines that sell `these` change places with one another.
+fn shuffle_perks(world: &mut FrameWorld, z: &mut Zombies, these: &[ZombiePerk]) {
     let map = Arc::make_mut(&mut z.map);
-    for i in (1..map.perks.len()).rev() {
-        let j = world.combat_rng_mut().next_index(i + 1);
+    let lots: Vec<usize> = (0..map.perks.len()).filter(|&i| these.contains(&map.perks[i].perk)).collect();
+    for n in (1..lots.len()).rev() {
+        let (i, j) = (lots[n], lots[world.combat_rng_mut().next_index(n + 1)]);
         if i == j {
             continue;
         }
@@ -1387,6 +1393,7 @@ fn show_chests(world: &mut FrameWorld, z: &Zombies) {
 pub(crate) fn adopt_solids(state: &mut crate::world::SimState) {
     lifts::adopt(state);
     lander::adopt(state);
+    shrine::adopt(state);
     let Some(z) = &state.zombies else {
         return;
     };
@@ -3482,10 +3489,17 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         place_all(world, &z);
         lifts::place_all(world, &mut z);
         lander::place_all(world, &mut z);
+        shrine::place_all(world, &mut z);
         gateways::place_all(world, &mut z);
         outpost::place_all(world, &mut z);
-        if z.map.name == "zombie_cod5_sumpf" {
-            shuffle_perks(world, &mut z);
+        match z.map.name.as_str() {
+            "zombie_cod5_sumpf" => shuffle_perks(world, &mut z, &ZombiePerk::ALL),
+            "zombie_temple" => {
+                use ZombiePerk::*;
+                shuffle_perks(world, &mut z, &[Juggernog, SpeedCola]);
+                shuffle_perks(world, &mut z, &[StaminUp, PhdFlopper, Deadshot, DoubleTap]);
+            }
+            _ => {}
         }
         for gun in &z.map.guns {
             if let Some(yaw) = gun.hang
@@ -3517,6 +3531,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     advance_relay(world, tick, &mut z, now);
     lifts::advance(world, tick, &mut z, now);
     lander::advance(world, tick, &mut z, now);
+    shrine::advance(world, tick, &mut z, now);
     gateways::advance(world, tick, &mut z, now);
     outpost::advance(world, tick, &mut z, now);
     advance_coming(world, tick, &mut z, now);

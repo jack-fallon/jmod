@@ -4426,6 +4426,10 @@ pub(crate) fn clip_move_to_bmodels(
         let allsolid = hit.allsolid | other.allsolid;
         if other.fraction < hit.fraction {
             hit = other;
+            // Ground like the map's own; without this whoever stands on a lift
+            // counts as falling.
+            hit.hit_type = trace_iw4::HITTYPE_ENTITY;
+            hit.hit_id = trace_iw4::ENTITYNUM_WORLD;
         }
         hit.startsolid = startsolid;
         hit.allsolid = allsolid;
