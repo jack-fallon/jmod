@@ -27,6 +27,12 @@ pub(crate) fn prepare(zone: &str, world: &assets::PreparedWorld, clip: Option<&a
                 (std::array::from_fn(|i| c.mins[i] + at[i]), std::array::from_fn(|i| c.maxs[i] + at[i]))
             });
         }
+        for pad in map.outpost.iter_mut().flat_map(|o| o.pads.iter_mut()) {
+            let at = pad.hold.origin;
+            pad.bounds = clip.cmodels.get(pad.hold.cmodel as usize).map(|c| {
+                (std::array::from_fn(|i| c.mins[i] + at[i]), std::array::from_fn(|i| c.maxs[i] + at[i]))
+            });
+        }
         for lift in &mut map.lifts {
             let at = lift.hold.origin;
             lift.bounds = clip.cmodels.get(lift.hold.cmodel as usize).filter(|_| lift.hold.cmodel != 0).map(|c| {

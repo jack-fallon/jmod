@@ -57,7 +57,14 @@ pub(crate) fn choose_sky(
     if let (Some(mut light), Some(own)) = (light, scene.dir_primary_light) {
         *light = own;
         if on_earth {
-            let tint = |c: [f32; 4]| [c[0] * EARTH_SUN[0], c[1] * EARTH_SUN[1], c[2] * EARTH_SUN[2], c[3]];
+            let tint = |c: [f32; 4]| {
+                [
+                    c[0] * EARTH_SUN[0],
+                    c[1] * EARTH_SUN[1],
+                    c[2] * EARTH_SUN[2],
+                    c[3],
+                ]
+            };
             light.color = std::array::from_fn(|i| own.color[i] * EARTH_SUN[i]);
             light.t5_diffuse_color = own.t5_diffuse_color.map(tint);
             light.t5_specular_color = own.t5_specular_color.map(tint);

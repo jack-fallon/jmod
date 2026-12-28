@@ -4,8 +4,10 @@
 
 mod gateways;
 mod lifts;
+mod outpost;
 
 pub use gateways::{Gateway, Gateways, PACK_ZONE};
+pub use outpost::{Outpost, Pad, on_earth};
 pub use lifts::{Lift, LiftKind};
 
 use std::collections::HashMap;
@@ -327,6 +329,7 @@ pub struct ZombieMap {
     pub relay: Option<Relay>,
     pub lifts: Vec<Lift>,
     pub gateways: Option<Gateways>,
+    pub outpost: Option<Outpost>,
     pub nodes: Vec<[f32; 3]>,
     /// Climbs: from, to.
     pub climbs: Vec<([f32; 3], [f32; 3])>,
@@ -813,6 +816,28 @@ impl ZombieMap {
                 });
             }
         }
+        // Moon's airlocks: buying one lets every door of it slide.
+        for e in of("zombie_airlock_buy") {
+            let target = text(e, "target");
+            if let Some(door) = map.doors.iter_mut().find(|d| d.target == target) {
+                door.triggers.push(at(e, "origin"));
+                continue;
+            }
+            let pieces = of(target)
+                .iter()
+                .filter(|t| text(t, "script_noteworthy") == "zombie_door_airlock")
+                .flat_map(|t| of(text(t, "target")).to_vec())
+                .filter_map(|p| Some(piece(p, Motion::Slide(vec3(text(p, "script_vector"))?))))
+                .collect();
+            map.doors.push(Door {
+                target: target.to_owned(),
+                flag: text(e, "script_flag").to_owned(),
+                triggers: vec![at(e, "origin")],
+                cost: text(e, "zombie_cost").parse().unwrap_or(1_000),
+                pieces,
+                ..Door::default()
+            });
+        }
         for e in of("weapon_upgrade") {
             let weapon = text(e, "zombie_weapon_upgrade");
             if !weapon.is_empty() {
@@ -941,6 +966,7 @@ impl ZombieMap {
             });
         }
         map.lifts = lifts::read(&all, &|name| of(name).to_vec(), &mut map.doors);
+        map.outpost = outpost::read(&all, &|name| of(name).to_vec(), &map.zones, &map.perks);
         map.gateways = gateways::read(&|name| of(name).to_vec(), &mut map.doors);
         // Its Pack-a-Punch comes out on the other side of a wall.
         if let (Some(gates), Some(pack)) = (&map.gateways, &mut map.pack) {
@@ -1120,6 +1146,7 @@ impl ZombieMap {
             .chain(self.relay.iter_mut().filter_map(|r| r.shutter.as_mut()))
             .chain(self.traps.iter_mut().flat_map(|t| t.levers.iter_mut().chain(t.blades.iter_mut())))
             .chain(self.lifts.iter_mut().flat_map(Lift::pieces_mut))
+            .chain(self.outpost.iter_mut().flat_map(|o| o.pads.iter_mut()).flat_map(|p| p.gates.iter_mut().map(|g| &mut g.0)))
             .chain(self.gateways.iter_mut().flat_map(|g| {
                 g.wall.iter_mut().chain(g.switches.iter_mut().filter_map(|s| s.handle.as_mut()))
             }))

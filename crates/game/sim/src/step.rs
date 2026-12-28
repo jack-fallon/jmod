@@ -3420,6 +3420,11 @@ fn apply_cheats(world: &mut FrameWorld) {
             ps.gravity = physics.gravity;
             ps.speed = physics.speed;
         }
+        if let Some(pull) = world.light.iter().find(|l| l.0 == id).map(|l| l.1)
+            && let Some(ps) = world.player_mut(id)
+        {
+            ps.gravity = pull;
+        }
         // Something of the map carries them: no weight, no steps.
         if world.carried.contains(&id)
             && let Some(ps) = world.player_mut(id)

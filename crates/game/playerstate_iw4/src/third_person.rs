@@ -17,6 +17,9 @@ pub const PM_TYPE_NORMAL_LINKED: i32 = 1;
 /// Free flight through geometry (the `noclip` cheat).
 pub const PM_TYPE_NOCLIP: i32 = 2;
 
+/// What pulls players down on Zombies' Moon.
+pub const MOON_GRAVITY: i32 = 136;
+
 pub const MAX_CLIENT_CORPSES: i32 = 8;
 
 pub const PLAYER_CORPSE_ENTITY_BASE: i32 = 18;

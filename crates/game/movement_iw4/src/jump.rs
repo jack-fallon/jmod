@@ -68,13 +68,21 @@ pub struct JumpLaunchContext {
     pub jump_ladder_push_vel: f32,
 }
 
+/// How high one leaps on Zombies' Moon.
+const MOON_JUMP: f32 = 100.0;
+
 pub fn pm_jump_start(
     ps: &mut PlayerState,
     pml: &mut Pml,
     cmd: &UserCmd,
     context: JumpLaunchContext,
 ) {
-    let mut energy = (ps.gravity as f32) * (context.jump_height + context.jump_height);
+    let height = if ps.gravity == playerstate_iw4::MOON_GRAVITY {
+        MOON_JUMP
+    } else {
+        context.jump_height
+    };
+    let mut energy = (ps.gravity as f32) * (height + height);
     if (ps.pm_flags & PMF_MOVEMENT_TIMER) != 0 && ps.pm_time <= 0x708 && !context.dive {
         energy /= context.crouch_jump_scale;
     }

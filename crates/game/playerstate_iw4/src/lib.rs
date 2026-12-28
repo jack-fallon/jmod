@@ -30,7 +30,7 @@ pub use third_person::{
     CG_THIRD_PERSON_RANGE_DEFAULT, CgIsThirdPersonViewInputs, GENTITY_SPAWN_BASE,
     LINK_FLAGS_FORCE_THIRD_PERSON, LINK_FLAGS_JMOD_THIRD_PERSON, MAX_CLIENT_CORPSES, OffsetThirdPersonViewInputs,
     PLAYER_CORPSE_ENTITY_BASE, PM_TYPE_DEAD, PM_TYPE_DEAD_LINKED, PM_TYPE_INTERMISSION,
-    PM_TYPE_LAST_STAND, PM_TYPE_NOCLIP, PM_TYPE_NORMAL_LINKED, PM_TYPE_SPECTATOR, ThirdPersonView,
+    MOON_GRAVITY, PM_TYPE_LAST_STAND, PM_TYPE_NOCLIP, PM_TYPE_NORMAL_LINKED, PM_TYPE_SPECTATOR, ThirdPersonView,
     cg_is_third_person_view, look_at_killer_yaw, offset_third_person_view,
     pull_back_camera_through_brush, viewweapon_frame_runs,
 };

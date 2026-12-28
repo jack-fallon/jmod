@@ -609,6 +609,8 @@ pub struct SimState {
     pub zombie_guns: Arc<Vec<(String, u32)>>,
     /// Players something of the map is carrying.
     pub carried: Vec<ClientId>,
+    /// Players something of the map pulls down by this instead.
+    pub light: Vec<(ClientId, i32)>,
     pub radiation_diggers: Vec<crate::RadiationDigger>,
     pub radiation_moving_diggers: Vec<crate::RadiationMovingDigger>,
     pub radiation_conveyer: Option<crate::RadiationConveyer>,
@@ -779,6 +781,7 @@ impl Default for SimState {
             zombies: None,
             zombie_guns: Arc::default(),
             carried: Vec::new(),
+            light: Vec::new(),
             radiation_diggers: Vec::new(),
             radiation_moving_diggers: Vec::new(),
             radiation_conveyer: None,

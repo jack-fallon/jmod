@@ -4,6 +4,7 @@
 
 mod gateways;
 mod lifts;
+mod outpost;
 
 pub use lifts::LiftView;
 
@@ -472,6 +473,7 @@ struct Host {
     relay: RelayHost,
     lifts: Vec<lifts::LiftHost>,
     gateways: gateways::GatewayHost,
+    outpost: outpost::OutpostHost,
     /// Testing: lifts hardly rest.
     hurried: bool,
     /// Monkey bombs already singing.
@@ -557,6 +559,9 @@ impl Zombies {
     /// Whether the machine at `origin` runs: its nearest switch is thrown (a
     /// map without switches has power from the start).
     fn powered(&self, origin: [f32; 3]) -> bool {
+        if self.map.outpost.is_some() && plan::on_earth(origin) {
+            return true;
+        }
         self.map
             .switches
             .iter()
@@ -1716,7 +1721,7 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         offer(at, USE_REACH, Use::Bowie(knife));
     }
     let lone = z.view.players.len() == 1;
-    for machine in &z.map.perks {
+    for (_, machine) in z.map.perks.iter().enumerate().filter(|(i, _)| outpost::perk_here(z, *i)) {
         let spent = lone
             && machine.perk == ZombiePerk::QuickRevive
             && z.host.players.iter().any(|p| p.id == id && p.lone_revives >= z.map.rules.lone_revives());
@@ -1727,6 +1732,7 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         let runs = z.powered(machine.origin) || (lone && machine.perk == ZombiePerk::QuickRevive);
         offer(machine.origin, USE_REACH, if runs { Use::Perk(machine.perk) } else { Use::NeedsPower });
     }
+    let pack_runs = z.view.power || outpost::earthly(z);
     let pack = z.map.pack.filter(|_| gateways::pack_out(z)).filter(|_| z.map.relay.as_ref().and_then(|r| r.way_in).is_none_or(|door| z.view.open[door]));
     if let (PackState::Ready { user, weapon, .. }, Some(at)) = (z.host.pack, pack)
         && user == id
@@ -1734,8 +1740,8 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         offer(at, USE_REACH, Use::TakePacked(weapon));
     }
     let idle = matches!(z.host.pack, PackState::Idle);
-    if let Some(at) = pack.filter(|_| idle && (!z.view.power || packable(world, z, id).is_some())) {
-        offer(at, USE_REACH, if z.view.power { Use::Pack } else { Use::NeedsPower });
+    if let Some(at) = pack.filter(|_| idle && (!pack_runs || packable(world, z, id).is_some())) {
+        offer(at, USE_REACH, if pack_runs { Use::Pack } else { Use::NeedsPower });
     }
     let chest = if matches!(z.host.box_state, BoxState::Shut) { nearest_chest(world, z, id) } else { Some(z.host.chest) };
     if let Some(chest) = chest.and_then(|chest| z.map.chests.get(chest)) {
@@ -3225,7 +3231,8 @@ fn bring(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32, index: u
         body.gait = CreatureAnim::Run;
         body.damage = DOG_DAMAGE;
     } else {
-        body.health = plan::zombie_health(round);
+        let strength = if outpost::earthly(z) { z.host.outpost.strength.max(1) } else { round };
+        body.health = plan::zombie_health(strength);
         // Faster every round: walkers, then runners, then sprinters.
         let pace = map.rules.pace(round) + world.combat_rng_mut().next_index(35) as u32;
         let jitter = world.combat_rng_mut().next_index(12) as f32;
@@ -3363,7 +3370,7 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
                     z.host.next_spawn_ms = now + 1_000;
                 }
             }
-            if z.host.to_spawn == 0 && living == 0 {
+            if z.host.to_spawn == 0 && living == 0 && !outpost::earthly(z) {
                 z.view.phase = ZombiesPhase::Break;
                 z.host.phase_until_ms = now + if z.map.rules.black_ops() { 12_000 } else { BREAK_MS };
                 refill_claymores(world);
@@ -3433,6 +3440,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         place_all(world, &z);
         lifts::place_all(world, &mut z);
         gateways::place_all(world, &mut z);
+        outpost::place_all(world, &mut z);
         if z.map.name == "zombie_cod5_sumpf" {
             shuffle_perks(world, &mut z);
         }
@@ -3466,6 +3474,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     advance_relay(world, tick, &mut z, now);
     lifts::advance(world, tick, &mut z, now);
     gateways::advance(world, tick, &mut z, now);
+    outpost::advance(world, tick, &mut z, now);
     advance_coming(world, tick, &mut z, now);
     hurry_last(world, &z);
     z.host.gas.retain(|g| now < g.1);

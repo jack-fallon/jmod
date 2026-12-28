@@ -124,17 +124,41 @@ loads with MW2's files present, but no zombies came in 25 s.
 
 ## Black Ops' Zombies inside jmod
 
-jmod plays five of these maps itself, as the `zombies` mode, with its own movement, settings and window:
-Kino der Toten, Nacht der Untoten, Verrückt, Shi No Numa and Der Riese (`asset_transport::levels::plays_zombies`).
-It does not run Black Ops' scripts: `sim/zombies.rs` holds the rules under `Rules::BlackOps`, with
-numbers read from the game's files. The rest of the mode is described in `CODOL.md`, "Zombies".
+jmod opens all ten of these maps itself, as the `zombies` mode, with its own movement, settings and window
+(`asset_transport::levels::plays_zombies`). It does not run Black Ops' scripts: `sim/zombies.rs` holds the
+rules under `Rules::BlackOps`, with numbers read from the game's files. The rest of the mode is described in
+`CODOL.md`, "Zombies".
 
 - Which rooms zombies come from: `LINKS` in `sim/zombies_map.rs`, one table for all maps, found by zone name.
 - BO1's corner, scores and flying points: `hud/src/rounds.rs`. Sounds and voices: `BO1_ZOMBIES_SOUNDS`.
-- Kino has its teleporter, traps, dogs and crawlers, monkey bombs, claymores and Bowie knife.
-- Known differences: Verrückt has no electric barriers; Der Riese has no teleporters and its Pack-a-Punch only needs power; Shi No Numa has no zip line,
-  flogger or swamp zombies' own bodies. No side quests. Bowie swings show the normal knife, first-person
-  arms do not follow the four characters, crawler gas does not blur.
-- Not played as Zombies yet: Five (lifts and teleporters between floors), Ascension, Call of the Dead,
-  Shangri-La and Moon. They open in Sandbox, and play in the Zombies app.
-- To test: `JMOD_GAMETYPE=zombies` with `t5:zombie_theater`, and `sandbox zombies …`.
+- Each map's zombies: `ZOMBIES` in `render_anim/src/occupancy/creatures.rs`; the first set with a loaded body wins.
+- Kino: teleporter, traps, dogs, crawlers, monkey bombs, claymores, Bowie knife, each character's arms.
+- Der Riese: three teleporters linked to the mainframe open the Pack-a-Punch; the drawbridge falls with the power.
+- Verrückt: electric barriers. Nacht: the sniper cabinet. Shi No Numa: zip line and flogger, perks shuffled.
+- Lifts and the zip line: `zombies/lifts.rs`. Five's portals and DEFCON switches: `zombies/gateways.rs`.
+- Moon: `zombies/outpost.rs` has the Area 51 fight, the teleporters and gates, low gravity;
+  `drawsurf/two_skies.rs` picks sky, fog and sun by where the camera is. Airlocks stay open once bought.
+- To test: `JMOD_GAMETYPE=zombies` with `t5:zombie_theater`, and `sandbox zombies …`
+  (`points n | round n | open | drop 0-5 | perks | gun n | status`).
+
+### Open
+
+Seen and wrong:
+- Call of the Dead: some zombies stand with their backs to the player (`status` prints which way each faces).
+- Five: the portals work but do not glow.
+- Moon's jump height (`MOON_JUMP`) is a guess. Area 51's sky is nearly white near the horizon.
+
+Written, never tried in a match:
+- Five: the lift to the labs, ordinary portals, packing a gun.
+- The four later perks (PhD Flopper, Stamin-Up, Deadshot, Mule Kick): effect, bottle, icon and sound names are guesses.
+- Shi No Numa: two of the four hut traps, the perk shuffle. Der Riese: the traps at the two bridge buildings.
+- Nacht's cabinet doors swinging, a betty under a zombie, co-op on any map.
+
+Missing:
+- Five: the thief, bonfire sale. Der Riese: rooms past the drawbridge are not linked by the power.
+- Ascension: landers, the Pack-a-Punch they open, monkey rounds, sickle, Gersch device, dolls.
+- Call of the Dead: George Romero, zip lines, slides, launcher, its wonder weapons.
+- Shangri-La: random perk places, its power, spikemores, monkeys, napalm and shrieker zombies, minecart, slide, geysers.
+- Moon: Area 51's dogs, oxygen and the P.E.S. suit, astronaut, hacker, excavators, jump pads, zombies' own low
+  gravity walk, quantum bomb and wave gun not checked.
+- Side quests on every map.
