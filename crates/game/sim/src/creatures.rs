@@ -724,6 +724,11 @@ pub(crate) fn sound(world: &mut FrameWorld, tick: Tick, body: &Creature, alias: 
     crate::equipment::push_alias(world, tick, alias, number, body.origin);
 }
 
+/// Ticks without getting anywhere before a zombie counts as kept off, and how
+/// far it swings then.
+const BLOCKED: u8 = 6;
+const BLOCKED_REACH: f32 = 100.0;
+
 /// A dog or a zombie's tick: hunt, bite, repeat.
 fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, now: i32, dt: f32) {
     if body.view.kind != CreatureKind::Zombie && now >= body.expires_at_ms {
@@ -756,6 +761,7 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
         let black_ops = world.creatures.black_ops;
         let reach = match (black_ops, body.view.anim) {
             (true, CreatureAnim::Reach) => 90.0,
+            (true, _) if body.stuck > BLOCKED => BLOCKED_REACH + 16.0,
             (true, _) if body.view.kind != CreatureKind::HellHound => 76.0,
             _ => body.view.kind.attack().0 + 24.0,
         };
@@ -814,8 +820,11 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
         return;
     }
     let (reach, lands, lasts) = body.view.kind.attack();
+    // Kept off by a chair or a railing, it swings from there: nowhere is safe.
+    let blocked = world.creatures.black_ops && body.stuck > BLOCKED;
+    let reach = if blocked { BLOCKED_REACH } else { reach };
     let at = body.view.origin;
-    let lift = |p: [f32; 3]| [p[0], p[1], p[2] + 30.0];
+    let lift = |p: [f32; 3]| [p[0], p[1], p[2] + if blocked { 52.0 } else { 30.0 }];
     if target != LURE
         && dist2_xy(at, feet) < reach * reach
         && (feet[2] - at[2]).abs() < 72.0
