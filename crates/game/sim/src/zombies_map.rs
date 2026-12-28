@@ -181,8 +181,7 @@ impl Rules {
             return wall_price(weapon);
         }
         match weapon.trim_end_matches("_zm") {
-            "frag_grenade" => 250,
-            "stielhandgranate" => 250,
+            "frag_grenade" | "stielhandgranate" | "sticky_grenade" => 250,
             "zombie_kar98k" | "zombie_type99_rifle" => 200,
             "m14" | "rottweil72" => 500,
             "zombie_m1carbine" | "zombie_m1garand" | "zombie_gewehr43" => 600,
@@ -279,6 +278,8 @@ pub struct WallGun {
     /// The gun is hung here by the match, facing this way out of the wall
     /// (the map has its own model where this is `None`).
     pub hang: Option<f32>,
+    /// The map's own model of it: only its chalk shows until one is sold.
+    pub shown: Option<Piece>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -320,12 +321,17 @@ pub struct ZombieMap {
     /// Brushes the map's own script would have moved away before the first
     /// round.
     pub cleared: Vec<Piece>,
+    /// Chalk outlines and blood that the map keeps as pieces of their own.
+    pub standing: Vec<Piece>,
     pub doors: Vec<Door>,
     pub guns: Vec<WallGun>,
     pub perks: Vec<PerkMachine>,
     pub pack: Option<[f32; 3]>,
     /// Where the Bowie knife hangs.
     pub bowie: Option<[f32; 3]>,
+    pub bowie_shown: Option<Piece>,
+    /// Before the perk machines, where lying down pays in Der Riese.
+    pub tips: Vec<[f32; 3]>,
     pub sickle: bool,
     pub chests: Vec<Chest>,
     pub switches: Vec<Switch>,
@@ -850,10 +856,17 @@ impl ZombieMap {
                 ..Door::default()
             });
         }
+        let black_ops = map.rules == Rules::BlackOps;
+        let own_model = |e: &Entity<'_>| {
+            of(text(e, "target"))
+                .iter()
+                .find(|m| black_ops && text(m, "classname") == "script_model")
+                .map(|m| piece(m, Motion::Vanish))
+        };
         for e in of("weapon_upgrade") {
             let weapon = text(e, "zombie_weapon_upgrade");
             if !weapon.is_empty() {
-                map.guns.push(WallGun { origin: at(e, "origin"), weapon: weapon.to_owned(), hang: None });
+                map.guns.push(WallGun { origin: at(e, "origin"), weapon: weapon.to_owned(), hang: None, shown: own_model(e) });
             }
         }
         map.hang_guns(of("wall_gun_glow").iter().map(|e| (text(e, "gun"), at(e, "origin"), at(e, "angles"))));
@@ -869,14 +882,18 @@ impl ZombieMap {
         }
         map.pack = of("zombie_vending_upgrade").first().map(|e| at(e, "origin"));
         for e in of("claymore_purchase") {
-            map.guns.push(WallGun { origin: at(e, "origin"), weapon: "claymore_zm".to_owned(), hang: None });
+            map.guns.push(WallGun { origin: at(e, "origin"), weapon: "claymore_zm".to_owned(), hang: None, shown: own_model(e) });
+        }
+        // Shangri-La's stand in for them.
+        for e in of("spikemore_purchase") {
+            map.guns.push(WallGun { origin: at(e, "origin"), weapon: "spikemore_zm".to_owned(), hang: None, shown: own_model(e) });
         }
         for e in of("betty_purchase") {
-            map.guns.push(WallGun { origin: at(e, "origin"), weapon: "mine_bouncing_betty".to_owned(), hang: None });
+            map.guns.push(WallGun { origin: at(e, "origin"), weapon: "mine_bouncing_betty".to_owned(), hang: None, shown: own_model(e) });
         }
         // Nacht der Untoten's sniper rifle is in a cabinet.
         for e in of("weapon_cabinet_use") {
-            map.guns.push(WallGun { origin: at(e, "origin"), weapon: "kar98k_scoped_zombie".to_owned(), hang: None });
+            map.guns.push(WallGun { origin: at(e, "origin"), weapon: "kar98k_scoped_zombie".to_owned(), hang: None, shown: None });
             let leaves = of(e.get("target").map_or("", |t| t));
             map.doors.push(Door {
                 target: CABINET.to_owned(),
@@ -891,6 +908,9 @@ impl ZombieMap {
             });
         }
         map.bowie = of("bowie_upgrade").first().map(|e| at(e, "origin"));
+        let bumps = of("audio_bump_trigger").iter();
+        map.tips = bumps.filter(|e| text(e, "script_sound") == "fly_bump_bottle").map(|e| at(e, "origin")).collect();
+        map.bowie_shown = of("bowie_upgrade").iter().chain(of("sickle_upgrade")).find_map(|e| own_model(e));
         // Ascension and Call of the Dead sell a sickle in its place.
         if let Some(e) = of("sickle_upgrade").first() {
             map.bowie = Some(at(e, "origin"));
@@ -994,6 +1014,22 @@ impl ZombieMap {
         for name in ["brush_pap_traversal", "brush_pap_side_l", "brush_pap_side_r", "brush_pap_pathing_ramp_l", "brush_pap_pathing_ramp_r"] {
             map.cleared.extend(of(name).iter().map(|p| piece(p, Motion::Vanish)));
         }
+        map.standing = all
+            .iter()
+            .filter(|e| text(e, "classname") == "script_brushmodel")
+            .filter(|e| {
+                let name = text(e, "targetname");
+                let outline = || {
+                    ["weapon_upgrade", "betty_purchase", "bowie_upgrade", "sickle_upgrade", "claymore_purchase"]
+                        .iter()
+                        .flat_map(|kind| of(kind))
+                        .flat_map(|gun| of(text(gun, "target")))
+                        .any(|model| !name.is_empty() && text(model, "target") == name)
+                };
+                name.contains("_chalk") || name == "mature_blood" || outline()
+            })
+            .map(|e| piece(e, Motion::Vanish))
+            .collect();
         // Shangri-La's spears bar the way only while they are out, and its
         // meteor comes down in the side quest.
         for trap in of("spear_trap") {
@@ -1132,7 +1168,7 @@ impl ZombieMap {
             let yaw = angles[1].to_radians();
             // A little out of the wall.
             let origin = [at[0] + 3.0 * yaw.cos(), at[1] + 3.0 * yaw.sin(), at[2]];
-            self.guns.push(WallGun { origin, weapon: weapon.to_owned(), hang: Some(angles[1]) });
+            self.guns.push(WallGun { origin, weapon: weapon.to_owned(), hang: Some(angles[1]), shown: None });
         }
     }
 
@@ -1199,6 +1235,9 @@ impl ZombieMap {
             .flat_map(|w| w.boards.iter_mut())
             .chain(self.doors.iter_mut().flat_map(|d| d.pieces.iter_mut()))
             .chain(self.cleared.iter_mut())
+            .chain(self.standing.iter_mut())
+            .chain(self.guns.iter_mut().filter_map(|g| g.shown.as_mut()))
+            .chain(self.bowie_shown.iter_mut())
             .chain(self.chests.iter_mut().flat_map(|c| c.lid.iter_mut().chain(c.body.iter_mut())))
             .chain(self.switches.iter_mut().filter_map(|s| s.lever.as_mut()))
             .chain(self.perks.iter_mut().filter_map(|p| p.stand.as_mut()))

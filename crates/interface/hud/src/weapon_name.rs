@@ -2,6 +2,32 @@ use assets::{PreparedLocalizedStrings, PreparedWeapons};
 
 use crate::gaps::{GapCause, HudGap, HudPresentationGaps};
 
+/// Black Ops never named its remakes' guns: a wall there only says what one
+/// costs.
+fn war_name(script: &str) -> Option<&'static str> {
+    let script = script.trim_end_matches("_mp");
+    Some(match script.trim_end_matches("_upgraded") {
+        "zombie_thompson" => "Thompson",
+        "zombie_m1carbine" => "M1A1 Carbine",
+        "zombie_m1garand" => "M1 Garand",
+        "zombie_kar98k" => "Kar98k",
+        "kar98k_scoped_zombie" => "Scoped Kar98k",
+        "zombie_gewehr43" => "Gewehr 43",
+        "zombie_stg44" => "STG-44",
+        "zombie_fg42" => "FG42",
+        "zombie_type100_smg" => "Type 100",
+        "zombie_type99_rifle" => "Arisaka",
+        "zombie_bar" | "zombie_bar_bipod" => "BAR",
+        "zombie_shotgun" => "M1897 Trench Gun",
+        "zombie_doublebarrel" => "Double-Barreled Shotgun",
+        "zombie_doublebarrel_sawed" => "Sawed-Off Double-Barreled Shotgun",
+        "stielhandgranate" => "Stielhandgranate",
+        "mine_bouncing_betty" => "Bouncing Betty",
+        "spikemore_zm" => "Spikemore",
+        _ => return None,
+    })
+}
+
 pub(crate) fn localized_weapon_name(
     viewmodel_index: u32,
     weapons: Option<&PreparedWeapons>,
@@ -63,7 +89,7 @@ pub(crate) fn codol_name(weapons: &assets::WeaponRegistry, id: u32) -> Option<&'
     match weapons.identity_namespace_of(id)? {
         assets::AssetNamespace::Codol => assets::codol_gun_caption(name),
         game @ assets::AssetNamespace::T5 => {
-            assets::extra_weapon_caption(game, name.strip_suffix("_mp").unwrap_or(name))
+            war_name(name).or_else(|| assets::extra_weapon_caption(game, name.strip_suffix("_mp").unwrap_or(name)))
         }
         _ => None,
     }

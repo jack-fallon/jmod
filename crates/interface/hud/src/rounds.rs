@@ -300,7 +300,7 @@ pub(crate) fn update(
     // The space suit, bright while there is no air, and what it is doing: it
     // goes on and comes off by itself.
     let suit = own.map_or(sim::Suit::None, |p| p.suit);
-    let (say, bright) = match suit {
+    let (say, bright): (&str, f32) = match suit {
         sim::Suit::None => ("", 0.0),
         sim::Suit::Off => ("SUIT READY - GOES ON BY ITSELF", 0.45),
         sim::Suit::On => ("SUIT ON", 1.0),

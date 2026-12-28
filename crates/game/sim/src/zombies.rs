@@ -73,6 +73,9 @@ const BOX_STAYS: u8 = 4;
 const USE_REACH: f32 = 84.0;
 /// Holding reload this long uses what is in front, as on a controller.
 const RELOAD_HOLD_MS: i32 = 350;
+/// The eyes of one lying down, and how near a machine they must be.
+const PRONE_HEIGHT: i32 = 11;
+const TIP_REACH: f32 = 56.0;
 /// Where a piece goes that is out of the game.
 const AWAY: f32 = -20_000.0;
 
@@ -331,6 +334,8 @@ enum MoveKind {
     Launch,
     /// From this high to that high, beside where the map has it.
     Shift(f32, f32),
+    /// Out of the wall from there, once.
+    Emerge([f32; 2]),
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -530,6 +535,10 @@ struct Host {
     chest_home: Option<usize>,
     box_item: Option<i32>,
     placed: bool,
+    /// What walls show since somebody bought it there.
+    sold: Vec<Option<u32>>,
+    /// Perk machines that paid whoever lay down before them.
+    tipped: Vec<usize>,
     next_groan_ms: i32,
     bleeding: Option<ClientId>,
 }
@@ -1301,6 +1310,7 @@ fn advance_pieces(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
             },
             MoveKind::Launch if done => (sunk(&m.piece), a),
             MoveKind::Launch => ([o[0], o[1], o[2] + 50_000.0 * t * t], a),
+            MoveKind::Emerge(from) => ([o[0] + from[0] * (1.0 - t), o[1] + from[1] * (1.0 - t), o[2]], a),
             MoveKind::Shift(from, to) => ([o[0], o[1], o[2] + from + (to - from) * t], a),
             MoveKind::Tear(_) if done => (sunk(&m.piece), a),
             MoveKind::Tear(out) => {
@@ -1363,6 +1373,9 @@ fn place_all(world: &mut FrameWorld, z: &Zombies) {
         place(world, piece, piece.origin, piece.angles);
         solid(world, piece, true);
     }
+    for piece in map.guns.iter().filter_map(|g| g.shown.as_ref()).chain(&map.bowie_shown) {
+        place(world, piece, sunk(piece), piece.angles);
+    }
     for piece in &map.cleared {
         place(world, piece, sunk(piece), piece.angles);
         solid(world, piece, false);
@@ -1372,6 +1385,58 @@ fn place_all(world: &mut FrameWorld, z: &Zombies) {
     }
     show_cables(world, z);
     show_chests(world, z);
+}
+
+/// Loose change under Der Riese's perk machines, for who lies down there.
+fn advance_tips(world: &mut FrameWorld, tick: Tick, z: &mut Zombies) {
+    if z.map.name != "zombie_cod5_factory" {
+        return;
+    }
+    let map = Arc::clone(&z.map);
+    for id in z.view.players.iter().map(|p| p.id).collect::<Vec<_>>() {
+        let Some(at) = world.player(id).filter(|ps| ps.view_height_target == PRONE_HEIGHT).map(|ps| ps.origin) else {
+            continue;
+        };
+        for (i, tip) in map.tips.iter().enumerate() {
+            if !z.host.tipped.contains(&i) && flat(*tip, at) < TIP_REACH && (tip[2] - at[2]).abs() < 90.0 {
+                z.host.tipped.push(i);
+                if let Some(player) = z.player_mut(id) {
+                    player.points += 25;
+                }
+                play(world, tick, "purchase", 2046, at);
+            }
+        }
+    }
+}
+
+/// The first one sold comes out of its chalk outline, and stays.
+fn show_sold(world: &FrameWorld, z: &mut Zombies, buyer: ClientId, weapon: Option<u32>, now: i32) {
+    let Some(at) = world.player(buyer).map(|ps| ps.origin) else {
+        return;
+    };
+    let map = Arc::clone(&z.map);
+    let piece = match weapon {
+        None => map.bowie_shown.as_ref(),
+        Some(weapon) => map
+            .guns
+            .iter()
+            .filter(|g| wall_gun(world, &g.weapon) == Some(weapon))
+            .min_by(|a, b| dist2(a.origin, at).total_cmp(&dist2(b.origin, at)))
+            .and_then(|g| g.shown.as_ref()),
+    };
+    let Some(piece) = piece.filter(|p| !z.host.sold.contains(&p.ordinal)) else {
+        return;
+    };
+    z.host.sold.push(piece.ordinal);
+    // From behind the wall: away from who bought it.
+    let (x, y) = (piece.origin[0] - at[0], piece.origin[1] - at[1]);
+    let far = x.hypot(y).max(1.0);
+    z.host.moves.push(Move {
+        piece: piece.clone(),
+        start_ms: now,
+        lasts_ms: 500,
+        kind: MoveKind::Emerge([x / far * 8.0, y / far * 8.0]),
+    });
 }
 
 /// Shi No Numa's perk machines change huts every game.
@@ -2028,6 +2093,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         }
         Use::Gun(weapon, cost, owned) => {
             if pay(world, tick, z, id, cost) {
+                show_sold(world, z, id, Some(weapon), now);
                 if owned {
                     fill_ammo(world, id, Some(weapon));
                 } else {
@@ -2127,6 +2193,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Pack => pack_gun(world, tick, z, id),
         Use::Bowie(_) => {
             if pay(world, tick, z, id, BOWIE_COST) {
+                show_sold(world, z, id, None, now);
                 if let Some(host) = z.host_mut(id) {
                     host.bowie = true;
                 }
@@ -3579,6 +3646,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     advance_busy(world, &mut z, now);
     advance_traps(world, tick, &mut z, now);
     advance_monkeys(world, tick, &mut z, now);
+    advance_tips(world, tick, &mut z);
     advance_nuke(world, tick, now);
     advance_teleporter(world, tick, &mut z, now);
     advance_relay(world, tick, &mut z, now);

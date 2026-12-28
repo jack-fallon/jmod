@@ -234,6 +234,18 @@ fn exec_cell_dyn_brush_cmds(
         .iter()
         .map(|material| material.baked_draw_surf)
         .collect();
+    // Chalk on a wall is a decal, drawn over what it lies on.
+    let passes: Vec<asset_world::CameraRangeKind> = scene
+        .runtime_material_catalog
+        .materials
+        .iter()
+        .map(|material| match (material.camera_region, material.namespace) {
+            (1, assets::AssetNamespace::T5) => asset_world::CameraRangeKind::Decal,
+            (1, _) => asset_world::CameraRangeKind::LitTrans,
+            (2, _) => asset_world::CameraRangeKind::Emissive,
+            _ => asset_world::CameraRangeKind::LitOpaque,
+        })
+        .collect();
     let batch_primary_lights: Vec<u8> = scene
         .batches
         .iter()
@@ -281,7 +293,9 @@ fn exec_cell_dyn_brush_cmds(
             &batch_primary_lights,
         );
         for item in &mut cull.draw_items[first..] {
-            item.kind = crate::WorldDrawItemKind::Bsp(asset_world::CameraRangeKind::LitOpaque);
+            let material = cull.surface_materials.get(usize::from(item.surf)).copied().flatten();
+            let pass = material.and_then(|id| passes.get(id.order()).copied());
+            item.kind = crate::WorldDrawItemKind::Bsp(pass.unwrap_or(asset_world::CameraRangeKind::LitOpaque));
             item.setup_key_changed = true;
         }
         added = added.saturating_add(span_added);
