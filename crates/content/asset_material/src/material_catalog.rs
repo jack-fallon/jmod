@@ -754,6 +754,7 @@ impl MaterialCatalog {
             owned.namespace == incoming.namespace
                 && owned.kind == incoming.kind
                 && owned.name.same_name(&incoming.name)
+                && !another_version(owned, &incoming)
         }) {
             let take_body = AssetRef::incoming_owns_slot(&self.shaders[index].name, &incoming.name)
                 && !(incoming.program.is_empty() && !self.shaders[index].program.is_empty());
@@ -1213,7 +1214,7 @@ impl MaterialCatalog {
             .into_iter()
             .map(|shader| {
                 if let Some(index) =
-                    self.real_shader_index(shader.namespace, &shader.name, shader.kind)
+                    self.real_shader_index(&shader)
                 {
                     return index;
                 }
@@ -1278,15 +1279,14 @@ impl MaterialCatalog {
 
     fn real_shader_index(
         &self,
-        namespace: crate::AssetNamespace,
-        name: &AssetRef,
-        kind: AssetType,
+        shader: &AuthoredShader,
     ) -> Option<usize> {
         self.shaders.iter().position(|owned| {
-            owned.namespace == namespace
-                && owned.kind == kind
+            owned.namespace == shader.namespace
+                && owned.kind == shader.kind
                 && owned.name.is_real()
-                && owned.name.same_name(name)
+                && owned.name.same_name(&shader.name)
+                && !another_version(owned, shader)
         })
     }
 
@@ -2192,6 +2192,17 @@ pub(crate) fn graph_slots_bind_model_lighting_const(slots: &[Option<OwnedTechniq
             .iter()
             .any(|pass| pass.arguments.iter().any(argument_is_model_lighting_const))
     })
+}
+
+/// Black Ops' later maps changed some shaders and kept their names; a
+/// technique set only fits the version it came with.
+fn another_version(owned: &AuthoredShader, incoming: &AuthoredShader) -> bool {
+    owned.namespace == crate::AssetNamespace::T5
+        && owned.name.is_real()
+        && incoming.name.is_real()
+        && !owned.program.is_empty()
+        && !incoming.program.is_empty()
+        && owned.program != incoming.program
 }
 
 /// MW2's lit shaders square the colour map and the lightmap and write

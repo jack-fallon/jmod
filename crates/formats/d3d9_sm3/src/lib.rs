@@ -16,7 +16,7 @@ pub use bytecode::{Opcode, ShaderStage, TokenError, TokenStream};
 pub use ir::{
     OpcodeSurfaceCoverage, SUPPORTED_OPCODE_SURFACE, Sm3Destination, Sm3Instruction,
     Sm3InstructionBody, Sm3IrError, Sm3LoweringRefusal, Sm3Opcode, Sm3ProgramIr, Sm3Register,
-    Sm3RegisterFile, Sm3RelativeAddress, Sm3Source, Sm3SourceModifier, TEXLD_PROJECT,
+    Sm3RegisterFile, Sm3RelativeAddress, Sm3Source, Sm3SourceModifier, TEXLD_BIAS, TEXLD_PROJECT,
     decode_sm3_program, named_sm3_opcode_count, validate_supported_opcode_surface,
 };
 pub use wgsl::{

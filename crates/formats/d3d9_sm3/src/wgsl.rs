@@ -12,7 +12,7 @@ use crate::abi::{SamplerScale,
 use crate::bytecode::ShaderStage;
 use crate::ir::{
     Sm3Instruction, Sm3InstructionBody, Sm3LoweringRefusal, Sm3Opcode, Sm3ProgramIr, Sm3Register,
-    Sm3RegisterFile, Sm3Source, Sm3SourceModifier, TEXLD_PROJECT,
+    Sm3RegisterFile, Sm3Source, Sm3SourceModifier, TEXLD_BIAS, TEXLD_PROJECT,
     validate_supported_opcode_surface,
 };
 
@@ -234,7 +234,7 @@ struct LoweringPlan {
 
 fn instruction_controls_supported(opcode: Sm3Opcode, controls: u8) -> bool {
     match opcode {
-        Sm3Opcode::TexLd if controls == TEXLD_PROJECT => true,
+        Sm3Opcode::TexLd if matches!(controls, TEXLD_PROJECT | TEXLD_BIAS) => true,
 
         Sm3Opcode::Ifc if (1..=6).contains(&controls) => true,
         _ => controls == 0,
@@ -479,9 +479,10 @@ fn operation_source_mask(
         Sm3Opcode::Dp2Add if source_index < 2 => 0x03,
         Sm3Opcode::Dp2Add => 0x01,
         Sm3Opcode::TexLd => match texture_dimension {
-            Some(SamplerTextureDimension::D2) if controls == TEXLD_PROJECT => 0x0b,
+            Some(SamplerTextureDimension::D2) if controls != 0 => 0x0b,
             Some(SamplerTextureDimension::D2) => 0x03,
-            Some(SamplerTextureDimension::D3) if controls == TEXLD_PROJECT => 0x0f,
+            Some(SamplerTextureDimension::D3) if controls != 0 => 0x0f,
+            Some(SamplerTextureDimension::Cube) if controls == TEXLD_BIAS => 0x0f,
             Some(SamplerTextureDimension::Cube | SamplerTextureDimension::D3) => 0x07,
             None => 0x0f,
         },
@@ -1965,6 +1966,9 @@ fn texture_component(
     let sample = if opcode == Sm3Opcode::TexLdL {
         let level = source_component(at_word, &sources[0], 3, external, defined, relative_c)?;
         format!("textureSampleLevel({texture}, {sampler_expr}, {coordinate}, {level})")
+    } else if opcode == Sm3Opcode::TexLd && controls == TEXLD_BIAS {
+        let bias = source_component(at_word, &sources[0], 3, external, defined, relative_c)?;
+        format!("textureSampleBias({texture}, {sampler_expr}, {coordinate}, {bias})")
     } else if opcode == Sm3Opcode::TexLdD {
         if sources.len() < 4 {
             return Err(Sm3WgslError::InvalidSamplerOperand { at_word });

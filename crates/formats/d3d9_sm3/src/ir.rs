@@ -264,6 +264,8 @@ pub enum Sm3Opcode {
 }
 
 pub const TEXLD_PROJECT: u8 = 1;
+/// `texldb`: the coordinate's w is added to the mip level.
+pub const TEXLD_BIAS: u8 = 2;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Sm3InstructionBody {
