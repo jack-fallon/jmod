@@ -147,14 +147,20 @@ rules under `Rules::BlackOps`, with numbers read from the game's files. The rest
   `zombies/vacuum.rs`: 15 s without air (17 with Juggernog), the P.E.S. suit (worn by itself where it is needed;
   Black Ops has you put it on), jump pads, the dead walking light. `zombies/astronaut.rs`.
   `drawsurf/two_skies.rs` picks sky, fog and sun by where the camera is. Airlocks stay open once bought.
+- Call of the Dead, `zombies/{coast,director,turned}.rs`: Romero, zip lines, flinger, V-R11. Monkeys on Ascension
+  and Shangri-La: `monkeys.rs`; the minecart: `minecart.rs`; Moon's excavators and hacker: `diggers.rs`, `hacker.rs`.
+- What the wonder guns do to zombies: `wonders.rs`; Gersh device, dolls, QED: `bombs.rs`.
+- `zombies/secrets.rs`: every map's hidden song, radios, Der Riese's fly trap, and Ascension's whole quest. Fewer
+  than four players get longer for the buttons; one alone has the whole monkey round, spells LUNA by calling the
+  lander, and frees Gersh with the upgraded Thunder Gun only. `sandbox zombies special 6` does the next step.
 - Anything that bursts on impact bursts on creatures (`creatures::flown_into`), in every mode.
 - The menu's Zombies tab opens a lobby (`ui/src/screens/modes.rs`): the ten maps, first round, starting points,
   HUD style, public or LAN. Sandbox opens the same maps with nobody in them, to walk around.
 - "Zombies HUD" (lobby and Options): Black Ops' own, or jmod's.
 - Appearance has a ZOMBIES tab; its default is one of the map's own four.
 - To test: `JMOD_GAMETYPE=zombies` with `t5:zombie_theater`, and `sandbox zombies …`
-  (`points n | round n | open | drop 0-5 | perks | gun n | special 0-2 | status`; special: burning zombie,
-  shrieker, astronaut). `JMOD_MENU_START_ZOMBIES=<round step>,<points step>` sets the lobby up.
+  (`points n | round n | open | drop 0-5 | perks | gun n | special 0-6 | status`; special: burning zombie,
+  shrieker, astronaut, Romero, monkeys next, excavator, secret's next step). `JMOD_MENU_START_ZOMBIES=<round step>,<points step>` sets the lobby up.
 
 ### Open
 
@@ -165,10 +171,13 @@ Written, never tried in a match:
 - Nacht's cabinet doors swinging, a betty under a zombie. The sickle on Call of the Dead.
 - Moon's jump height (`MOON_JUMP`) is a guess; the wave gun is unchecked.
 
+- Called for in a script but not tried: Call of the Dead's second rope and Baby Maker, the minecart's way back,
+  the hacker on doors, perks, box, windows and power-ups, monkeys and buttons with more than one player.
+
 Missing:
-- Every map: side quests. Semtex and explosive bolts pass through zombies instead of sticking to them.
-- Five: the thief, bonfire sale, the minigun drop, the plate on the lift's button.
-- Ascension: monkey rounds, Gersch device, dolls, the fly-in, flames under rocket and lander, panel lights.
-- Call of the Dead: George Romero, zip lines, slides, launcher, freezing water, its wonder weapons.
-- Shangri-La: monkeys, spikemores, minecart, slide, geysers, the Pack-a-Punch's dials.
-- Moon: excavators, hacker, quantum bomb, the visor's overlay, the airlocks' green lamps.
+- Side quests of Call of the Dead, Shangri-La (time travel) and Moon. Their songs and radios are there.
+- Five: the thief, bonfire sale, the plate on the lift's button.
+- Ascension: the fly-in, flames under rocket and lander, panel lights, the hand of the quest's clock.
+- Call of the Dead: slides, launcher, freezing water.
+- Shangri-La: spikemores, slide, geysers, spear traps, the Pack-a-Punch's dials.
+- Moon: the visor's overlay, the airlocks' green lamps.

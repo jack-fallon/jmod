@@ -368,7 +368,8 @@ every CoD Online gun was silent.
 
 - **Edition:** `JMOD_EDITION=codol` (`diag::edition::Edition::CodOnline`):
   CoD Online's maps only (key prefix `codol:`), title "CoD Online", local
-  play (no master browser). jmod's own lists leave `codol:` maps out.
+  play (no master browser). jmod lists `codol:` maps too: originals first, then the
+  most changed variants, then the rest.
 - **App:** `mac-launcher/build.sh` builds `CoD Online.app` (edition `codol`,
   placeholder icon `icons/cod-online.png`). It finds the install beside MW2's
   folder or asks for it (games list key `codol`), offers Main menu or Map, and
@@ -684,6 +685,14 @@ from its font movie), weapon, perk, killstreak and map icons are CoD Online's.
 The language button is in the main menu and the pause menu
 (`screens/cod_online.rs::switches_language`) and names the other language in
 its own letters.
+
+## Spawns compared (2026-12-28)
+
+All 51 CoD Online maps with an original keep its Team Deathmatch spawn points nearly unchanged (Overwatch 15 of 16;
+Village, Killhouse, Shipment Long and Rust Long have new ones). Spawn camping came from jmod: team spawns never
+asked who could see the spot. They now do, on every map.
+
+CoD Online's and NX1's characters are in jmod's Appearance menu.
 
 ## Placeholder spawns
 
