@@ -1023,7 +1023,7 @@ impl SoundCatalog {
         }
         if ns == AssetNamespace::T5 && dir.is_empty() {
             let path = name.replace('\\', "/");
-            if let Some(relative) = path.strip_prefix("sound/")
+            if let Some(relative) = path.strip_prefix("english/").unwrap_or(&path).strip_prefix("sound/")
                 && let Some((directory, file)) = relative.rsplit_once('/')
             {
                 return Some((ns, directory.to_owned(), file.to_owned()));

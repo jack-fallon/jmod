@@ -374,6 +374,10 @@ pub(crate) struct Creatures {
     fields: Vec<CreatureField>,
     /// Where a monkey bomb plays: every zombie near goes there.
     pub lure: Option<[f32; 3]>,
+    /// Which of the four each player is, in a match by Black Ops' rules.
+    pub voices: Vec<(ClientId, u8)>,
+    /// One of them is talking until then.
+    pub talking_until_ms: i32,
     next_id: u32,
     pub packs: Vec<DogPack>,
 }
@@ -393,6 +397,9 @@ impl Creatures {
         self.list.clear();
         self.fields.clear();
         self.packs.clear();
+        self.lure = None;
+        self.voices.clear();
+        self.talking_until_ms = 0;
     }
 
     /// Other paths for everyone: what was planned over the old ones goes.

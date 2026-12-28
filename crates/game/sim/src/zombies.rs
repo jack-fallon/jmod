@@ -636,6 +636,10 @@ pub(crate) fn on_hurt(
         return;
     }
     world.client_meta_mut(attacker).kills += 1;
+    if rules.black_ops() {
+        let (line, chance) = kill_line(world, attacker, victim, hit, now);
+        say(world, tick, attacker, line, chance);
+    }
     if died && victim.kind == CreatureKind::HellHound && rules.black_ops() {
         effect(world, tick, "maps/zombie/fx_zombie_dog_explosion", victim.origin);
         play(world, tick, "zmb_hellhound_explode", 2046, victim.origin);
@@ -695,6 +699,88 @@ fn next_power_up(world: &mut FrameWorld, torn: bool) -> PowerUp {
         }
     }
     PowerUp::MaxAmmo
+}
+
+/// Which of Dempsey, Nikolai, Takeo and Richtofen `id` is: anyone for a lone
+/// player, else each takes the next.
+pub(crate) fn who(world: &mut FrameWorld, id: ClientId) -> u8 {
+    if let Some(&(_, who)) = world.creatures.voices.iter().find(|v| v.0 == id) {
+        return who;
+    }
+    let first = match world.creatures.voices.first() {
+        Some(&(_, first)) => usize::from(first),
+        None => world.combat_rng_mut().next_index(4),
+    };
+    let who = ((first + world.creatures.voices.len()) % 4) as u8;
+    world.creatures.voices.push((id, who));
+    who
+}
+
+/// `id` says one of their lines about `about`, `chance` times in a hundred
+/// and never over somebody else. Which of the takes is the listener's pick.
+fn say(world: &mut FrameWorld, tick: Tick, id: ClientId, about: &str, chance: usize) {
+    if !world.creatures.black_ops {
+        return;
+    }
+    let now = crate::level_time_ms(tick);
+    if now < world.creatures.talking_until_ms || world.combat_rng_mut().next_index(100) >= chance {
+        return;
+    }
+    let Some(at) = world.player(id).map(|ps| ps.origin) else {
+        return;
+    };
+    world.creatures.talking_until_ms = now + LINE_MS;
+    let who = who(world, id);
+    play(world, tick, &format!("vox_plr_{who}_{about}"), id.0 as i32, at);
+}
+
+/// How long a line keeps the others quiet.
+const LINE_MS: i32 = 3_250;
+
+/// What they say of a gun just picked up.
+fn gun_line(name: &str, who: u8) -> &'static str {
+    let is = |words: &[&str]| words.iter().any(|w| name.starts_with(w));
+    let (likes, likes_packed) = [
+        ("m16_zm", "rottweil72_upgraded_zm"),
+        ("fnfal_zm", "hk21_upgraded_zm"),
+        ("china_lake_zm", "thundergun_upgraded_zm"),
+        ("mp40_zm", "crossbow_explosive_upgraded_zm"),
+    ][usize::from(who) % 4];
+    match name {
+        _ if name.starts_with(likes) => "wpck_favorite",
+        _ if name.starts_with(likes_packed) => "wpck_favorite_upgrade",
+        _ if name.contains("upgraded") => "wpck_upgrade",
+        _ if is(&["cz75dw"]) => "wpck_dual",
+        _ if is(&["m1911", "python", "cz75", "m14"]) => "wpck_crappy",
+        _ if is(&["ak74u", "mp5k", "mp40", "mpl", "pm63", "spectre"]) => "wpck_smg",
+        _ if is(&["ithaca", "spas", "rottweil", "hs10"]) => "wpck_shotgun",
+        _ if is(&["dragunov", "l96a1"]) => "wpck_sniper",
+        _ if is(&["m72", "china_lake", "crossbow", "frag", "sticky", "claymore"]) => "wpck_launcher",
+        _ if is(&["zombie_cymbal"]) => "wpck_monkey",
+        _ if is(&["ray_gun"]) => "wpck_raygun",
+        _ if is(&["thundergun"]) => "wpck_thunder",
+        _ if is(&["knife"]) => "wpck_bowie",
+        _ => "wpck_mg",
+    }
+}
+
+/// What they may say of a kill, and how often.
+fn kill_line(world: &FrameWorld, attacker: ClientId, victim: &Creature, hit: plan::Hit, now: i32) -> (&'static str, usize) {
+    let away = world.player(attacker).map_or(0.0, |ps| flat(ps.origin, victim.origin));
+    let gun = world.player(attacker).map_or("", |ps| world.weapon_script_name(ps.weapon));
+    let easy = world.zombies.as_ref().is_some_and(|z| now < z.view.insta_kill_until_ms);
+    match hit {
+        plan::Hit::Knife if easy => ("kill_insta", 99),
+        plan::Hit::Knife => ("kill_close", 40),
+        _ if easy => ("kill_insta", 10),
+        _ if victim.kind == CreatureKind::HellHound => ("kill_hellhound", 15),
+        _ if gun.starts_with("ray_gun") && away > 400.0 => ("kill_ray", 75),
+        _ if gun.starts_with("thundergun") => ("kill_thunder", 60),
+        plan::Hit::Head if away > 400.0 => ("kill_headshot", 99),
+        _ if victim.kind == CreatureKind::Crawler => ("kill_quad", 30),
+        _ if away < 64.0 => ("kill_close", 15),
+        _ => ("kill_streak", 3),
+    }
 }
 
 pub(crate) fn attack_sound(world: &mut FrameWorld, tick: Tick, body: &Creature) {
@@ -1240,6 +1326,17 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
         PowerUp::Carpenter => "zmb_vox_ann_carpenter",
         PowerUp::FireSale => "zmb_vox_ann_firesale_short",
     });
+    if let Some(id) = taker {
+        let line = match kind {
+            PowerUp::MaxAmmo => "powerup_ammo",
+            PowerUp::InstaKill => "powerup_insta",
+            PowerUp::DoublePoints => "powerup_double",
+            PowerUp::Nuke => "powerup_nuke",
+            PowerUp::Carpenter => "powerup_carp",
+            PowerUp::FireSale => "powerup_firesale",
+        };
+        say(world, tick, id, line, 100);
+    }
     match kind {
         PowerUp::MaxAmmo => {
             play(world, tick, "zmb_full_ammo", 2046, body.view.origin);
@@ -1507,11 +1604,19 @@ fn pay(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, cost: 
         player.points -= cost;
     }
     play(world, tick, if can { "zmb_cha_ching" } else { "zmb_no_cha_ching" }, 2046, origin);
+    if !can {
+        say(world, tick, id, "nomoney", 100);
+    }
     can
 }
 
 /// Puts a gun in `id`'s hands: beside the first, or in place of the one held.
 fn hand_gun(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32) {
+    if world.creatures.black_ops {
+        let who = who(world, id);
+        let line = gun_line(world.weapon_script_name(weapon), who);
+        say(world, tick, id, line, 100);
+    }
     if world.creatures.black_ops && world.weapon_script_name(weapon).starts_with("claymore") {
         hand_claymores(world, id, weapon);
         return;
@@ -1606,6 +1711,13 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
             };
             play(world, tick, "evt_perk_bottle_open", 2046, origin);
             play(world, tick, sting, 2046, origin);
+            let line = match perk {
+                ZombiePerk::Juggernog => "perk_jugga",
+                ZombiePerk::SpeedCola => "perk_speed",
+                ZombiePerk::QuickRevive => "perk_revive",
+                ZombiePerk::DoubleTap => "perk_doubletap",
+            };
+            say(world, tick, id, line, 100);
             if black_ops {
                 let bottle = match perk {
                     ZombiePerk::Juggernog => "zombie_perk_bottle_jugg",
@@ -1652,6 +1764,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                 if let Some(host) = z.host_mut(id) {
                     host.bowie = true;
                 }
+                say(world, tick, id, "wpck_bowie", 100);
                 // Its flourish shows no hands here, so it is simply theirs.
                 let at = world.player(id).map_or([0.0; 3], |ps| ps.origin);
                 play(world, tick, "zmb_bowie_flourish_start", 2046, at);
@@ -1768,6 +1881,7 @@ fn pack_gun(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId) {
     }
     let origin = z.map.pack.unwrap_or_default();
     play(world, tick, "zmb_perks_packa_upgrade", 2046, origin);
+    say(world, tick, id, "wpck_upgrade_wait", 100);
     diag::info!(Sim, "zombies: client {} upgrades {name}", id.0);
 }
 
@@ -2064,6 +2178,9 @@ fn move_box(world: &mut FrameWorld, tick: Tick, z: &mut Zombies) {
     show_chests(world, z);
     play(world, tick, "zmb_box_move", 2046, z.map.chests[z.host.chest].origin);
     announce(world, tick, "zmb_vox_ann_magicbox");
+    if let Some(id) = z.view.players.first().map(|p| p.id) {
+        say(world, tick, id, "box_move", 100);
+    }
     diag::info!(Sim, "zombies: the box moves to {}", z.host.chest);
 }
 
@@ -2360,6 +2477,7 @@ fn get_up(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId) {
     world.client_meta_mut(id).laststand_until_ms = Some(crate::hudelem::hud_level_time_ms(tick));
     let origin = world.player(id).map_or([0.0; 3], |ps| ps.origin);
     play(world, tick, "zmb_player_revive", 2046, origin);
+    say(world, tick, id, "revive_up", 100);
     diag::info!(Sim, "zombies: client {} is back up", id.0);
 }
 
@@ -2508,6 +2626,13 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
     play(world, tick, music, 2046, at);
     if z.host.dog_round {
         announce(world, tick, "zmb_vox_ann_dogstart");
+        if let Some(id) = z.view.players.first().map(|p| p.id) {
+            say(world, tick, id, "spawn_dog", 100);
+        }
+    } else if round == 1
+        && let Some(id) = z.view.players.first().map(|p| p.id)
+    {
+        say(world, tick, id, "level_start", 100);
     }
     diag::info!(
         Sim,

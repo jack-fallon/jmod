@@ -304,6 +304,15 @@ fn sound_sources(games: &GamesRoot, map: &Path) -> (Vec<SoundSource>, Vec<SoundS
         ),
     ];
     let mut after_map = after_map;
+    // What a BO1 Zombies map says: its announcer and the four.
+    if crate::zone_game_for_path(map) == Some(ZoneGame::T5)
+        && let Some(stem) = map.file_stem().and_then(|s| s.to_str())
+        && stem.starts_with("zombie_")
+    {
+        // One short name a map, kept for the run.
+        let name: &'static str = Box::leak(format!("en_{stem}").into_boxed_str());
+        after_map.push(donor(AssetNamespace::T5, name, fastfile_t5::ZONE_VERSION_PC));
+    }
     // BO1's zombies and campaign guns' sounds, from the zones their weapons
     // come from (unless `JMOD_T5_EXTRA_WEAPONS=0` leaves those guns out).
     if !std::env::var("JMOD_T5_EXTRA_WEAPONS").is_ok_and(|v| v == "0") {

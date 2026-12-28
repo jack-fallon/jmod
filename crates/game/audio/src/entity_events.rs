@@ -256,15 +256,40 @@ fn play_cs_sound_alias(
     .then(|| sound_iw4::codol_woman_line(&alias))
     .flatten();
     let alias = hers.unwrap_or(alias);
+    // One of the takes of a line, for BO1's four.
+    let alias = match bank {
+        Some(bank) if alias.starts_with("vox_plr_") => one_take(&bank.0, alias),
+        _ => alias,
+    };
+    // Music and the announcer come from nowhere.
+    let everywhere = ["mus_zombie", "mus_fire_sale", "zmb_vox_ann", "evt_teleport_2d", "zmb_laugh_child"]
+        .iter()
+        .any(|start| alias.starts_with(start));
     play.write(crate::AliasCommand::Play(PlayAlias {
         namespace: bank.map_or(assets::AssetNamespace::Iw4, |bank| {
             crate::match_set::alias_home(&bank.0, &alias)
         }),
         alias,
         fallback: None,
-        origin_inches: Some(payload.payload.origin),
+        origin_inches: (!everywhere).then_some(payload.payload.origin),
         snd_ent: snd_ent_from_number(payload.payload.number),
     }));
+}
+
+/// `line` as recorded: `line_0`, `line_1`, … are its takes.
+fn one_take(bank: &assets::SoundCatalog, line: String) -> String {
+    let takes = (0..32)
+        .take_while(|n| bank.index_in(assets::AssetNamespace::T5, &format!("{line}_{n}")).is_some())
+        .count();
+    if takes == 0 {
+        return line;
+    }
+    static LAST: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let turn = LAST.fetch_add(7, std::sync::atomic::Ordering::Relaxed);
+    let salt = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.subsec_micros() as usize / 100);
+    format!("{line}_{}", (turn + salt) % takes)
 }
 
 fn cg_movement_sound(

@@ -693,7 +693,8 @@ fn sound_key(relative: &str) -> String {
 
 fn sound_rel_from_zip_name(name: &str) -> Option<String> {
     let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let rel = lower.strip_prefix("sound/")?;
+    // BO1 keeps its spoken lines in a folder for each language.
+    let rel = lower.strip_prefix("english/").unwrap_or(&lower).strip_prefix("sound/")?;
     if rel.is_empty() {
         return None;
     }
