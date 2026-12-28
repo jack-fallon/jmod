@@ -132,6 +132,7 @@ impl OptionsTab {
                 "options/menu_theme",
                 "options/x_show_minimap",
                 "options/x_show_killfeed",
+                "options/x_zombies_hud",
                 "options/x_hit_markers",
                 "options/x_damage_numbers",
                 "options/sub/hud_colors",
@@ -1053,6 +1054,9 @@ pub(crate) fn apply_option_intents(
                     }
                     (SettingKey::CodolChinese, SettingValue::Bool(value)) => {
                         replace(&mut settings.codol_chinese, *value)
+                    }
+                    (SettingKey::ZombiesJmodHud, SettingValue::Bool(value)) => {
+                        replace(&mut settings.zombies_jmod_hud, *value)
                     }
                     (SettingKey::HitMarkers, SettingValue::Bool(value)) => {
                         replace(&mut settings.hit_markers, *value)

@@ -314,7 +314,11 @@ pub(super) async fn walk_prepared_match(
     fpv_meshes.set_map_namespace(map_namespace);
     weapons.resolve_fpv_mesh_edges(&fpv_meshes);
     let worn = crate::sandbox::skins::worn();
-    let character = crate::sandbox::skins::zombies_arms(&zone_name, &fpv_meshes);
+    // A look picked for Zombies brings its own arms.
+    let character = worn[0]
+        .is_none()
+        .then(|| crate::sandbox::skins::zombies_arms(&zone_name, &fpv_meshes))
+        .flatten();
     let sleeves = match &character {
         Some(arms) => [Some(arms.clone()), Some(arms.clone())],
         None => crate::sandbox::skins::loaded_sleeves(&fpv_meshes),

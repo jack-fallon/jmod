@@ -7,7 +7,7 @@ use frame::{HostClassLoadouts, HostClassSlot};
 pub struct SessionClassStore {
     pub slots: Vec<ClassSlotState>,
     /// The outfit shared by every class: Allies, Axis, FFA / Sandbox keys.
-    pub look: [String; 3],
+    pub look: [String; 4],
     pub look_still: bool,
 
     pub equipped: Option<usize>,
@@ -117,25 +117,25 @@ pub(crate) struct ClassStoreFile {
     look_written: Option<String>,
 }
 
-/// The shared outfit file: a header, then `allies`, `axis` and `ffa` lines
+/// The shared outfit file: a header, then `allies`, `axis`, `ffa` and `zombies` lines
 /// of `side<TAB>key` (an empty key wears the native soldier), and `spin`
 /// (0 keeps the preview still).
-fn encode_look(look: &[String; 3], still: bool) -> String {
+fn encode_look(look: &[String; 4], still: bool) -> String {
     let mut out = String::from(LOOK_FILE_HEADER);
     out.push('\n');
-    for (side, key) in ["allies", "axis", "ffa"].iter().zip(look) {
+    for (side, key) in ["allies", "axis", "ffa", "zombies"].iter().zip(look) {
         out.push_str(&format!("{side}\t{}\n", clean_field(key)));
     }
     out.push_str(&format!("spin\t{}\n", u8::from(!still)));
     out
 }
 
-fn decode_look(text: &str) -> Option<([String; 3], bool)> {
+fn decode_look(text: &str) -> Option<([String; 4], bool)> {
     let mut lines = text.lines();
     if lines.next()? != LOOK_FILE_HEADER {
         return None;
     }
-    let mut look: [String; 3] = Default::default();
+    let mut look: [String; 4] = Default::default();
     let mut still = false;
     for line in lines {
         let (side, key) = line.split_once('\t').unwrap_or((line, ""));
@@ -147,6 +147,7 @@ fn decode_look(text: &str) -> Option<([String; 3], bool)> {
             "allies" => 0,
             "axis" => 1,
             "ffa" => 2,
+            "zombies" => 3,
             _ => continue,
         };
         look[index] = key.trim().to_owned();
@@ -234,13 +235,13 @@ fn kept_attachments(weapon: &str, field: &str) -> Vec<String> {
         .collect()
 }
 
-fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 3])> {
+fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 4])> {
     let mut lines = text.lines();
     if !matches!(lines.next()?, CLASS_FILE_HEADER | NX1_CLASS_FILE_HEADER) {
         return None;
     }
     let mut slots = Vec::new();
-    let mut look: [String; 3] = Default::default();
+    let mut look: [String; 4] = Default::default();
     for line in lines.filter(|line| !line.is_empty()) {
         let mut fields: Vec<&str> = line.split('\t').collect();
         // Files from before the equipment slot: NX1 classes carry a claymore.
@@ -487,7 +488,7 @@ pub(crate) fn load_class_store(
 /// carried from when each class kept its own.
 fn load_look(
     path: &std::path::Path,
-    legacy: Option<[String; 3]>,
+    legacy: Option<[String; 4]>,
     file: &mut ClassStoreFile,
     scratch: &mut ClassSetupScratch,
 ) {

@@ -223,11 +223,12 @@ pub(crate) fn update(
     mut pictures: ResMut<HudImages>,
     mut images: ResMut<Assets<Image>>,
     mut pass: ResMut<HudTessPass>,
-    (weapons, strings, time, mut gaps): (
+    (weapons, strings, time, mut gaps, settings): (
         Option<Res<PreparedWeapons>>,
         Option<Res<PreparedLocalizedStrings>>,
         Res<Time>,
         ResMut<crate::gaps::HudPresentationGaps>,
+        Res<frame::GameSettings>,
     ),
     mut score: Local<Score>,
 ) {
@@ -295,7 +296,7 @@ pub(crate) fn update(
 
     // Bottom right, over the ammo: everyone's points, one's own lowest.
     let side = [FAR, FAR];
-    let black_ops = view.black_ops && draw.has("hud_dpad_blood") && draw.has("scorebar_zom_1");
+    let black_ops = view.black_ops && !settings.zombies_jmod_hud && draw.has("hud_dpad_blood") && draw.has("scorebar_zom_1");
     if black_ops {
         pass.weaponbar = TessJob::Hide;
         let clock = time.elapsed_secs();

@@ -78,7 +78,19 @@ pub struct GameSetupDraft {
     pub bot_models: bool,
     /// Game Setup's Gun Game choices (saved as they change).
     pub gun_game: crate::GunGameSetup,
+    /// The map picked in Zombies' lobby.
+    pub zombies_map: Option<String>,
+    /// Zombies' setup: indexes into [`ZOMBIES_ROUNDS`] and [`ZOMBIES_POINTS`].
+    pub zombies_round_step: u8,
+    pub zombies_points_step: u8,
+    /// Create Game's map while Zombies' lobby is open.
+    pub(crate) map_aside: Option<Option<String>>,
 }
+
+/// The rounds a Zombies match may start on.
+pub const ZOMBIES_ROUNDS: [u16; 7] = [1, 5, 10, 15, 20, 25, 30];
+/// The points everyone may start with.
+pub const ZOMBIES_POINTS: [i32; 6] = [500, 1_500, 5_000, 10_000, 25_000, 50_000];
 
 /// Score limit choices, as a share of the mode's own (0: unlimited); the
 /// first keeps the mode's (or map's) limit.
@@ -94,6 +106,14 @@ impl GameSetupDraft {
         let share = SCORE_STEPS.get(usize::from(self.score_step)).copied().flatten()?;
         let base = sim::rules::default_score_limit(self.selected_mode.kind());
         (base > 0).then(|| (base as f32 * share).round() as i32)
+    }
+
+    pub fn zombies_round(&self) -> u16 {
+        ZOMBIES_ROUNDS[usize::from(self.zombies_round_step) % ZOMBIES_ROUNDS.len()]
+    }
+
+    pub fn zombies_points(&self) -> i32 {
+        ZOMBIES_POINTS[usize::from(self.zombies_points_step) % ZOMBIES_POINTS.len()]
     }
 
     pub fn time_limit_minutes(&self) -> Option<u32> {
@@ -125,6 +145,10 @@ impl Default for GameSetupDraft {
             time_step: 0,
             bot_models: false,
             gun_game: crate::GunGameSetup::default(),
+            zombies_map: None,
+            zombies_round_step: 0,
+            zombies_points_step: 0,
+            map_aside: None,
         }
     }
 }
@@ -229,7 +253,7 @@ impl Plugin for MenuPlugin {
                         sync_source_menu_art,
                         follow_public_join.run_if(resource_exists::<net::PendingMasterMenuAction>),
                         drive_game_map_pages,
-                        leave_sandbox_mode_in_create_game,
+                        (leave_sandbox_mode_in_create_game, keep_zombies_lobby).chain(),
                         sync_display_resolutions,
                         sync_options_entry,
                         sync_class_entry,
@@ -364,6 +388,41 @@ fn leave_sandbox_mode_in_create_game(
     }
 }
 
+/// Zombies' lobby holds the mode and its own map in the setup the lobby code
+/// shares; leaving it gives Create Game back its own.
+fn keep_zombies_lobby(
+    stack: Res<RetailMenuStack>,
+    maps: Res<MenuMapList>,
+    mut setup: ResMut<GameSetupDraft>,
+) {
+    use crate::screens::modes;
+    let open = stack.names.iter().any(|name| modes::is_zombies_screen(name));
+    if open && setup.role == GameLobbyRole::Host {
+        if setup.map_aside.is_none() {
+            let aside = setup.selected_map.clone().filter(|map| !assets::plays_zombies(map));
+            setup.map_aside = Some(aside);
+        }
+        // A map picked in its list, else the one from last time.
+        let picked = setup.selected_map.clone().filter(|map| assets::plays_zombies(map));
+        if picked.is_some() && setup.zombies_map != picked {
+            setup.zombies_map = picked;
+        }
+        let map = modes::zombies_map(&maps.0, Some(&setup));
+        if setup.selected_map != map {
+            setup.selected_map = map;
+        }
+        if !setup.selected_mode.is_zombies() {
+            setup.selected_mode = sim::HostGameModeSelection::ZOMBIES;
+        }
+    } else if !open && let Some(aside) = setup.map_aside.take() {
+        setup.selected_map = aside.clone();
+        setup.previewed_map = aside;
+        if setup.selected_mode.is_zombies() {
+            setup.selected_mode = GameSetupDraft::default().selected_mode;
+        }
+    }
+}
+
 fn drive_game_map_pages(
     stack: Res<RetailMenuStack>,
     maps: Res<MenuMapList>,
@@ -431,7 +490,7 @@ fn follow_public_join(
     let in_flow = stack
         .names
         .iter()
-        .any(|name| name == "find_lobbies" || name == "game_lobby");
+        .any(|name| name == "find_lobbies" || name == "game_lobby" || name == crate::screens::modes::ZOMBIES_LOBBY);
     if in_flow {
         *saw_browser = true;
     }

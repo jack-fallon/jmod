@@ -204,6 +204,7 @@ pub enum SettingKey {
     ShowMinimap,
     ShowKillfeed,
     CodolChinese,
+    ZombiesJmodHud,
     CrosshairPreset,
     CrosshairStyle,
     CrosshairColor,

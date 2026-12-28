@@ -192,7 +192,7 @@ pub(crate) fn apply_intent(scratch: &mut ClassSetupScratch, intent: &crate::UiIn
         }
         UiIntent::CacAppearanceSide(side) => {
             let edit = edit_mut(scratch);
-            let side = (*side as usize).min(2);
+            let side = (*side as usize).min(Side::ALL.len() - 1);
             if edit.side == Some(side) && edit.family.is_none() {
                 return false;
             }
@@ -240,7 +240,7 @@ pub(crate) fn apply_intent(scratch: &mut ClassSetupScratch, intent: &crate::UiIn
             edit.typing = false;
         }
         UiIntent::CacAppearancePick(key) => {
-            let side = edit_mut(scratch).side.unwrap_or(0).min(2);
+            let side = edit_mut(scratch).side.unwrap_or(0).min(Side::ALL.len() - 1);
             if scratch.look[side] == *key {
                 return false;
             }
@@ -249,7 +249,7 @@ pub(crate) fn apply_intent(scratch: &mut ClassSetupScratch, intent: &crate::UiIn
         UiIntent::CacAppearanceBack => return back(scratch),
         UiIntent::CacAppearanceSpin => scratch.look_still = !scratch.look_still,
         UiIntent::CacAppearanceFavourite => {
-            let side = edit_mut(scratch).side.unwrap_or(0).min(2);
+            let side = edit_mut(scratch).side.unwrap_or(0).min(Side::ALL.len() - 1);
             let key = scratch.look[side].clone();
             if key.is_empty() {
                 return false;
@@ -387,10 +387,21 @@ pub(crate) fn edit_appearance_search(
     scratch.bump_revision();
 }
 
+/// Which of the picks a match wears.
+fn side_worn(zombies: bool, team_mode: bool, axis: bool) -> Side {
+    // CoD Online has no pick of its own for Zombies.
+    if zombies && !diag::edition::is_cod_online() {
+        Side::Zombies
+    } else {
+        Side::for_match(team_mode, axis)
+    }
+}
+
 /// The outfit picked for this player's side, as an ID the host would accept
 /// (0 for the native soldier).
-fn wanted_outfit(store: &SessionClassStore, team_mode: bool, axis: bool) -> u32 {
-    let key = &store.look[side_index(Side::for_match(team_mode, axis))];
+fn wanted_outfit(store: &SessionClassStore, zombies: bool, team_mode: bool, axis: bool) -> u32 {
+    let key = &store.look[side_index(side_worn(zombies, team_mode, axis))];
+    let team_mode = team_mode && !zombies;
     // CoD Online's looks are made known to the host and the loader here.
     let _ = assets::codol_characters::register_look(key);
     outfits::key_id(key)
@@ -419,7 +430,8 @@ pub(crate) fn sync_appearance(
         return;
     }
     let axis = assets::kit_assignment_is_axis(meta.client_state_team, meta.ffa_team);
-    let wanted = wanted_outfit(&store, team_mode, axis);
+    let zombies = snap.meta.zombies.is_some() && !diag::edition::is_cod_online();
+    let wanted = wanted_outfit(&store, zombies, team_mode, axis);
     let worn = snap
         .meta
         .appearances
@@ -466,7 +478,7 @@ pub(crate) fn refresh_when_codol_wardrobe_ready(
 /// Distinct donor zones a load may walk for appearances.
 const WARDROBE_ZONES: usize = 6;
 
-/// Tells the loader which outfits to borrow: this player's three picks, then
+/// Tells the loader which outfits to borrow: this player's picks, then
 /// those other players wore when last seen, up to [`WARDROBE_ZONES`] zones.
 pub(crate) fn publish_appearance_wardrobe(
     store: Res<SessionClassStore>,
@@ -539,11 +551,12 @@ pub(crate) fn publish_appearance_wardrobe(
         .or_else(|| mode.as_deref().map(|mode| mode.kind()))
         .unwrap_or_else(sim::host_game_mode_kind)
         .is_team();
-    assets::sandbox::skins::set_zombies_match(
-        mode.as_deref().copied().unwrap_or_else(sim::HostGameModeSelection::from_env).is_zombies(),
-    );
+    let zombies = mode.as_deref().copied().unwrap_or_else(sim::HostGameModeSelection::from_env).is_zombies();
+    assets::sandbox::skins::set_zombies_match(zombies);
+    let zombies = zombies && !diag::edition::is_cod_online();
     assets::sandbox::skins::set_outfits_worn([false, true].map(|axis| {
-        let key = &store.look[side_index(Side::for_match(team_mode, axis))];
+        let key = &store.look[side_index(side_worn(zombies, team_mode, axis))];
+        let team_mode = team_mode && !zombies;
         catalog
             .by_key(key)
             .filter(|outfit| outfits::host_permits(outfit.id, team_mode, axis))

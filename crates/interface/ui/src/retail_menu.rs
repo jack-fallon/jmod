@@ -548,7 +548,7 @@ fn run_screen_cmds(
                     }
                     if setup.privacy == GamePrivacy::Public
                         && setup.role == GameLobbyRole::Host
-                        && stack.names.iter().any(|name| name == "game_lobby")
+                        && stack.names.iter().any(|name| name == "game_lobby" || name == crate::screens::modes::ZOMBIES_LOBBY)
                     {
                         if let Some(action) = master_action.as_mut() {
                             action.0 = Some(net::MasterMenuAction::UpdateLobby {
@@ -612,7 +612,7 @@ fn run_screen_cmds(
                             setup.selected_mode = mode;
                             if setup.privacy == GamePrivacy::Public
                                 && setup.role == GameLobbyRole::Host
-                                && stack.names.iter().any(|name| name == "game_lobby")
+                                && stack.names.iter().any(|name| name == "game_lobby" || name == crate::screens::modes::ZOMBIES_LOBBY)
                             {
                                 if let (Some(map), Some(action)) =
                                     (setup.selected_map.as_ref(), master_action.as_mut())
@@ -1120,6 +1120,12 @@ fn cycle_game_setup(setup: &mut crate::menu::GameSetupDraft, option: &str, forwa
         "bot_models" => setup.bot_models = !setup.bot_models,
         "score" => setup.score_step = next(setup.score_step, crate::menu::SCORE_STEPS.len()),
         "time" => setup.time_step = next(setup.time_step, crate::menu::TIME_STEPS.len()),
+        "zombies_round" => {
+            setup.zombies_round_step = next(setup.zombies_round_step, crate::menu::ZOMBIES_ROUNDS.len());
+        }
+        "zombies_points" => {
+            setup.zombies_points_step = next(setup.zombies_points_step, crate::menu::ZOMBIES_POINTS.len());
+        }
         "gun_count" => setup.gun_game.step_count(forward),
         "gun_order" => setup.gun_game.step_order(forward),
         "gun_extras" => setup.gun_game.toggle_extras(),

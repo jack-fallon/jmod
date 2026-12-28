@@ -1306,7 +1306,7 @@ pub struct ClassSetupScratch {
     pub appearance: Option<crate::appearance::AppearanceEdit>,
     /// The outfit every class wears, as keys for Allies, Axis and FFA /
     /// Sandbox (`outfits::Side::ALL` order); empty wears the native soldier.
-    pub look: [String; 3],
+    pub look: [String; 4],
     /// The Appearance preview stays still unless turned by hand.
     pub look_still: bool,
     pub slots: Vec<ClassSlotState>,

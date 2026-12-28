@@ -47,7 +47,7 @@ fn wanted_key(
     let Some(edit) = scratch.appearance.as_ref() else {
         return String::new();
     };
-    let current = |side: usize| scratch.look[side.min(2)].clone();
+    let current = |side: usize| scratch.look[side.min(3)].clone();
     let id = hover
         .filter(|id| id.starts_with("appearance/"))
         .or(focus)

@@ -346,7 +346,9 @@ fn capture_pose_src(
             })
             .collect(),
         root_rest: None,
-        face_from_anims: true,
+        // The player animations' face keys are MW2's: they would pull a Black
+        // Ops II face apart, as they do a Black Ops one.
+        face_from_anims: crate::model_kind(name) != Some(crate::ModelKind::Soldier),
     })
 }
 

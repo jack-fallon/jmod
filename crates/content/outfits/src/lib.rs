@@ -52,16 +52,19 @@ pub enum Side {
     Axis,
     /// Free-for-all and Sandbox.
     Ffa,
+    /// Zombies, whichever team its players are on.
+    Zombies,
 }
 
 impl Side {
-    pub const ALL: [Self; 3] = [Self::Allies, Self::Axis, Self::Ffa];
+    pub const ALL: [Self; 4] = [Self::Allies, Self::Axis, Self::Ffa, Self::Zombies];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Allies => "Allies",
             Self::Axis => "Axis",
             Self::Ffa => "FFA",
+            Self::Zombies => "Zombies",
         }
     }
 
@@ -79,7 +82,7 @@ impl Side {
     pub fn permits(self, faction: Faction) -> bool {
         match (self, faction) {
             (_, Faction::Exclude) => false,
-            (Self::Ffa, _) | (_, Faction::Both) => true,
+            (Self::Ffa | Self::Zombies, _) | (_, Faction::Both) => true,
             (Self::Allies, Faction::Allies) | (Self::Axis, Faction::Axis) => true,
             _ => false,
         }

@@ -158,7 +158,40 @@ pub(crate) fn run_menu_shots(
     if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "ssx") {
         machine.step = 500;
     }
+    // `JMOD_MENU_SHOT_TOUR=modes`: Zombies' lobby and Campaign.
+    if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "modes") {
+        machine.step = 600;
+    }
+    const MODE_SHOTS: [(&str, &[&str]); 8] = [
+        ("70-main", &[]),
+        ("71-zombies-lobby", &["zombies_lobby"]),
+        ("72-zombies-maps", &["zombies_lobby", "zombies_maps"]),
+        ("73-zombies-setup", &["zombies_lobby", "zombies_setup"]),
+        ("74-campaign", &["campaign_maps"]),
+        ("75-create-game", &["game_lobby"]),
+        ("76-appearance", &["appearance"]),
+        ("77-options-hud", &["options"]),
+    ];
     match machine.step {
+        step @ 600..=615 => {
+            let (name, open) = MODE_SHOTS[(step - 600) / 2];
+            if step % 2 == 1 {
+                capture_menu(&mut commands, dir, name);
+                machine.wait = MENU_SHOT_WRITE;
+                machine.capture_pending = true;
+                return;
+            }
+            stack.names = std::iter::once("main").chain(open.iter().copied()).map(str::to_owned).collect();
+            options.tab = OptionsTab::Hud;
+            options.depth = OptionsDepth::SectionRows;
+            crate::class_setup::apply_cac_intent(&mut scratch, &catalog, &crate::UiIntent::CacAppearanceSide(3));
+            focus.widget = None;
+            machine.wait = MENU_SHOT_SETTLE * 4;
+            machine.step += 1;
+        }
+        616 => {
+            exit.write(AppExit::Success);
+        }
         500 | 502 => {
             stack.names = vec!["main".into()];
             if machine.step == 502 {

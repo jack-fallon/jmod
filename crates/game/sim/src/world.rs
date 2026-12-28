@@ -3393,7 +3393,8 @@ impl SimState {
     /// one. A team change drops one that no longer suits until the player's
     /// own preference for the new side arrives.
     fn worn_appearances(&self) -> Vec<(ClientId, u32)> {
-        let team_mode = self.bootstrap.kind.is_team();
+        // In Zombies everyone is on one side and may be anybody.
+        let team_mode = self.bootstrap.kind.is_team() && self.zombies.is_none();
         self.appearances
             .iter()
             .filter(|(id, outfit)| {

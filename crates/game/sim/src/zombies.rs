@@ -21,7 +21,6 @@ use crate::{MatchPhase, ScriptModelId};
 
 /// Zombies out at once.
 const AT_ONCE: usize = 24;
-const START_POINTS: i32 = 500;
 /// From the end of a round to the start of the next.
 const BREAK_MS: i32 = 9_000;
 const FIRST_BREAK_MS: i32 = 6_000;
@@ -3021,7 +3020,7 @@ fn sync_players(world: &mut FrameWorld, z: &mut Zombies) {
         if z.player(id).is_none() {
             z.view.players.push(ZombiePlayer {
                 id,
-                points: START_POINTS,
+                points: crate::rules::zombies_start().1,
                 perks: 0,
                 down: false,
                 reviving: 0,
@@ -3053,7 +3052,9 @@ fn sync_players(world: &mut FrameWorld, z: &mut Zombies) {
 }
 
 fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
-    z.view.round += 1;
+    // The lobby may have asked for a later first round.
+    let first = z.view.round == 0;
+    z.view.round = if first { crate::rules::zombies_start().0.max(1) } else { z.view.round + 1 };
     let round = u32::from(z.view.round);
     let players = z.view.players.len().max(1) as u32;
     let dogs = z.map.spawners.iter().any(|s| s.kind == plan::SpawnKind::Dog);
@@ -3093,8 +3094,8 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
         }
     }
     let at = z.map.starts.first().map_or([0.0; 3], |s| s.0);
-    let music = match (round, z.host.dog_round) {
-        (1, _) => "mus_zombie_start",
+    let music = match (first, z.host.dog_round) {
+        (true, _) => "mus_zombie_start",
         (_, true) => "mus_zombie_dog_start",
         _ => "mus_zombie_round_start",
     };
@@ -3104,7 +3105,7 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
         if let Some(id) = z.view.players.first().map(|p| p.id) {
             say(world, tick, id, "spawn_dog", 100);
         }
-    } else if round == 1
+    } else if first
         && let Some(id) = z.view.players.first().map(|p| p.id)
     {
         say(world, tick, id, "level_start", 100);

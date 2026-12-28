@@ -148,6 +148,11 @@ pub(crate) fn begin_map_from_menu(
         score_limit: game_setup.score_limit(),
         time_limit_minutes: game_setup.time_limit_minutes(),
     });
+    sim::rules::set_zombies_start(if zombies {
+        (game_setup.zombies_round(), game_setup.zombies_points())
+    } else {
+        sim::rules::ZOMBIES_START
+    });
     sim::rules::set_bot_custom_models(game_setup.bot_models);
     match swap.request_zone(requested.clone()) {
         Ok(id) => {

@@ -90,154 +90,123 @@ pub(super) fn rewrite_main(mut screen: Screen, maps: &[String], setup: Option<&G
             ];
         }
     }
-    // OPTIONS sits where CLASSES was, and CLASSES where OPTIONS was.
-    let classes = screen.widgets.iter().position(|w| w.id == "main/classes");
-    let options = screen
-        .widgets
-        .iter()
-        .position(|w| w.id.ends_with("/button_options"));
-    if let (Some(classes), Some(options)) = (classes, options) {
-        let (rect, order) = (screen.widgets[classes].rect, screen.widgets[classes].focus_order);
-        screen.widgets[classes].rect = screen.widgets[options].rect;
-        screen.widgets[classes].focus_order = screen.widgets[options].focus_order;
-        screen.widgets[options].rect = rect;
-        screen.widgets[options].focus_order = order;
+    let zombies = super::modes::zombies_map(maps, setup);
+    for (id, caption, then) in [
+        ("main/sandbox", "SANDBOX", vec![ScreenCmd::Open("sandbox_maps".into())]),
+        (
+            "main/minecraft",
+            "MINECRAFT",
+            vec![ScreenCmd::Emit(UiIntent::LoadMap(assets::minecraft_map::ZONE.to_owned()))],
+        ),
+        ("main/ssx", "SSX", ssx_maps::main_button()),
+        (
+            "main/campaign",
+            "CAMPAIGN",
+            vec![
+                ScreenCmd::Emit(UiIntent::SelectGameMapPage(0)),
+                ScreenCmd::Open(super::modes::CAMPAIGN.into()),
+            ],
+        ),
+        (
+            "main/zombies",
+            "ZOMBIES",
+            zombies.map_or_else(Vec::new, |map| {
+                vec![
+                    ScreenCmd::Emit(UiIntent::CreateLobby { map, public: false }),
+                    ScreenCmd::Open(super::modes::ZOMBIES_LOBBY.into()),
+                ]
+            }),
+        ),
+        (
+            "main/appearance",
+            "APPEARANCE",
+            vec![ScreenCmd::Open(crate::appearance::SCREEN.into())],
+        ),
+        (
+            "main/player",
+            "PLAYER",
+            vec![ScreenCmd::Open(crate::player_profile::SCREEN.into())],
+        ),
+    ] {
+        add_main_button(&mut screen, id, caption, then);
     }
-    insert_main_button(
-        &mut screen,
-        "main/sandbox",
-        "SANDBOX",
-        vec![ScreenCmd::Open("sandbox_maps".into())],
-    );
-    insert_main_button(
-        &mut screen,
-        "main/minecraft",
-        "MINECRAFT",
-        vec![ScreenCmd::Emit(UiIntent::LoadMap(
-            assets::minecraft_map::ZONE.to_owned(),
-        ))],
-    );
-    insert_main_button(
-        &mut screen,
-        "main/ssx",
-        "SSX",
-        ssx_maps::main_button(),
-    );
-    insert_main_button_below(
-        &mut screen,
-        "main/classes",
-        "main/appearance",
-        "APPEARANCE",
-        vec![ScreenCmd::Open(crate::appearance::SCREEN.into())],
-    );
-    insert_main_button_below(
-        &mut screen,
-        "main/appearance",
-        "main/player",
-        "PLAYER",
-        vec![ScreenCmd::Open(crate::player_profile::SCREEN.into())],
-    );
-    // MW2's "new" badge beside the top row: nothing on this menu is new.
-    if let Some(top) = screen
-        .widgets
-        .iter()
-        .find(|widget| widget.id == "main/sandbox")
-        .map(|widget| widget.rect)
-    {
-        screen.widgets.retain(|widget| {
-            let badge = !widget.focusable
-                && widget.rect.horz_align == top.horz_align
-                && widget.rect.x >= top.x + top.w - widget.rect.w
-                && (widget.rect.y - top.y).abs() < top.h;
-            if badge {
-                diag::info!(Ui, "main menu: dropped the `{}` badge", widget.id);
-            }
-            !badge
-        });
-    }
+    lay_out_main(&mut screen);
     screen
 }
 
-/// A button that loads `zone`, put in Create Game's row (the first call takes
-/// the top row, beside the menu's "new" badge); every row from there down moves
-/// one row lower.
-pub(super) fn insert_main_button(screen: &mut Screen, id: &str, label: &str, then: Vec<ScreenCmd>) {
-    insert_main_button_at(screen, "main/create_game", 0, id, label, then);
-}
+/// The main menu's rows from top to bottom, a line between the groups.
+const MAIN_ROWS: [&[&str]; 5] = [
+    &["main/sandbox", "main/minecraft", "main/ssx"],
+    &["main/campaign", "main/zombies"],
+    &["main/create_game", "main/find_lobbies", "main/classes"],
+    &["main/appearance", "main/player"],
+    &["main_text/button_options", "main_text/button_quit"],
+];
 
-/// A button put in the row under `anchor`'s; every row from there down
-/// moves one row lower.
-fn insert_main_button_below(screen: &mut Screen, anchor: &str, id: &str, label: &str, then: Vec<ScreenCmd>) {
-    insert_main_button_at(screen, anchor, 1, id, label, then);
-}
-
-/// A button styled like Create Game, put `rows_down` rows under `anchor`'s
-/// row; every row from there down moves one row lower.
-fn insert_main_button_at(
-    screen: &mut Screen,
-    anchor: &str,
-    rows_down: usize,
-    id: &str,
-    label: &str,
-    then: Vec<ScreenCmd>,
-) {
-    let (Some(create), Some(anchor)) = (
-        screen.widgets.iter().position(|widget| widget.id == "main/create_game"),
-        screen.widgets.iter().position(|widget| widget.id == anchor),
-    ) else {
+/// A button styled like Create Game.
+fn add_main_button(screen: &mut Screen, id: &str, caption: &str, then: Vec<ScreenCmd>) {
+    let Some(mut button) = screen.widgets.iter().find(|widget| widget.id == "main/create_game").cloned() else {
         return;
     };
-    let mut top = screen.widgets[anchor].rect;
-    let row = screen
-        .widgets
-        .iter()
-        .filter(|widget| widget.focusable && widget.rect.x == top.x && widget.rect.y > top.y)
-        .map(|widget| widget.rect.y - top.y)
-        .fold(f32::INFINITY, f32::min);
-    let row = if row.is_finite() { row } else { top.h };
-    top.y += row * rows_down as f32;
-    // Create Game's row keeps the orders it always had; a row further down
-    // takes the next order and pushes the later ones on.
-    let order = screen.widgets[anchor]
-        .focus_order
-        .filter(|_| rows_down > 0)
-        .map(|order| order + rows_down as u32);
-    for widget in &mut screen.widgets {
-        let in_column = widget.rect.horz_align == top.horz_align
-            && widget.rect.vert_align == top.vert_align
-            && widget.rect.x < top.x + top.w
-            && widget.rect.x + widget.rect.w > top.x;
-        let badge = !widget.focusable && widget.rect.x >= top.x + top.w - widget.rect.w;
-        if in_column && !badge && widget.rect.y >= top.y && widget.rect.h < 100.0 {
-            widget.rect.y += row;
-            if let (Some(order), Some(own)) = (order, widget.focus_order.as_mut())
-                && *own >= order
-            {
-                *own += 1;
+    button.id = id.into();
+    button.help = None;
+    if then.is_empty() {
+        // Nothing to open: the game it needs is not installed.
+        button.focusable = false;
+        button.style.fore_color[3] = 0.3;
+        button.style.text_key = format!("{caption} (NO MAPS FOUND)");
+        button.on_activate.clear();
+        button.content = Content::Label;
+    } else {
+        button.style.text_key = caption.into();
+        button.content = Content::Button;
+        button.focusable = true;
+        button.enabled = Enabled::Always;
+        button.on_activate = std::iter::once(ScreenCmd::PlaySound("mouse_click".into())).chain(then).collect();
+    }
+    screen.widgets.push(button);
+}
+
+/// Puts the main menu's rows in [`MAIN_ROWS`]' order.
+fn lay_out_main(screen: &mut Screen) {
+    const TOP: f32 = 28.0;
+    const GAP: f32 = 9.0;
+    // MW2's own lines and "new" badge sat between its old rows.
+    let line = screen.widgets.iter().find(|w| w.style.background == "gradient_fadein" && w.rect.h <= 1.0).cloned();
+    screen.widgets.retain(|widget| {
+        widget.style.background != "specialty_new"
+            && !(widget.style.background == "gradient_fadein" && widget.rect.h <= 1.0)
+    });
+    let mut y = TOP;
+    let mut order = 0;
+    let mut rows = Vec::new();
+    for (group, ids) in MAIN_ROWS.iter().enumerate() {
+        if group > 0 {
+            if let Some(mut line) = line.clone() {
+                line.id = format!("main/line/{group}");
+                line.rect.y = y + GAP * 0.5;
+                rows.push(line);
             }
+            y += GAP;
+        }
+        for id in *ids {
+            let Some(at) = screen.widgets.iter().position(|widget| widget.id == *id) else {
+                continue;
+            };
+            let mut row = screen.widgets.remove(at);
+            row.rect.y = y;
+            row.focus_order = Some(order);
+            order += 1;
+            y += row.rect.h;
+            rows.push(row);
         }
     }
-    let mut button = screen.widgets[create].clone();
-    button.id = id.into();
-    button.rect = top;
-    if rows_down > 0 {
-        button.focus_order = order;
-    }
-    button.style.text_key = label.into();
-    button.content = Content::Button;
-    button.focusable = true;
-    button.enabled = Enabled::Always;
-    button.help = None;
-    button.on_activate = std::iter::once(ScreenCmd::PlaySound("mouse_click".into()))
-        .chain(then)
-        .collect();
-    let at = if rows_down == 0 { create } else { anchor + 1 };
-    screen.widgets.insert(at, button);
+    screen.widgets.extend(rows);
 }
 
 /// A Game Setup row that cycles (`CycleGameSetup`) also steps backward: right
 /// click, left arrow or D-pad left (`Widget::on_previous`).
-fn with_backward_cycle(mut widget: Widget) -> Widget {
+pub(super) fn with_backward_cycle(mut widget: Widget) -> Widget {
     let option = widget.on_activate.iter().find_map(|cmd| match cmd {
         ScreenCmd::Emit(UiIntent::CycleGameSetup(option)) => Some(option.clone()),
         _ => None,
@@ -737,15 +706,21 @@ pub(super) fn animated_image(
     widget
 }
 
+/// Create Game's lobby, and Zombies' (`id`), which has its own maps and setup
+/// and no classes.
 pub(super) fn game_lobby(
+    id: &str,
     maps: &[String],
     setup: Option<&GameSetupDraft>,
     bridge: Option<&net::MasterBridgeState>,
     settings: Option<&frame::GameSettings>,
 ) -> Screen {
+    let zombies = id == super::modes::ZOMBIES_LOBBY;
+    let zombies_map = zombies.then(|| super::modes::zombies_map(maps, setup)).flatten();
     let selected = match bridge {
         Some(net::MasterBridgeState::Hosting { map, .. })
         | Some(net::MasterBridgeState::Joined { map, .. }) => Some(map.as_str()),
+        _ if zombies => zombies_map.as_deref(),
         _ => selected_game_map(maps, setup),
     };
     let privacy = setup.map_or(GamePrivacy::Private, |setup| setup.privacy);
@@ -782,7 +757,7 @@ pub(super) fn game_lobby(
                 .collect(),
             *max_players,
         ),
-        _ => (vec![(local_name, true)], 18),
+        _ => (vec![(local_name, true)], if zombies { 4 } else { 18 }),
     };
     let member_count = players.len();
     let skip_votes = match bridge {
@@ -796,6 +771,7 @@ pub(super) fn game_lobby(
             sim::HostGameModeSelection::from_token(mode)
                 .map_or(mode.as_str(), |selection| selection.display_name())
         }
+        _ if zombies => sim::HostGameModeSelection::ZOMBIES.display_name(),
         _ => setup.map_or_else(
             || sim::host_game_mode_kind().display_name(),
             |setup| setup.selected_mode.display_name(),
@@ -953,7 +929,8 @@ pub(super) fn game_lobby(
     // Host: Start Game, Choose Map, Game Setup, Create a Class, Appearance.
     // Member: Create a Class, (Vote to Skip,) Appearance.
     let classes_y = if is_host { 146.0 } else { 86.0 };
-    widgets.push(retail_button(
+    if !zombies {
+        widgets.push(retail_button(
         "game_lobby/classes",
         -107.0,
         classes_y,
@@ -962,8 +939,9 @@ pub(super) fn game_lobby(
             ScreenCmd::PlaySound("mouse_click".into()),
             ScreenCmd::Open("class_setup".into()),
         ],
-    ));
-    let appearance_y = if is_host || privacy != GamePrivacy::Public { classes_y + 20.0 } else { 126.0 };
+        ));
+    }
+    let appearance_y = if zombies && is_host { classes_y } else if is_host || privacy != GamePrivacy::Public { classes_y + 20.0 } else { 126.0 };
     widgets.push(retail_button(
         "game_lobby/appearance",
         -107.0,
@@ -982,7 +960,7 @@ pub(super) fn game_lobby(
             "CHOOSE MAP",
             vec![
                 ScreenCmd::PlaySound("mouse_click".into()),
-                ScreenCmd::Open("game_map_select".into()),
+                ScreenCmd::Open(if zombies { super::modes::ZOMBIES_MAPS } else { "game_map_select" }.into()),
             ],
         ));
     }
@@ -1005,7 +983,7 @@ pub(super) fn game_lobby(
             "@MENU_GAME_SETUP_CAPS",
             vec![
                 ScreenCmd::PlaySound("mouse_click".into()),
-                ScreenCmd::Open("lobby_game_setup".into()),
+                ScreenCmd::Open(if zombies { super::modes::ZOMBIES_SETUP } else { "lobby_game_setup" }.into()),
             ],
         ));
     } else if privacy == GamePrivacy::Public {
@@ -1090,7 +1068,7 @@ pub(super) fn game_lobby(
             216.0,
             20.0,
             0.32,
-            "NO IW4 MAPS FOUND",
+            if zombies { "NO ZOMBIES MAPS FOUND" } else { "NO IW4 MAPS FOUND" },
         ));
     }
     if let Some(net::MasterBridgeState::Hosting { .. }) = bridge
@@ -1144,16 +1122,18 @@ pub(super) fn game_lobby(
             "game_lobby/start" => Some("Start the match with these players.".into()),
             "game_lobby/join_match" => Some("The host is in a match: load into it.".into()),
             "game_lobby/classes" => Some("Create your own custom classes.".into()),
-            "game_lobby/game_setup" => Some("Game mode, bots, teams and limits.".into()),
+            "game_lobby/game_setup" => Some(
+                if zombies { "First round, points and HUD style." } else { "Game mode, bots, teams and limits." }.into(),
+            ),
             "game_lobby/choose_map" => Some("Pick the map to play.".into()),
-            "game_lobby/appearance" => Some("Pick what you wear on each side.".into()),
+            "game_lobby/appearance" => Some(if zombies { "Pick who you play as." } else { "Pick what you wear on each side." }.into()),
             "game_lobby/vote" => Some("Vote to skip the current map.".into()),
             "game_lobby/back" => Some("Leave this lobby.".into()),
             _ => None,
         };
     }
     Screen {
-        id: "game_lobby".into(),
+        id: id.into(),
         layer: UiLayer::Shell,
         modality: Modality::Opaque,
         background: None,
@@ -1193,6 +1173,9 @@ pub(super) fn map_picker(
         .collect();
     let shown: Vec<usize> = if diag::edition::is_cod_online() {
         cod_online::map_tabs(&counts)
+    } else if matches!(id, super::modes::ZOMBIES_MAPS | super::modes::CAMPAIGN) {
+        // One kind of map: no tabs.
+        Vec::new()
     } else {
         (0..MAP_TABS.len())
             .filter(|&index| counts[index] > 0 || MAP_TABS[index].2)
@@ -1202,7 +1185,8 @@ pub(super) fn map_picker(
         .filter(|tab| counts.get(*tab).is_some_and(|count| *count > 0))
         .or_else(|| selected.map(map_tab_of))
         .filter(|tab| counts[*tab] > 0)
-        .or_else(|| shown.iter().copied().find(|tab| counts[*tab] > 0));
+        .or_else(|| shown.iter().copied().find(|tab| counts[*tab] > 0))
+        .or_else(|| counts.iter().position(|count| *count > 0));
     let tab_maps: Vec<&String> = open.map_or_else(Vec::new, |open| {
         maps.iter().filter(|map| map_tab_of(map) == open).collect()
     });

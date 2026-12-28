@@ -53,6 +53,20 @@ pub fn lobby_limits() -> LobbyLimits {
     *LOBBY_LIMITS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// The round a Zombies match starts on and the points everyone gets, unless
+/// its lobby says otherwise.
+pub const ZOMBIES_START: (u16, i32) = (1, 500);
+
+static ZOMBIES_STARTS: std::sync::Mutex<(u16, i32)> = std::sync::Mutex::new(ZOMBIES_START);
+
+pub fn set_zombies_start(start: (u16, i32)) {
+    *ZOMBIES_STARTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = start;
+}
+
+pub fn zombies_start() -> (u16, i32) {
+    *ZOMBIES_STARTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// Game Setup's "Bot Models" toggle: bots wear random outfits from the
 /// Appearance catalog instead of the map's soldiers.
 static BOT_CUSTOM_MODELS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

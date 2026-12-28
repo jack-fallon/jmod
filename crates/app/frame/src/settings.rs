@@ -629,6 +629,9 @@ pub struct GameSettings {
     /// CoD Online's menus in Chinese (its original language) instead of
     /// English.
     pub codol_chinese: bool,
+    /// Black Ops' Zombies with jmod's own ammo and score instead of its
+    /// blood-stained corner.
+    pub zombies_jmod_hud: bool,
     /// Index into `CONTROLLER_PROMPTS`: which console's button names the HUD
     /// shows while you play with a controller.
     pub controller_prompts: u8,
@@ -716,6 +719,7 @@ impl Default for GameSettings {
             show_minimap: true,
             show_killfeed: true,
             codol_chinese: false,
+            zombies_jmod_hud: false,
             controller_prompts: 0,
             hud_style: 0,
             menu_theme: 0,

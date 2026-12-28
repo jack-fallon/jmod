@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use crate::{ConsoleCommand, ConsoleLine};
 
 /// `outfits report` | `outfits list [words]` |
-/// `outfits set <allies|axis|ffa> <words|default>` | `outfits show`.
+/// `outfits set <allies|axis|ffa|zombies> <words|default>` | `outfits show`.
 pub(crate) fn route_outfit_commands(
     mut events: MessageReader<ConsoleCommand>,
     mut line: ResMut<ConsoleLine>,
@@ -80,10 +80,11 @@ pub(crate) fn route_outfit_commands(
                 }
             }
             Some("show") | None => format!(
-                "outfits: allies {}, axis {}, ffa/sandbox {}",
+                "outfits: allies {}, axis {}, ffa/sandbox {}, zombies {}",
                 or_default(&scratch.look[0]),
                 or_default(&scratch.look[1]),
                 or_default(&scratch.look[2]),
+                or_default(&scratch.look[3]),
             ),
             Some(other) => format!("outfits: unknown `{other}` (report | list | set | show | preview)"),
         };
@@ -97,13 +98,13 @@ fn or_default(key: &str) -> &str {
 
 fn set(args: &[String], scratch: &mut ui::ClassSetupScratch, catalog: &assets::outfit_catalog::OutfitCatalog) -> String {
     let (Some(side), Some(_)) = (args.first(), args.get(1)) else {
-        return "outfits: set <allies|axis|ffa> <words|default>".into();
+        return "outfits: set <allies|axis|ffa|zombies> <words|default>".into();
     };
     let Some(side_index) = outfits::Side::ALL
         .iter()
         .position(|s| s.label().eq_ignore_ascii_case(side))
     else {
-        return format!("outfits: `{side}` is not allies, axis or ffa");
+        return format!("outfits: `{side}` is not allies, axis, ffa or zombies");
     };
     let side = outfits::Side::ALL[side_index];
     let query = args[1..].join(" ");

@@ -286,7 +286,7 @@ const LEVEL_MOVIES: &[(&str, &str, &str, u16)] = &[
     ("iw3", "village_defend", "village_defend", 400),
     ("iw4", "af_caves", "af_caves", 900),
     ("iw4", "af_chase", "af_chase", 700),
-    ("iw4", "dcburning", "dcburning", 100),
+    ("iw4", "dcburning", "dcburning", 450),
     ("iw4", "dcemp", "dcemp", 400),
     ("iw4", "roadkill", "roadkill", 150),
     ("iw4", "trainer", "so_killspree_trainer", 100),

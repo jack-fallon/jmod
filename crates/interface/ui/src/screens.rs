@@ -13,6 +13,7 @@ use crate::options::{BindingView, OptionsControlGroup, OptionsDepth, OptionsStat
 mod cod_online;
 mod future_warfare;
 mod jmod;
+pub(crate) mod modes;
 mod player;
 mod ssx_maps;
 
@@ -126,6 +127,14 @@ fn lookup_plain(id: &str, host: Host<'_>) -> Option<Screen> {
         "bot_model_pool" if !fw => Some(jmod::bot_model_pool(host.game_setup, host.settings)),
         "bot_team_packs" if !fw => Some(jmod::bot_team_packs(host.settings)),
         "game_map_select" => Some(game_map_select(host.maps, host.game_setup)),
+        modes::ZOMBIES_LOBBY if !fw => {
+            Some(jmod::game_lobby(id, host.maps, host.game_setup, host.bridge, host.settings))
+        }
+        modes::ZOMBIES_MAPS if !fw => Some(modes::zombies_map_select(host.maps, host.game_setup)),
+        modes::ZOMBIES_SETUP if !fw => {
+            Some(modes::zombies_setup(host.game_setup, host.settings, host.browser_enabled))
+        }
+        modes::CAMPAIGN if !fw => Some(modes::campaign(host.maps, host.game_setup)),
         "game_lobby" => Some(game_lobby(
             host.maps,
             host.game_setup,
@@ -268,7 +277,7 @@ pub fn game_lobby(
     settings: Option<&frame::GameSettings>,
 ) -> Screen {
     if !diag::edition::is_future_warfare() {
-        return jmod::game_lobby(maps, setup, bridge, settings);
+        return jmod::game_lobby("game_lobby", maps, setup, bridge, settings);
     }
     let selected = match bridge {
         Some(net::MasterBridgeState::Hosting { map, .. })
@@ -1645,12 +1654,10 @@ fn sandbox_picker_of(
             ScreenCmd::Emit(UiIntent::LoadMap(sandbox_menu_zone(map))),
         ]
     };
-    // The Zombies maps play Zombies.
-    let zombies = screen == "codol_zombies" || pick.as_deref().is_some_and(assets::plays_zombies);
-    let start = |map: &str| {
-        let rounds = screen == "codol_zombies" || assets::plays_zombies(map);
-        start_in(if rounds { "zombies" } else { "sandbox" }, map)
-    };
+    // CoD Online's Zombies list plays them; everywhere else a level opens to
+    // walk around in (jmod plays Zombies from its own lobby).
+    let zombies = screen == "codol_zombies";
+    let start = |map: &str| start_in(if zombies { "zombies" } else { "sandbox" }, map);
     let mut widgets = jmod::map_picker(
         screen,
         title,
@@ -2418,6 +2425,19 @@ fn extras_rows(settings: &frame::GameSettings) -> Vec<Widget> {
             },
             None,
             "Show or hide the kill feed.",
+        ),
+        cycler(
+            "options/x_zombies_hud",
+            238.0,
+            309.0,
+            "Zombies HUD",
+            if settings.zombies_jmod_hud { "jmod" } else { "Black Ops" },
+            UiIntent::SetSetting {
+                key: crate::SettingKey::ZombiesJmodHud,
+                value: crate::SettingValue::Bool(!settings.zombies_jmod_hud),
+            },
+            None,
+            "Black Ops: its own ammo, points and round marks. jmod: the HUD of every other mode.",
         ),
         font_row(0, 320.0, &settings.ui_font, "Retail"),
         index_cycler(
@@ -5442,6 +5462,7 @@ fn look_side_caption(side: outfits::Side) -> &'static str {
         outfits::Side::Allies => "ALLIES",
         outfits::Side::Axis => "AXIS",
         outfits::Side::Ffa => "FFA / SANDBOX",
+        outfits::Side::Zombies => "ZOMBIES",
     }
 }
 
@@ -5451,8 +5472,8 @@ const LOOK_W: f32 = 300.0;
 const LOOK_LIST_TOP: f32 = 150.0;
 const LOOK_NOTE_W: f32 = 222.0;
 
-/// The Appearance menu, apart from Create a Class: three side tabs (the
-/// outfit worn on Allies, on Axis, and in FFA and Sandbox), search and
+/// The Appearance menu, apart from Create a Class: four side tabs (the
+/// outfit worn on Allies, on Axis, in FFA and Sandbox, and in Zombies), search and
 /// filters, the outfit families or one family's variants, and a large
 /// turning preview of the outfit under the mouse or focus.
 pub fn appearance_menu(host: Host<'_>) -> Screen {
@@ -5470,7 +5491,8 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
         ..Default::default()
     };
     let edit = scratch.appearance.as_ref().unwrap_or(&fallback_edit);
-    let side_index = edit.side.unwrap_or(0).min(2);
+    let side_index = edit.side.unwrap_or(0).min(outfits::Side::ALL.len() - 1);
+    let zombies = outfits::Side::ALL[side_index] == outfits::Side::Zombies;
     let current = scratch.look[side_index].as_str();
     let catalog = assets::outfit_catalog::catalog();
     let favourites = assets::outfit_catalog::favourites();
@@ -5486,14 +5508,15 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
     ));
 
     // Side tabs, each with what it wears now.
+    const TAB: f32 = 130.0;
     for (index, tab_side) in outfits::Side::ALL.into_iter().enumerate() {
-        let x = LOOK_X + index as f32 * 172.0;
+        let x = LOOK_X + index as f32 * TAB;
         if index == side_index {
             widgets.push(tinted_panel(
                 &format!("appearance/side/{index}/on"),
                 x,
                 56.0,
-                168.0,
+                TAB - 4.0,
                 42.0,
                 [1.0, 1.0, 1.0, 0.16],
             ));
@@ -5502,7 +5525,7 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
             &format!("appearance/side/{index}"),
             x,
             58.0,
-            168.0,
+            TAB - 4.0,
             20.0,
             look_side_caption(tab_side),
             vec![
@@ -5521,6 +5544,7 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
                 outfits::Side::Axis => "on the Axis team",
                 outfits::Side::Ffa =>
                     "in free-for-all modes and Sandbox (Change Skin in Sandbox wears over it)",
+                outfits::Side::Zombies => "in Zombies",
             }
         ));
         widgets.push(tab);
@@ -5528,9 +5552,9 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
             &format!("appearance/side/{index}/worn"),
             x + 8.0,
             80.0,
-            160.0,
+            TAB - 12.0,
             14.0,
-            0.21,
+            0.2,
             &label_of(&scratch.look[index], &catalog).to_ascii_uppercase(),
         );
         worn.style.fore_color = [1.0, 1.0, 1.0, if index == side_index { 0.85 } else { 0.5 }];
@@ -5678,7 +5702,7 @@ pub fn appearance_menu(host: Host<'_>) -> Screen {
                 widgets.push(note(
                     "appearance/default/note",
                     index,
-                    &format!("THE MAP'S TEAM SOLDIER{worn}"),
+                    &format!("{}{worn}", if zombies { "ONE OF THE MAP'S FOUR" } else { "THE MAP'S TEAM SOLDIER" }),
                 ));
                 continue;
             }
