@@ -197,6 +197,60 @@ const ASTRO_WALK: [Clip; 1] = [go("ai_zombie_astro_walk_moon_v1", 8_400, 17.8)];
 /// Takes hold, then butts at the second mark.
 const ASTRO_GRAB: [Clip; 1] = [act("ai_zombie_astro_headbutt", 2_367, [1_567, 2_000])];
 
+const DIRECTOR_IDLE: [Clip; 1] = [act("ai_zombie_boss_idle_a_coast", 5_833, [0, 0])];
+const DIRECTOR_WALK: [Clip; 1] = [go("ai_zombie_boss_walk_slow_coast", 5_333, 30.8)];
+const DIRECTOR_LEAVE: [Clip; 1] = [go("ai_zombie_boss_walk_a_coast", 2_967, 78.2)];
+const DIRECTOR_SPRINT: [Clip; 1] = [go("ai_zombie_boss_sprint_a_coast", 2_633, 197.1)];
+const DIRECTOR_ATTACK: [Clip; 4] = [
+    act(
+        "ai_zombie_boss_attack_multiswing_a_coast",
+        2_833,
+        [500, 1_767],
+    ),
+    act(
+        "ai_zombie_boss_attack_multiswing_b_coast",
+        2_667,
+        [267, 1_733],
+    ),
+    act(
+        "ai_zombie_boss_attack_swing_overhead_coast",
+        1_333,
+        [433, 0],
+    ),
+    act("ai_zombie_boss_attack_swing_swipe_coast", 2_000, [533, 0]),
+];
+const DIRECTOR_RUN_ATTACK: [Clip; 2] = [
+    Clip {
+        name: "ai_zombie_boss_attack_running_coast",
+        ms: 2_367,
+        speed: 169.9,
+        hits: [1_333, 0],
+    },
+    Clip {
+        name: "ai_zombie_boss_attack_sprinting_coast",
+        ms: 2_033,
+        speed: 185.5,
+        hits: [1_100, 0],
+    },
+];
+/// Shouts at the first mark, strikes the ground at the second.
+const DIRECTOR_RAGE: [Clip; 2] = [
+    act("ai_zombie_boss_enrage_start_coast", 4_733, [733, 3_567]),
+    act("ai_zombie_boss_enrage_start_a_coast", 5_833, [233, 3_800]),
+];
+const DIRECTOR_RISE: [Clip; 1] = [act("ai_zombie_boss_emerge_from_water", 7_133, [0, 0])];
+const DIRECTOR_SINK: [Clip; 1] = [act("ai_zombie_boss_return_to_water", 7_133, [0, 0])];
+const DIRECTOR_SLAM: [Clip; 1] = [act("ai_zombie_boss_run_hitground_coast", 767, [400, 0])];
+const DIRECTOR_STUMBLE: [Clip; 1] = [act("ai_zombie_boss_stumble_coast", 7_200, [0, 0])];
+const DIRECTOR_CALM: [Clip; 1] = [act("ai_zombie_boss_sprint_2_walk_coast", 1_733, [0, 0])];
+
+const TURNED_REACT: [Clip; 1] = [act("ai_zombie_humangun_react", 1_333, [0, 0])];
+const TURNED_RUN: [Clip; 2] = [
+    go("ai_zombie_humangun_run_a", 1_767, 176.4),
+    go("ai_zombie_humangun_run_b", 1_700, 232.4),
+];
+const TURNED_DEATH: [Clip; 1] = [act("ch_dazed_a_death", 2_133, [0, 0])];
+
 fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
     use CreatureAnim as A;
     match kind {
@@ -218,6 +272,29 @@ fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
             A::LightWalk => &LIGHT_WALK,
             A::LightRun => &LIGHT_RUN,
             A::LightSprint => &LIGHT_SPRINT,
+            _ => &TAUNT,
+        },
+        CreatureKind::Small => list(CreatureKind::Zombie, anim),
+        CreatureKind::Turned => match anim {
+            A::Reach | A::Idle => &TURNED_REACT,
+            A::Death => &TURNED_DEATH,
+            A::Run | A::Sprint | A::Walk => &TURNED_RUN,
+            _ => list(CreatureKind::Zombie, anim),
+        },
+        CreatureKind::Director => match anim {
+            A::Idle => &DIRECTOR_IDLE,
+            A::Walk => &DIRECTOR_WALK,
+            A::Run => &DIRECTOR_LEAVE,
+            A::Sprint => &DIRECTOR_SPRINT,
+            A::Attack => &DIRECTOR_ATTACK,
+            A::RunAttack => &DIRECTOR_RUN_ATTACK,
+            A::Reach => &DIRECTOR_RAGE,
+            A::Rise => &DIRECTOR_RISE,
+            A::Slam => &DIRECTOR_SLAM,
+            A::Stumble => &DIRECTOR_STUMBLE,
+            A::Sink => &DIRECTOR_SINK,
+            A::Calm => &DIRECTOR_CALM,
+            _ => list(CreatureKind::Zombie, anim),
         },
         CreatureKind::Crawler => match anim {
             A::Idle => &CRAWL_IDLE,

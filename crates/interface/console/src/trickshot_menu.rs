@@ -166,6 +166,7 @@ impl ZombiesNow {
                 ("Send A Shrieker", "sandbox zombies special 1"),
             ],
             "zombie_moon" => vec![("Send The Astronaut", "sandbox zombies special 2")],
+            "zombie_coast" => vec![("Send George Romero", "sandbox zombies special 3")],
             _ => Vec::new(),
         };
         Some(Self {

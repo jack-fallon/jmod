@@ -106,6 +106,7 @@ pub(crate) fn on_detonate(
     killcam_ms: i32,
 ) {
     let name = world.weapon_script_name(weapon).to_owned();
+    crate::zombies::wonders::landed(world, tick, owner, &name, origin);
     if !is_tesla(&name) {
         return;
     }
@@ -145,6 +146,7 @@ pub(crate) fn on_fire(
     killcam_ms: i32,
 ) {
     let name = world.weapon_script_name(weapon).to_owned();
+    crate::zombies::wonders::fired(world, tick, owner, &name, origin, dir);
     let Some(cone) = cone_of(&name) else {
         return;
     };

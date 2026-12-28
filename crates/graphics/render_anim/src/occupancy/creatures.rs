@@ -114,6 +114,8 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         plain("zombie_bomb"),
         plain("zombie_carpenter"),
         plain("zombie_firesale"),
+        plain("zombie_pickup_minigun"),
+        plain("zombie_pickup_perk_bottle"),
         plain("zombie_teddybear"),
     ];
     const CRAWLER: &[Look] =
@@ -127,7 +129,17 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
     }];
     const SHRIEKER: &[Look] =
         &[Look { body: "c_viet_zombie_sonic_body", head: Some("c_viet_zombie_sonic_head"), scale: 1.0 }];
+    // Calm, then angry.
+    const DIRECTOR: &[Look] =
+        &[plain("c_zom_george_romero_light_fb"), plain("c_zom_george_romero_zombiefied_fb")];
+    const TURNED: &[Look] =
+        &[Look { body: "c_usa_pent_ciaagent_body", head: Some("c_zom_head_human"), scale: 1.0 }];
+    const MONKEY: &[Look] = &[plain("c_zombie_monkey"), plain("c_zom_monkey_body")];
     match kind {
+        CreatureKind::Director => DIRECTOR,
+        CreatureKind::Turned => TURNED,
+        CreatureKind::Monkey => MONKEY,
+        CreatureKind::Small => ZOMBIES[ZOMBIES.len() - 1],
         CreatureKind::Astronaut => ASTRONAUT,
         CreatureKind::Burner => BURNER,
         CreatureKind::Shrieker => SHRIEKER,
@@ -167,6 +179,7 @@ fn clips(kind: CreatureKind, anim: CreatureAnim) -> &'static [&'static str] {
             CreatureAnim::Rise => &["ai_zombie_traverse_ground_v1_walk", "ai_zombie_traverse_ground_v2_walk"],
             CreatureAnim::Tear => &["ai_zombie_boardtear_m_1", "ai_zombie_boardtear_l_2", "ai_zombie_boardtear_r_3"],
             CreatureAnim::Climb | CreatureAnim::Vault | CreatureAnim::Leap | CreatureAnim::Drop => &["ai_zombie_traverse_v1", "ai_zombie_traverse_v2"],
+            _ => &[],
         },
         _ => &[],
     }
@@ -182,7 +195,7 @@ fn loops(anim: CreatureAnim) -> bool {
 fn carried(clip: &assets::dobj::AnimClip, anim: CreatureAnim, share: f32) -> Vec3 {
     let at = |t: f32| Vec3::from_array(clip.abs_delta_trans(t));
     match anim {
-        CreatureAnim::Death => at(share),
+        CreatureAnim::Death | CreatureAnim::Stumble | CreatureAnim::Sink => at(share),
         CreatureAnim::Climb | CreatureAnim::Vault | CreatureAnim::Leap => at(share) - at(1.0) * share,
         CreatureAnim::Rise => at(share) - at(1.0),
         _ => Vec3::ZERO,
@@ -228,6 +241,15 @@ pub(crate) fn power_fixtures(
         if std::env::var_os("JMOD_ZOMBIE_MODELS").is_some() {
             let bodies: Vec<_> = assets.names().filter(|n| n.starts_with("c_") || n.starts_with("char_")).collect();
             diag::info!(World, "zombies: bodies loaded: {bodies:?}");
+            for name in xanims.iter().flat_map(|x| x.0.names()).filter(|n| n.contains("zombie") || n.starts_with("ch_")) {
+                if let Some(clip) = xanims.as_ref().and_then(|x| scene_clip(&x.0, name)) {
+                    let end = clip.abs_delta_trans(1.0);
+                    let marks: Vec<_> = clip.notifies.iter().map(|n| (n.name.clone(), n.time)).collect();
+                    let secs = clip.duration();
+                    let pace = end[0].hypot(end[1]) / secs.max(0.01);
+                    diag::info!(World, "clip {name} {secs:.2}s {pace:.1}u/s end {end:?} {marks:?}");
+                }
+            }
         }
         diag::info!(World, "zombies: power on; machines with a lit model: {machines:?}");
     }
@@ -268,16 +290,17 @@ fn look_of(assets: &assets::MapXModelSceneCatalog, creature: &Creature) -> Optio
         let look = looks(creature.kind).get(usize::from(creature.look))?;
         return loaded(assets, look.body).then_some((look, false));
     }
-    let sets = if creature.kind == CreatureKind::Zombie { ZOMBIES } else { &[looks(creature.kind)] };
+    let zombie = matches!(creature.kind, CreatureKind::Zombie | CreatureKind::Small);
+    let sets = if zombie { ZOMBIES } else { &[looks(creature.kind)] };
     let have = sets
         .iter()
         .map(|set| set.iter().filter(|look| loaded(assets, look.body)).collect::<Vec<_>>())
         .find(|have| !have.is_empty())?;
     // Zombies mix; the rest take the best.
-    let pick = if creature.kind == CreatureKind::Zombie {
-        usize::from(creature.look) % have.len().max(1)
-    } else {
-        0
+    let pick = match creature.kind {
+        _ if zombie => usize::from(creature.look) % have.len().max(1),
+        CreatureKind::Director => usize::from(creature.look & 1) % have.len().max(1),
+        _ => 0,
     };
     let look = have.get(pick).copied()?;
     Some((look, look.head.is_some_and(|head| loaded(assets, head))))
@@ -301,6 +324,14 @@ fn state_of(
             model: head.to_owned(),
             parent_model: Some(0),
             attach_tag: Some("j_spine4".to_owned()),
+            ignore_collision: true,
+        });
+    }
+    if look.body.starts_with("c_zom_george_romero") {
+        state.composition.models.push(DObjModelDescriptor {
+            model: "t5_weapon_engineer_club".to_owned(),
+            parent_model: Some(0),
+            attach_tag: Some("tag_weapon_right".to_owned()),
             ignore_collision: true,
         });
     }
@@ -377,7 +408,8 @@ pub(crate) fn sync_creatures(
         let spin = if creature.kind == CreatureKind::PowerUp { time.elapsed_secs_wrapped() * 2.0 } else { 0.0 };
         let rotation = Quat::from_rotation_z(creature.angles[1].to_radians() + spin)
             * Quat::from_rotation_y(creature.angles[0].to_radians());
-        let scale = Vec3::splat(look.scale);
+        let small = if creature.kind == CreatureKind::Small { 0.3 } else { 1.0 };
+        let scale = Vec3::splat(look.scale * small);
         let held = existing.iter_mut().find(|(_, model, ..)| model.source == source);
         if let Some((_, mut model, mut owner, mut transform)) = held {
             if model.clip != clip || model.seq != creature.anim_seq {

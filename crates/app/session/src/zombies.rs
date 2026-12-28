@@ -36,7 +36,8 @@ pub(crate) fn prepare(zone: &str, world: &assets::PreparedWorld, clip: Option<&a
         let outpost = map.outpost.iter_mut().flat_map(|o| {
             o.flingers.iter_mut().map(|f| &mut f.over).chain(std::iter::once(&mut o.wilds))
         });
-        for volume in map.shrine.iter_mut().flat_map(|s| s.volumes_mut()).chain(outpost) {
+        let coast = map.coast.iter_mut().flat_map(|c| c.volumes_mut());
+        for volume in map.shrine.iter_mut().flat_map(|s| s.volumes_mut()).chain(outpost).chain(coast) {
             let at = volume.brush.origin;
             volume.bounds = clip.cmodels.get(volume.brush.cmodel as usize).map(|c| {
                 (std::array::from_fn(|i| c.mins[i] + at[i]), std::array::from_fn(|i| c.maxs[i] + at[i]))
@@ -129,16 +130,19 @@ pub(crate) fn install(
     diag::info!(Sim, "zombies: {} Zombies weapons loaded: {}", guns.len(), names.join(" "));
     if map.rules.black_ops() {
         world.set_zombies_character(assets::sandbox::skins::zombies_character());
-        for name in ["m1911_zm", "m1911_upgraded_zm", "ray_gun_zm", "mp40_zm", "rottweil72_zm", "l96a1_zm", "zombie_perk_bottle_jugg", "zombie_knuckle_crack", "frag_grenade_zm", "stielhandgranate", "sticky_grenade_zm"] {
+        for name in ["m1911_zm", "m1911_upgraded_zm", "ray_gun_zm", "mp40_zm", "rottweil72_zm", "l96a1_zm", "zombie_perk_bottle_jugg", "zombie_knuckle_crack", "frag_grenade_zm", "stielhandgranate", "sticky_grenade_zm", "crossbow_explosive_zm", "explosive_bolt_zm", "sniper_explosive_zm", "sniper_explosive_bolt_zm", "humangun_zm", "shrink_ray_zm", "freezegun_zm", "tesla_gun_zm", "minigun_zm"] {
             let Some(f) = weapons.own_t5_facts(name) else {
                 diag::info!(Sim, "zombies: {name} is not loaded");
                 continue;
             };
             diag::info!(
                 Sim,
-                "zombies: {name} {}-{} damage, x{:?} to the head, {} shots, {} ms, {}/{} rounds, blast {}-{} in {}, raise {}, {}",
+                "zombies: {name} {}-{} damage, x{:?} to the head, {} shots, {} ms, {}/{} rounds, blast {}-{} in {}, raise {}, flies {}, fuse {}, {}{}{}",
                 f.damage, f.min_damage, f.location_damage_mult.map(|m| m[2]), f.shots_per_fire, f.fire_time_ms,
                 f.clip_size, f.max_ammo, f.explosion_inner_damage, f.explosion_outer_damage, f.explosion_radius, f.raise_time_ms,
+                f.projectile_speed, f.fuse_time_ms,
+                if f.stick_to_players { "sticks, " } else { "" },
+                if f.proj_impact_explode { "bursts, " } else { "" },
                 guns.iter()
                     .find(|(gun, _)| gun == name)
                     .and_then(|(_, id)| weapons.combat_fx_of(*id)?.explosion_present())

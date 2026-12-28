@@ -1021,6 +1021,14 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
             }
         }
     }
+    match crate::creatures::stuck_at(world, projectile.id) {
+        Some(Some(at)) => {
+            projectile.origin = at;
+            projectile.pos.tr_base = at;
+        }
+        Some(None) => unstick_missile(tick, &mut projectile),
+        None => {}
+    }
     let start = projectile.origin;
     let mut eval_time = time;
     if let Some(deadline) = projectile
@@ -1191,7 +1199,7 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
         hit = None;
     }
     // Zombies, dogs and streak machines are no colliders of the world's.
-    let flown_into = (facts.proj_impact_explode && !facts.stick_to_players && !facts.is_throwing_knife())
+    let flown_into = ((facts.proj_impact_explode || facts.stick_to_players) && !parked_sticky && !facts.is_throwing_knife())
         .then(|| crate::creatures::flown_into(world, projectile.owner, start, end))
         .flatten()
         .filter(|(_, share)| hit.is_none_or(|(_, _, _, fraction)| *share <= fraction));
@@ -1344,6 +1352,14 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
                         entnum: projectile.entnum,
                     });
                 }
+                None if facts.stick_to_players && flown_into.is_some() => {
+                    stick_missile(tick, &mut projectile, end);
+                    if let Some((creature, _)) = flown_into {
+                        crate::creatures::stick(world, projectile.id, creature, end);
+                    }
+                    light_stuck_fuse(world, tick, &facts, &mut projectile);
+                    push_grenade_stick(world, tick, &projectile);
+                }
                 Some(ColliderId::Player {
                     client, life, bone, ..
                 }) => {
@@ -1369,6 +1385,7 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
                             );
                             projectile.stuck_player = Some(attachment);
                         }
+                        light_stuck_fuse(world, tick, &facts, &mut projectile);
                         push_grenade_stick(world, tick, &projectile);
                     } else if !armed {
                         direct_hits.push((projectile, client));
@@ -1464,6 +1481,7 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
                             projectile.apos.tr_base =
                                 resting_angles(normal, projectile.apos.tr_base[1]);
                         }
+                        light_stuck_fuse(world, tick, &facts, &mut projectile);
                         push_grenade_stick(world, tick, &projectile);
                     } else if !armed {
                         projectile.live = false;
@@ -1531,6 +1549,7 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
                             projectile.apos.tr_base =
                                 resting_angles(normal, projectile.apos.tr_base[1]);
                         }
+                        light_stuck_fuse(world, tick, &facts, &mut projectile);
                         push_grenade_stick(world, tick, &projectile);
                     } else if !armed {
                         projectile.live = false;
@@ -1578,6 +1597,7 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
                             projectile.apos.tr_base =
                                 resting_angles(normal, projectile.apos.tr_base[1]);
                         }
+                        light_stuck_fuse(world, tick, &facts, &mut projectile);
                         push_grenade_stick(world, tick, &projectile);
                     } else if armed && facts.proj_impact_explode {
                         pending_detonation = Some(PendingDetonation {
@@ -1916,6 +1936,35 @@ fn park_missile_at(
     projectile.pos.tr_base = origin;
     projectile.pos.tr_time = time;
     projectile.pos.tr_delta = velocity;
+}
+
+/// A bolt has no fuse running until it sticks.
+const STUCK_FUSE_MS: i32 = 1_500;
+
+/// Black Ops' launchers whose bolt, once stuck, is a charge of its own.
+const CHARGES: [(&str, &str); 2] =
+    [("crossbow_explosive", "explosive_bolt"), ("sniper_explosive", "sniper_explosive_bolt")];
+
+fn light_stuck_fuse(
+    world: &FrameWorld,
+    tick: Tick,
+    facts: &EquipmentRuntimeFacts,
+    projectile: &mut ProjectileState,
+) {
+    if facts.placed.is_some() || facts.retrievable || projectile.detonate_at_ms.is_some() {
+        return;
+    }
+    let name = world.weapon_script_name(projectile.weapon);
+    let charge = CHARGES.iter().find(|(gun, _)| name.contains(gun)).and_then(|(_, bolt)| {
+        let upgraded = if name.contains("_upgraded") { "_upgraded" } else { "" };
+        crate::zombies::first_of(world, &[&format!("{bolt}{upgraded}_zm")])
+    });
+    let mut fuse = STUCK_FUSE_MS;
+    if let Some(charge) = charge {
+        fuse = required_projectile_facts(world, charge).fuse_time_ms.max(100);
+        projectile.weapon = charge;
+    }
+    projectile.detonate_at_ms = Some(level_time_ms(tick) + fuse);
 }
 
 fn stick_missile(tick: Tick, projectile: &mut ProjectileState, origin: [f32; 3]) {

@@ -3,6 +3,7 @@
 //! switches, and the paths zombies walk. Read from the map's entity text.
 
 mod gateways;
+mod coast;
 mod lander;
 mod lifts;
 mod outpost;
@@ -10,6 +11,7 @@ mod shrine;
 
 pub use gateways::{Gateway, Gateways, PACK_ZONE};
 pub use outpost::{Outpost, Pad, on_earth};
+pub use coast::{Coast, Thrower};
 pub use shrine::Shrine;
 pub use lander::{Lander, LanderPad};
 pub use lifts::{Lift, LiftKind};
@@ -341,6 +343,7 @@ pub struct ZombieMap {
     pub lifts: Vec<Lift>,
     pub lander: Option<Lander>,
     pub shrine: Option<Shrine>,
+    pub coast: Option<Coast>,
     /// Where its special zombies come up, and which way they face.
     pub specials: Vec<([f32; 3], f32)>,
     pub gateways: Option<Gateways>,
@@ -1006,6 +1009,13 @@ impl ZombieMap {
         map.specials =
             of("special_zombie_spawn").iter().map(|e| (at(e, "origin"), at(e, "angles")[1])).collect();
         map.shrine = shrine::read(&|name| of(name).to_vec());
+        let mut doors = std::mem::take(&mut map.doors);
+        map.coast = coast::read(
+            &|name| of(name).to_vec(),
+            &|name| map.zones.iter().position(|z| z.name == name),
+            &mut doors,
+        );
+        map.doors = doors;
         // Moon's tunnels as an excavator leaves them.
         for name in ["tunnel_6_destroyed", "tunnel_11_destroyed"] {
             map.cleared.extend(of(name).iter().map(|p| piece(p, Motion::Vanish)));
@@ -1247,6 +1257,7 @@ impl ZombieMap {
             .chain(self.lifts.iter_mut().flat_map(Lift::pieces_mut))
             .chain(self.lander.iter_mut().flat_map(Lander::pieces_mut))
             .chain(self.shrine.iter_mut().flat_map(Shrine::pieces_mut))
+            .chain(self.coast.iter_mut().flat_map(Coast::pieces_mut))
             .chain(self.outpost.iter_mut().flat_map(|o| {
                 let gates = o.pads.iter_mut().flat_map(|p| p.gates.iter_mut().map(|g| &mut g.0));
                 gates.chain(o.hatch.iter_mut())

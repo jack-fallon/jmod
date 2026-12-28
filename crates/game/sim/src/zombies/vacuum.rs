@@ -150,7 +150,7 @@ fn breathe(
 }
 
 /// The way to set off so as to come down at `to`.
-fn throw(from: [f32; 3], to: [f32; 3], weight: f32) -> [f32; 3] {
+pub(super) fn throw(from: [f32; 3], to: [f32; 3], weight: f32) -> [f32; 3] {
     let top = from[2].max(to[2]) + ARC;
     let rise = (2.0 * weight * (top - from[2])).sqrt();
     let flight = rise / weight + (2.0 * (top - to[2]) / weight).sqrt();

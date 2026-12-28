@@ -2577,6 +2577,18 @@ impl WeaponCatalog {
         let (fx, slots) = leftover_t5_combat_fx(stream, &geometry);
         last.combat_fx = fx;
         last.combat_slots = slots;
+        // Zombies' Death Machine has a firing type of its own; it is full auto.
+        if last.name.contains("minigun_zm") {
+            last.facts.fire_type = 0;
+        }
+        // These hold on to whatever they hit and go off a moment later.
+        const STICKY: [&str; 4] = ["sticky_grenade", "crossbow", "explosive_bolt", "sniper_explosive"];
+        if STICKY.iter().any(|name| last.name.contains(name)) {
+            last.facts.stick_to_players = true;
+            last.facts.proj_impact_explode = false;
+        } else if last.name.contains("humangun") {
+            last.facts.proj_impact_explode = true;
+        }
     }
 
     /// A T6 weapon: its name, display key and gameplay facts. Everything it

@@ -4,12 +4,16 @@
 
 mod gateways;
 mod astronaut;
+mod coast;
+mod director;
 mod lander;
 mod lifts;
 mod outpost;
 mod shrine;
 mod special;
+mod turned;
 mod vacuum;
+pub(crate) mod wonders;
 
 pub use lander::LanderView;
 pub use lifts::LiftView;
@@ -509,6 +513,9 @@ struct Host {
     special: special::SpecialHost,
     vacuum: vacuum::VacuumHost,
     astronaut: astronaut::AstronautHost,
+    coast: coast::CoastHost,
+    director: director::DirectorHost,
+    turned: turned::TurnedHost,
     /// Who is to be hurt once the state is back in the world: how much and
     /// from where.
     harm: Vec<(ClientId, i32, [f32; 3])>,
@@ -698,7 +705,7 @@ pub(crate) fn lets_hurt(world: &FrameWorld, target: ClientId, source: crate::Dam
 
 /// A fall of `height`: PhD Flopper takes none of it, and passes it on.
 pub(crate) fn flops(world: &mut FrameWorld, tick: Tick, id: ClientId, height: f32) -> bool {
-    if world.zombies.as_ref().is_some_and(|z| vacuum::lands_softly(z, id)) {
+    if world.zombies.as_ref().is_some_and(|z| vacuum::lands_softly(z, id) || coast::lands_softly(z, id)) {
         return true;
     }
     if !world.zombies.as_ref().is_some_and(|z| z.has(id, ZombiePerk::PhdFlopper)) {
@@ -768,8 +775,13 @@ pub(crate) fn is_prey(world: &FrameWorld, id: ClientId) -> bool {
     world.zombies.as_ref().is_none_or(|z| {
         !z.player(id).is_some_and(|p| p.down)
             && !z.host.ignored.contains(&id)
+            && !coast::is_out_of_reach(z, id)
             && !z.host.players.iter().any(|p| p.id == id && z.host.now_ms < p.safe_until_ms)
     })
+}
+
+pub(crate) fn strike_director(world: &mut FrameWorld, tick: Tick, attacker: ClientId, damage: i32, hit: plan::Hit) {
+    director::struck(world, tick, attacker, damage, hit);
 }
 
 pub(crate) fn scaled_damage(world: &FrameWorld, attacker: ClientId, damage: i32, now: i32) -> i32 {
@@ -884,12 +896,12 @@ pub(crate) fn on_hurt(
 /// Black Ops deals power-ups like cards: each comes once before any returns.
 fn next_power_up(world: &mut FrameWorld, torn: bool) -> PowerUp {
     for _ in 0..12 {
-        let pick = world.combat_rng_mut().next_index(PowerUp::ALL.len());
+        let pick = world.combat_rng_mut().next_index(PowerUp::COMMON.len());
         let Some(z) = world.zombies.as_mut() else {
             break;
         };
         if z.host.drop_cycle.is_empty() {
-            z.host.drop_cycle = PowerUp::ALL.to_vec();
+            z.host.drop_cycle = PowerUp::COMMON.to_vec();
         }
         let at = pick % z.host.drop_cycle.len();
         let kind = z.host.drop_cycle.swap_remove(at);
@@ -1558,10 +1570,24 @@ pub enum PowerUp {
     Nuke,
     Carpenter,
     FireSale,
+    /// Only from those who carry them.
+    DeathMachine,
+    FreePerk,
 }
 
 impl PowerUp {
-    pub const ALL: [Self; 6] =
+    pub const ALL: [Self; 8] = [
+        Self::MaxAmmo,
+        Self::InstaKill,
+        Self::DoublePoints,
+        Self::Nuke,
+        Self::Carpenter,
+        Self::FireSale,
+        Self::DeathMachine,
+        Self::FreePerk,
+    ];
+    /// What any zombie may drop.
+    pub const COMMON: [Self; 6] =
         [Self::MaxAmmo, Self::InstaKill, Self::DoublePoints, Self::Nuke, Self::Carpenter, Self::FireSale];
 
     pub const fn title(self) -> &'static str {
@@ -1572,6 +1598,8 @@ impl PowerUp {
             Self::Nuke => "Nuke",
             Self::Carpenter => "Carpenter",
             Self::FireSale => "Fire Sale",
+            Self::DeathMachine => "Death Machine",
+            Self::FreePerk => "Random Perk",
         }
     }
 }
@@ -1654,6 +1682,8 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
         PowerUp::Nuke => "zmb_vox_ann_nuke",
         PowerUp::Carpenter => "zmb_vox_ann_carpenter",
         PowerUp::FireSale => "zmb_vox_ann_firesale_short",
+        PowerUp::DeathMachine => "zmb_vox_ann_death_machine",
+        PowerUp::FreePerk => "",
     });
     if let Some(id) = taker {
         let line = match kind {
@@ -1663,6 +1693,8 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
             PowerUp::Nuke => "powerup_nuke",
             PowerUp::Carpenter => "powerup_carp",
             PowerUp::FireSale => "powerup_firesale",
+            PowerUp::DeathMachine => "powerup_minigun",
+            PowerUp::FreePerk => "powerup_perk",
         };
         say(world, tick, id, line, 100);
     }
@@ -1689,6 +1721,18 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
             if let Some(mut z) = world.zombies.take() {
                 z.view.fire_sale_until_ms = now + EFFECT_MS;
                 show_chests(world, &z);
+                world.zombies = Some(z);
+            }
+        }
+        PowerUp::DeathMachine => {
+            if let (Some(id), Some(mut z)) = (taker, world.zombies.take()) {
+                hand_minigun(world, &mut z, id, now);
+                world.zombies = Some(z);
+            }
+        }
+        PowerUp::FreePerk => {
+            if let (Some(id), Some(mut z)) = (taker, world.zombies.take()) {
+                free_perk(world, &mut z, id);
                 world.zombies = Some(z);
             }
         }
@@ -1723,6 +1767,33 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
     true
 }
 
+/// The Death Machine, for as long as it lasts.
+fn hand_minigun(world: &mut FrameWorld, z: &mut Zombies, id: ClientId, now: i32) {
+    if z.host_mut(id).is_none_or(|h| h.busy.is_some()) {
+        return;
+    }
+    occupy(world, z, id, "minigun_zm", None, now);
+    let held = z.host_mut(id).and_then(|h| h.busy.as_mut()).filter(|b| b.before.is_some());
+    if let Some(busy) = held {
+        busy.until_ms = now + EFFECT_MS;
+        fill_ammo(world, id, None);
+    }
+}
+
+/// One of the perks the map sells that `id` has not got.
+fn free_perk(world: &mut FrameWorld, z: &mut Zombies, id: ClientId) {
+    let sold: Vec<ZombiePerk> = z.map.perks.iter().map(|p| p.perk).filter(|p| !z.has(id, *p)).collect();
+    if sold.is_empty() {
+        return;
+    }
+    let perk = sold[world.combat_rng_mut().next_index(sold.len())];
+    if let Some(player) = z.player_mut(id) {
+        player.perks |= perk.bit();
+    }
+    wear_perks(world, z, id, perk == ZombiePerk::Juggernog);
+    diag::info!(Sim, "zombies: client {} is given {}", id.0, perk.title());
+}
+
 /// Black Ops' nuke fells them one after another.
 fn nuke_marks(world: &mut FrameWorld, now: i32) {
     let doomed: Vec<u32> = world
@@ -1730,7 +1801,7 @@ fn nuke_marks(world: &mut FrameWorld, now: i32) {
         .list
         .iter()
         .filter(|c| c.alive() && c.view.owner == NO_OWNER && c.view.kind.walks())
-        .filter(|c| c.view.kind != CreatureKind::Astronaut)
+        .filter(|c| !matches!(c.view.kind, CreatureKind::Astronaut | CreatureKind::Director))
         .map(|c| c.view.id)
         .collect();
     let mut at = now + 500;
@@ -2756,7 +2827,7 @@ fn advance_relay(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) 
         }
         _ => {
             if let Some(at) = relay.bonus {
-                let kind = PowerUp::ALL[world.combat_rng_mut().next_index(PowerUp::ALL.len())];
+                let kind = PowerUp::COMMON[world.combat_rng_mut().next_index(PowerUp::COMMON.len())];
                 drop_power_up(world, tick, kind, at);
             }
             return;
@@ -3311,7 +3382,15 @@ fn living_zombies(world: &FrameWorld) -> usize {
         .list
         .iter()
         .filter(|c| {
-            c.alive() && c.view.owner == NO_OWNER && matches!(c.view.kind, CreatureKind::Zombie | CreatureKind::HellHound | CreatureKind::Crawler)
+            c.alive() && c.view.owner == NO_OWNER && matches!(
+                c.view.kind,
+                CreatureKind::Zombie
+                    | CreatureKind::HellHound
+                    | CreatureKind::Crawler
+                    | CreatureKind::Turned
+                    | CreatureKind::Small
+                    | CreatureKind::Monkey
+            )
         })
         .count()
 }
@@ -3634,6 +3713,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         lifts::place_all(world, &mut z);
         lander::place_all(world, &mut z);
         shrine::place_all(world, &mut z);
+        coast::place_all(world, &mut z);
         gateways::place_all(world, &mut z);
         outpost::place_all(world, &mut z);
         match z.map.name.as_str() {
@@ -3680,6 +3760,8 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     special::advance(world, tick, &mut z, now);
     vacuum::advance(world, tick, &mut z, now);
     astronaut::advance(world, tick, &mut z, now);
+    coast::advance(world, tick, &mut z, now);
+    turned::advance(world, tick, &mut z, now);
     gateways::advance(world, tick, &mut z, now);
     outpost::advance(world, tick, &mut z, now);
     advance_coming(world, tick, &mut z, now);
@@ -3704,6 +3786,10 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     let over = z.view.phase == ZombiesPhase::Over && now >= z.host.phase_until_ms;
     world.zombies = Some(z);
     bleed_out(world, tick);
+    let hits = world.zombies.as_mut().map(|z| std::mem::take(&mut z.host.turned.hits)).unwrap_or_default();
+    for (id, by, damage) in hits {
+        crate::creatures::struck(world, tick, id, by, damage);
+    }
     let harm = world.zombies.as_mut().map(|z| std::mem::take(&mut z.host.harm)).unwrap_or_default();
     for (id, amount, from) in harm {
         harm_player(world, tick, id, amount, Some(from));
@@ -3711,6 +3797,15 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     if over {
         crate::score::end_match_now(world, tick);
     }
+}
+
+/// Right in front of `id`, facing them.
+fn in_front(world: &FrameWorld, id: ClientId) -> Option<plan::Spot> {
+    world.player(id).map(|ps| {
+        let yaw = ps.viewangles[1].to_radians();
+        let at = [ps.origin[0] + 130.0 * yaw.cos(), ps.origin[1] + 130.0 * yaw.sin(), ps.origin[2] + 10.0];
+        (at, ps.viewangles[1] + 180.0)
+    })
 }
 
 /// Testing: what the `zombies …` console command does.
@@ -3778,7 +3873,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
                 }
             }
         }
-        ZombiesCheat::Kill => {}
+        ZombiesCheat::Kill => director::beat(world),
         ZombiesCheat::Perk(n) => {
             let perk = ZombiePerk::ALL[usize::from(n) % ZombiePerk::ALL.len()];
             if let Some(player) = z.player_mut(id) {
@@ -3831,14 +3926,15 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             }
         }
         ZombiesCheat::Astronaut => {
-            // Right in front of whoever asks.
-            let here = world.player(id).map(|ps| {
-                let yaw = ps.viewangles[1].to_radians();
-                let at = [ps.origin[0] + 130.0 * yaw.cos(), ps.origin[1] + 130.0 * yaw.sin(), ps.origin[2] + 10.0];
-                (at, ps.viewangles[1] + 180.0)
-            });
+            let here = in_front(world, id);
             if !astronaut::send(world, tick, &mut z, here, now) {
                 diag::info!(Sim, "zombies: nowhere for the astronaut to come in");
+            }
+        }
+        ZombiesCheat::Director => {
+            let here = in_front(world, id);
+            if !director::send(world, tick, &mut z, here, now) {
+                diag::info!(Sim, "zombies: the director is here already or has nowhere to come from");
             }
         }
         ZombiesCheat::Special(shrieks) => {
@@ -3889,6 +3985,7 @@ pub enum ZombiesCheat {
     /// The burning zombie, or the shrieking one.
     Special(bool),
     Astronaut,
+    Director,
     /// Says in the log where everything is and what it is doing.
     Status,
 }
@@ -3914,6 +4011,7 @@ impl ZombiesCheat {
             Self::Revive => (15, 0),
             Self::OneShot => (16, 0),
             Self::Ignored => (17, 0),
+            Self::Director => (18, 0),
         }
     }
 
@@ -3937,6 +4035,7 @@ impl ZombiesCheat {
             15 => Self::Revive,
             16 => Self::OneShot,
             17 => Self::Ignored,
+            18 => Self::Director,
             _ => return None,
         })
     }

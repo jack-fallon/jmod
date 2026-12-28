@@ -44,6 +44,13 @@ pub enum CreatureKind {
     Shrieker,
     /// Moon's astronaut.
     Astronaut,
+    /// Call of the Dead's, whom shooting only angers.
+    Director,
+    /// A zombie the V-R11 made a man again, running for his life.
+    Turned,
+    /// One the Baby Maker shrank.
+    Small,
+    Monkey,
 }
 
 impl CreatureKind {
@@ -59,6 +66,10 @@ impl CreatureKind {
             Self::Burner => 7,
             Self::Shrieker => 8,
             Self::Astronaut => 9,
+            Self::Director => 10,
+            Self::Turned => 11,
+            Self::Small => 12,
+            Self::Monkey => 13,
         }
     }
 
@@ -73,6 +84,10 @@ impl CreatureKind {
             7 => Self::Burner,
             8 => Self::Shrieker,
             9 => Self::Astronaut,
+            10 => Self::Director,
+            11 => Self::Turned,
+            12 => Self::Small,
+            13 => Self::Monkey,
             _ => Self::Dog,
         }
     }
@@ -83,7 +98,10 @@ impl CreatureKind {
             Self::Dog | Self::HellHound => (20.0, 40.0),
             Self::RcXd => (14.0, 16.0),
             Self::HunterKiller => (18.0, 18.0),
-            Self::Zombie | Self::Burner | Self::Shrieker | Self::Astronaut => (15.0, 70.0),
+            Self::Zombie | Self::Burner | Self::Shrieker | Self::Astronaut | Self::Turned => (15.0, 70.0),
+            Self::Director => (18.0, 76.0),
+            Self::Small => (12.0, 22.0),
+            Self::Monkey => (16.0, 44.0),
             Self::Crawler => (18.0, 36.0),
             Self::PowerUp => (0.0, 0.0),
         }
@@ -95,18 +113,34 @@ impl CreatureKind {
         match self {
             Self::Zombie | Self::Shrieker => (60.0, 550, 1_300),
             // One only ever blows up; the other holds on.
-            Self::Burner | Self::Astronaut => (0.0, 0, 0),
+            Self::Burner | Self::Astronaut | Self::Turned => (0.0, 0, 0),
+            Self::Director => (90.0, 550, 1_300),
+            Self::Small => (40.0, 550, 1_300),
             _ => (72.0, 300, 900),
         }
     }
 
     pub(crate) const fn walks(self) -> bool {
-        matches!(self, Self::Dog | Self::HellHound | Self::Crawler) || self.upright()
+        matches!(self, Self::Dog | Self::HellHound | Self::Crawler | Self::Monkey) || self.upright()
     }
 
     /// The zombies on two legs.
     pub const fn upright(self) -> bool {
-        matches!(self, Self::Zombie | Self::Burner | Self::Shrieker | Self::Astronaut)
+        matches!(
+            self,
+            Self::Zombie
+                | Self::Burner
+                | Self::Shrieker
+                | Self::Astronaut
+                | Self::Director
+                | Self::Turned
+                | Self::Small
+        )
+    }
+
+    /// Falls to what fells any zombie at once.
+    pub(crate) const fn mortal(self) -> bool {
+        !matches!(self, Self::Director)
     }
 }
 
@@ -139,6 +173,12 @@ pub enum CreatureAnim {
     LightWalk,
     LightRun,
     LightSprint,
+    /// The director: a blow to the ground, reeling, under the water, and
+    /// coming to himself.
+    Slam,
+    Stumble,
+    Sink,
+    Calm,
 }
 
 impl CreatureAnim {
@@ -178,6 +218,10 @@ impl CreatureAnim {
             14 => Self::LightWalk,
             15 => Self::LightRun,
             16 => Self::LightSprint,
+            17 => Self::Slam,
+            18 => Self::Stumble,
+            19 => Self::Sink,
+            20 => Self::Calm,
             _ => Self::Idle,
         }
     }
@@ -230,6 +274,8 @@ pub(crate) struct CreatureBody {
     /// Nowhere it stands leads to anyone.
     pub lost: bool,
     pub climb: Option<Climb>,
+    /// On its way there and after nobody.
+    pub heads_for: Option<[f32; 3]>,
 }
 
 /// On its way over a window sill.
@@ -408,6 +454,10 @@ pub(crate) struct Creatures {
     fields: Vec<CreatureField>,
     /// Where a monkey bomb plays: every zombie near goes there.
     pub lure: Option<[f32; 3]>,
+    /// Places some have headed for (`CreatureBody::heads_for`).
+    goals: Vec<[f32; 3]>,
+    /// Bolts and grenades stuck in one: where on it, turned with it.
+    stuck: Vec<(crate::ProjectileId, u32, [f32; 3])>,
     /// Which of the four each player is, in a match by Black Ops' rules.
     pub voices: Vec<(ClientId, u8)>,
     /// Which of them the host is.
@@ -436,6 +486,8 @@ impl Creatures {
         self.fields.clear();
         self.packs.clear();
         self.lure = None;
+        self.goals.clear();
+        self.stuck.clear();
         self.doomed.clear();
         self.voices.clear();
         self.talking_until_ms = 0;
@@ -549,8 +601,30 @@ fn nearest_target(world: &FrameWorld, body: &CreatureBody, now: i32) -> Option<C
 const LURE: ClientId = ClientId(u32::MAX);
 const LURE_REACH: f32 = 1_536.0;
 
+/// The first of the ids that stand for a place to go; they count down.
+const GOAL: u32 = u32::MAX - 1;
+const GOALS: usize = 512;
+
+fn goal(world: &mut FrameWorld, at: [f32; 3]) -> ClientId {
+    if world.creatures.goals.len() >= GOALS {
+        world.creatures.goals.clear();
+        world.creatures.fields.clear();
+    }
+    let goals = &mut world.creatures.goals;
+    let index = goals.iter().position(|g| *g == at).unwrap_or_else(|| {
+        goals.push(at);
+        goals.len() - 1
+    });
+    ClientId(GOAL - index as u32)
+}
+
 fn feet_of(world: &FrameWorld, target: ClientId) -> Option<[f32; 3]> {
-    if target == LURE { world.creatures.lure } else { world.player(target).map(|ps| ps.origin) }
+    let goal = GOAL.checked_sub(target.0).map(|i| i as usize).filter(|i| *i < GOALS);
+    match goal {
+        _ if target == LURE => world.creatures.lure,
+        Some(goal) => world.creatures.goals.get(goal).copied(),
+        None => world.player(target).map(|ps| ps.origin),
+    }
 }
 
 /// The next step for each node toward `target`, worked out again at most
@@ -744,7 +818,7 @@ fn hurt_player(world: &mut FrameWorld, tick: Tick, body: &CreatureBody, target: 
             target,
             target_life,
             weapon,
-            amount: body.damage,
+            amount: if body.view.kind == CreatureKind::Small { 5 } else { body.damage },
             killcam_entity_start_time: crate::level_time_ms(tick),
             inflictor_origin: Some(body.view.origin),
             hitloc: 0,
@@ -798,6 +872,7 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
         let reach = match (black_ops, body.view.anim) {
             (true, CreatureAnim::Reach) => 90.0,
             (true, _) if body.stuck > BLOCKED => BLOCKED_REACH + 16.0,
+            (true, _) if body.view.kind == CreatureKind::Director => 104.0,
             (true, _) if body.view.kind != CreatureKind::HellHound => 76.0,
             _ => body.view.kind.attack().0 + 24.0,
         };
@@ -840,8 +915,15 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
         body.think_at_ms = now + THINK_MS;
     }
     let lured = body.view.owner == NO_OWNER
+        && !matches!(body.view.kind, CreatureKind::Director | CreatureKind::Turned)
         && world.creatures.lure.is_some_and(|at| dist2_xy(at, body.view.origin) < LURE_REACH * LURE_REACH);
-    let Some(target) = body.target.map(|t| if lured { LURE } else { t }) else {
+    let sent = match body.heads_for {
+        Some(to) if dist2_xy(to, body.view.origin) > 24.0 * 24.0 => Some(goal(world, to)),
+        Some(_) => None,
+        None if body.view.kind == CreatureKind::Turned => None,
+        None => body.target.map(|t| if lured { LURE } else { t }),
+    };
+    let Some(target) = sent else {
         body.play(CreatureAnim::Idle);
         settle(world, body, dt);
         return;
@@ -862,6 +944,7 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
     let at = body.view.origin;
     let lift = |p: [f32; 3]| [p[0], p[1], p[2] + if blocked { 52.0 } else { 30.0 }];
     if target != LURE
+        && body.heads_for.is_none()
         && dist2_xy(at, feet) < reach * reach
         && (feet[2] - at[2]).abs() < 72.0
         && clear_line(world, lift(at), lift(feet), 0.0)
@@ -872,7 +955,9 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
         body.busy_until_ms = now + lasts;
         body.lunge = 0.0;
         if world.creatures.black_ops {
-            if matches!(body.gait, CreatureAnim::Run | CreatureAnim::Sprint) && body.view.kind == CreatureKind::Zombie {
+            if matches!(body.gait, CreatureAnim::Run | CreatureAnim::Sprint)
+                && matches!(body.view.kind, CreatureKind::Zombie | CreatureKind::Director)
+            {
                 body.view.anim = CreatureAnim::RunAttack;
             }
             if let Some(clip) = body.clip(world) {
@@ -884,6 +969,9 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
             CreatureKind::Zombie => crate::zombies::attack_sound(world, tick, &view),
             CreatureKind::Crawler => sound(world, tick, &view, "zmb_vocals_quad_attack"),
             CreatureKind::Shrieker => sound(world, tick, &view, "zmb_vocals_sonic_attack"),
+            CreatureKind::Director => sound(world, tick, &view, "vox_director_exert"),
+            CreatureKind::Monkey => sound(world, tick, &view, "zmb_monkey_attack_whoosh"),
+            CreatureKind::Small => {}
             _ => sound(world, tick, &view, "anml_dog_attack_jump"),
         }
         return;
@@ -918,7 +1006,7 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
 
 /// Dies where it stands (or blows up, if it is a machine).
 pub(crate) fn kill(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, now: i32) {
-    if !body.alive() {
+    if !body.alive() || !body.view.kind.mortal() {
         return;
     }
     if body.view.kind.walks() {
@@ -930,6 +1018,9 @@ pub(crate) fn kill(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, 
         let view = body.view;
         match view.kind {
             CreatureKind::Zombie | CreatureKind::Burner | CreatureKind::Shrieker | CreatureKind::Astronaut => {}
+            CreatureKind::Director | CreatureKind::Small => {}
+            CreatureKind::Turned => sound(world, tick, &view, "vox_zmb_human_scream"),
+            CreatureKind::Monkey => sound(world, tick, &view, "zmb_monkey_death"),
             CreatureKind::Crawler => sound(world, tick, &view, "zmb_vocals_quad_death"),
             _ => sound(world, tick, &view, "anml_dog_die_front"),
         }
@@ -968,7 +1059,8 @@ pub(crate) fn kill_where(world: &mut FrameWorld, tick: Tick, now: i32, pick: imp
     let mut list = std::mem::take(&mut world.creatures.list);
     let mut fell = 0;
     for body in &mut list {
-        if body.alive() && body.view.owner == NO_OWNER && body.view.kind.walks() && pick(&body.view) {
+        let falls = body.view.kind.walks() && body.view.kind.mortal();
+        if body.alive() && body.view.owner == NO_OWNER && falls && pick(&body.view) {
             kill(world, tick, body, now);
             fell += 1;
         }
@@ -990,6 +1082,10 @@ fn hurt(world: &mut FrameWorld, tick: Tick, id: u32, attacker: ClientId, damage:
     if attacker != body.view.owner && !hunts(world, body.view.owner, body.view.team, attacker) {
         return;
     }
+    if body.view.kind == CreatureKind::Director {
+        crate::zombies::strike_director(world, tick, attacker, damage, hit);
+        return;
+    }
     let now = crate::level_time_ms(tick);
     let damage = if body.view.kind.upright() || world.creatures.black_ops {
         crate::zombies::scaled_damage(world, attacker, damage, now)
@@ -1006,7 +1102,7 @@ fn hurt(world: &mut FrameWorld, tick: Tick, id: u32, attacker: ClientId, damage:
     if let Some(slot) = world.creatures.list.iter_mut().find(|c| c.view.id == id) {
         *slot = body;
     }
-    if (kind.upright() || matches!(kind, CreatureKind::HellHound | CreatureKind::Crawler)) && view.owner == NO_OWNER {
+    if (kind.upright() || matches!(kind, CreatureKind::HellHound | CreatureKind::Crawler | CreatureKind::Monkey)) && view.owner == NO_OWNER {
         crate::zombies::on_hurt(world, tick, attacker, &view, died, hit);
     }
 }
@@ -1121,6 +1217,32 @@ pub(crate) fn flown_into(world: &FrameWorld, attacker: ClientId, from: [f32; 3],
     let (id, far, _) = first_hit(world, attacker, from, way.map(|v| v / length), length)?;
     // Its near side.
     Some((id, (far - 12.0).max(0.0) / length))
+}
+
+/// Sticks a bolt that came down at `at` in the creature `id`.
+pub(crate) fn stick(world: &mut FrameWorld, bolt: crate::ProjectileId, id: u32, at: [f32; 3]) {
+    let Some(view) = world.creatures.list.iter().find(|c| c.view.id == id).map(|c| c.view) else {
+        return;
+    };
+    let (sin, cos) = (-view.angles[1].to_radians()).sin_cos();
+    let d = sub(at, view.origin);
+    let on = [d[0] * cos - d[1] * sin, d[0] * sin + d[1] * cos, d[2]];
+    world.creatures.stuck.retain(|s| s.0 != bolt);
+    world.creatures.stuck.push((bolt, id, on));
+    diag::info!(Sim, "zombies: a bolt sticks in {:?} {id}", view.kind);
+}
+
+/// Where the bolt is by now, if it sticks in a creature: nowhere once that
+/// has gone.
+pub(crate) fn stuck_at(world: &mut FrameWorld, bolt: crate::ProjectileId) -> Option<Option<[f32; 3]>> {
+    let &(_, id, on) = world.creatures.stuck.iter().find(|s| s.0 == bolt)?;
+    let Some(view) = world.creatures.list.iter().find(|c| c.view.id == id).map(|c| c.view) else {
+        world.creatures.stuck.retain(|s| s.0 != bolt);
+        return Some(None);
+    };
+    let (sin, cos) = view.angles[1].to_radians().sin_cos();
+    let o = view.origin;
+    Some(Some([o[0] + on[0] * cos - on[1] * sin, o[1] + on[0] * sin + on[1] * cos, o[2] + on[2]]))
 }
 
 /// That bolt's own damage, apart from its blast.
@@ -1266,7 +1388,11 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick) {
             | CreatureKind::Crawler
             | CreatureKind::Burner
             | CreatureKind::Shrieker
-            | CreatureKind::Astronaut => {
+            | CreatureKind::Astronaut
+            | CreatureKind::Director
+            | CreatureKind::Turned
+            | CreatureKind::Small
+            | CreatureKind::Monkey => {
                 advance_walker(world, tick, &mut body, now, dt);
             }
             CreatureKind::PowerUp => {
