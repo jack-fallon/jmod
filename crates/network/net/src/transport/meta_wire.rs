@@ -3244,7 +3244,7 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
         out.put_u32(player.id.0);
         out.put_i32(player.points);
         out.put_u8(player.perks);
-        out.put_u8(u8::from(player.down) | u8::from(player.bowie) << 1 | u8::from(player.gassed) << 2 | u8::from(player.riding) << 3);
+        out.put_u8(u8::from(player.down) | u8::from(player.bowie) << 1 | u8::from(player.gassed) << 2 | u8::from(player.riding) << 3 | (player.suit as u8) << 4);
         out.put_u8(player.reviving);
         let (tag, cost, about) = player.hint.map_or((0, 0, 0), sim::ZombieHint::to_wire);
         out.put_u8(tag);
@@ -3307,6 +3307,11 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
             bowie: state & 2 != 0,
             gassed: state & 4 != 0,
             riding: state & 8 != 0,
+            suit: match state >> 4 & 3 {
+                1 => sim::Suit::Off,
+                2 => sim::Suit::On,
+                _ => sim::Suit::None,
+            },
         });
     }
     for _ in 0..input.get_u8()? {

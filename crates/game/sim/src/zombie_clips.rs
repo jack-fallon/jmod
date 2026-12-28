@@ -175,6 +175,28 @@ const SHRIEK_DEATH: [Clip; 2] = [
     act("ai_zombie_sonic_death_03", 1_000, [0, 0]),
 ];
 
+const LIGHT_WALK: [Clip; 4] = [
+    go("ai_zombie_walk_moon_v1", 7_500, 27.3),
+    go("ai_zombie_walk_moon_v2", 3_133, 39.0),
+    go("ai_zombie_walk_moon_v3", 3_833, 38.2),
+    go("ai_zombie_walk_moon_v4", 2_867, 47.7),
+];
+const LIGHT_RUN: [Clip; 4] = [
+    go("ai_zombie_run_moon_v1", 2_233, 108.3),
+    go("ai_zombie_run_moon_v2", 2_533, 87.7),
+    go("ai_zombie_run_moon_v3", 3_467, 62.9),
+    go("ai_zombie_run_moon_v4", 2_167, 103.2),
+];
+const LIGHT_SPRINT: [Clip; 4] = [
+    go("ai_zombie_sprint_moon_v1", 2_133, 142.1),
+    go("ai_zombie_sprint_moon_v2", 2_933, 75.9),
+    go("ai_zombie_sprint_moon_v3", 1_900, 148.8),
+    go("ai_zombie_sprint_moon_v4", 3_333, 75.4),
+];
+const ASTRO_WALK: [Clip; 1] = [go("ai_zombie_astro_walk_moon_v1", 8_400, 17.8)];
+/// Takes hold, then butts at the second mark.
+const ASTRO_GRAB: [Clip; 1] = [act("ai_zombie_astro_headbutt", 2_367, [1_567, 2_000])];
+
 fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
     use CreatureAnim as A;
     match kind {
@@ -193,6 +215,9 @@ fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
             A::Vault => &VAULT,
             A::Leap => &LEAP,
             A::Drop => &DROP,
+            A::LightWalk => &LIGHT_WALK,
+            A::LightRun => &LIGHT_RUN,
+            A::LightSprint => &LIGHT_SPRINT,
         },
         CreatureKind::Crawler => match anim {
             A::Idle => &CRAWL_IDLE,
@@ -208,6 +233,11 @@ fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
             A::Reach => &BURN_SWELL,
             A::Death => &BURN_DEATH,
             _ => list(CreatureKind::Zombie, anim),
+        },
+        CreatureKind::Astronaut => match anim {
+            A::Reach => &ASTRO_GRAB,
+            A::Death => &BURN_DEATH,
+            _ => &ASTRO_WALK,
         },
         CreatureKind::Shrieker => match anim {
             A::Walk | A::Run | A::Sprint => &SHRIEK_RUN,

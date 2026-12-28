@@ -297,6 +297,12 @@ pub(crate) fn update(
     // Bottom right, over the ammo: everyone's points, one's own lowest.
     let side = [FAR, FAR];
     let black_ops = view.black_ops && !settings.zombies_jmod_hud && draw.has("hud_dpad_blood") && draw.has("scorebar_zom_1");
+    // The space suit, bright while there is no air.
+    let suit = own.map_or(sim::Suit::None, |p| p.suit);
+    if suit != sim::Suit::None && draw.has("icon_helmet") {
+        let bright = if suit == sim::Suit::On { 1.0 } else { 0.4 };
+        draw.picture("icon_helmet", [-150.0, -52.0, 26.0, 26.0], side, [1.0, 1.0, 1.0, bright]);
+    }
     if black_ops {
         pass.weaponbar = TessJob::Hide;
         let clock = time.elapsed_secs();

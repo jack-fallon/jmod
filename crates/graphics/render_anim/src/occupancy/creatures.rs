@@ -120,9 +120,15 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         &[Look { body: "c_zom_quad_body", head: Some("c_zom_quad_head"), scale: 1.0 }];
     const BURNER: &[Look] =
         &[Look { body: "c_viet_zombie_napalm", head: Some("c_viet_zombie_napalm_head"), scale: 1.0 }];
+    const ASTRONAUT: &[Look] = &[Look {
+        body: "c_zom_moon_pressure_suit_body_zombie",
+        head: Some("c_zom_moon_pressure_suit_helm"),
+        scale: 1.0,
+    }];
     const SHRIEKER: &[Look] =
         &[Look { body: "c_viet_zombie_sonic_body", head: Some("c_viet_zombie_sonic_head"), scale: 1.0 }];
     match kind {
+        CreatureKind::Astronaut => ASTRONAUT,
         CreatureKind::Burner => BURNER,
         CreatureKind::Shrieker => SHRIEKER,
         CreatureKind::Dog => DOG,
@@ -146,7 +152,7 @@ fn clips(kind: CreatureKind, anim: CreatureAnim) -> &'static [&'static str] {
         CreatureKind::Zombie => match anim {
             // The idle clips only add to another; these stand on their own.
             CreatureAnim::Idle => &["ai_zombie_taunts_4", "ai_zombie_taunts_7", "ai_zombie_taunts_9"],
-            CreatureAnim::Walk => &[
+            CreatureAnim::Walk | CreatureAnim::LightWalk => &[
                 "ai_zombie_walk_v1",
                 "ai_zombie_walk_v2",
                 "ai_zombie_walk_v3",
@@ -154,8 +160,8 @@ fn clips(kind: CreatureKind, anim: CreatureAnim) -> &'static [&'static str] {
                 "ai_zombie_walk_v6",
                 "ai_zombie_walk_v7",
             ],
-            CreatureAnim::Run => &["ai_zombie_run_v1", "ai_zombie_run_v2", "ai_zombie_run_v3"],
-            CreatureAnim::Sprint => &["ai_zombie_sprint_v1", "ai_zombie_sprint_v2"],
+            CreatureAnim::Run | CreatureAnim::LightRun => &["ai_zombie_run_v1", "ai_zombie_run_v2", "ai_zombie_run_v3"],
+            CreatureAnim::Sprint | CreatureAnim::LightSprint => &["ai_zombie_sprint_v1", "ai_zombie_sprint_v2"],
             CreatureAnim::Attack | CreatureAnim::RunAttack | CreatureAnim::Reach => &["ai_zombie_attack_v1", "ai_zombie_attack_v2", "ai_zombie_attack_v4"],
             CreatureAnim::Death => &["ai_zombie_death_v1", "ai_zombie_death_v2"],
             CreatureAnim::Rise => &["ai_zombie_traverse_ground_v1_walk", "ai_zombie_traverse_ground_v2_walk"],

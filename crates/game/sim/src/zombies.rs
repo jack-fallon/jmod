@@ -3,11 +3,13 @@
 //! own plan (`zombies_map`); everyone else reads its `ZombiesView`.
 
 mod gateways;
+mod astronaut;
 mod lander;
 mod lifts;
 mod outpost;
 mod shrine;
 mod special;
+mod vacuum;
 
 pub use lander::LanderView;
 pub use lifts::LiftView;
@@ -199,6 +201,8 @@ pub enum ZombieHint {
     /// and 7 is that button before it may.
     Lift { cost: i32, what: u8 },
     Alert,
+    /// A space suit to take along.
+    Suit,
 }
 
 impl ZombieHint {
@@ -221,6 +225,7 @@ impl ZombieHint {
             Self::Teleporter { step } => (14, 0, u32::from(step)),
             Self::Lift { cost, what } => (15, cost, u32::from(what)),
             Self::Alert => (16, 0, 0),
+            Self::Suit => (17, 0, 0),
         }
     }
 
@@ -242,6 +247,7 @@ impl ZombieHint {
             14 => Self::Teleporter { step: about as u8 },
             15 => Self::Lift { cost, what: about as u8 },
             16 => Self::Alert,
+            17 => Self::Suit,
             _ => return None,
         })
     }
@@ -263,6 +269,16 @@ pub struct ZombiePlayer {
     pub gassed: bool,
     /// Between the two ends of a teleporter.
     pub riding: bool,
+    pub suit: Suit,
+}
+
+/// A space suit: none, one that hangs ready, or one that is worn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Suit {
+    #[default]
+    None,
+    Off,
+    On,
 }
 
 /// The state of the game everyone sees.
@@ -484,6 +500,8 @@ struct Host {
     lander: lander::LanderHost,
     shrine: shrine::ShrineHost,
     special: special::SpecialHost,
+    vacuum: vacuum::VacuumHost,
+    astronaut: astronaut::AstronautHost,
     /// Who is to be hurt once the state is back in the world: how much and
     /// from where.
     harm: Vec<(ClientId, i32, [f32; 3])>,
@@ -645,6 +663,9 @@ pub(crate) fn lets_hurt(world: &FrameWorld, target: ClientId, source: crate::Dam
 
 /// A fall of `height`: PhD Flopper takes none of it, and passes it on.
 pub(crate) fn flops(world: &mut FrameWorld, tick: Tick, id: ClientId, height: f32) -> bool {
+    if world.zombies.as_ref().is_some_and(|z| vacuum::lands_softly(z, id)) {
+        return true;
+    }
     if !world.zombies.as_ref().is_some_and(|z| z.has(id, ZombiePerk::PhdFlopper)) {
         return false;
     }
@@ -1617,6 +1638,7 @@ fn nuke_marks(world: &mut FrameWorld, now: i32) {
         .list
         .iter()
         .filter(|c| c.alive() && c.view.owner == NO_OWNER && c.view.kind.walks())
+        .filter(|c| c.view.kind != CreatureKind::Astronaut)
         .map(|c| c.view.id)
         .collect();
     let mut at = now + 500;
@@ -1691,6 +1713,7 @@ enum Use {
     Lander(lander::LanderUse),
     /// One of the war room's.
     Alert(usize),
+    Suit,
     Switch(usize),
     NeedsPower,
     Window(usize),
@@ -1805,6 +1828,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
             offer(*at, USE_REACH, if z.view.power { Use::Trap(i) } else { Use::NeedsPower });
         }
     }
+    for at in vacuum::suit_offers(z, id) {
+        offer(at, USE_REACH, Use::Suit);
+    }
     for (at, i) in gateways::offers(z) {
         offer(at, USE_REACH, Use::Alert(i));
     }
@@ -1879,6 +1905,7 @@ fn hint_of(z: &Zombies, what: Use) -> ZombieHint {
         Use::Trap(i) => ZombieHint::Trap { cost: z.map.traps[i].cost, kind: z.map.traps[i].kind as u8 },
         Use::Teleporter(step) | Use::Pad(_, step) => ZombieHint::Teleporter { step },
         Use::Alert(_) => ZombieHint::Alert,
+        Use::Suit => ZombieHint::Suit,
         Use::Lander(what) => lander::hint(what),
         Use::Lift(i, call) => {
             let zip = z.map.lifts[i].kind == plan::LiftKind::Zip;
@@ -1986,6 +2013,7 @@ pub fn is_mine(weapon: &str) -> bool {
 fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, what: Use, now: i32) {
     let map = Arc::clone(&z.map);
     match what {
+        Use::Suit => vacuum::put_on(world, tick, z, id),
         Use::Door(i) => {
             if pay(world, tick, z, id, map.doors[i].cost) {
                 diag::info!(Sim, "zombies: client {} opens door {i}", id.0);
@@ -3088,6 +3116,7 @@ fn sync_players(world: &mut FrameWorld, z: &mut Zombies) {
                 bowie: false,
                 gassed: false,
                 riding: false,
+                suit: Suit::None,
             });
             z.host.players.push(PlayerHost { id, ..PlayerHost::default() });
         }
@@ -3279,7 +3308,8 @@ fn bring(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32, index: u
         expires_at_ms: i32::MAX,
         ..CreatureBody::default()
     };
-    if z.host.dog_round {
+    let dog = spawner.kind == plan::SpawnKind::Dog;
+    if dog {
         body.view.kind = CreatureKind::HellHound;
         let step = if black_ops { u32::from(z.host.dog_rounds) * 5 } else { round };
         body.health = match step {
@@ -3288,6 +3318,9 @@ fn bring(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32, index: u
             11..=15 => 1_300,
             _ => 1_600,
         };
+        if outpost::earthly(z) {
+            body.health = 100;
+        }
         body.speed = if black_ops { 362.0 } else { 260.0 };
         body.gait = CreatureAnim::Run;
         body.damage = DOG_DAMAGE;
@@ -3333,7 +3366,7 @@ fn bring(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32, index: u
     if crate::creatures::spawn(world, body).is_none() {
         return false;
     }
-    if z.host.dog_round {
+    if dog {
         if black_ops {
             play(world, tick, "zmb_hellhound_bolt", 2046, view.origin);
         }
@@ -3547,6 +3580,8 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     lander::advance(world, tick, &mut z, now);
     shrine::advance(world, tick, &mut z, now);
     special::advance(world, tick, &mut z, now);
+    vacuum::advance(world, tick, &mut z, now);
+    astronaut::advance(world, tick, &mut z, now);
     gateways::advance(world, tick, &mut z, now);
     outpost::advance(world, tick, &mut z, now);
     advance_coming(world, tick, &mut z, now);
@@ -3557,7 +3592,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         let at = world.player(id).map(|ps| ps.origin);
         z.view.players[i].gassed = z.view.phase != ZombiesPhase::Over
             && (at.is_some_and(|at| z.host.gas.iter().any(|(gas, _)| in_gas(at, *gas)))
-                || z.host.special.blurred.iter().any(|b| b.0 == id));
+                || z.host.special.blurred.iter().chain(&z.host.vacuum.dimmed).any(|b| b.0 == id));
         z.view.players[i].riding = match (&z.host.gate, &z.host.relay.trip) {
             (Gate::Riding { next: Stop::At(_), riders, .. }, _) => riders.contains(&id),
             (_, Some(trip)) => trip.stage == 1 && trip.riders.contains(&id),
@@ -3645,6 +3680,17 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
                 );
             }
         }
+        ZombiesCheat::Astronaut => {
+            // Right in front of whoever asks.
+            let here = world.player(id).map(|ps| {
+                let yaw = ps.viewangles[1].to_radians();
+                let at = [ps.origin[0] + 130.0 * yaw.cos(), ps.origin[1] + 130.0 * yaw.sin(), ps.origin[2] + 10.0];
+                (at, ps.viewangles[1] + 180.0)
+            });
+            if !astronaut::send(world, tick, &mut z, here, now) {
+                diag::info!(Sim, "zombies: nowhere for the astronaut to come in");
+            }
+        }
         ZombiesCheat::Special(shrieks) => {
             let kind = if shrieks { CreatureKind::Shrieker } else { CreatureKind::Burner };
             if !special::send(world, tick, &mut z, kind, now) {
@@ -3677,6 +3723,7 @@ pub enum ZombiesCheat {
     Gun(u8),
     /// The burning zombie, or the shrieking one.
     Special(bool),
+    Astronaut,
     /// Says in the log where everything is and what it is doing.
     Status,
 }
@@ -3692,6 +3739,7 @@ impl ZombiesCheat {
             Self::Gun(n) => (5, i32::from(n)),
             Self::Status => (6, 0),
             Self::Special(shrieks) => (7, i32::from(shrieks)),
+            Self::Astronaut => (8, 0),
         }
     }
 
@@ -3705,6 +3753,7 @@ impl ZombiesCheat {
             5 => Self::Gun(n as u8),
             6 => Self::Status,
             7 => Self::Special(n != 0),
+            8 => Self::Astronaut,
             _ => return None,
         })
     }

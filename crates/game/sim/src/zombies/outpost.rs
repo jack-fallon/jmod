@@ -30,6 +30,9 @@ pub(super) struct OutpostHost {
     opens_ms: [Option<i32>; 2],
     /// The round after which the base's gate starts to charge.
     opens_round: Option<u16>,
+    /// When dogs may next be sent.
+    dogs_ms: i32,
+    hatch_open: bool,
 }
 
 pub(super) fn earthly(z: &Zombies) -> bool {
@@ -130,7 +133,10 @@ fn clear_out(world: &mut FrameWorld, z: &mut Zombies) {
         .filter(|c| {
             matches!(
                 c.view.kind,
-                CreatureKind::Zombie | CreatureKind::HellHound | CreatureKind::Crawler
+                CreatureKind::Zombie
+                    | CreatureKind::HellHound
+                    | CreatureKind::Crawler
+                    | CreatureKind::Astronaut
             )
         })
         .map(|c| c.view.id)
@@ -191,6 +197,55 @@ fn cross(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, riders: &[ClientId
     );
 }
 
+/// Off the platform at Area 51 the dogs come, two for everyone out there.
+fn dogs(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    let map = Arc::clone(&z.map);
+    let Some(post) = &map.outpost else { return };
+    let came = z.host.outpost.came_ms.unwrap_or(now);
+    if now - came < 2_000 || now < z.host.outpost.dogs_ms {
+        return;
+    }
+    let out: Vec<[f32; 3]> = world
+        .players_on_foot()
+        .iter()
+        .map(|p| p.1)
+        .filter(|at| post.wilds.holds(*at))
+        .collect();
+    if out.is_empty() {
+        return;
+    }
+    let count = world
+        .creatures
+        .list
+        .iter()
+        .filter(|c| c.alive() && c.view.kind == CreatureKind::HellHound)
+        .count();
+    let kennels: Vec<usize> = (0..map.spawners.len())
+        .filter(|&i| {
+            let s = &map.spawners[i];
+            s.kind == plan::SpawnKind::Dog
+                && on_earth(s.origin)
+                && z.host.last_kennel != Some(i)
+                && out.iter().all(|at| flat(s.origin, *at) > 250.0)
+        })
+        .collect();
+    if count >= out.len() * 2 || kennels.is_empty() {
+        return;
+    }
+    let index = kennels[world.combat_rng_mut().next_index(kennels.len())];
+    z.host.outpost.dogs_ms = now + 3_000 + world.combat_rng_mut().next_index(6_500) as i32;
+    z.host.last_kennel = Some(index);
+    z.host.coming.push((now + 1_500, index));
+    let at = map.spawners[index].origin;
+    play(world, tick, "zmb_hellhound_prespawn", 2046, at);
+    effect(
+        world,
+        tick,
+        "maps/zombie/fx_zombie_dog_lightning_buildup",
+        at,
+    );
+}
+
 pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
     let map = Arc::clone(&z.map);
     let Some(post) = &map.outpost else { return };
@@ -209,7 +264,21 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
     if z.view.phase == ZombiesPhase::Over || players.is_empty() || z.view.round == 0 {
         return;
     }
+    if z.view.power && !z.host.outpost.hatch_open {
+        z.host.outpost.hatch_open = true;
+        for piece in &post.hatch {
+            z.host.moves.push(Move {
+                piece: piece.clone(),
+                start_ms: now,
+                lasts_ms: 1_000,
+                kind: MoveKind::Open,
+            });
+            solid(world, piece, false);
+            play(world, tick, "evt_loading_door_start", 2046, piece.origin);
+        }
+    }
     if z.host.outpost.on_earth {
+        dogs(world, tick, z, now);
         let round = u32::from(z.view.round);
         let first = z.host.outpost.visits == 0;
         let host = &mut z.host.outpost;

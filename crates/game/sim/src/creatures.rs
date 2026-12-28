@@ -42,6 +42,8 @@ pub enum CreatureKind {
     /// Shangri-La's burning zombie, and the one that screams.
     Burner,
     Shrieker,
+    /// Moon's astronaut.
+    Astronaut,
 }
 
 impl CreatureKind {
@@ -56,6 +58,7 @@ impl CreatureKind {
             Self::Crawler => 6,
             Self::Burner => 7,
             Self::Shrieker => 8,
+            Self::Astronaut => 9,
         }
     }
 
@@ -69,6 +72,7 @@ impl CreatureKind {
             6 => Self::Crawler,
             7 => Self::Burner,
             8 => Self::Shrieker,
+            9 => Self::Astronaut,
             _ => Self::Dog,
         }
     }
@@ -79,7 +83,7 @@ impl CreatureKind {
             Self::Dog | Self::HellHound => (20.0, 40.0),
             Self::RcXd => (14.0, 16.0),
             Self::HunterKiller => (18.0, 18.0),
-            Self::Zombie | Self::Burner | Self::Shrieker => (15.0, 70.0),
+            Self::Zombie | Self::Burner | Self::Shrieker | Self::Astronaut => (15.0, 70.0),
             Self::Crawler => (18.0, 36.0),
             Self::PowerUp => (0.0, 0.0),
         }
@@ -90,8 +94,8 @@ impl CreatureKind {
     const fn attack(self) -> (f32, i32, i32) {
         match self {
             Self::Zombie | Self::Shrieker => (60.0, 550, 1_300),
-            // It only ever blows up.
-            Self::Burner => (0.0, 0, 0),
+            // One only ever blows up; the other holds on.
+            Self::Burner | Self::Astronaut => (0.0, 0, 0),
             _ => (72.0, 300, 900),
         }
     }
@@ -102,7 +106,7 @@ impl CreatureKind {
 
     /// The zombies on two legs.
     pub const fn upright(self) -> bool {
-        matches!(self, Self::Zombie | Self::Burner | Self::Shrieker)
+        matches!(self, Self::Zombie | Self::Burner | Self::Shrieker | Self::Astronaut)
     }
 }
 
@@ -131,12 +135,25 @@ pub enum CreatureAnim {
     /// Over a window sill at a run, and at a sprint.
     Vault,
     Leap,
+    /// Walking, running and sprinting where things weigh little.
+    LightWalk,
+    LightRun,
+    LightSprint,
 }
 
 impl CreatureAnim {
     /// Whether it repeats until something else happens.
     pub const fn goes_on(self) -> bool {
-        matches!(self, Self::Idle | Self::Walk | Self::Run | Self::Sprint)
+        matches!(
+            self,
+            Self::Idle
+                | Self::Walk
+                | Self::Run
+                | Self::Sprint
+                | Self::LightWalk
+                | Self::LightRun
+                | Self::LightSprint
+        )
     }
 
     pub const fn wire_tag(self) -> u8 {
@@ -158,6 +175,9 @@ impl CreatureAnim {
             11 => Self::Reach,
             12 => Self::Vault,
             13 => Self::Leap,
+            14 => Self::LightWalk,
+            15 => Self::LightRun,
+            16 => Self::LightSprint,
             _ => Self::Idle,
         }
     }
@@ -837,7 +857,7 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
     }
     let (reach, lands, lasts) = body.view.kind.attack();
     // Kept off by a chair or a railing, it swings from there: nowhere is safe.
-    let blocked = world.creatures.black_ops && body.stuck > BLOCKED && body.view.kind != CreatureKind::Burner;
+    let blocked = world.creatures.black_ops && body.stuck > BLOCKED && body.view.kind.attack().0 > 0.0;
     let reach = if blocked { BLOCKED_REACH } else { reach };
     let at = body.view.origin;
     let lift = |p: [f32; 3]| [p[0], p[1], p[2] + if blocked { 52.0 } else { 30.0 }];
@@ -878,9 +898,11 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
     body.play(gait);
     walk(world, tick, body, target, now, dt);
     let moved = dist2_xy(body.view.origin, at);
-    if moved < 1.0 {
+    // The slowest never come far in a tick.
+    let stride = (body.speed * dt).powi(2);
+    if moved < (stride * 0.25).min(1.0) {
         body.stuck = body.stuck.saturating_add(1);
-    } else if moved > 4.0 {
+    } else if moved > (stride * 0.5).min(4.0) {
         body.stuck = 0;
     }
     if body.stuck > 40 {
@@ -907,7 +929,7 @@ pub(crate) fn kill(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, 
         body.strike_again_ms = None;
         let view = body.view;
         match view.kind {
-            CreatureKind::Zombie | CreatureKind::Burner | CreatureKind::Shrieker => {}
+            CreatureKind::Zombie | CreatureKind::Burner | CreatureKind::Shrieker | CreatureKind::Astronaut => {}
             CreatureKind::Crawler => sound(world, tick, &view, "zmb_vocals_quad_death"),
             _ => sound(world, tick, &view, "anml_dog_die_front"),
         }
@@ -1222,7 +1244,8 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick) {
             | CreatureKind::HellHound
             | CreatureKind::Crawler
             | CreatureKind::Burner
-            | CreatureKind::Shrieker => {
+            | CreatureKind::Shrieker
+            | CreatureKind::Astronaut => {
                 advance_walker(world, tick, &mut body, now, dt);
             }
             CreatureKind::PowerUp => {

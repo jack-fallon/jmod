@@ -1155,6 +1155,30 @@ impl ZombieMap {
         live
     }
 
+    /// The zones one can get to from `at`.
+    pub fn reachable(&self, at: [f32; 3], open: &[bool], power: bool) -> Vec<bool> {
+        let mut found = vec![false; self.zones.len()];
+        if let Some(zone) = self.zone_at(at) {
+            found[zone] = true;
+        }
+        loop {
+            let before = found.clone();
+            for &(a, b, link) in &self.links {
+                let joined = match link {
+                    Link::Always => true,
+                    Link::Door(door) => open.get(door).copied().unwrap_or(false),
+                    Link::Power => power,
+                };
+                if joined && (found[a] || found[b]) {
+                    (found[a], found[b]) = (true, true);
+                }
+            }
+            if before == found {
+                return found;
+            }
+        }
+    }
+
     /// Every piece that moves, to be matched to the loaded map.
     pub fn pieces_mut(&mut self) -> impl Iterator<Item = &mut Piece> {
         self.windows
@@ -1170,7 +1194,10 @@ impl ZombieMap {
             .chain(self.lifts.iter_mut().flat_map(Lift::pieces_mut))
             .chain(self.lander.iter_mut().flat_map(Lander::pieces_mut))
             .chain(self.shrine.iter_mut().flat_map(Shrine::pieces_mut))
-            .chain(self.outpost.iter_mut().flat_map(|o| o.pads.iter_mut()).flat_map(|p| p.gates.iter_mut().map(|g| &mut g.0)))
+            .chain(self.outpost.iter_mut().flat_map(|o| {
+                let gates = o.pads.iter_mut().flat_map(|p| p.gates.iter_mut().map(|g| &mut g.0));
+                gates.chain(o.hatch.iter_mut())
+            }))
             .chain(self.gateways.iter_mut().flat_map(|g| {
                 g.wall.iter_mut().chain(g.switches.iter_mut().filter_map(|s| s.handle.as_mut()))
             }))
