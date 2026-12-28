@@ -1623,7 +1623,7 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
             let price = z.map.rules.wall_price(&gun.weapon);
             let owned = ps.weapons.contains(&(weapon as i32));
             // Once; every round brings two more.
-            if owned && gun.weapon == "claymore_zm" && z.view.black_ops {
+            if owned && is_mine(&gun.weapon) && z.view.black_ops {
                 continue;
             }
             offer(gun.origin, USE_REACH, Use::Gun(weapon, if owned { price / 2 } else { price }, owned));
@@ -1772,7 +1772,7 @@ fn hand_gun(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32) {
         let line = gun_line(world.weapon_script_name(weapon), who);
         say(world, tick, id, line, 100);
     }
-    if world.creatures.black_ops && world.weapon_script_name(weapon).starts_with("claymore") {
+    if world.creatures.black_ops && is_mine(world.weapon_script_name(weapon)) {
         hand_claymores(world, id, weapon);
         return;
     }
@@ -1793,7 +1793,7 @@ fn hand_gun(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32) {
     diag::info!(Sim, "zombies: client {} had {guns} guns, now carries {}", id.0, carried.join(", "));
 }
 
-/// Two claymores on the fourth action slot, as Black Ops has them.
+/// Two mines on the fourth action slot, as Black Ops has them.
 fn hand_claymores(world: &mut FrameWorld, id: ClientId, weapon: u32) {
     let Some(facts) = world.combat_facts_for(weapon) else {
         return;
@@ -1808,19 +1808,24 @@ fn hand_claymores(world: &mut FrameWorld, id: ClientId, weapon: u32) {
     world.client_meta_mut(id).set_ammo(weapon, 2, 0);
 }
 
-/// Everyone who bought claymores gets two for the new round.
+/// Everyone who bought mines gets two for the new round.
 fn refill_claymores(world: &mut FrameWorld) {
     if !world.creatures.black_ops {
         return;
     }
-    let Some(weapon) = wall_gun(world, "claymore_zm") else {
-        return;
-    };
     for (id, _) in world.players_on_foot() {
-        if world.player(id).is_some_and(|ps| ps.weapons.contains(&(weapon as i32))) {
+        let mine = world.player(id).and_then(|ps| {
+            ps.weapons.iter().map(|w| *w as u32).find(|w| *w > 0 && is_mine(world.weapon_script_name(*w)))
+        });
+        if let Some(weapon) = mine {
             hand_claymores(world, id, weapon);
         }
     }
+}
+
+/// A mine set down from the fourth action slot.
+pub fn is_mine(weapon: &str) -> bool {
+    ["claymore", "mine_bouncing_betty", "spikemore"].iter().any(|name| weapon.starts_with(name))
 }
 
 fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, what: Use, now: i32) {
@@ -1838,6 +1843,11 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                     fill_ammo(world, id, Some(weapon));
                 } else {
                     hand_gun(world, tick, id, weapon);
+                    if world.weapon_script_name(weapon).starts_with("kar98k_scoped_zombie")
+                        && let Some(i) = map.doors.iter().position(|d| d.target == plan::CABINET)
+                    {
+                        open_door(world, tick, z, i, now);
+                    }
                 }
             }
         }

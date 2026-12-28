@@ -1509,6 +1509,11 @@ pub fn extra_weapon_caption(namespace: AssetNamespace, name: &str) -> Option<&'s
     }
     Some(match (namespace, name) {
         (N::Iw3, "at4_sp") => "AT4",
+        (N::T5, "kar98k_scoped_zombie") => "Scoped Kar98k",
+        (N::T5, "mine_bouncing_betty") => "Bouncing Betty",
+        (N::T5, "stielhandgranate") => "Stielhandgranate",
+        (N::T5, "spikemore_zm") => "Spikemore",
+        (N::T5, "sickle_knife_zm") => "Sickle",
         (N::Iw3, "javelin_sp") => "Javelin",
         (N::Iw3, "stinger_sp") => "Stinger",
         (N::Iw3, "m14_scoped_silencer_sp") => "M21 SD",
@@ -1605,7 +1610,10 @@ pub fn is_t5_extra_weapon(name: &str) -> bool {
     if !zombies && !campaign {
         return false;
     }
-    const NOT_GUNS: [&str; 22] = [
+    const NOT_GUNS: [&str; 25] = [
+        "nesting_dolls",
+        "sickle_knife",
+        "spikemore",
         "perk_bottle",
         "knuckle_crack",
         "flourish",

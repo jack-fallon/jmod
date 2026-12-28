@@ -221,7 +221,7 @@ pub struct Window {
 /// A door or a pile of debris to buy.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Door {
-    target: String,
+    pub target: String,
     /// The map's name for its being open.
     flag: String,
     pub triggers: Vec<[f32; 3]>,
@@ -233,6 +233,9 @@ pub struct Door {
     /// How long it takes, where that is not the usual.
     pub lasts_ms: Option<i32>,
 }
+
+/// The door of the cabinet that opens when its gun is bought.
+pub const CABINET: &str = "weapon_cabinet";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct WallGun {
@@ -650,6 +653,25 @@ impl ZombieMap {
         map.pack = of("zombie_vending_upgrade").first().map(|e| at(e, "origin"));
         for e in of("claymore_purchase") {
             map.guns.push(WallGun { origin: at(e, "origin"), weapon: "claymore_zm".to_owned(), hang: None });
+        }
+        for e in of("betty_purchase") {
+            map.guns.push(WallGun { origin: at(e, "origin"), weapon: "mine_bouncing_betty".to_owned(), hang: None });
+        }
+        // Nacht der Untoten's sniper rifle is in a cabinet.
+        for e in of("weapon_cabinet_use") {
+            map.guns.push(WallGun { origin: at(e, "origin"), weapon: "kar98k_scoped_zombie".to_owned(), hang: None });
+            let leaves = of(e.get("target").map_or("", |t| t));
+            map.doors.push(Door {
+                target: CABINET.to_owned(),
+                pieces: leaves
+                    .iter()
+                    .map(|leaf| {
+                        let left = leaf.get("model").is_some_and(|m| m.contains("ldoor"));
+                        piece(leaf, Motion::Turn([0.0, if left { 120.0 } else { -120.0 }, 0.0]))
+                    })
+                    .collect(),
+                ..Door::default()
+            });
         }
         map.bowie = of("bowie_upgrade").first().map(|e| at(e, "origin"));
         for e in of("treasure_chest_use") {

@@ -74,10 +74,10 @@ pub enum PlacedKind {
 impl PlacedKind {
     pub fn of_script_name(name: &str) -> Option<Self> {
         match name {
-            "claymore_mp" | "claymore_zm" | "claymore_zm_mp" => Some(Self::Claymore),
+            "claymore_mp" | "claymore_zm" | "claymore_zm_mp" | "spikemore_zm" => Some(Self::Claymore),
             "c4_mp" => Some(Self::C4),
             "flare_mp" => Some(Self::TacticalInsertion),
-            "bouncingbetty_mp" => Some(Self::BouncingBetty),
+            "bouncingbetty_mp" | "mine_bouncing_betty" => Some(Self::BouncingBetty),
             "scrambler_mp" => Some(Self::Scrambler),
             _ => None,
         }
@@ -568,9 +568,12 @@ pub(crate) fn advance_placed(world: &mut FrameWorld, tick: Tick) {
                 };
                 // The dead trip them too, and get no benefit of the doubt.
                 let walked = tripped.is_none()
-                    && !betty
-                    && crate::creatures::stands_before(world, origin, forward([0.0, entry.yaw, 0.0]));
-                if walked {
+                    && if betty {
+                        crate::creatures::stands_near(world, origin, BETTY_TRIGGER_RADIUS, 64.0)
+                    } else {
+                        crate::creatures::stands_before(world, origin, forward([0.0, entry.yaw, 0.0]))
+                    };
+                if walked && !betty {
                     entry.tripped = true;
                     if let Some(p) = world.projectile_mut_by_number(entry.entnum) {
                         p.detonate_at_ms = Some(now.saturating_add(400));
@@ -578,13 +581,13 @@ pub(crate) fn advance_placed(world: &mut FrameWorld, tick: Tick) {
                     push_alias(world, tick, "claymore_activated_SP", entry.entnum, origin);
                     continue;
                 }
-                let Some(victim) = tripped else {
+                if tripped.is_none() && !walked {
                     continue;
-                };
+                }
                 // Scrambler Pro (`specialty_delaymine`): a claymore this
                 // player trips waits 3 s instead of the grace period
                 // (MW2 `_weapons.gsc` claymoreDetonation).
-                let delay = if world.client_meta(victim).and_then(|m| m.loadout.as_ref()).is_some_and(|l| {
+                let delay = if tripped.and_then(|victim| world.client_meta(victim)).and_then(|m| m.loadout.as_ref()).is_some_and(|l| {
                     crate::match_state::class_catalog_has(l.perks, crate::match_state::CLASS_CATALOG_SCRAMBLER)
                         || crate::match_state::class_catalog_has(l.perks, crate::match_state::CLASS_CATALOG_ENGINEER)
                 }) {

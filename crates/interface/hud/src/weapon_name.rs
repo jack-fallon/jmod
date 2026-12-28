@@ -57,9 +57,14 @@ pub(crate) fn localized_weapon_name(
     }
 }
 
-/// jmod's name for a CoD Online gun that needs one.
+/// jmod's name for a CoD Online or Black Ops Zombies gun that needs one.
 pub(crate) fn codol_name(weapons: &assets::WeaponRegistry, id: u32) -> Option<&'static str> {
-    (weapons.identity_namespace_of(id) == Some(assets::AssetNamespace::Codol))
-        .then(|| assets::codol_gun_caption(weapons.name_of(id)))
-        .flatten()
+    let name = weapons.name_of(id);
+    match weapons.identity_namespace_of(id)? {
+        assets::AssetNamespace::Codol => assets::codol_gun_caption(name),
+        game @ assets::AssetNamespace::T5 => {
+            assets::extra_weapon_caption(game, name.strip_suffix("_mp").unwrap_or(name))
+        }
+        _ => None,
+    }
 }

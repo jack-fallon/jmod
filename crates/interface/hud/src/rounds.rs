@@ -161,7 +161,7 @@ fn ammo_corner(
     }
     // Nothing to count on a bottle.
     let held = weapons.0.script_name_of(ps.weapon);
-    let mine = held.starts_with("claymore");
+    let mine = sim::is_mine(&held);
     if ["perk_bottle", "knuckle_crack"].iter().any(|word| held.contains(word)) {
         return;
     }
@@ -182,7 +182,7 @@ fn ammo_corner(
     // Each grenade in hand, side by side, then the claymores.
     let mut x = -34.0;
     let mines = ps.weapons.iter().find_map(|&w| {
-        (w > 0 && weapons.0.script_name_of(w as u32).starts_with("claymore")).then_some(w as u32)
+        (w > 0 && sim::is_mine(&weapons.0.script_name_of(w as u32))).then_some(w as u32)
     });
     let thrown = [1, 2]
         .into_iter()
@@ -197,7 +197,7 @@ fn ammo_corner(
         .collect::<Vec<_>>();
     for (index, count) in thrown {
         let own = weapons.0.hud_icon_image_of(index).zip(weapons.0.hud_icon_namespace_of(index));
-        let claymore = (Some(index) == mines).then_some(("hud_claymore", assets::AssetNamespace::T5));
+        let claymore = (Some(index) == mines && weapons.0.script_name_of(index).starts_with("claymore")).then_some(("hud_claymore", assets::AssetNamespace::T5));
         let Some((icon, game)) = claymore.or(own) else {
             continue;
         };

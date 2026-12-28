@@ -1576,12 +1576,18 @@ pub(super) fn walk_codol_weapon_bundle(
 /// Pack-a-Punched versions) and a campaign zone with the WWII guns (PPSh,
 /// STG-44, MP40, Mosin). `JMOD_T5_EXTRA_WEAPONS=0` leaves them out; a zone
 /// that is not installed is skipped.
-pub(super) const T5_EXTRA_WEAPON_ZONES: [&str; 6] = [
+pub(super) const T5_EXTRA_WEAPON_ZONES: [&str; 12] = [
     "common_zombie",
     "zombie_theater",
     "zombie_cod5_factory",
     "zombie_pentagon",
     "zombie_moon",
+    "zombie_cod5_sumpf",
+    "zombie_cod5_asylum",
+    "zombie_cod5_prototype",
+    "zombie_cosmodrome",
+    "zombie_coast",
+    "zombie_temple",
     "fullahead",
 ];
 

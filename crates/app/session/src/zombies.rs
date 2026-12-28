@@ -89,7 +89,11 @@ pub(crate) fn install(
     let guns: Vec<(String, u32)> = (1..weapons.script_names_table().len() as u32)
         .filter(|&id| weapons.namespace_of(id) == Some(game))
         .map(|id| (weapons.name_of(id).to_owned(), id))
-        .filter(|(name, _)| name.ends_with("_zm") || name.starts_with("zombie_"))
+        .filter(|(name, _)| {
+            name.ends_with("_zm")
+                || name.starts_with("zombie_")
+                || matches!(name.as_str(), "stielhandgranate" | "mine_bouncing_betty" | "kar98k_scoped_zombie")
+        })
         .collect();
     let names: Vec<&str> = guns.iter().map(|(name, _)| name.trim_end_matches("_zm")).collect();
     diag::info!(Sim, "zombies: {} Zombies weapons loaded: {}", guns.len(), names.join(" "));

@@ -252,7 +252,8 @@ pub fn cg_follow_held_weapon_select(
 
 /// Whether `weapon` is a Zombies claymore with none left to set down.
 fn spent_claymore(world: &sim::SimWorld, ps: &playerstate_iw4::PlayerState, weapon: u32) -> bool {
-    if !world.weapon_script_name(weapon).starts_with("claymore_zm") {
+    let name = world.weapon_script_name(weapon);
+    if !sim::is_mine(name) || name == "claymore_mp" {
         return false;
     }
     let Some(facts) = world.weapon_combat_row(weapon) else {

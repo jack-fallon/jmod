@@ -1070,6 +1070,18 @@ pub(crate) fn trace_shots(world: &mut FrameWorld, tick: Tick, shots: &[crate::co
     }
 }
 
+/// Whether one of the dead stands this near `at`, no more than `high` above.
+pub(crate) fn stands_near(world: &FrameWorld, at: [f32; 3], reach: f32, high: f32) -> bool {
+    world.creatures.list.iter().any(|c| {
+        let o = c.view.origin;
+        c.alive()
+            && c.view.owner == NO_OWNER
+            && c.view.kind.walks()
+            && (o[0] - at[0]).hypot(o[1] - at[1]) <= reach
+            && (-24.0..=high).contains(&(o[2] - at[2]))
+    })
+}
+
 /// Whether a zombie stands in front of a claymore at `at`.
 pub(crate) fn stands_before(world: &FrameWorld, at: [f32; 3], facing: [f32; 3]) -> bool {
     const RADIUS: f32 = 96.0;
