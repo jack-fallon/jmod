@@ -159,6 +159,11 @@ fn ammo_corner(
     if crate::weaponbar::ammo_hud_hidden(ps) {
         return;
     }
+    // Nothing to count on a bottle.
+    let held = weapons.0.script_name_of(ps.weapon);
+    if ["perk_bottle", "knuckle_crack"].iter().any(|word| held.contains(word)) {
+        return;
+    }
     if let Some(ammo) = crate::ammo::weaponbar_ammo(ps, weapons, meta)
         && let (Some(clip), Some(stock)) = (ammo.clip, ammo.stock)
         && ammo.clip_size > 0

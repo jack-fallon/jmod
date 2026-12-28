@@ -367,7 +367,8 @@ fn spawner(e: &Entity<'_>, kind: SpawnKind) -> Spawner {
 
 /// Which doors join Kino der Toten's zones; the map's script knows, its
 /// entities do not.
-const KINO_LINKS: [(&str, &str, &str); 13] = [
+const LINKS: [(&str, &str, &str); 48] = [
+    // Kino der Toten.
     ("foyer_zone", "foyer2_zone", ""),
     ("foyer_zone", "vip_zone", "magic_box_foyer1"),
     ("foyer2_zone", "crematorium_zone", "magic_box_crematorium1"),
@@ -381,23 +382,68 @@ const KINO_LINKS: [(&str, &str, &str); 13] = [
     ("theater_zone", "stage_zone", "power"),
     ("west_balcony_zone", "alleyway_zone", "magic_box_west_balcony1"),
     ("theater_zone", "foyer_zone", "power"),
+    // Nacht der Untoten.
+    ("start_zone", "box_zone", "start_2_box"),
+    ("start_zone", "upstairs_zone", "start_2_upstairs"),
+    ("box_zone", "upstairs_zone", "box_2_upstairs"),
+    // Verrückt.
+    ("west_downstairs_zone", "west2_downstairs_zone", "power"),
+    ("west2_downstairs_zone", "north_downstairs_zone", "north_door1"),
+    ("north_downstairs_zone", "north_upstairs_zone", "north_upstairs_blocker"),
+    ("north_upstairs_zone", "north2_upstairs_zone", "upstairs_north_door1"),
+    ("north2_upstairs_zone", "kitchen_upstairs_zone", "upstairs_north_door2"),
+    ("kitchen_upstairs_zone", "power_upstairs_zone", "magic_box_north"),
+    ("west_downstairs_zone", "south_upstairs_zone", "south_upstairs_blocker"),
+    ("south_upstairs_zone", "south2_upstairs_zone", "south_access_1"),
+    ("south2_upstairs_zone", "power_upstairs_zone", "magic_box_south"),
+    // Shi No Numa.
+    ("center_building_upstairs", "center_building_upstairs_buy", "unlock_hospital_upstairs"),
+    ("center_building_upstairs", "center_building_combined", "unlock_hospital_downstairs"),
+    ("center_building_upstairs_buy", "center_building_combined", "unlock_hospital_upstairs"),
+    ("center_building_upstairs_buy", "center_building_combined", "unlock_hospital_downstairs"),
+    ("center_building_combined", "northeast_outside", "ne_magic_box"),
+    ("center_building_combined", "northwest_outside", "nw_magic_box"),
+    ("center_building_combined", "southeast_outside", "se_magic_box"),
+    ("center_building_combined", "southwest_outside", "sw_magic_box"),
+    ("northeast_outside", "northeast_building", "northeast_building_unlocked"),
+    ("northwest_outside", "northwest_building", "northwest_building_unlocked"),
+    ("southeast_outside", "southeast_building", "southeast_building_unlocked"),
+    ("southwest_outside", "southwest_building", "southwest_building_unlocked"),
+    // Der Riese.
+    ("receiver_zone", "outside_east_zone", "enter_outside_east"),
+    ("receiver_zone", "outside_west_zone", "enter_outside_west"),
+    ("wnuen_zone", "outside_east_zone", "enter_wnuen_building"),
+    ("wnuen_zone", "wnuen_bridge_zone", "enter_wnuen_loading_dock"),
+    ("warehouse_bottom_zone", "outside_west_zone", "enter_warehouse_building"),
+    ("warehouse_bottom_zone", "warehouse_top_zone", "enter_warehouse_second_floor"),
+    ("warehouse_top_zone", "bridge_zone", "enter_warehouse_second_floor"),
+    ("tp_east_zone", "wnuen_zone", "enter_tp_east"),
+    ("tp_east_zone", "outside_east_zone", "enter_tp_east"),
+    ("tp_south_zone", "outside_south_zone", "enter_tp_south"),
+    ("tp_west_zone", "warehouse_top_zone", "enter_tp_west"),
 ];
 
 impl ZombieMap {
     /// Joins the zones by the doors between them.
     fn link_zones(&mut self) {
         let zone = |name: &str| self.zones.iter().position(|z| z.name == name);
-        self.links = KINO_LINKS
-            .iter()
-            .filter_map(|(a, b, by)| {
-                let link = match *by {
-                    "" => Link::Always,
-                    "power" => Link::Power,
-                    flag => Link::Door(self.doors.iter().position(|d| d.flag == flag)?),
-                };
-                Some((zone(a)?, zone(b)?, link))
-            })
-            .collect();
+        let mut links = Vec::new();
+        for (a, b, by) in &LINKS {
+            let Some((a, b)) = zone(a).zip(zone(b)) else {
+                continue;
+            };
+            match *by {
+                "" => links.push((a, b, Link::Always)),
+                "power" => links.push((a, b, Link::Power)),
+                // Any of the ways there will do.
+                flag => links.extend(
+                    (0..self.doors.len())
+                        .filter(|&d| self.doors[d].flag.split(',').any(|f| f.trim() == flag))
+                        .map(|d| (a, b, Link::Door(d))),
+                ),
+            }
+        }
+        self.links = links;
     }
 
     /// The plan in a map's entity text; `None` when it has no zombies in it.
@@ -446,7 +492,7 @@ impl ZombieMap {
             let mut fed: Vec<&str> = Vec::new();
             for e in all.iter().filter(|e| text(e, "classname") == "info_volume" && e.contains_key("target")) {
                 let name = text(e, "targetname");
-                if !name.ends_with("_zone") {
+                if !name.ends_with("_zone") && !LINKS.iter().any(|(a, b, _)| *a == name || *b == name) {
                     continue;
                 }
                 let at = map.zones.iter().position(|z| z.name == name).unwrap_or_else(|| {
@@ -460,6 +506,10 @@ impl ZombieMap {
             for (spawner, home) in map.spawners.iter_mut().zip(&homes) {
                 spawner.zone = fed.iter().position(|target| target == home);
             }
+        }
+        // Verrückt never had its dogs come round.
+        if map.rules == Rules::BlackOps && map.zones.iter().any(|z| z.name == "west_downstairs_zone") {
+            map.spawners.retain(|s| s.kind != SpawnKind::Dog);
         }
         for e in of("exterior_goal") {
             let outside = at(e, "origin");
@@ -559,8 +609,8 @@ impl ZombieMap {
                 body: body.map(|b| piece(b, Motion::Vanish)),
             });
         }
-        let levers: Vec<_> = of("elec_switch").iter().chain(of("master_switch")).collect();
-        for e in of("use_elec_switch").iter().chain(of("use_master_switch")) {
+        let levers: Vec<_> = of("elec_switch").iter().chain(of("master_switch")).chain(of("power_switch")).collect();
+        for e in of("use_elec_switch").iter().chain(of("use_master_switch")).chain(of("use_power_switch")) {
             let origin = at(e, "origin");
             let lever = levers
                 .iter()
