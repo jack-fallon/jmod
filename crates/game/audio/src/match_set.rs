@@ -213,7 +213,7 @@ fn queue_match_clips(
         diag::info!(Audio, "audio: AudioReady — Silent, no clips prepared");
         return;
     }
-    if !attempted.0 {
+    if attempted.0.is_none() {
         return;
     }
     if walk.is_some() {

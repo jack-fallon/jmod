@@ -183,7 +183,15 @@ pub(crate) fn copy_bo2_camos(
         })
         .collect();
     guns.sort_unstable();
-    let Some(&(_, _, donor)) = guns.first() else {
+    // A see-through part does not write depth, and a camo made from one showed
+    // the hands through the gun.
+    let solid = |row: usize| {
+        materials.materials[row]
+            .state_bits
+            .first()
+            .is_some_and(|bits| bits[1] & crate::GFXS1_DEPTHWRITE != 0)
+    };
+    let Some(&(_, _, donor)) = guns.iter().find(|gun| solid(gun.2)).or(guns.first()) else {
         return "BO2 camos: no guns".into();
     };
     // One material that names every pattern links their images.

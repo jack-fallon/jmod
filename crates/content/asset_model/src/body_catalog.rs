@@ -444,8 +444,26 @@ impl BodyMeshCatalog {
             }
             // A map with no soldiers of its own (COD4 and WaW maps play on
             // MW2's content) dresses its teams in the borrowed Sandbox
-            // soldiers rather than drawing nobody.
-            soldier_kits(&names(true))
+            // soldiers rather than drawing nobody: MW2's pair when it is here,
+            // not whichever outfit the players happened to pick.
+            let mut kits = soldier_kits(&names(true));
+            let [allies_body, allies_head, axis_body, axis_head] = crate::soldiers::MW2_FALLBACK_SOLDIERS;
+            for (kit, body, head) in [
+                (&mut kits.allies, allies_body, allies_head),
+                (&mut kits.axis, axis_body, axis_head),
+            ] {
+                if !self.entries.contains_key(body) {
+                    continue;
+                }
+                let picked = kit.take();
+                *kit = Some(SoldierKit {
+                    body: body.to_owned(),
+                    head: self.entries.contains_key(head).then(|| head.to_owned()),
+                    arms: picked.as_ref().and_then(|kit| kit.arms.clone()),
+                    nx1_arms: picked.and_then(|kit| kit.nx1_arms),
+                });
+            }
+            kits
         })
     }
 

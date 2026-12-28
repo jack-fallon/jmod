@@ -52,7 +52,7 @@ pub struct SoundIwd(pub Arc<NamespaceSoundIwd>);
 pub struct MapAmbientBooted(pub bool);
 
 #[derive(Resource, Default)]
-pub(crate) struct SoundBankLoadAttempted(pub bool);
+pub(crate) struct SoundBankLoadAttempted(pub Option<u64>);
 
 const SOUND_BANK_COMPOSE_STALL: std::time::Duration = std::time::Duration::from_secs(20);
 
@@ -144,7 +144,7 @@ pub(crate) fn stop_map_ambient_on_match_end(
     if !compose_is_for_the_incoming_map {
         commands.remove_resource::<SoundBankCompose>();
         commands.remove_resource::<assets::PreparedMatchSound>();
-        attempted.0 = false;
+        attempted.0 = None;
     }
     commands.queue(|world: &mut bevy::prelude::World| {
         frame::retire::retire_resources(world, |batch| {
@@ -168,16 +168,18 @@ pub(crate) fn start_sound_bank_compose(
     resident: Res<ResidentSoundBank>,
     mut commands: Commands,
 ) {
-    if attempted.0 {
-        return;
-    }
-    if silent.is_some() {
-        attempted.0 = true;
-        return;
-    }
     let Some(accepted) = accepted else {
         return;
     };
+    // By the load, not "a load was tried": a cancelled map's sounds can
+    // arrive in the menu, and the next map then waited for its own forever.
+    if attempted.0 == Some(accepted.request_id) {
+        return;
+    }
+    if silent.is_some() {
+        attempted.0 = Some(accepted.request_id);
+        return;
+    }
     if abort.is_some_and(|abort| abort.0 == accepted.request_id) {
         return;
     }
@@ -187,7 +189,7 @@ pub(crate) fn start_sound_bank_compose(
     if accepted.zone.is_empty() || identity.games_root.as_os_str().is_empty() {
         return;
     }
-    attempted.0 = true;
+    attempted.0 = Some(accepted.request_id);
     let games = GamesRoot(identity.games_root.clone());
     let zone = accepted.zone.clone();
     let opened_zone = zone.clone();
@@ -248,7 +250,7 @@ pub(crate) fn install_sound_bank(
     let superseded = accepted
         .as_ref()
         .is_some_and(|accepted| accepted.load_key != compose.load_key);
-    if abort.is_some_and(|abort| abort.0 == compose.load_key.local_load_request_id) || superseded {
+    if abort.is_some_and(|abort| abort.0 >= compose.load_key.local_load_request_id) || superseded {
         diag::info!(
             Audio,
             "audio: sound bank for `{}` dropped — the session moved on",
@@ -802,5 +804,46 @@ pub(crate) fn editor_ambience(
         if (sink.volume().to_linear() - want).abs() > 1e-3 {
             sink.set_volume(Volume::Linear(want));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A cancelled map's sounds can arrive once the menu is up. The next map
+    /// waited forever when that counted as its own.
+    #[test]
+    fn a_cancelled_load_does_not_use_up_the_next_maps_sounds() {
+        let mut app = App::new();
+        app.init_resource::<SoundBankLoadAttempted>()
+            .init_resource::<ResidentSoundBank>()
+            .insert_resource(frame::LaunchIdentity {
+                role_label: String::new(),
+                games_root: "/nowhere".into(),
+                artifacts: "/nowhere".into(),
+                zone: "mp_second".into(),
+            })
+            .add_systems(Update, start_sound_bank_compose);
+        let load = |id: u64, zone: &str| assets::MatchLoadAccepted {
+            request_id: id,
+            load_key: frame::LocalLoadKey { local_load_request_id: id, ..Default::default() },
+            zone: zone.into(),
+            codol_zone: None,
+        };
+        app.insert_resource(load(1, "mp_first"));
+        app.update();
+        assert_eq!(app.world().resource::<SoundBankCompose>().zone, "mp_first");
+        // It finished after its load was cancelled.
+        app.world_mut().remove_resource::<SoundBankCompose>();
+        app.world_mut().remove_resource::<assets::MatchLoadAccepted>();
+        app.update();
+        app.insert_resource(load(2, "mp_second"));
+        app.update();
+        assert_eq!(app.world().resource::<SoundBankCompose>().zone, "mp_second");
+        // One load asks once.
+        app.world_mut().remove_resource::<SoundBankCompose>();
+        app.update();
+        assert!(!app.world().contains_resource::<SoundBankCompose>());
     }
 }

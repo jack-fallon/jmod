@@ -10,10 +10,10 @@ use sim::{ClientAction, ClientId, Tick};
 
 use crate::roster::BotRoster;
 
-/// Per bot: the side it was dressed for and the outfit sent.
+/// Per bot: the side it was dressed for, the outfit sent and when.
 #[derive(Default)]
 pub(crate) struct Dressed {
-    worn: HashMap<ClientId, (i32, bool, u32)>,
+    worn: HashMap<ClientId, (i32, bool, u32, f32)>,
     rng: u64,
     last_check: f32,
     /// The pool the bots were dressed from: a new one dresses them again.
@@ -86,10 +86,16 @@ pub(crate) fn dress_bots(
             _ if team_mode => continue,
             _ => meta.ffa_team == Some(1),
         };
+        // The next match starts with nobody dressed and the same bot ids, so
+        // an outfit only counts while the match still has it.
         if dressed
             .worn
             .get(&bot.id)
-            .is_some_and(|&(worn_team, worn_mode, _)| worn_team == team && worn_mode == team_mode)
+            .is_some_and(|&(worn_team, worn_mode, outfit, sent)| {
+                worn_team == team
+                    && worn_mode == team_mode
+                    && (now - sent < 3.0 || snapshot.meta.appearances.contains(&(bot.id, outfit)))
+            })
         {
             continue;
         }
@@ -113,7 +119,7 @@ pub(crate) fn dress_bots(
             diag::warn!(Sim, "bots: outfit for client {} not sent — {error}", bot.id.0);
             continue;
         }
-        dressed.worn.insert(bot.id, (team, team_mode, outfit));
+        dressed.worn.insert(bot.id, (team, team_mode, outfit, now));
         diag::info!(
             Sim,
             "bots: client {} wears {}",
