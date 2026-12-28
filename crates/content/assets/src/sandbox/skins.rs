@@ -587,6 +587,50 @@ static LOADED_SLEEVES: Mutex<Option<String>> = Mutex::new(None);
 /// load for them.
 static NO_SLEEVES: Mutex<Vec<WornBody>> = Mutex::new(Vec::new());
 
+/// Whether the match about to load is Zombies.
+static ZOMBIES_MATCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Which of a Zombies map's four characters this player is.
+static ZOMBIES_CHARACTER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn set_zombies_match(on: bool) {
+    ZOMBIES_MATCH.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn zombies_character() -> u8 {
+    ZOMBIES_CHARACTER.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The arms of the character picked for a match on Black Ops' Zombies map
+/// `zone`: another one each load.
+pub fn zombies_arms(zone: &str, fpv: &asset_model::FpvMeshCatalog) -> Option<WornBody> {
+    use std::sync::atomic::Ordering::Relaxed;
+    const FOUR: [&str; 4] = [
+        "viewmodel_usa_pow_arms",
+        "viewmodel_rus_prisoner_arms",
+        "viewmodel_vtn_nva_standard_arms",
+        "viewmodel_usa_hazmat_arms",
+    ];
+    const COAST: [&str; 4] = [
+        "viewmodel_zom_gellar_arms",
+        "viewmodel_zom_englund_arms",
+        "viewmodel_zom_rooker_arms",
+        "viewmodel_zom_trejo_arms",
+    ];
+    if !ZOMBIES_MATCH.load(Relaxed) || !asset_transport::plays_zombies(&format!("t5:{zone}")) {
+        return None;
+    }
+    let roll = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |t| (t.as_millis() / 7 % 3) as u8 + 1);
+    let who = (ZOMBIES_CHARACTER.load(Relaxed) + roll) % 4;
+    ZOMBIES_CHARACTER.store(who, Relaxed);
+    let game = crate::AssetNamespace::T5;
+    let name = if zone == "zombie_coast" { COAST } else { FOUR }[usize::from(who)];
+    // Five gives all four the same pair.
+    let name = if zone == "zombie_pentagon" { FOUR[0] } else { name };
+    fpv.contains(game, name).then(|| (game, name.to_owned()))
+}
+
 /// The sleeves (game and name) each side's worn body gets from the ones a
 /// load holds: the pair picked across its game, else the closest there is.
 pub fn loaded_sleeves(fpv: &asset_model::FpvMeshCatalog) -> [Option<WornBody>; 2] {

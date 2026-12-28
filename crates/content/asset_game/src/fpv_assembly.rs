@@ -92,6 +92,8 @@ pub struct FpvSideAssemblies {
     pub bare: Arc<FpvAssembly>,
     pub rocket: Option<Arc<FpvAssembly>>,
     pub melee: Option<Arc<FpvAssembly>>,
+    /// The swing with a Bowie knife bought in Zombies.
+    pub bowie: Option<Arc<FpvAssembly>>,
     /// Drawn while aiming, when an attachment then swaps its model.
     pub ads: Option<Arc<FpvAssembly>>,
 }

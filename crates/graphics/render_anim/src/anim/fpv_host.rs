@@ -114,6 +114,7 @@ pub struct FpvGenerateArgs<'a> {
     pub cursor: &'a mut FpvPresentState,
     pub rocket: bool,
     pub melee: bool,
+    pub bowie: bool,
     /// Fully aimed: attachments draw their aiming models.
     pub ads: bool,
     pub sample: Option<FpvAuthoritySample>,
@@ -131,6 +132,7 @@ pub fn generate_fpv_pose(args: FpvGenerateArgs<'_>) -> FpvPoseKind {
         cursor,
         rocket,
         melee,
+        bowie,
         ads,
         sample,
         predicted_fire,
@@ -167,7 +169,7 @@ pub fn generate_fpv_pose(args: FpvGenerateArgs<'_>) -> FpvPoseKind {
     };
     let dual_drawn = !left.is_empty();
 
-    let Some(prepared) = rigs.pick(rocket, dual_drawn, melee, ads) else {
+    let Some(prepared) = rigs.pick(rocket, dual_drawn, melee, bowie, ads) else {
         *active = None;
         return FpvPoseKind::Refuse(FpvPoseRefuse::EyePoseFailed {
             gun_xmodel: equipped.gun_xmodel.clone(),

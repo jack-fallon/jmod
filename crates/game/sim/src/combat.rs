@@ -923,6 +923,7 @@ pub(crate) fn advance_weapon_command(
                             0,
                         );
                     }
+                    crate::zombies::bowie_swing(world, tick, *id);
                     let Some(ps) = world.player(*id).copied() else {
                         continue;
                     };

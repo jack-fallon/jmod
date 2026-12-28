@@ -8966,6 +8966,11 @@ impl WeaponBuild {
                     .bound_index()
                     .map(crate::FpvMeshIndex::from_order)
             });
+            // Only Black Ops' Zombies maps load the Bowie knife.
+            let bowie_model = knife_model.filter(|_| row.namespace == crate::AssetNamespace::T5).and_then(|_| {
+                fpv.index_by_name(row.namespace.content(), "viewmodel_knife_bowie")
+                    .map(crate::FpvMeshIndex::from_order)
+            });
             let mut assemble = |hands: crate::FpvMeshIndex,
                                 mounts: &asset_model::FpvMountPlan,
                                 rocket: bool,
@@ -9018,6 +9023,9 @@ impl WeaponBuild {
                             Err(error) => return Some(Err(error)),
                         },
                     };
+                    // Not worth the gun its viewmodel.
+                    let bowie = bowie_model
+                        .and_then(|knife| assemble(*hands, mounts, false, Some(knife), false).ok());
                     let ads = match (!mounts.ads_swaps.is_empty())
                         .then(|| assemble(*hands, mounts, false, None, true))
                     {
@@ -9029,6 +9037,7 @@ impl WeaponBuild {
                         bare,
                         rocket,
                         melee,
+                        bowie,
                         ads,
                     }))
                 });
@@ -9036,6 +9045,7 @@ impl WeaponBuild {
                 for assembly in std::iter::once(&side.bare)
                     .chain(&side.rocket)
                     .chain(&side.melee)
+                    .chain(&side.bowie)
                     .chain(&side.ads)
                 {
                     for &clip_index in &clips {

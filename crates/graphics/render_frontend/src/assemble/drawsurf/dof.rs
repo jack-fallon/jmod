@@ -140,6 +140,7 @@ fn update_dof(
     subject: Res<frame::ViewSubject>,
     camera: Option<Res<render_anim::occupancy::view_kick::SessionViewKick>>,
     mut generation: Local<Option<u64>>,
+    mut gas: Local<f32>,
 ) {
     *frame = DofFrame::default();
     if *generation != world.0 {
@@ -223,8 +224,22 @@ fn update_dof(
             ..Default::default()
         };
     }
+    // A crawler's gas: everything but the gun swims.
+    let gassed = presented
+        .snapshot()
+        .and_then(|s| s.meta.zombies.as_ref())
+        .is_some_and(|z| z.players.iter().any(|p| p.id == local.0 && p.gassed));
+    *gas = approach(*gas, if gassed { 1.0 } else { 0.0 }, 1.0, clock.frametime_secs() * if gassed { 8.0 } else { 2.0 });
     *frame = DofFrame {
-        dof: if dvars.tweak {
+        dof: if *gas > 0.01 {
+            DepthOfField {
+                near_blur: 6.0,
+                far_start: 1.0,
+                far_end: 2.0 + (1.0 - *gas) * 2000.0,
+                far_blur: 4.0,
+                ..Default::default()
+            }
+        } else if dvars.tweak {
             dvars.values
         } else if dvars.enable {
             *scene

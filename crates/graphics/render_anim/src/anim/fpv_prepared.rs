@@ -25,6 +25,7 @@ pub struct FpvRigSet {
     bare: [Option<Arc<PreparedFpvRig>>; 2],
     rocket: [Option<Arc<PreparedFpvRig>>; 2],
     melee: [Option<Arc<PreparedFpvRig>>; 2],
+    bowie: [Option<Arc<PreparedFpvRig>>; 2],
     ads: [Option<Arc<PreparedFpvRig>>; 2],
 }
 
@@ -34,9 +35,13 @@ impl FpvRigSet {
         rocket: bool,
         dual: bool,
         melee: bool,
+        bowie: bool,
         ads: bool,
     ) -> Option<&Arc<PreparedFpvRig>> {
         let hand = usize::from(dual);
+        if melee && bowie && let Some(rig) = &self.bowie[hand] {
+            return Some(rig);
+        }
         if melee && let Some(rig) = &self.melee[hand] {
             return Some(rig);
         }
@@ -431,6 +436,7 @@ impl FpvPreparationJob {
                 for assembly in std::iter::once(&sides.bare)
                     .chain(&sides.rocket)
                     .chain(&sides.melee)
+                    .chain(&sides.bowie)
                     .chain(&sides.ads)
                 {
                     if !seen_assemblies.insert(assembly_key(assembly)) {
@@ -941,6 +947,17 @@ impl FpvPreparationJob {
                 rigs.melee[0] = Some(self.rig(melee, false, &right_orders, &combined_orders));
                 if left.is_some() {
                     rigs.melee[1] = Some(self.rig(melee, true, &right_orders, &left_orders));
+                }
+            }
+            let bowie = assemblies
+                .bowie
+                .as_ref()
+                .and_then(|assembly| self.composition(assembly).ok())
+                .filter(|composition| composition.refusal().is_none());
+            if let Some(bowie) = &bowie {
+                rigs.bowie[0] = Some(self.rig(bowie, false, &right_orders, &combined_orders));
+                if left.is_some() {
+                    rigs.bowie[1] = Some(self.rig(bowie, true, &right_orders, &left_orders));
                 }
             }
             if let Some(ads) = &ads {

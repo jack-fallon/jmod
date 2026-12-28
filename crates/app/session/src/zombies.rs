@@ -93,6 +93,7 @@ pub(crate) fn install(
     let names: Vec<&str> = guns.iter().map(|(name, _)| name.trim_end_matches("_zm")).collect();
     diag::info!(Sim, "zombies: {} Zombies weapons loaded: {}", guns.len(), names.join(" "));
     if map.rules.black_ops() {
+        world.set_zombies_character(assets::sandbox::skins::zombies_character());
         for name in ["m1911_zm", "m1911_upgraded_zm", "ray_gun_zm", "mp40_zm", "rottweil72_zm", "l96a1_zm", "zombie_perk_bottle_jugg", "zombie_knuckle_crack", "frag_grenade_zm"] {
             let Some(f) = weapons.own_t5_facts(name) else {
                 diag::info!(Sim, "zombies: {name} is not loaded");

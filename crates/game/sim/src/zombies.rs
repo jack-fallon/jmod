@@ -35,6 +35,17 @@ pub(crate) fn knife_damage(world: &FrameWorld, id: ClientId) -> i32 {
     let bowie = world.zombies.as_ref().is_some_and(|z| z.host.players.iter().any(|p| p.id == id && p.bowie));
     if bowie { BOWIE_DAMAGE } else { KNIFE_DAMAGE }
 }
+
+/// The Bowie knife's own swing is heard over the plain one.
+pub(crate) fn bowie_swing(world: &mut FrameWorld, tick: Tick, id: ClientId) {
+    if world.creatures.black_ops
+        && knife_damage(world, id) == BOWIE_DAMAGE
+        && let Some(at) = world.player(id).map(|ps| ps.origin)
+    {
+        play(world, tick, "zmb_bowie_swing", 2046, at);
+    }
+}
+
 const PACK_COST: i32 = 5_000;
 const BOARD_POINTS: i32 = 10;
 const BOARD_MS: i32 = 900;
@@ -206,6 +217,10 @@ pub struct ZombiePlayer {
     /// Percent of a revival under way.
     pub reviving: u8,
     pub hint: Option<ZombieHint>,
+    /// Stabs with the Bowie knife.
+    pub bowie: bool,
+    /// Standing in a crawler's gas.
+    pub gassed: bool,
 }
 
 /// The state of the game everyone sees.
@@ -707,11 +722,7 @@ pub(crate) fn who(world: &mut FrameWorld, id: ClientId) -> u8 {
     if let Some(&(_, who)) = world.creatures.voices.iter().find(|v| v.0 == id) {
         return who;
     }
-    let first = match world.creatures.voices.first() {
-        Some(&(_, first)) => usize::from(first),
-        None => world.combat_rng_mut().next_index(4),
-    };
-    let who = ((first + world.creatures.voices.len()) % 4) as u8;
+    let who = ((u32::from(world.creatures.first_voice) + id.0) % 4) as u8;
     world.creatures.voices.push((id, who));
     who
 }
@@ -1277,6 +1288,11 @@ fn drop_power_up(world: &mut FrameWorld, tick: Tick, kind: PowerUp, at: [f32; 3]
         play(world, tick, "zmb_spawn_powerup", 2046, at);
         diag::info!(Sim, "zombies: {} dropped at {at:?}", kind.title());
     }
+}
+
+fn in_gas(at: [f32; 3], gas: [f32; 3]) -> bool {
+    let flat = (at[0] - gas[0]).hypot(at[1] - gas[1]);
+    flat <= 125.0 + 15.0 && (-72.0..=100.0).contains(&(at[2] - gas[2]))
 }
 
 /// One tick of a power-up lying there; whether it is done with.
@@ -2593,6 +2609,8 @@ fn sync_players(world: &mut FrameWorld, z: &mut Zombies) {
                 down: false,
                 reviving: 0,
                 hint: None,
+                bowie: false,
+                gassed: false,
             });
             z.host.players.push(PlayerHost { id, ..PlayerHost::default() });
         }
@@ -3030,6 +3048,12 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     advance_coming(world, tick, &mut z, now);
     hurry_last(world, &z);
     z.host.gas.retain(|g| now < g.1);
+    for i in 0..z.view.players.len() {
+        let id = z.view.players[i].id;
+        let at = world.player(id).map(|ps| ps.origin);
+        z.view.players[i].gassed = at.is_some_and(|at| z.host.gas.iter().any(|(gas, _)| in_gas(at, *gas)));
+        z.view.players[i].bowie = z.host.players.iter().any(|p| p.id == id && p.bowie);
+    }
     advance_pieces(world, &mut z, now);
     call_back(world, &mut z, now);
     groan(world, tick, &mut z, now);

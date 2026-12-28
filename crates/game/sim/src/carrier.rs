@@ -122,6 +122,11 @@ impl SimWorld {
         self.frame().spawn_script_mover(id, origin, angles)
     }
 
+    /// Which of Black Ops' four characters the host is.
+    pub fn set_zombies_character(&mut self, who: u8) {
+        self.creatures.first_voice = who;
+    }
+
     /// Plays Zombies on `map`: gives each of its moving brushes a place in
     /// the entity list (its models have theirs).
     /// `guns` are the Zombies guns loaded, by name.

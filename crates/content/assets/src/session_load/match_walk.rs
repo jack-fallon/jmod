@@ -314,7 +314,11 @@ pub(super) async fn walk_prepared_match(
     fpv_meshes.set_map_namespace(map_namespace);
     weapons.resolve_fpv_mesh_edges(&fpv_meshes);
     let worn = crate::sandbox::skins::worn();
-    let sleeves = crate::sandbox::skins::loaded_sleeves(&fpv_meshes);
+    let character = crate::sandbox::skins::zombies_arms(&zone_name, &fpv_meshes);
+    let sleeves = match &character {
+        Some(arms) => [Some(arms.clone()), Some(arms.clone())],
+        None => crate::sandbox::skins::loaded_sleeves(&fpv_meshes),
+    };
     let two_gun_hands: Vec<_> = weapons
         .t6_two_gun_hands()
         .map(|name| (crate::AssetNamespace::T6.content(), name))
@@ -337,7 +341,10 @@ pub(super) async fn walk_prepared_match(
                 report.push(format!("skin {side} {}:{body}: sleeves {shown}", game.as_str()));
             }
         }
-        crate::sandbox::skins::set_loaded_sleeves(&worn, &sleeves);
+        // A character's arms say nothing about the outfit's.
+        if character.is_none() {
+            crate::sandbox::skins::set_loaded_sleeves(&worn, &sleeves);
+        }
         let side = |axis: bool| {
             (1..weapons.len() as u32)
                 .find_map(|id| weapons.fpv_hands_of(id, axis))

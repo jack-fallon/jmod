@@ -539,6 +539,9 @@ pub(crate) fn publish_appearance_wardrobe(
         .or_else(|| mode.as_deref().map(|mode| mode.kind()))
         .unwrap_or_else(sim::host_game_mode_kind)
         .is_team();
+    assets::sandbox::skins::set_zombies_match(
+        mode.as_deref().copied().unwrap_or_else(sim::HostGameModeSelection::from_env).is_zombies(),
+    );
     assets::sandbox::skins::set_outfits_worn([false, true].map(|axis| {
         let key = &store.look[side_index(Side::for_match(team_mode, axis))];
         catalog

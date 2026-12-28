@@ -3244,7 +3244,7 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
         out.put_u32(player.id.0);
         out.put_i32(player.points);
         out.put_u8(player.perks);
-        out.put_u8(u8::from(player.down));
+        out.put_u8(u8::from(player.down) | u8::from(player.bowie) << 1 | u8::from(player.gassed) << 2);
         out.put_u8(player.reviving);
         let (tag, cost, about) = player.hint.map_or((0, 0, 0), sim::ZombieHint::to_wire);
         out.put_u8(tag);
@@ -3283,13 +3283,22 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
     };
     for _ in 0..input.get_u8()? {
         let (id, points) = (ClientId(input.get_u32()?), input.get_i32()?);
-        let (perks, down) = (input.get_u8()?, input.get_u8()? != 0);
+        let (perks, state) = (input.get_u8()?, input.get_u8()?);
         let reviving = input.get_u8()?;
         let hint = match input.get_u8()? {
             0 => None,
             tag => sim::ZombieHint::from_wire((tag, input.get_i32()?, input.get_u32()?)),
         };
-        view.players.push(sim::ZombiePlayer { id, points, perks, down, reviving, hint });
+        view.players.push(sim::ZombiePlayer {
+            id,
+            points,
+            perks,
+            down: state & 1 != 0,
+            reviving,
+            hint,
+            bowie: state & 2 != 0,
+            gassed: state & 4 != 0,
+        });
     }
     for _ in 0..input.get_u8()? {
         view.open.push(input.get_u8()? != 0);

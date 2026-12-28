@@ -376,6 +376,8 @@ pub(crate) struct Creatures {
     pub lure: Option<[f32; 3]>,
     /// Which of the four each player is, in a match by Black Ops' rules.
     pub voices: Vec<(ClientId, u8)>,
+    /// Which of them the host is.
+    pub first_voice: u8,
     /// One of them is talking until then.
     pub talking_until_ms: i32,
     /// Who falls to the nuke, and when.

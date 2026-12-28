@@ -704,6 +704,10 @@ pub fn tick_fpv_viewmodel(
                 Ok(weapon_iw4::WeaponState::MeleeInit | weapon_iw4::WeaponState::MeleeFire)
             )
         }),
+        bowie: presented
+            .snapshot()
+            .and_then(|s| s.meta.zombies.as_ref())
+            .is_some_and(|z| z.players.iter().any(|p| p.id == local.0 && p.bowie)),
         // T6 swaps an optic's model once the gun is fully raised to the eye.
         ads: presented
             .viewweapon_player(local.0)
