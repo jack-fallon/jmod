@@ -10,6 +10,7 @@ mod minecart;
 mod monkeys;
 mod lifts;
 mod outpost;
+mod secrets;
 mod shrine;
 
 pub use gateways::{Gateway, Gateways, PACK_ZONE};
@@ -18,7 +19,8 @@ pub use coast::{Coast, Thrower};
 pub use diggers::{Digger, Diggers};
 pub use minecart::{Minecart, Track};
 pub use monkeys::Monkeys;
-pub use shrine::Shrine;
+pub use secrets::{Casimir, FlyTrap, Secrets};
+pub use shrine::{Corners, Shrine};
 pub use lander::{Lander, LanderPad};
 pub use lifts::{Lift, LiftKind};
 
@@ -350,9 +352,12 @@ pub struct ZombieMap {
     pub lander: Option<Lander>,
     pub shrine: Option<Shrine>,
     pub coast: Option<Coast>,
+    pub secrets: Secrets,
     pub monkeys: Option<Monkeys>,
     pub minecart: Option<Minecart>,
     pub diggers: Option<Diggers>,
+    /// Where one comes out of a black hole.
+    pub exits: Vec<Spot>,
     /// Where its special zombies come up, and which way they face.
     pub specials: Vec<([f32; 3], f32)>,
     pub gateways: Option<Gateways>,
@@ -1018,6 +1023,7 @@ impl ZombieMap {
         map.specials =
             of("special_zombie_spawn").iter().map(|e| (at(e, "origin"), at(e, "angles")[1])).collect();
         map.shrine = shrine::read(&|name| of(name).to_vec());
+        map.secrets = secrets::read(&|name| of(name).to_vec());
         let mut doors = std::mem::take(&mut map.doors);
         map.coast = coast::read(
             &|name| of(name).to_vec(),
@@ -1025,6 +1031,10 @@ impl ZombieMap {
             &mut doors,
         );
         map.doors = doors;
+        map.exits = of("struct_black_hole_teleport")
+            .iter()
+            .map(|e| (at(e, "origin"), at(e, "angles")[1]))
+            .collect();
         map.diggers = diggers::read(
             &all,
             &|name| of(name).to_vec(),
@@ -1280,6 +1290,7 @@ impl ZombieMap {
             .chain(self.lander.iter_mut().flat_map(Lander::pieces_mut))
             .chain(self.shrine.iter_mut().flat_map(Shrine::pieces_mut))
             .chain(self.coast.iter_mut().flat_map(Coast::pieces_mut))
+            .chain(self.secrets.pieces_mut())
             .chain(self.minecart.iter_mut().flat_map(Minecart::pieces_mut))
             .chain(self.diggers.iter_mut().flat_map(Diggers::pieces_mut))
             .chain(self.outpost.iter_mut().flat_map(|o| {

@@ -36,7 +36,7 @@ impl ZombieGlows {
 
 /// The effects a creature or fixture wears, and on which bone; none is its
 /// origin.
-fn worn(kind: CreatureKind, anim: CreatureAnim) -> &'static [(&'static str, Option<&'static str>)] {
+fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> &'static [(&'static str, Option<&'static str>)] {
     const EYE: &str = "misc/fx_zombie_eye_single";
     match kind {
         _ if anim == CreatureAnim::Death => &[],
@@ -59,6 +59,10 @@ fn worn(kind: CreatureKind, anim: CreatureAnim) -> &'static [(&'static str, Opti
             ("maps/zombie/fx_zombie_dog_fire_trail", None),
         ],
         CreatureKind::Crawler => &[("maps/zombie/fx_zombie_quad_trail", None)],
+        // What only lies there like one: a hole in the air, and things that
+        // do not glow.
+        CreatureKind::PowerUp if look == 11 => &[("maps/zombie/fx_zmb_blackhole_looping", None)],
+        CreatureKind::PowerUp if look > 7 => &[],
         CreatureKind::PowerUp => &[("misc/fx_zombie_powerup_on", None)],
         _ => &[],
     }
@@ -120,7 +124,7 @@ pub(crate) fn pin_zombie_glows(
             let Some(creature) = creature else {
                 continue;
             };
-            let effects = worn(creature.kind, creature.anim);
+            let effects = worn(creature.kind, creature.anim, creature.look);
             for (i, (effect, _)) in effects.iter().enumerate().filter(|(_, (_, bone))| bone.is_none()) {
                 pin(effect, 0x7f0 + i as u16, world);
             }

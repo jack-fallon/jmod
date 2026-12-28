@@ -10441,7 +10441,7 @@ impl WeaponRegistry {
                 // could see anyway.
                 row.world_model_edge.is_unresolved()
                     && !(row.namespace == crate::AssetNamespace::T5
-                        && row.world_model.as_deref().is_some_and(|name| name.starts_with("viewmodel_"))),
+                        && row.world_model.as_deref().is_some_and(|name| name.contains("viewmodel"))),
                 "world model",
                 &row.world_model,
             ),

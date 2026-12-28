@@ -119,6 +119,12 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         plain("zombie_teddybear"),
         plain("zombie_lander_crashed"),
         plain("rv_vehicle_zombie_minecart"),
+        plain("t5_bh_bomb_world"),
+        plain("p_glo_electrical_transformer"),
+        plain("p_rus_electric_switch_stop"),
+        plain("p_rus_clock_lrg"),
+        plain("p_zom_monitor_csm_screen_on"),
+        plain("p_zom_monitor_csm_screen_logo"),
     ];
     const CRAWLER: &[Look] =
         &[Look { body: "c_zom_quad_body", head: Some("c_zom_quad_head"), scale: 1.0 }];

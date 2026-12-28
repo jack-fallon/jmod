@@ -52,6 +52,7 @@ pub(crate) fn fired(
         return;
     }
     let upgraded = name.contains("_upgraded");
+    secrets::note(world, name, (from, Some(dir)));
     let now = crate::level_time_ms(tick);
     diag::info!(Sim, "zombies: {name} fired from {from:.0?} along {dir:.2?}");
     if name.starts_with("thundergun") {
@@ -134,6 +135,8 @@ pub(crate) fn landed(world: &mut FrameWorld, tick: Tick, by: ClientId, name: &st
     }
     let now = crate::level_time_ms(tick);
     diag::info!(Sim, "zombies: {name} comes down at {at:.0?}");
+    bombs::went_off(world, tick, by, name, at);
+    secrets::note(world, name, (at, None));
     if name.starts_with("tesla_gun") {
         const MOST: usize = 10;
         let mut hit: Vec<u32> = Vec::new();

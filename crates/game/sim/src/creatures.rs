@@ -1186,6 +1186,11 @@ fn first_hit(
 }
 
 pub(crate) fn trace_shots(world: &mut FrameWorld, tick: Tick, shots: &[crate::combat::Emission]) {
+    if world.zombies.is_some() && world.publishes_snapshot() {
+        for shot in shots {
+            crate::zombies::secrets::heard(world, shot.weapon, (shot.origin, Some(shot.direction)));
+        }
+    }
     if world.creatures.list.is_empty() || !world.publishes_snapshot() {
         return;
     }
@@ -1328,6 +1333,9 @@ pub(crate) fn melee(
 
 /// An explosion's share for the creatures around it.
 pub(crate) fn blast(world: &mut FrameWorld, tick: Tick, blast: &ExplosionBlast) {
+    if world.zombies.is_some() && world.publishes_snapshot() {
+        crate::zombies::secrets::heard(world, blast.weapon, (blast.origin, None));
+    }
     if world.creatures.list.is_empty() || blast.radius <= 0.0 {
         return;
     }

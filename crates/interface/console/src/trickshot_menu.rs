@@ -160,7 +160,7 @@ impl ZombiesNow {
     fn read(world: &sim::SimWorld, local: sim::ClientId) -> Option<Self> {
         let z = world.zombies.as_ref()?;
         let (one_shot, ignored) = z.switches(local);
-        let specials = match z.map.name.as_str() {
+        let mut specials = match z.map.name.as_str() {
             "zombie_temple" => vec![
                 ("Send A Napalm Zombie", "sandbox zombies special 0"),
                 ("Send A Shrieker", "sandbox zombies special 1"),
@@ -173,6 +173,7 @@ impl ZombiesNow {
             "zombie_cosmodrome" => vec![("Monkeys Next Round", "sandbox zombies special 4")],
             _ => Vec::new(),
         };
+        specials.push(("The Map's Secret: Next Step", "sandbox zombies special 6"));
         Some(Self {
             one_shot,
             ignored,

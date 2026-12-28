@@ -74,6 +74,13 @@ pub(super) enum LanderUse {
     Waits,
 }
 
+/// The way it flies because someone called it, and whether anybody is on it.
+pub(super) fn called(z: &Zombies) -> Option<(usize, usize, bool)> {
+    let (flight, view) = (z.host.lander.flight.as_ref()?, z.view.lander?);
+    let ridden = !z.host.lander.riders.is_empty();
+    (!flight.aboard).then_some((usize::from(view.pad), flight.to, ridden))
+}
+
 /// Slow at both ends.
 fn eased(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
@@ -404,10 +411,8 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         host.clear();
         for (id, at) in world.players_on_foot() {
             let up = at[2] - from.at[2];
-            if flight.aboard
-                && host.len() < SEATS.len()
-                && flat(at, from.at) < HOLDS
-                && (-24.0..136.0).contains(&up)
+            // Called away under someone, it takes them along.
+            if host.len() < SEATS.len() && flat(at, from.at) < HOLDS && (-24.0..136.0).contains(&up)
             {
                 host.push((id, SEATS[host.len()]));
             }

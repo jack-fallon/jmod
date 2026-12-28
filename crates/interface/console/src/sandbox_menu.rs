@@ -2982,6 +2982,7 @@ pub(crate) fn route_sandbox_commands(
                             Some("special") if number == Some(3) => Z::Director,
                             Some("special") if number == Some(4) => Z::Monkeys,
                             Some("special") if number == Some(5) => Z::Digger,
+                            Some("special") if number == Some(6) => Z::Secret,
                             Some("special") => Z::Special(number == Some(1)),
                             Some("gun") => Z::Gun(number.unwrap_or(0).clamp(0, 255) as u8),
                             _ => {

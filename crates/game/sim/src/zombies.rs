@@ -4,6 +4,7 @@
 
 mod gateways;
 mod astronaut;
+mod bombs;
 mod coast;
 mod director;
 mod lander;
@@ -13,6 +14,7 @@ mod hacker;
 mod minecart;
 mod monkeys;
 mod outpost;
+pub(crate) mod secrets;
 mod shrine;
 mod special;
 mod turned;
@@ -534,6 +536,8 @@ struct Host {
     minecart: minecart::MinecartHost,
     diggers: diggers::DiggersHost,
     hacker: hacker::HackerHost,
+    bombs: bombs::BombsHost,
+    secrets: secrets::SecretsHost,
     turned: turned::TurnedHost,
     /// Who is to be hurt once the state is back in the world: how much and
     /// from where.
@@ -1669,7 +1673,7 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
         return false;
     }
     // In the thief's hands.
-    if up == CART || body.heads_for.is_some() {
+    if up >= CART || body.heads_for.is_some() {
         return false;
     }
     if up == TEDDY {
@@ -1912,6 +1916,8 @@ enum Use {
     /// A panel for the hacking device, without that.
     Locked,
     Minecart,
+    /// Something hidden: nothing says so.
+    Secret(u16),
     Switch(usize),
     NeedsPower,
     Window(usize),
@@ -2042,6 +2048,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     if let Some((at, cost)) = minecart::offer(z) {
         offer(at, 140.0, if cost.is_some() { Use::Minecart } else { Use::NeedsPower });
     }
+    for (at, which) in secrets::offers(z) {
+        offer(at, secrets::REACH, Use::Secret(which));
+    }
     for at in vacuum::suit_offers(z, id) {
         offer(at, USE_REACH, Use::Suit);
     }
@@ -2122,6 +2131,7 @@ fn hint_of(z: &Zombies, what: Use) -> ZombieHint {
         Use::Suit => ZombieHint::Suit,
         Use::Hacker => ZombieHint::Hacker,
         Use::Hack(_) | Use::Locked => ZombieHint::Hack { cost: 0, what: 255, done: 0 },
+        Use::Secret(_) => ZombieHint::NeedsPower,
         Use::Minecart => ZombieHint::Lift { cost: z.map.minecart.as_ref().map_or(0, |c| c.cost), what: 8 },
         Use::Lander(what) => lander::hint(what),
         Use::Lift(i, call) => {
@@ -2232,6 +2242,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
     match what {
         Use::Suit => vacuum::put_on(world, tick, z, id),
         Use::Hacker => hacker::take(world, tick, z, id),
+        Use::Secret(which) => secrets::use_it(world, tick, z, which, now),
         Use::Minecart => minecart::use_it(world, tick, z, id, now),
         Use::Door(i) => {
             if pay(world, tick, z, id, map.doors[i].cost) {
@@ -2990,6 +3001,14 @@ const TEDDY: usize = PowerUp::ALL.len();
 const CAPSULE: usize = TEDDY + 1;
 /// Shangri-La's minecart.
 const CART: usize = TEDDY + 2;
+/// A Gersh device gone off.
+const HOLE: usize = TEDDY + 3;
+/// Parts of Ascension's secret.
+const MACHINE: usize = TEDDY + 4;
+const BUTTON: usize = TEDDY + 5;
+const CLOCK: usize = TEDDY + 6;
+const SCREEN_ON: usize = TEDDY + 7;
+const SCREEN_LOGO: usize = TEDDY + 8;
 
 fn box_shows(world: &mut FrameWorld, z: &mut Zombies, weapon: Option<u32>, rise: f32) {
     if let Some(number) = z.host.box_item.take() {
@@ -3139,7 +3158,7 @@ fn advance_use(
         let alive = world.client_meta(id).is_some_and(|m| m.lifecycle == ClientLifecycle::Alive);
         let up = alive && !z.player(id).is_some_and(|p| p.down) && z.view.phase != ZombiesPhase::Over;
         let what = if up { find_use(world, z, id) } else { None };
-        let hint = what.map(|w| match w {
+        let hint = what.filter(|w| !matches!(w, Use::Secret(_))).map(|w| match w {
             Use::Hack(hack) => hacker::hint(z, id, hack, now),
             w => hint_of(z, w),
         });
@@ -3433,7 +3452,9 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
         _ if z.host.monkey.round => "mus_zombie_dog_start",
         _ => "mus_zombie_round_start",
     };
-    play(world, tick, music, 2046, at);
+    if !secrets::sings(z, now) {
+        play(world, tick, music, 2046, at);
+    }
     if z.host.dog_round {
         announce(world, tick, "zmb_vox_ann_dogstart");
         if let Some(id) = z.view.players.first().map(|p| p.id) {
@@ -3729,7 +3750,9 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
                 refill_claymores(world);
                 let at = z.map.starts.first().map_or([0.0; 3], |s| s.0);
                 let music = if z.host.dog_round || z.host.monkey.round { "mus_zombie_dog_end" } else { "mus_zombie_round_over" };
-                play(world, tick, music, 2046, at);
+                if !secrets::sings(z, now) {
+                    play(world, tick, music, 2046, at);
+                }
             }
         }
         ZombiesPhase::Over => {}
@@ -3798,6 +3821,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         minecart::place_all(world, &mut z);
         diggers::place_all(world, &mut z);
         hacker::place_all(world, &mut z);
+        secrets::place_all(world, &mut z);
         gateways::place_all(world, &mut z);
         outpost::place_all(world, &mut z);
         match z.map.name.as_str() {
@@ -3849,6 +3873,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     minecart::advance(world, tick, &mut z, now);
     diggers::advance(world, tick, &mut z, now);
     hacker::advance(world, &mut z);
+    secrets::advance(world, tick, &mut z, now);
     turned::advance(world, tick, &mut z, now);
     gateways::advance(world, tick, &mut z, now);
     outpost::advance(world, tick, &mut z, now);
@@ -3874,6 +3899,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     let over = z.view.phase == ZombiesPhase::Over && now >= z.host.phase_until_ms;
     world.zombies = Some(z);
     bleed_out(world, tick);
+    bombs::advance(world, tick, now);
     let hits = world.zombies.as_mut().map(|z| std::mem::take(&mut z.host.turned.hits)).unwrap_or_default();
     for (id, by, damage) in hits {
         crate::creatures::struck(world, tick, id, by, damage);
@@ -4030,6 +4056,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             let now = crate::level_time_ms(tick);
             diggers::hurry(world, &mut z, now);
         }
+        ZombiesCheat::Secret => secrets::hurry(world, tick, &mut z, now),
         ZombiesCheat::Special(shrieks) => {
             let kind = if shrieks { CreatureKind::Shrieker } else { CreatureKind::Burner };
             if !special::send(world, tick, &mut z, kind, now) {
@@ -4083,6 +4110,8 @@ pub enum ZombiesCheat {
     Monkeys,
     /// Sends one of Moon's excavators, or brings the one under way.
     Digger,
+    /// Does the next thing the map's secret asks for.
+    Secret,
     /// Says in the log where everything is and what it is doing.
     Status,
 }
@@ -4111,6 +4140,7 @@ impl ZombiesCheat {
             Self::Director => (18, 0),
             Self::Monkeys => (19, 0),
             Self::Digger => (20, 0),
+            Self::Secret => (21, 0),
         }
     }
 
@@ -4137,6 +4167,7 @@ impl ZombiesCheat {
             18 => Self::Director,
             19 => Self::Monkeys,
             20 => Self::Digger,
+            21 => Self::Secret,
             _ => return None,
         })
     }
