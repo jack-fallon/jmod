@@ -1190,6 +1190,15 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
     if parked_sticky {
         hit = None;
     }
+    // Zombies, dogs and streak machines are no colliders of the world's.
+    let flown_into = (facts.proj_impact_explode && !facts.stick_to_players && !facts.is_throwing_knife())
+        .then(|| crate::creatures::flown_into(world, projectile.owner, start, end))
+        .flatten()
+        .filter(|(_, share)| hit.is_none_or(|(_, _, _, fraction)| *share <= fraction));
+    if let Some((_, share)) = flown_into {
+        let at = core::array::from_fn(|i| start[i] + (end[i] - start[i]) * share);
+        hit = Some((at, startsolid_normal(start, end), None, share));
+    }
     let mut contact_origin = None;
     if facts.is_throwing_knife()
         && let Some((end, normal, collider, _)) = hit
@@ -1657,6 +1666,10 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
                 hitloc: 0,
             };
             let _ = crate::damage::apply_damage_attempt(world, tick, &intent);
+        }
+        if let Some((creature, _)) = flown_into.filter(|_| !detonated.is_empty()) {
+            let damage = direct_hit_damage(world, projectile.weapon, facts.impact_damage);
+            crate::creatures::struck(world, tick, creature, projectile.owner, damage);
         }
         let destructible = world
             .world_objects_mut()

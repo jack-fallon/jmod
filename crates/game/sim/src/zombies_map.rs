@@ -470,7 +470,7 @@ fn spawner(e: &Entity<'_>, kind: SpawnKind) -> Spawner {
 
 /// Which doors join Kino der Toten's zones; the map's script knows, its
 /// entities do not.
-const LINKS: [(&str, &str, &str); 151] = [
+const LINKS: [(&str, &str, &str); 153] = [
     // Kino der Toten.
     ("foyer_zone", "foyer2_zone", ""),
     ("foyer_zone", "vip_zone", "magic_box_foyer1"),
@@ -520,6 +520,9 @@ const LINKS: [(&str, &str, &str); 151] = [
     ("warehouse_bottom_zone", "outside_west_zone", "enter_warehouse_building"),
     ("warehouse_bottom_zone", "warehouse_top_zone", "enter_warehouse_second_floor"),
     ("warehouse_top_zone", "bridge_zone", "enter_warehouse_second_floor"),
+    // The bridge comes down.
+    ("wnuen_bridge_zone", "bridge_zone", "power"),
+    ("warehouse_top_zone", "bridge_zone", "power"),
     ("tp_east_zone", "wnuen_zone", "enter_tp_east"),
     ("tp_east_zone", "outside_east_zone", "enter_tp_east"),
     ("tp_south_zone", "outside_south_zone", "enter_tp_south"),
@@ -983,6 +986,10 @@ impl ZombieMap {
         map.specials =
             of("special_zombie_spawn").iter().map(|e| (at(e, "origin"), at(e, "angles")[1])).collect();
         map.shrine = shrine::read(&|name| of(name).to_vec());
+        // Moon's tunnels as an excavator leaves them.
+        for name in ["tunnel_6_destroyed", "tunnel_11_destroyed"] {
+            map.cleared.extend(of(name).iter().map(|p| piece(p, Motion::Vanish)));
+        }
         // Only ever there to tell zombies the way.
         for name in ["brush_pap_traversal", "brush_pap_side_l", "brush_pap_side_r", "brush_pap_pathing_ramp_l", "brush_pap_pathing_ramp_r"] {
             map.cleared.extend(of(name).iter().map(|p| piece(p, Motion::Vanish)));

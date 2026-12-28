@@ -1107,6 +1107,27 @@ pub(crate) fn trace_shots(world: &mut FrameWorld, tick: Tick, shots: &[crate::co
     }
 }
 
+/// The creature a rocket or a bolt flying `from`..`to` bursts on, and how much
+/// of the way there it had come.
+pub(crate) fn flown_into(world: &FrameWorld, attacker: ClientId, from: [f32; 3], to: [f32; 3]) -> Option<(u32, f32)> {
+    if world.creatures.list.is_empty() || !world.publishes_snapshot() {
+        return None;
+    }
+    let way = sub(to, from);
+    let length = math_iw4::vec3_length(way);
+    if length < 0.01 {
+        return None;
+    }
+    let (id, far, _) = first_hit(world, attacker, from, way.map(|v| v / length), length)?;
+    // Its near side.
+    Some((id, (far - 12.0).max(0.0) / length))
+}
+
+/// That bolt's own damage, apart from its blast.
+pub(crate) fn struck(world: &mut FrameWorld, tick: Tick, id: u32, attacker: ClientId, damage: i32) {
+    hurt(world, tick, id, attacker, damage, Hit::Limb);
+}
+
 /// Whether one of the dead stands this near `at`, no more than `high` above.
 pub(crate) fn stands_near(world: &FrameWorld, at: [f32; 3], reach: f32, high: f32) -> bool {
     world.creatures.list.iter().any(|c| {
