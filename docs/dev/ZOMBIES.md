@@ -121,3 +121,20 @@ loads with MW2's files present, but no zombies came in 25 s.
   box, the Pack-a-Punch machine, the
   bosses and side quests (George Romero, the Space Monkeys, the astronaut).
 - `mac-launcher/package.sh` doesn't build or ship `jmod-zombies` yet.
+
+## Black Ops' Zombies inside jmod
+
+jmod plays five of these maps itself, as the `zombies` mode, with its own movement, settings and window:
+Kino der Toten, Nacht der Untoten, Verrückt, Shi No Numa and Der Riese (`asset_transport::levels::plays_zombies`).
+It does not run Black Ops' scripts: `sim/zombies.rs` holds the rules under `Rules::BlackOps`, with
+numbers read from the game's files. The rest of the mode is described in `CODOL.md`, "Zombies".
+
+- Which rooms zombies come from: `LINKS` in `sim/zombies_map.rs`, one table for all maps, found by zone name.
+- BO1's corner, scores and flying points: `hud/src/rounds.rs`. Sounds and voices: `BO1_ZOMBIES_SOUNDS`.
+- Kino has its teleporter, traps, dogs and crawlers, monkey bombs, claymores and Bowie knife.
+- Known differences: Verrückt has no electric barriers; Der Riese has no teleporters and its Pack-a-Punch only needs power; Shi No Numa has no zip line,
+  flogger or swamp zombies' own bodies. No side quests. Bowie swings show the normal knife, first-person
+  arms do not follow the four characters, crawler gas does not blur.
+- Not played as Zombies yet: Five (lifts and teleporters between floors), Ascension, Call of the Dead,
+  Shangri-La and Moon. They open in Sandbox, and play in the Zombies app.
+- To test: `JMOD_GAMETYPE=zombies` with `t5:zombie_theater`, and `sandbox zombies …`.

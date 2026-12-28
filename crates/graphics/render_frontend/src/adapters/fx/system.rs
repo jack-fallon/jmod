@@ -2730,13 +2730,20 @@ fn explosion_surface_alias<'a>(
         };
         return audio::surface_explosion_alias(bank, namespace, prefix, surf_type);
     }
-    let prefix = match ImpactType::from_i32(impact_type?)? {
-        ImpactType::GrenadeExplode => "grenade_explode",
-        ImpactType::RocketExplode => "rocket_explode",
-        ImpactType::BulletExplode | ImpactType::ShotgunExplode => "bullet_explode",
-        _ => return None,
+    let prefix = match impact_type.and_then(ImpactType::from_i32) {
+        Some(ImpactType::GrenadeExplode) => Some("grenade_explode"),
+        Some(ImpactType::RocketExplode) => Some("rocket_explode"),
+        Some(ImpactType::BulletExplode | ImpactType::ShotgunExplode) => Some("bullet_explode"),
+        _ => None,
     };
-    audio::surface_explosion_alias(bank, namespace, prefix, surf_type)
+    prefix
+        .and_then(|prefix| audio::surface_explosion_alias(bank, namespace, prefix, surf_type))
+        .or_else(|| {
+            // BO1's claymore names no sound, and its blasts go by names of their own.
+            const BLASTS: [&str; 2] = ["wpn_grenade_explode", "wpn_grenade_explode_default"];
+            let name = BLASTS.into_iter().find(|name| bank.index_in(namespace, name).is_some())?;
+            (namespace == assets::AssetNamespace::T5).then_some((namespace, name))
+        })
 }
 
 const KILLCAM_FX_REMOVAL_WEAPONS: [&str; 1] = [gamemode_iw4::killstreaks::PREDATOR_PROJECTILE];

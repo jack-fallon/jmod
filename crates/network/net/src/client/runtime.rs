@@ -250,6 +250,20 @@ pub fn cg_follow_held_weapon_select(
     select.held_index = ps_weapon;
 }
 
+/// Whether `weapon` is a Zombies claymore with none left to set down.
+fn spent_claymore(world: &sim::SimWorld, ps: &playerstate_iw4::PlayerState, weapon: u32) -> bool {
+    if !world.weapon_script_name(weapon).starts_with("claymore_zm") {
+        return false;
+    }
+    let Some(facts) = world.weapon_combat_row(weapon) else {
+        return false;
+    };
+    let clip = weapon_iw4::bg_clip_table_key(facts.clip_index, weapon);
+    let ammo = weapon_iw4::bg_ammo_table_key(facts.ammo_index, weapon);
+    weapon_iw4::bg_get_clip_for_hand(&ps.ammoclip, clip, 0) <= 0
+        && weapon_iw4::bg_get_ammo_not_in_clip(&ps.ammo, ammo) <= 0
+}
+
 pub fn cg_cycle_weapon_select(
     select: &mut CgWeaponSelect,
     input: &mut input_iw4::ClientInput,
@@ -1015,7 +1029,7 @@ pub fn sample_client_input(
                 },
                 _ => 0,
             };
-            if target == 0 {
+            if target == 0 || spent_claymore(prediction.0.world(), ps, target) {
                 continue;
             }
             let parent = if ps.weapons.contains(&(target as i32)) {
@@ -1040,6 +1054,14 @@ pub fn sample_client_input(
         }
     }
     let mut cycles = std::mem::take(&mut actions.client.weapon_cycles);
+    // The last claymore set down: back to the gun.
+    if let Some(ps) = ps.filter(|ps| {
+        !frozen && cycles.is_empty() && select.index == ps.weapon && spent_claymore(prediction.0.world(), ps, ps.weapon)
+    }) && input_iw4::weapon_select::weapon_cycle_allowed(ps, clock.time(), select.time, 0, 0)
+        && matches!(ps.weaponstate_primary, 0)
+    {
+        cycles.push(true);
+    }
     if actions.external_pose.is_some() {
         // An outside movement mode (Skate) owns the pad: no weapon switching.
         cycles.clear();

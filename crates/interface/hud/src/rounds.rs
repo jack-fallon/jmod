@@ -161,12 +161,15 @@ fn ammo_corner(
     }
     // Nothing to count on a bottle.
     let held = weapons.0.script_name_of(ps.weapon);
+    let mine = held.starts_with("claymore");
     if ["perk_bottle", "knuckle_crack"].iter().any(|word| held.contains(word)) {
         return;
     }
     if let Some(ammo) = crate::ammo::weaponbar_ammo(ps, weapons, meta)
         && let (Some(clip), Some(stock)) = (ammo.clip, ammo.stock)
         && ammo.clip_size > 0
+        // Its pictures count those left.
+        && !mine
     {
         let low = clip * 4 <= ammo.clip_size;
         let clips = match ammo.clip_alt {
@@ -193,7 +196,9 @@ fn ammo_corner(
         }))
         .collect::<Vec<_>>();
     for (index, count) in thrown {
-        let Some((icon, game)) = weapons.0.hud_icon_image_of(index).zip(weapons.0.hud_icon_namespace_of(index)) else {
+        let own = weapons.0.hud_icon_image_of(index).zip(weapons.0.hud_icon_namespace_of(index));
+        let claymore = (Some(index) == mines).then_some(("hud_claymore", assets::AssetNamespace::T5));
+        let Some((icon, game)) = claymore.or(own) else {
             continue;
         };
         for _ in 0..count.clamp(0, 4) {

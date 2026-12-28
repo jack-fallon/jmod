@@ -69,7 +69,7 @@ const ZOMBIES_ALIASES: [&str; 35] = [
 ];
 
 /// How the names of what a BO1 Zombies map plays begin.
-const BO1_ZOMBIES_SOUNDS: [&str; 14] = [
+const BO1_ZOMBIES_SOUNDS: [&str; 15] = [
     "zmb_",
     "evt_",
     "mus_zombie",
@@ -84,6 +84,7 @@ const BO1_ZOMBIES_SOUNDS: [&str; 14] = [
     "vox_plr_2_",
     "vox_plr_3_",
     "wpn_claymore",
+    "wpn_grenade_explode",
 ];
 
 #[derive(Resource, Default)]
