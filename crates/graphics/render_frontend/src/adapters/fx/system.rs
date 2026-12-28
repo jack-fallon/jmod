@@ -276,10 +276,14 @@ fn queue_tag_lasers(
 fn latch_authority_load_hold(
     navigation: Option<Res<frame::BotNavigationReady>>,
     scene: Option<Res<WorldScene>>,
+    audio: Option<Res<audio::AudioReady>>,
     mut hold: Option<ResMut<AuthorityLoadHold>>,
 ) {
     if let Some(hold) = hold.as_mut() {
+        // The loading screen also waits for the sounds: without them here the
+        // bots fought, and were heard, behind it.
         hold.0 = (scene.is_some() && !scene.as_ref().is_some_and(|scene| scene.spawned))
+            || (scene.is_some() && audio.is_some_and(|audio| !audio.0))
             || navigation.is_some_and(|ready| !ready.0);
     }
 }

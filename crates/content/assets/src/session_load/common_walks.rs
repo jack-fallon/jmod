@@ -928,50 +928,67 @@ pub(super) fn walk_t6_weapon_bundle(
         }
     };
     let tables = t6_class_tables(&root, &mut report);
-    let census = lane(image.game).load_common_mp(
-        &donor.path,
-        &image,
-        progress,
-        false,
-        MaterialCatalog::default(),
-    );
+    // BO2 zombies' own guns (Ray Gun Mark II, Blundergat, the Origins
+    // staffs): only the ones with a zombies stand-in are captured.
+    let zones: &[&str] = if asset_audio::sp_extra_weapons_enabled() {
+        &asset_audio::T6_EXTRA_ZONES
+    } else {
+        &[]
+    };
+    // Each zone is on its own, so they are read at once, and put together in
+    // their order.
+    let walk_zone = |zone: &str| -> Result<crate::lane::CommonCensus, String> {
+        let found = find_zone_file_version(&root, zone, fastfile_t6::ZONE_VERSION_PC)
+            .map_err(|_| format!("t6 zm weapons: {zone} not installed"))?;
+        let stage = progress.begin_scoped(StageId::CommonAssets, "t6_zm_weapons", None);
+        let opened = open_zone_shared(&found.path).map_err(|error| error.to_string());
+        stage.finish_from(&opened);
+        let image = opened.map_err(|error| format!("t6 zm weapons: open {zone}: {error}"))?;
+        Ok(lane(image.game).load_common_mp(
+            &found.path,
+            &image,
+            progress,
+            false,
+            MaterialCatalog::default(),
+        ))
+    };
+    let (census, more) = std::thread::scope(|scope| {
+        let walks: Vec<_> = zones
+            .iter()
+            .map(|&zone| scope.spawn(move || walk_zone(zone)))
+            .collect();
+        let census = lane(image.game).load_common_mp(
+            &donor.path,
+            &image,
+            progress,
+            false,
+            MaterialCatalog::default(),
+        );
+        let more: Vec<_> = walks
+            .into_iter()
+            .map(|walk| walk.join().unwrap_or_else(|_| Err("t6 zm weapons: a walk stopped".into())))
+            .collect();
+        (census, more)
+    });
     report.extend(census.report);
     let mut weapons = census.weapons;
     weapons.apply_stats_tables(&tables);
     let mut content = census.t6_content;
-    // BO2 zombies' own guns (Ray Gun Mark II, Blundergat, the Origins
-    // staffs): only the ones with a zombies stand-in are captured.
-    if asset_audio::sp_extra_weapons_enabled() {
-        for zone in asset_audio::T6_EXTRA_ZONES {
-            let Ok(found) = find_zone_file_version(&root, zone, fastfile_t6::ZONE_VERSION_PC) else {
-                report.push(format!("t6 zm weapons: {zone} not installed"));
+    for (zone, census) in zones.iter().zip(more) {
+        let census = match census {
+            Ok(census) => census,
+            Err(error) => {
+                report.push(error);
                 continue;
-            };
-            let stage = progress.begin_scoped(StageId::CommonAssets, "t6_zm_weapons", None);
-            let opened = open_zone_shared(&found.path).map_err(|error| error.to_string());
-            stage.finish_from(&opened);
-            let image = match opened {
-                Ok(image) => image,
-                Err(error) => {
-                    report.push(format!("t6 zm weapons: open {zone}: {error}"));
-                    continue;
-                }
-            };
-            let census = lane(image.game).load_common_mp(
-                &found.path,
-                &image,
-                progress,
-                false,
-                MaterialCatalog::default(),
-            );
-            let before = weapons.len();
-            weapons.absorb_new(census.weapons);
-            report.push(format!("t6 zm weapons: {zone} +{}", weapons.len() - before));
-            match (&mut content, census.t6_content) {
-                (Some(content), Some(more)) => content.absorb(more),
-                (slot @ None, more) => *slot = more,
-                _ => {}
             }
+        };
+        let before = weapons.len();
+        weapons.absorb_new(census.weapons);
+        report.push(format!("t6 zm weapons: {zone} +{}", weapons.len() - before));
+        match (&mut content, census.t6_content) {
+            (Some(content), Some(more)) => content.absorb(more),
+            (slot @ None, more) => *slot = more,
+            _ => {}
         }
     }
     (weapons, content, tables, report)

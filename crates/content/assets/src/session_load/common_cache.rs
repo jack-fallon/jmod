@@ -18,7 +18,8 @@ impl CommonKey {
     ) -> Self {
         Self {
             runtime: runtime.map(Path::to_path_buf),
-            foreign: resolve_foreign_material_donor(zone_ff, runtime, report),
+            foreign: resolve_foreign_material_donor(zone_ff, runtime, report)
+                .or_else(|| games_root_from_env().ok().and_then(|games| mw3_common(&games, runtime))),
             zombies: zone_ff.is_some_and(asset_transport::codol::is_zombies_map),
         }
     }
@@ -31,12 +32,23 @@ impl CommonKey {
                 None
             }
         };
+        let foreign = mw3_common(games, runtime.as_deref());
         Self {
             runtime,
-            foreign: None,
+            foreign,
             zombies: false,
         }
     }
+}
+
+/// MW3's common zone, when it is installed. Every map's set carries it, not
+/// only an MW3 map's: a set with and one without could not serve each other's
+/// maps, so going between them built everything again.
+fn mw3_common(games: &crate::GamesRoot, runtime: Option<&Path>) -> Option<PathBuf> {
+    find_common_mp_for_envelope(games, fastfile_iw5::ZONE_VERSION_PC)
+        .ok()
+        .map(|found| found.path)
+        .filter(|path| runtime != Some(path.as_path()))
 }
 
 impl std::fmt::Display for CommonKey {
