@@ -26,3 +26,6 @@ iw4l-artifacts
 # the agent clones and the RE tooling and its bases all stay on this machine.
 /context/
 
+
+# Test runs write decoded game images and sounds beside the crate they run in.
+crates/**/data/cache/
