@@ -81,10 +81,24 @@ pub(crate) fn install(
     let guns: Vec<(String, u32)> = (1..weapons.script_names_table().len() as u32)
         .filter(|&id| weapons.namespace_of(id) == Some(game))
         .map(|id| (weapons.name_of(id).to_owned(), id))
-        .filter(|(name, _)| name.ends_with("_zm") || name == "zombie_cymbal_monkey")
+        .filter(|(name, _)| name.ends_with("_zm") || name.starts_with("zombie_"))
         .collect();
     let names: Vec<&str> = guns.iter().map(|(name, _)| name.trim_end_matches("_zm")).collect();
     diag::info!(Sim, "zombies: {} Zombies weapons loaded: {}", guns.len(), names.join(" "));
+    if map.rules.black_ops() {
+        for name in ["m1911_zm", "m1911_upgraded_zm", "ray_gun_zm", "mp40_zm", "rottweil72_zm", "l96a1_zm", "zombie_perk_bottle_jugg", "zombie_knuckle_crack", "frag_grenade_zm"] {
+            let Some(f) = weapons.own_t5_facts(name) else {
+                diag::info!(Sim, "zombies: {name} is not loaded");
+                continue;
+            };
+            diag::info!(
+                Sim,
+                "zombies: {name} {}-{} damage, x{:?} to the head, {} shots, {} ms, {}/{} rounds, blast {}-{} in {}, raise {}",
+                f.damage, f.min_damage, f.location_damage_mult.map(|m| m[2]), f.shots_per_fire, f.fire_time_ms,
+                f.clip_size, f.max_ammo, f.explosion_inner_damage, f.explosion_outer_damage, f.explosion_radius, f.raise_time_ms
+            );
+        }
+    }
     let refused: Vec<String> = guns
         .iter()
         .filter_map(|(name, id)| weapons.configuration_admission(*id).err().map(|why| format!("{name} ({why:?})")))

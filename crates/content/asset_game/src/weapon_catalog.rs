@@ -6386,6 +6386,10 @@ impl Default for WeaponRow {
 pub struct WeaponRegistry {
     rows: Vec<WeaponRow>,
 
+    /// BO1's zombies guns as their own files have them, by name: what a
+    /// match by its own rules goes by.
+    own_t5_facts: HashMap<String, WeaponBodyFacts>,
+
     world_catalog_identity: u64,
 
     iw5_attachments: HashMap<String, Iw5ScopeRow>,
@@ -7012,6 +7016,44 @@ impl std::ops::Deref for WeaponBuild {
 }
 
 impl WeaponRegistry {
+    /// Gives BO1's zombies guns back the damage, rate, spread and ammo of
+    /// their own files, for a match by its rules. Returns how many.
+    pub fn restore_t5_zombies(&mut self) -> usize {
+        let mut restored = 0;
+        for row in &mut self.rows {
+            let Some(own) = self.own_t5_facts.get(&row.name).filter(|_| row.namespace == crate::AssetNamespace::T5) else {
+                continue;
+            };
+            let f = &mut row.facts;
+            copy_combat_balance(f, own);
+            copy_hip_spread_block(f, own);
+            f.shots_per_fire = own.shots_per_fire;
+            f.fire_time_ms = own.fire_time_ms;
+            f.fire_delay_ms = own.fire_delay_ms;
+            f.clip_size = own.clip_size;
+            if ["perk_bottle", "knuckle_crack", "flourish"].iter().any(|word| row.name.contains(word)) {
+                // Held for the length of its raise only.
+                f.clip_size = 1;
+            }
+            f.max_ammo = own.max_ammo;
+            f.start_ammo = own.start_ammo;
+            f.projectile_explosion_type = own.projectile_explosion_type;
+            f.proj_impact_explode = own.proj_impact_explode;
+            f.timed_detonation = own.timed_detonation;
+            f.fuse_time_ms = own.fuse_time_ms;
+            f.stick_to_players = own.stick_to_players;
+            f.stickiness = own.stickiness;
+            f.projectile_activate_dist = own.projectile_activate_dist;
+            restored += 1;
+        }
+        restored
+    }
+
+    /// Everything known of the numbers BO1's file gives `name`.
+    pub fn own_t5_facts(&self, name: &str) -> Option<&WeaponBodyFacts> {
+        self.own_t5_facts.get(name)
+    }
+
     /// Resolves first-person hands and their assemblies again, for a map that
     /// replaces its soldier kits after the match walk (NX1 factions).
     pub fn reresolve_fpv_hands(
@@ -7634,6 +7676,13 @@ impl WeaponBuild {
     /// sound. Returns (balanced, Pack-a-Punch rows matched to their base).
     pub fn balance_t5_extras(&mut self) -> (usize, usize) {
         use crate::AssetNamespace::{Iw4, T5};
+        self.registry.own_t5_facts = self
+            .registry
+            .rows
+            .iter()
+            .filter(|row| row.namespace == T5 && (row.name.contains("_zm") || row.name.starts_with("zombie_")))
+            .map(|row| (row.name.clone(), row.facts))
+            .collect();
         let rows = &mut self.registry.rows;
         let is_extra = |name: &str| {
             let n = normalize_weapon_name(name);
@@ -9554,6 +9603,7 @@ impl WeaponBuild {
             });
         }
         let mut registry = WeaponRegistry {
+            own_t5_facts: HashMap::new(),
             camos: Arc::default(),
             rows,
             world_catalog_identity: 0,
@@ -10350,7 +10400,11 @@ impl WeaponRegistry {
                 &row.rocket_model,
             ),
             (
-                row.world_model_edge.is_unresolved(),
+                // BO1 names some a first-person model there: nothing others
+                // could see anyway.
+                row.world_model_edge.is_unresolved()
+                    && !(row.namespace == crate::AssetNamespace::T5
+                        && row.world_model.as_deref().is_some_and(|name| name.starts_with("viewmodel_"))),
                 "world model",
                 &row.world_model,
             ),

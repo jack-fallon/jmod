@@ -291,6 +291,16 @@ struct PlayerHost {
     packed: Vec<u32>,
     /// Handed their points and pistol.
     dealt: bool,
+    /// Both hands are busy until then.
+    busy: Option<Busy>,
+}
+
+/// A perk being drunk, or knuckles cracked over the Pack-a-Punch.
+#[derive(Clone, Copy, Debug)]
+struct Busy {
+    before: Option<crate::item::Before>,
+    until_ms: i32,
+    perk: Option<ZombiePerk>,
 }
 
 /// A path between two nodes that a closed door is in the way of.
@@ -637,6 +647,10 @@ fn next_power_up(world: &mut FrameWorld, torn: bool) -> PowerUp {
 
 pub(crate) fn attack_sound(world: &mut FrameWorld, tick: Tick, body: &Creature) {
     crate::creatures::sound(world, tick, body, "zmb_zombie_nt_vocals_attack");
+}
+
+pub(crate) fn round(world: &FrameWorld) -> i32 {
+    world.zombies.as_ref().map_or(1, |z| i32::from(z.view.round))
 }
 
 /// Whether nothing is nailed across window `index` any more.
@@ -1280,6 +1294,9 @@ fn near(ps: &playerstate_iw4::PlayerState, at: [f32; 3], reach: f32, above: f32)
 }
 
 fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
+    if z.host.players.iter().any(|p| p.id == id && p.busy.is_some()) {
+        return None;
+    }
     let ps = world.player(id)?;
     let mut best: Option<(f32, Use)> = None;
     let mut offer = |at: [f32; 3], reach: f32, what: Use| {
@@ -1443,7 +1460,8 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                 return;
             }
             diag::info!(Sim, "zombies: client {} drinks {}", id.0, perk.title());
-            if let Some(player) = z.player_mut(id) {
+            let black_ops = z.map.rules.black_ops();
+            if !black_ops && let Some(player) = z.player_mut(id) {
                 player.perks |= perk.bit();
             }
             if perk == ZombiePerk::QuickRevive
@@ -1461,7 +1479,17 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
             };
             play(world, tick, "evt_perk_bottle_open", 2046, origin);
             play(world, tick, sting, 2046, origin);
-            wear_perks(world, z, id, true);
+            if black_ops {
+                let bottle = match perk {
+                    ZombiePerk::Juggernog => "zombie_perk_bottle_jugg",
+                    ZombiePerk::SpeedCola => "zombie_perk_bottle_sleight",
+                    ZombiePerk::QuickRevive => "zombie_perk_bottle_revive",
+                    ZombiePerk::DoubleTap => "zombie_perk_bottle_doubletap",
+                };
+                occupy(world, z, id, bottle, Some(perk), now);
+            } else {
+                wear_perks(world, z, id, true);
+            }
         }
         Use::Box => {
             let cost = box_cost(z);
@@ -1554,6 +1582,7 @@ fn pack_gun(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId) {
     match better {
         Some(better) if z.map.rules.black_ops() => {
             crate::item::take_held_weapon(world, tick, id);
+            occupy(world, z, id, "zombie_knuckle_crack", None, now_of(z));
             z.host.pack = PackState::Working { user: id, until_ms: now_of(z) + 3_850, weapon: better };
         }
         Some(better) => {
@@ -1591,6 +1620,38 @@ fn wear_perks(world: &mut FrameWorld, z: &Zombies, id: ClientId, heal: bool) {
         } else {
             ps.perks[0] &= !crate::PERK_FASTRELOAD;
         }
+    }
+}
+
+/// Puts `name` in `id`'s hands until its raise is over.
+fn occupy(world: &mut FrameWorld, z: &mut Zombies, id: ClientId, name: &str, perk: Option<ZombiePerk>, now: i32) {
+    let held = first_of(world, &[name]).and_then(|weapon| crate::item::hold_for_now(world, id, weapon));
+    if held.is_none() {
+        diag::info!(Sim, "zombies: {name} cannot be held");
+    }
+    let lasts = held.as_ref().map_or(0, |(_, ms)| *ms);
+    if let Some(host) = z.host_mut(id) {
+        host.busy = Some(Busy { before: held.map(|(before, _)| before), until_ms: now + lasts, perk });
+    }
+}
+
+fn advance_busy(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
+    let ids: Vec<ClientId> = z.host.players.iter().map(|p| p.id).collect();
+    for id in ids {
+        let up = z.view.players.iter().any(|p| p.id == id && !p.down);
+        let Some(busy) = z.host_mut(id).and_then(|h| h.busy.take_if(|b| now >= b.until_ms || !up)) else {
+            continue;
+        };
+        if let Some(before) = &busy.before {
+            crate::item::put_away(world, id, before);
+        }
+        let Some(perk) = busy.perk.filter(|_| up) else {
+            continue;
+        };
+        if let Some(player) = z.player_mut(id) {
+            player.perks |= perk.bit();
+        }
+        wear_perks(world, z, id, perk == ZombiePerk::Juggernog);
     }
 }
 
@@ -2442,6 +2503,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     advance_use(world, tick, &mut z, cmds, now);
     advance_box(world, tick, &mut z, now);
     advance_pack(world, tick, &mut z, now);
+    advance_busy(world, &mut z, now);
     advance_coming(world, tick, &mut z, now);
     hurry_last(world, &z);
     z.host.gas.retain(|g| now < g.1);

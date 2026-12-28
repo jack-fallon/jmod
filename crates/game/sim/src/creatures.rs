@@ -993,8 +993,23 @@ pub(crate) fn trace_shots(world: &mut FrameWorld, tick: Tick, shots: &[crate::co
         return;
     }
     for shot in shots {
-        if let Some((id, _, head)) = first_hit(world, shot.attacker, shot.origin, shot.direction, shot.max_range) {
-            let damage = if head == Hit::Head { shot.base_damage * 2 } else { shot.base_damage };
+        if let Some((id, far, head)) = first_hit(world, shot.attacker, shot.origin, shot.direction, shot.max_range) {
+            let facts = world.combat_facts_for(shot.weapon).filter(|_| world.creatures.black_ops);
+            let damage = match facts {
+                // Black Ops: by how far it flew, and by where it struck.
+                Some(facts) => {
+                    let place = match head {
+                        Hit::Head => 2,
+                        Hit::Neck => 3,
+                        Hit::Torso | Hit::Knife => 4,
+                        Hit::Limb => 12,
+                    };
+                    let scale = weapon_iw4::location_damage_scale(&facts.location_damage, place);
+                    (crate::bullet::bullet_damage_at_distance(&facts, far) as f32 * scale) as i32
+                }
+                None if head == Hit::Head => shot.base_damage * 2,
+                None => shot.base_damage,
+            };
             hurt(world, tick, id, shot.attacker, damage, head);
         }
     }
@@ -1061,7 +1076,22 @@ pub(crate) fn blast(world: &mut FrameWorld, tick: Tick, blast: &ExplosionBlast) 
         })
         .collect();
     for (id, damage) in caught {
-        hurt(world, tick, id, blast.attacker, damage, Hit::Torso);
+        if !world.creatures.black_ops {
+            hurt(world, tick, id, blast.attacker, damage, Hit::Torso);
+            continue;
+        }
+        // Black Ops: later rounds take more from anything that explodes.
+        let round = crate::zombies::round(world);
+        let more = world.combat_rng_mut().next_index(100) as i32;
+        let name = world.weapon_script_name(blast.weapon);
+        let extra = if name.contains("claymore") {
+            round * (100 + more)
+        } else if name.contains("grenade") || name.contains("semtex") {
+            round + 100 + more
+        } else {
+            round * more
+        };
+        hurt(world, tick, id, blast.attacker, damage + extra, Hit::Limb);
     }
 }
 

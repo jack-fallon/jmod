@@ -1137,6 +1137,49 @@ pub(crate) fn take_held_weapon(world: &mut FrameWorld, tick: Tick, id: ClientId)
     }
 }
 
+/// What a player held before something took their hands for a moment.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Before {
+    held: PlayerState,
+    weapon: u32,
+}
+
+/// Has `id` raise `weapon` (a bottle, a crack of the knuckles) and nothing
+/// else until [`put_away`]. Returns what to go back to, and how long the
+/// raise takes.
+pub(crate) fn hold_for_now(world: &mut FrameWorld, id: ClientId, weapon: u32) -> Option<(Before, i32)> {
+    let facts = world.combat_facts_for(weapon)?;
+    let before = *world.player(id)?;
+    let ps = world.player_mut(id)?;
+    crate::world::inventory_add_weapon(ps, weapon, false);
+    if !ps.weapons.contains(&(weapon as i32)) {
+        return None;
+    }
+    ps.weapon = weapon;
+    let _ = crate::step::arm_held_weapon(ps, weapon, &facts);
+    Some((Before { held: before, weapon }, facts.raise_time_ms))
+}
+
+/// Back to what they held.
+pub(crate) fn put_away(world: &mut FrameWorld, id: ClientId, before: &Before) {
+    let facts = world.combat_facts_for(before.held.weapon);
+    let Some(ps) = world.player_mut(id) else {
+        return;
+    };
+    let was_out = ps.weapon == before.weapon;
+    ps.weapons = before.held.weapons;
+    ps.weapon_data = before.held.weapon_data;
+    if !was_out {
+        return;
+    }
+    ps.weapon = before.held.weapon;
+    if let Some(facts) = facts {
+        let _ = crate::step::arm_held_weapon(ps, before.held.weapon, &facts);
+    }
+    ps.ammo = before.held.ammo;
+    ps.ammoclip = before.held.ammoclip;
+}
+
 /// Lays a map's weapon pickup at `origin`: still, with a full clip and the
 /// weapon's starting stock. Returns its entity number.
 pub(crate) fn place_map_weapon(world: &mut FrameWorld, weapon: u32, origin: [f32; 3], yaw: f32) -> Option<i32> {

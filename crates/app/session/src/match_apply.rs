@@ -1350,7 +1350,7 @@ fn preflight_match_install(
     catalog: Option<&assets::MenuCatalog>,
     identity: Option<&LaunchIdentity>,
 ) -> Result<MatchInstallPlan, InstallRefusal> {
-    let weapons = PreparedWeapons(prepared.weapons);
+    let mut weapons = PreparedWeapons(prepared.weapons);
     let fpv_meshes = PreparedFpvMeshes(prepared.fpv_meshes);
     let bodies = assets::PreparedBodies(prepared.bodies);
     let projectile_meshes = assets::PreparedProjectileMeshes(prepared.projectile_meshes);
@@ -1459,6 +1459,10 @@ fn preflight_match_install(
         .then(|| crate::zombies::prepare(zone, &prepared.world, prepared.clip.as_deref()))
         .transpose()
         .map_err(|error| InstallRefusal::new(format!("Zombies refused: {error}")))?;
+    if zombies.as_ref().is_some_and(|map| map.rules.black_ops()) {
+        let restored = Arc::make_mut(&mut weapons.0).restore_t5_zombies();
+        diag::info!(Sim, "zombies: {restored} guns hit as their own files say");
+    }
     let boards = zombies.iter().flat_map(|map| &map.windows).flat_map(|window| &window.boards);
     for piece in zombies.iter().flat_map(|map| &map.doors).flat_map(|door| &door.pieces).chain(boards) {
         if let Some(draw) = prepared.world.draw.as_mut().filter(|_| piece.cmodel != 0) {

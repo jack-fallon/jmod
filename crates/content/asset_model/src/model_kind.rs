@@ -72,12 +72,16 @@ pub fn model_kind(name: &str) -> Option<ModelKind> {
         || name.starts_with("viewhands_")
         || name.contains("_viewmodel")
         || is_t5_hand_viewmodel(name)
+        // What BO1 has a zombies player drink from.
+        || name.starts_with("zombie_perk_bottle_")
         || is_codol_view_part(name)
         || is_codol_zombies_view(name)
     {
         Some(ModelKind::Fpv)
     } else if name.starts_with("weapon_") || name.starts_with("wea_")
         || is_t5_world_weapon(name)
+        || name.starts_with("zombie_3rd_perk_bottle")
+        || name == "world_knife_bowie"
         || is_codol_world_part(name)
         || is_codol_zombies_world(name)
     {
