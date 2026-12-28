@@ -480,6 +480,27 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
             cost(tr(what).to_owned(), c)
         }
         Z::Suit => tr("Hold ^3&&1^7 to Take a Space Suit (P.E.S.)").to_owned(),
+        Z::Hacker => tr("Hold ^3&&1^7 to Take the Hacking Device").to_owned(),
+        Z::Hack { what: 255, .. } => tr("Excavator Control: Needs the Hacking Device").to_owned(),
+        Z::Hack { cost: price, what, done } => {
+            let about = tr(match what {
+                0 => "Hold ^3&&1^7 to Stop the Excavator",
+                1 => "Hold ^3&&1^7 to Hack the Door",
+                2 => "Hold ^3&&1^7 to Hand Back the Perk",
+                3 => "Hold ^3&&1^7 to Hack the Pack-a-Punch Machine",
+                4 => "Hold ^3&&1^7 to Hack the Barrier",
+                5 => "Hold ^3&&1^7 to Change the Power-Up",
+                6 => "Hold ^3&&1^7 to Spin Again",
+                7 => "Hold ^3&&1^7 to Sell the Weapon",
+                8 => "Hold ^3&&1^7 to Halve the Ammo Price",
+                _ => "Hold ^3&&1^7 to Call the Mystery Box",
+            });
+            match (done, price) {
+                (1.., _) => format!("{}  {done}%", tr("Hacking")),
+                (_, ..0) => format!("{about} [+{}]", -price),
+                _ => cost(about.to_owned(), price),
+            }
+        }
         Z::Alert => tr("Hold ^3&&1^7 to Activate the DEFCON Switch").to_owned(),
         Z::Lift { cost: 0, what } => tr(match what {
             2 => "Hold ^3&&1^7 to Activate the Zip Line",

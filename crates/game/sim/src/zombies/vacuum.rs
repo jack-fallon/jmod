@@ -50,6 +50,12 @@ pub(super) struct VacuumHost {
     ways: Vec<(ClientId, String)>,
 }
 
+impl VacuumHost {
+    pub fn no_suit(&mut self, id: ClientId) {
+        self.suits.retain(|s| *s != id);
+    }
+}
+
 pub(super) fn suit_offers(z: &Zombies, id: ClientId) -> impl Iterator<Item = [f32; 3]> + '_ {
     let bare = !z.host.vacuum.suits.contains(&id);
     z.map
@@ -60,6 +66,10 @@ pub(super) fn suit_offers(z: &Zombies, id: ClientId) -> impl Iterator<Item = [f3
 }
 
 pub(super) fn put_on(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId) {
+    // One or the other.
+    if hacker::has(z, id) {
+        hacker::drop(world, z);
+    }
     if !z.host.vacuum.suits.contains(&id) {
         z.host.vacuum.suits.push(id);
     }
@@ -263,7 +273,7 @@ fn float(world: &mut FrameWorld, z: &Zombies) {
             && (!z.view.power
                 || map
                     .zone_at(at)
-                    .is_some_and(|zone| post.light.contains(&zone)));
+                    .is_some_and(|zone| post.light.contains(&zone) || z.host.diggers.breached.contains(&zone)));
         let gait = match (body.gait, light) {
             (A::Walk, true) => A::LightWalk,
             (A::Run, true) => A::LightRun,

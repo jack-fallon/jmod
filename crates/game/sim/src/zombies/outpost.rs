@@ -256,7 +256,7 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
             && (!z.view.power
                 || map
                     .zone_at(*at)
-                    .is_some_and(|zone| post.light.contains(&zone)));
+                    .is_some_and(|zone| post.light.contains(&zone) || z.host.diggers.breached.contains(&zone)));
         if light {
             world.light.push((*id, LIGHT));
         }

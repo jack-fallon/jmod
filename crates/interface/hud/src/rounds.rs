@@ -306,6 +306,11 @@ pub(crate) fn update(
         sim::Suit::On => ("SUIT ON", 1.0),
         sim::Suit::Needed => ("NO AIR - GET A SPACE SUIT", 1.0),
     };
+    let (say, bright) = match own.is_some_and(|p| p.hacker) {
+        true if suit == sim::Suit::Needed => ("NO AIR - THE HACKING DEVICE IS NO SUIT", 1.0),
+        true => ("HACKING DEVICE - CROUCH TO HACK DOORS AND WALL GUNS", 0.8),
+        false => (say, bright),
+    };
     if !say.is_empty() {
         // Above the points, whose bars Black Ops stacks higher.
         let y = if black_ops { -136.0 } else { -116.0 } - 22.0 * (view.players.len().min(4) as f32 - 1.0);
