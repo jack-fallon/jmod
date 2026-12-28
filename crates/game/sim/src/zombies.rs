@@ -2,6 +2,7 @@
 //! box, power-ups, going down and getting up. The host runs it on the map's
 //! own plan (`zombies_map`); everyone else reads its `ZombiesView`.
 
+mod gateways;
 mod lifts;
 
 pub use lifts::LiftView;
@@ -192,6 +193,7 @@ pub enum ZombieHint {
     /// Sets off or calls a lift; 0 is a cab, 1 the zip line, 2 its lever, 3
     /// calls the cab.
     Lift { cost: i32, what: u8 },
+    Alert,
 }
 
 impl ZombieHint {
@@ -213,6 +215,7 @@ impl ZombieHint {
             Self::Trap { cost, kind } => (13, cost, u32::from(kind)),
             Self::Teleporter { step } => (14, 0, u32::from(step)),
             Self::Lift { cost, what } => (15, cost, u32::from(what)),
+            Self::Alert => (16, 0, 0),
         }
     }
 
@@ -233,6 +236,7 @@ impl ZombieHint {
             13 => Self::Trap { cost, kind: about as u8 },
             14 => Self::Teleporter { step: about as u8 },
             15 => Self::Lift { cost, what: about as u8 },
+            16 => Self::Alert,
             _ => return None,
         })
     }
@@ -273,6 +277,8 @@ pub struct ZombiesView {
     pub boards: Vec<u8>,
     pub power: bool,
     pub lifts: Vec<LiftView>,
+    /// Five's alert, 1 to 5.
+    pub alert: u8,
     pub insta_kill_until_ms: i32,
     pub double_points_until_ms: i32,
 }
@@ -465,6 +471,7 @@ struct Host {
     gate: Gate,
     relay: RelayHost,
     lifts: Vec<lifts::LiftHost>,
+    gateways: gateways::GatewayHost,
     /// Testing: lifts hardly rest.
     hurried: bool,
     /// Monkey bombs already singing.
@@ -538,6 +545,11 @@ impl Zombies {
         self.player(id).is_some_and(|p| p.perks & perk.bit() != 0)
     }
 
+    /// How many guns `id` can carry.
+    fn room(&self, id: ClientId) -> usize {
+        if self.has(id, ZombiePerk::MuleKick) { 3 } else { 2 }
+    }
+
     fn doubled(&self, now: i32) -> i32 {
         if now < self.view.double_points_until_ms { 2 } else { 1 }
     }
@@ -609,6 +621,35 @@ pub(crate) fn lets_hurt(world: &FrameWorld, target: ClientId, source: crate::Dam
     z.view.phase != ZombiesPhase::Over
         && matches!(source, crate::DamageSource::Fall)
         && !z.player(target).is_some_and(|p| p.down)
+}
+
+/// A fall of `height`: PhD Flopper takes none of it, and passes it on.
+pub(crate) fn flops(world: &mut FrameWorld, tick: Tick, id: ClientId, height: f32) -> bool {
+    if !world.zombies.as_ref().is_some_and(|z| z.has(id, ZombiePerk::PhdFlopper)) {
+        return false;
+    }
+    let (Some(ps), Some(life)) = (world.player(id).copied(), world.client_meta(id).map(|m| m.life_sequence)) else {
+        return true;
+    };
+    if height > 100.0 {
+        play(world, tick, "zmb_phdflop_explo", 2046, ps.origin);
+        effect(world, tick, "maps/zombie/fx_zmb_phdflopper_exp", ps.origin);
+        let blast = crate::damage::ExplosionBlast {
+            origin: ps.origin,
+            radius: 300.0,
+            inner_damage: 5_000.0,
+            outer_damage: 1_000.0,
+            weapon: ps.weapon,
+            source: crate::DamageSource::Fall,
+            attacker: id,
+            attacker_life: life,
+            killcam_entity_start_time: 0,
+            facing: None,
+            half_height: None,
+        };
+        crate::creatures::blast(world, tick, &blast);
+    }
+    true
 }
 
 /// Whether a killing blow only puts `id` down, and for how long.
@@ -1267,6 +1308,28 @@ fn place_all(world: &mut FrameWorld, z: &Zombies) {
     show_chests(world, z);
 }
 
+/// Shi No Numa's perk machines change huts every game.
+fn shuffle_perks(world: &mut FrameWorld, z: &mut Zombies) {
+    let map = Arc::make_mut(&mut z.map);
+    for i in (1..map.perks.len()).rev() {
+        let j = world.combat_rng_mut().next_index(i + 1);
+        if i == j {
+            continue;
+        }
+        let (front, back) = map.perks.split_at_mut(i);
+        let (a, b) = (&mut front[j], &mut back[0]);
+        std::mem::swap(&mut a.origin, &mut b.origin);
+        if let (Some(a), Some(b)) = (&mut a.stand, &mut b.stand) {
+            std::mem::swap(&mut a.origin, &mut b.origin);
+            std::mem::swap(&mut a.angles, &mut b.angles);
+        }
+    }
+    let map = Arc::clone(&z.map);
+    for stand in map.perks.iter().filter_map(|p| p.stand.as_ref()) {
+        place(world, stand, stand.origin, stand.angles);
+    }
+}
+
 /// What only comes once its door opens is put away, after the paths over it
 /// were found.
 fn put_away(world: &mut FrameWorld, z: &Zombies) {
@@ -1582,6 +1645,8 @@ enum Use {
     Pad(usize, u8),
     /// A lift, and whether it is called from the other end.
     Lift(usize, bool),
+    /// One of the war room's.
+    Alert(usize),
     Switch(usize),
     NeedsPower,
     Window(usize),
@@ -1662,7 +1727,7 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         let runs = z.powered(machine.origin) || (lone && machine.perk == ZombiePerk::QuickRevive);
         offer(machine.origin, USE_REACH, if runs { Use::Perk(machine.perk) } else { Use::NeedsPower });
     }
-    let pack = z.map.pack.filter(|_| z.map.relay.as_ref().and_then(|r| r.way_in).is_none_or(|door| z.view.open[door]));
+    let pack = z.map.pack.filter(|_| gateways::pack_out(z)).filter(|_| z.map.relay.as_ref().and_then(|r| r.way_in).is_none_or(|door| z.view.open[door]));
     if let (PackState::Ready { user, weapon, .. }, Some(at)) = (z.host.pack, pack)
         && user == id
     {
@@ -1687,6 +1752,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         for at in trap.uses.iter().filter(|_| ready) {
             offer(*at, USE_REACH, if z.view.power { Use::Trap(i) } else { Use::NeedsPower });
         }
+    }
+    for (at, i) in gateways::offers(z) {
+        offer(at, USE_REACH, Use::Alert(i));
     }
     for (at, i, call) in lifts::offers(z) {
         offer(at, USE_REACH, Use::Lift(i, call));
@@ -1755,6 +1823,7 @@ fn hint_of(z: &Zombies, what: Use) -> ZombieHint {
         Use::Revive(player) => ZombieHint::Revive { player },
         Use::Trap(i) => ZombieHint::Trap { cost: z.map.traps[i].cost, kind: z.map.traps[i].kind as u8 },
         Use::Teleporter(step) | Use::Pad(_, step) => ZombieHint::Teleporter { step },
+        Use::Alert(_) => ZombieHint::Alert,
         Use::Lift(i, call) => {
             let zip = z.map.lifts[i].kind == plan::LiftKind::Zip;
             let cost = lifts::cost(z, i, call);
@@ -1795,7 +1864,8 @@ fn pay(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, cost: 
 }
 
 /// Puts a gun in `id`'s hands: beside the first, or in place of the one held.
-fn hand_gun(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32) {
+/// `room` is how many guns `id` can carry.
+fn hand_gun(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32, room: usize) {
     if world.creatures.black_ops {
         let who = who(world, id);
         let line = gun_line(world.weapon_script_name(weapon), who);
@@ -1814,7 +1884,7 @@ fn hand_gun(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32) {
             })
             .count()
     });
-    crate::step::give_weapon_beside(world, tick, id, weapon, guns < 2);
+    crate::step::give_weapon_beside(world, tick, id, weapon, guns < room);
     fill_ammo(world, id, Some(weapon));
     let carried: Vec<String> = world.player(id).map_or_else(Vec::new, |ps| {
         ps.weapons.iter().filter(|&&w| w > 0).map(|&w| world.weapon_script_name(w as u32).to_owned()).collect()
@@ -1871,7 +1941,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                 if owned {
                     fill_ammo(world, id, Some(weapon));
                 } else {
-                    hand_gun(world, tick, id, weapon);
+                    hand_gun(world, tick, id, weapon, z.room(id));
                     if world.weapon_script_name(weapon).starts_with("kar98k_scoped_zombie")
                         && let Some(i) = map.doors.iter().position(|d| d.target == plan::CABINET)
                     {
@@ -1902,6 +1972,10 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                 ZombiePerk::SpeedCola => "mus_perks_speed_sting",
                 ZombiePerk::QuickRevive => "mus_perks_revive_sting",
                 ZombiePerk::DoubleTap => "mus_perks_doubletap_sting",
+                ZombiePerk::PhdFlopper => "mus_perks_phd_sting",
+                ZombiePerk::StaminUp => "mus_perks_stamin_sting",
+                ZombiePerk::Deadshot => "mus_perks_deadshot_sting",
+                ZombiePerk::MuleKick => "mus_perks_mulekick_sting",
             };
             play(world, tick, "evt_perk_bottle_open", 2046, origin);
             play(world, tick, sting, 2046, origin);
@@ -1910,6 +1984,10 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                 ZombiePerk::SpeedCola => "perk_speed",
                 ZombiePerk::QuickRevive => "perk_revive",
                 ZombiePerk::DoubleTap => "perk_doubletap",
+                ZombiePerk::PhdFlopper => "perk_phd",
+                ZombiePerk::StaminUp => "perk_stamine",
+                ZombiePerk::Deadshot => "perk_deadshot",
+                ZombiePerk::MuleKick => "perk_arsenal",
             };
             say(world, tick, id, line, 100);
             if black_ops {
@@ -1918,6 +1996,10 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                     ZombiePerk::SpeedCola => "zombie_perk_bottle_sleight",
                     ZombiePerk::QuickRevive => "zombie_perk_bottle_revive",
                     ZombiePerk::DoubleTap => "zombie_perk_bottle_doubletap",
+                    ZombiePerk::PhdFlopper => "zombie_perk_bottle_nuke",
+                    ZombiePerk::StaminUp => "zombie_perk_bottle_marathon",
+                    ZombiePerk::Deadshot => "zombie_perk_bottle_deadshot",
+                    ZombiePerk::MuleKick => "zombie_perk_bottle_additionalprimaryweapon",
                 };
                 occupy(world, z, id, bottle, Some(perk), now);
             } else {
@@ -1944,13 +2026,13 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
             }
         }
         Use::TakeGun(weapon) => {
-            hand_gun(world, tick, id, weapon);
+            hand_gun(world, tick, id, weapon, z.room(id));
             shut_box(world, tick, z, now);
         }
         Use::TakePacked(weapon) => {
             pack_shows(world, z, None);
             z.host.pack = PackState::Idle;
-            hand_gun(world, tick, id, weapon);
+            hand_gun(world, tick, id, weapon, z.room(id));
         }
         Use::Pack => pack_gun(world, tick, z, id),
         Use::Bowie(_) => {
@@ -1964,6 +2046,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                 play(world, tick, "zmb_bowie_flourish_start", 2046, at);
             }
         }
+        Use::Alert(i) => gateways::throw(world, tick, z, i, now),
         Use::Lift(i, call) => lifts::use_it(world, tick, z, id, i, call, now),
         Use::Trap(i) => {
             let trap = &map.traps[i];
@@ -2099,6 +2182,17 @@ fn wear_perks(world: &mut FrameWorld, z: &Zombies, id: ClientId, heal: bool) {
             } else {
                 ps.perks[0] &= !crate::PERK_ROF;
             }
+            for (perk, bit) in [
+                (ZombiePerk::StaminUp, movement_iw4::PERK_MARATHON),
+                (ZombiePerk::Deadshot, weapon_iw4::PERK_BULLETACCURACY),
+            ] {
+                if z.has(id, perk) {
+                    ps.perks[0] |= bit;
+                } else {
+                    ps.perks[0] &= !bit;
+                }
+            }
+            ps.move_speed_scale_multiplier = if z.has(id, ZombiePerk::StaminUp) { 1.07 } else { 1.0 };
         }
         ps.max_health = most;
         ps.health = if heal { most } else { ps.health.min(most) };
@@ -3338,6 +3432,10 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         }
         place_all(world, &z);
         lifts::place_all(world, &mut z);
+        gateways::place_all(world, &mut z);
+        if z.map.name == "zombie_cod5_sumpf" {
+            shuffle_perks(world, &mut z);
+        }
         for gun in &z.map.guns {
             if let Some(yaw) = gun.hang
                 && let Some(weapon) = wall_gun(world, &gun.weapon)
@@ -3367,6 +3465,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     advance_teleporter(world, tick, &mut z, now);
     advance_relay(world, tick, &mut z, now);
     lifts::advance(world, tick, &mut z, now);
+    gateways::advance(world, tick, &mut z, now);
     advance_coming(world, tick, &mut z, now);
     hurry_last(world, &z);
     z.host.gas.retain(|g| now < g.1);
@@ -3460,7 +3559,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             let guns = box_guns(&z.map);
             let name = guns[usize::from(n) % guns.len()];
             match first_of(world, &[name]) {
-                Some(weapon) => hand_gun(world, tick, id, weapon),
+                Some(weapon) => hand_gun(world, tick, id, weapon, z.room(id)),
                 None => diag::info!(Sim, "zombies: {name} is not loaded or cannot be used"),
             }
         }

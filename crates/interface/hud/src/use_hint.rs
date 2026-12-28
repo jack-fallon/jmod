@@ -476,6 +476,7 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
             };
             cost(tr(what).to_owned(), c)
         }
+        Z::Alert => tr("Hold ^3&&1^7 to Activate the DEFCON Switch").to_owned(),
         Z::Lift { cost: 0, what } => tr(match what {
             2 => "Hold ^3&&1^7 to Activate the Zip Line",
             _ => "Hold ^3&&1^7 to Call the Elevator",

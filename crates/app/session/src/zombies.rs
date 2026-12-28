@@ -21,6 +21,12 @@ pub(crate) fn prepare(zone: &str, world: &assets::PreparedWorld, clip: Option<&a
         }
     }
     if let Some(clip) = clip {
+        for gate in map.gateways.iter_mut().flat_map(|g| g.all.iter_mut()) {
+            let at = gate.mouth.origin;
+            gate.bounds = clip.cmodels.get(gate.mouth.cmodel as usize).map(|c| {
+                (std::array::from_fn(|i| c.mins[i] + at[i]), std::array::from_fn(|i| c.maxs[i] + at[i]))
+            });
+        }
         for lift in &mut map.lifts {
             let at = lift.hold.origin;
             lift.bounds = clip.cmodels.get(lift.hold.cmodel as usize).filter(|_| lift.hold.cmodel != 0).map(|c| {

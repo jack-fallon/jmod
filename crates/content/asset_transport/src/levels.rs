@@ -203,6 +203,11 @@ pub fn plays_zombies(key: &str) -> bool {
             | "t5:zombie_cod5_asylum"
             | "t5:zombie_cod5_sumpf"
             | "t5:zombie_cod5_factory"
+            | "t5:zombie_pentagon"
+            | "t5:zombie_cosmodrome"
+            | "t5:zombie_coast"
+            | "t5:zombie_temple"
+            | "t5:zombie_moon"
     )
 }
 

@@ -2,8 +2,10 @@
 //! the boarded windows, the doors, guns, perks, mystery boxes and power
 //! switches, and the paths zombies walk. Read from the map's entity text.
 
+mod gateways;
 mod lifts;
 
+pub use gateways::{Gateway, Gateways, PACK_ZONE};
 pub use lifts::{Lift, LiftKind};
 
 use std::collections::HashMap;
@@ -15,10 +17,23 @@ pub enum ZombiePerk {
     SpeedCola,
     QuickRevive,
     DoubleTap,
+    PhdFlopper,
+    StaminUp,
+    Deadshot,
+    MuleKick,
 }
 
 impl ZombiePerk {
-    pub const ALL: [Self; 4] = [Self::Juggernog, Self::SpeedCola, Self::QuickRevive, Self::DoubleTap];
+    pub const ALL: [Self; 8] = [
+        Self::Juggernog,
+        Self::SpeedCola,
+        Self::QuickRevive,
+        Self::DoubleTap,
+        Self::PhdFlopper,
+        Self::StaminUp,
+        Self::Deadshot,
+        Self::MuleKick,
+    ];
 
     fn of(specialty: &str) -> Option<Self> {
         Some(match specialty {
@@ -26,6 +41,10 @@ impl ZombiePerk {
             "specialty_fastreload" => Self::SpeedCola,
             "specialty_quickrevive" => Self::QuickRevive,
             "specialty_rof" => Self::DoubleTap,
+            "specialty_flakjacket" => Self::PhdFlopper,
+            "specialty_longersprint" => Self::StaminUp,
+            "specialty_deadshot" => Self::Deadshot,
+            "specialty_additionalprimaryweapon" => Self::MuleKick,
             _ => return None,
         })
     }
@@ -40,6 +59,10 @@ impl ZombiePerk {
             Self::SpeedCola => "Speed Cola",
             Self::QuickRevive => "Quick Revive",
             Self::DoubleTap => "Double Tap",
+            Self::PhdFlopper => "PhD Flopper",
+            Self::StaminUp => "Stamin-Up",
+            Self::Deadshot => "Deadshot Daiquiri",
+            Self::MuleKick => "Mule Kick",
         }
     }
 
@@ -48,7 +71,9 @@ impl ZombiePerk {
             Self::Juggernog => 2_500,
             Self::SpeedCola => 3_000,
             Self::QuickRevive => 1_500,
-            Self::DoubleTap => 2_000,
+            Self::DoubleTap | Self::PhdFlopper | Self::StaminUp => 2_000,
+            Self::Deadshot => 1_500,
+            Self::MuleKick => 4_000,
         }
     }
 }
@@ -250,10 +275,12 @@ pub struct WallGun {
     pub hang: Option<f32>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PerkMachine {
     pub origin: [f32; 3],
     pub perk: ZombiePerk,
+    /// The machine itself.
+    pub stand: Option<Piece>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -299,6 +326,7 @@ pub struct ZombieMap {
     pub teleporter: Option<Teleporter>,
     pub relay: Option<Relay>,
     pub lifts: Vec<Lift>,
+    pub gateways: Option<Gateways>,
     pub nodes: Vec<[f32; 3]>,
     /// Climbs: from, to.
     pub climbs: Vec<([f32; 3], [f32; 3])>,
@@ -430,7 +458,7 @@ fn spawner(e: &Entity<'_>, kind: SpawnKind) -> Spawner {
 
 /// Which doors join Kino der Toten's zones; the map's script knows, its
 /// entities do not.
-const LINKS: [(&str, &str, &str); 48] = [
+const LINKS: [(&str, &str, &str); 151] = [
     // Kino der Toten.
     ("foyer_zone", "foyer2_zone", ""),
     ("foyer_zone", "vip_zone", "magic_box_foyer1"),
@@ -484,6 +512,140 @@ const LINKS: [(&str, &str, &str); 48] = [
     ("tp_east_zone", "outside_east_zone", "enter_tp_east"),
     ("tp_south_zone", "outside_south_zone", "enter_tp_south"),
     ("tp_west_zone", "warehouse_top_zone", "enter_tp_west"),
+    // Five.
+    ("conference_level1", "hallway_level1", "conf1_hall1"),
+    ("hallway3_level1", "hallway_level1", "conf1_hall1"),
+    ("conference_level2", "war_room_zone_south", "war_room_entry"),
+    ("conference_level2", "war_room_zone_north", "war_room_special"),
+    ("war_room_zone_top", "war_room_zone_south", "war_room_stair"),
+    ("war_room_zone_top", "war_room_zone_north", "war_room_stair"),
+    ("war_room_zone_south", "war_room_zone_north", "war_room_stair"),
+    ("war_room_zone_south", "war_room_zone_north", "war_room_west"),
+    ("war_room_zone_north", "war_room_zone_elevator", "war_room_elevator"),
+    ("labs_elevator", "labs_hallway1", "labs_enabled"),
+    ("labs_hallway1", "labs_hallway2", "labs_enabled"),
+    ("labs_hallway2", "labs_zone1", "lab1_level3"),
+    ("labs_hallway1", "labs_zone2", "lab2_level3"),
+    ("labs_hallway2", "labs_zone2", "lab2_level3"),
+    ("labs_hallway1", "labs_zone3", "lab3_level3"),
+    // Ascension.
+    ("access_tunnel_zone", "base_entry_zone", "base_entry_group"),
+    ("storage_zone", "storage_zone2", "storage_group"),
+    ("power_building", "base_entry_zone2", "power_group"),
+    ("north_path_zone", "roof_connector_zone", "roof_connector_dropoff"),
+    ("north_path_zone", "under_rocket_zone", "rocket_group"),
+    ("control_room_zone", "under_rocket_zone", "rocket_group"),
+    ("centrifuge_zone", "centrifuge_zone2", ""),
+    ("centrifuge_zone", "centrifuge2power_zone", "centrifuge2power"),
+    ("base_entry_zone2", "centrifuge2power_zone", "power2centrifuge"),
+    ("access_tunnel_zone", "centrifuge_zone", "tunnel_centrifuge_entry"),
+    ("base_entry_zone", "base_entry_zone2", "base_entry_2_power"),
+    ("power_building", "power_building_roof", "power_interior_2_roof"),
+    ("north_catwalk_zone3", "roof_connector_zone", "catwalks_2_shed"),
+    ("access_tunnel_zone", "storage_zone", "base_entry_2_storage"),
+    ("access_tunnel_zone", "storage_zone2", "base_entry_2_storage"),
+    ("storage_lander_zone", "storage_zone", "storage_lander_area"),
+    ("storage_lander_zone", "storage_zone2", "storage_lander_area"),
+    ("north_path_zone", "base_entry_zone2", "base_entry_2_north_path"),
+    ("power_building_roof", "roof_connector_zone", "power_catwalk_access"),
+    // Call of the Dead.
+    ("start_zone", "lighthouse1_zone", "lighthouse_enter"),
+    ("start_cave_zone", "lighthouse1_zone", "lighthouse_lagoon_enter"),
+    ("start_cave_zone", "rear_lagoon_zone", "lighthouse_lagoon_enter"),
+    ("start_zone", "start_beach_zone", "start_beach_group"),
+    ("start_beach_zone", "start_cave_zone", "start_beach_group"),
+    ("start_zone", "shipfront_bottom_zone", "enter_shipfront_bottom"),
+    ("shipfront_bottom_zone", "shipfront_near_zone", "enter_shipfront_bottom"),
+    ("shipfront_bottom_zone", "shipfront_near_zone", "plankA_enter"),
+    ("shipfront_near_zone", "shipfront_far_zone", "shipfront_far_enter"),
+    ("shipfront_near_zone", "shipfront_2_beach_zone", "enter_shipfront_bottom"),
+    ("shipfront_near_zone", "shipfront_2_beach_zone", "plankA_enter"),
+    ("shipfront_storage_zone", "shipfront_far_zone", "shipfront_deck_storage"),
+    ("shipfront_bottom_zone", "shipfront_storage_zone", "shipfront_bottom_storage"),
+    ("shipfront_near_zone", "shipback_near_zone", "plankA_enter"),
+    ("shipback_near_zone", "shipback_far_zone", "shipback_far_enter"),
+    ("shipback_near_zone", "shipback_near2_zone", "shipback_level2_enter"),
+    ("shipback_near2_zone", "shipback_level3_zone", "ship_house3"),
+    ("residence1_zone", "residence_roof_zone", "residence_beach_group"),
+    ("residence_roof_zone", "beach_zone2", "residence_beach_group"),
+    ("beach_zone2", "beach_zone", "side_beach_debris"),
+    ("shipback_near_zone", "beach_zone", "plankB_enter"),
+    ("residence_roof_zone", "lighthouse2_zone", "balcony_enter"),
+    ("residence1_zone", "lighthouse1_zone", "res_2_lighthouse1"),
+    ("start_zone", "residence1_zone", "lighthouse_residence_front"),
+    ("lighthouse1_zone", "lighthouse2_zone", "lighthouse2_enter"),
+    ("catwalk_zone", "lighthouse2_zone", "catwalk_enter"),
+    // Shangri-La.
+    ("temple_start_zone", "pressure_plate_zone", "start_to_pressure"),
+    ("temple_start_zone", "waterfall_upper1_zone", "start_to_waterfall_upper"),
+    ("pressure_plate_zone", "cave_tunnel_zone", "pressure_to_cave01"),
+    ("caves1_zone", "cave_tunnel_zone", "pressure_to_cave01"),
+    ("waterfall_lower_zone", "waterfall_tunnel_zone", "waterfall_to_tunnel"),
+    ("waterfall_tunnel_zone", "waterfall_tunnel_a_zone", "waterfall_to_tunnel"),
+    ("waterfall_tunnel_a_zone", "waterfall_upper_zone", "waterfall_to_tunnel"),
+    ("waterfall_upper1_zone", "waterfall_upper_zone", "start_to_waterfall_upper"),
+    ("waterfall_upper1_zone", "waterfall_upper_zone", "waterfall_to_tunnel"),
+    ("caves1_zone", "caves2_zone", "cave01_to_cave02"),
+    ("caves3_zone", "power_room_zone", "cave03_to_power"),
+    ("caves_water_zone", "power_room_zone", "cave_water_to_power"),
+    ("caves_water_zone", "waterfall_lower_zone", "cave_water_to_waterfall"),
+    ("caves2_zone", "caves3_zone", "cave01_to_cave02"),
+    ("caves2_zone", "caves3_zone", "cave02_to_cave_water"),
+    ("caves2_zone", "caves3_zone", "cave03_to_power"),
+    // Moon.
+    ("airlock_bridge_zone", "bridge_zone", "receiving_exit"),
+    ("airlock_bridge_zone", "water_zone", "receiving_exit"),
+    ("bridge_zone", "water_zone", "receiving_exit"),
+    ("airlock_west_zone", "water_zone", "catacombs_west"),
+    ("airlock_west_zone", "cata_left_start_zone", "catacombs_west"),
+    ("water_zone", "cata_left_start_zone", "catacombs_west"),
+    ("cata_left_start_zone", "cata_left_middle_zone", "tunnel_6_door1"),
+    ("airlock_east_zone", "water_zone", "catacombs_east"),
+    ("airlock_east_zone", "cata_right_start_zone", "catacombs_east"),
+    ("cata_right_start_zone", "water_zone", "catacombs_east"),
+    ("airlock_east2_zone", "generator_zone", "catacombs_east4"),
+    ("airlock_east2_zone", "cata_right_end_zone", "catacombs_east4"),
+    ("airlock_west2_zone", "cata_left_middle_zone", "catacombs_west4"),
+    ("airlock_west2_zone", "generator_zone", "catacombs_west4"),
+    ("cata_right_start_zone", "cata_right_middle_zone", "tunnel_11_door1"),
+    ("cata_right_middle_zone", "cata_right_end_zone", "tunnel_11_door2"),
+    ("airlock_generator_zone", "generator_zone", "generator_exit_east"),
+    ("airlock_generator_zone", "generator_exit_east_zone", "generator_exit_east"),
+    ("airlock_digsite_zone", "enter_forest_east_zone", "exit_dig_east"),
+    ("airlock_digsite_zone", "tower_zone_east", "exit_dig_east"),
+    ("airlock_biodome_zone", "forest_zone", "forest_enter_digsite"),
+    ("airlock_biodome_zone", "tower_zone_east2", "forest_enter_digsite"),
+    ("forest_zone", "tower_zone_east2", "forest_enter_digsite"),
+    ("tower_zone_east", "tower_zone_east2", "digsite_group"),
+    ("airlock_labs_2_biodome", "enter_forest_east_zone", "enter_forest_east"),
+    ("airlock_labs_2_biodome", "forest_zone", "enter_forest_east"),
+    ("enter_forest_east_zone", "generator_exit_east_zone", "dig_enter_east"),
+];
+
+/// A door that opens more ways than its own: its flag, and what that stands for
+/// too.
+const ALSO: [(&str, &str); 21] = [
+    ("power2centrifuge", "power_group"),
+    ("tunnel_centrifuge_entry", "base_entry_group"),
+    ("base_entry_2_power", "base_entry_group"),
+    ("base_entry_2_power", "power_group"),
+    ("power_interior_2_roof", "power_group"),
+    ("catwalks_2_shed", "roof_connector_dropoff"),
+    ("base_entry_2_storage", "storage_group"),
+    ("base_entry_2_storage", "base_entry_group"),
+    ("base_entry_2_north_path", "power_group"),
+    ("base_entry_2_north_path", "roof_connector_dropoff"),
+    ("power_catwalk_access", "roof_connector_dropoff"),
+    ("lighthouse_enter", "start_beach_group"),
+    ("lighthouse_lagoon_enter", "start_beach_group"),
+    ("enter_shipfront_bottom", "start_beach_group"),
+    ("side_beach_debris", "residence_beach_group"),
+    ("balcony_enter", "residence_beach_group"),
+    ("res_2_lighthouse1", "residence_beach_group"),
+    ("lighthouse_residence_front", "residence_beach_group"),
+    ("lighthouse_residence_front", "start_beach_group"),
+    ("exit_dig_east", "digsite_group"),
+    ("forest_enter_digsite", "digsite_group"),
 ];
 
 impl ZombieMap {
@@ -501,7 +663,12 @@ impl ZombieMap {
                 // Any of the ways there will do.
                 flag => links.extend(
                     (0..self.doors.len())
-                        .filter(|&d| self.doors[d].flag.split(',').any(|f| f.trim() == flag))
+                        .filter(|&d| {
+                            self.doors[d]
+                                .flag
+                                .split(',')
+                                .any(|f| f.trim() == flag || ALSO.contains(&(f.trim(), flag)))
+                        })
                         .map(|d| (a, b, Link::Door(d))),
                 ),
             }
@@ -571,7 +738,10 @@ impl ZombieMap {
             }
         }
         // Verrückt never had its dogs come round.
-        if map.rules == Rules::BlackOps && map.zones.iter().any(|z| z.name == "west_downstairs_zone") {
+        // Five has its thief instead.
+        if map.rules == Rules::BlackOps
+            && map.zones.iter().any(|z| matches!(z.name.as_str(), "west_downstairs_zone" | "conference_level1"))
+        {
             map.spawners.retain(|s| s.kind != SpawnKind::Dog);
         }
         for e in of("exterior_goal") {
@@ -652,7 +822,12 @@ impl ZombieMap {
         map.hang_guns(of("wall_gun_glow").iter().map(|e| (text(e, "gun"), at(e, "origin"), at(e, "angles"))));
         for e in of("zombie_vending") {
             if let Some(perk) = ZombiePerk::of(text(e, "script_noteworthy")) {
-                map.perks.push(PerkMachine { origin: at(e, "origin"), perk });
+                let stand = of(text(e, "target")).iter().find(|m| text(m, "classname") == "script_model");
+                map.perks.push(PerkMachine {
+                    origin: at(e, "origin"),
+                    perk,
+                    stand: stand.map(|m| piece(m, Motion::Vanish)),
+                });
             }
         }
         map.pack = of("zombie_vending_upgrade").first().map(|e| at(e, "origin"));
@@ -766,6 +941,20 @@ impl ZombieMap {
             });
         }
         map.lifts = lifts::read(&all, &|name| of(name).to_vec(), &mut map.doors);
+        map.gateways = gateways::read(&|name| of(name).to_vec(), &mut map.doors);
+        // Its Pack-a-Punch comes out on the other side of a wall.
+        if let (Some(gates), Some(pack)) = (&map.gateways, &mut map.pack) {
+            pack[0] = 2.0 * gates.pivot[0] - pack[0];
+            pack[1] = 2.0 * gates.pivot[1] - pack[1];
+        }
+        // Shutters go up with the doors of their laboratory.
+        for e in all.iter().filter(|e| text(e, "script_noteworthy") == "lab_shutter") {
+            if let (Some(door), Some(by)) =
+                (map.doors.iter_mut().find(|d| d.flag == text(e, "script_flag")), vec3(text(e, "script_vector")))
+            {
+                door.pieces.push(piece(e, Motion::Slide(by)));
+            }
+        }
         // Der Riese's drawbridge comes down with the power.
         if !of("wnuen_bridge").is_empty() {
             let mut pieces = Vec::new();
@@ -926,10 +1115,14 @@ impl ZombieMap {
             .chain(self.doors.iter_mut().flat_map(|d| d.pieces.iter_mut()))
             .chain(self.chests.iter_mut().flat_map(|c| c.lid.iter_mut().chain(c.body.iter_mut())))
             .chain(self.switches.iter_mut().filter_map(|s| s.lever.as_mut()))
+            .chain(self.perks.iter_mut().filter_map(|p| p.stand.as_mut()))
             .chain(self.teleporter.iter_mut().flat_map(|t| t.cables.iter_mut().flatten()))
             .chain(self.relay.iter_mut().filter_map(|r| r.shutter.as_mut()))
             .chain(self.traps.iter_mut().flat_map(|t| t.levers.iter_mut().chain(t.blades.iter_mut())))
             .chain(self.lifts.iter_mut().flat_map(Lift::pieces_mut))
+            .chain(self.gateways.iter_mut().flat_map(|g| {
+                g.wall.iter_mut().chain(g.switches.iter_mut().filter_map(|s| s.handle.as_mut()))
+            }))
     }
 }
 

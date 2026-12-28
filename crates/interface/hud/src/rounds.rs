@@ -114,6 +114,10 @@ fn perk_picture(perk: ZombiePerk) -> &'static str {
         ZombiePerk::SpeedCola => "specialty_fastreload_zombies",
         ZombiePerk::QuickRevive => "specialty_quickrevive_zombies",
         ZombiePerk::DoubleTap => "specialty_doubletap_zombies",
+        ZombiePerk::PhdFlopper => "specialty_divetonuke_zombies",
+        ZombiePerk::StaminUp => "specialty_marathon_zombies",
+        ZombiePerk::Deadshot => "specialty_ads_zombies",
+        ZombiePerk::MuleKick => "specialty_extraprimaryweapon_zombies",
     }
 }
 

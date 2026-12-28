@@ -1,0 +1,111 @@
+//! Five's portals, and the switches that send them to the Pack-a-Punch.
+
+use super::{Door, Entity, Motion, Piece, Spot, at, piece, text};
+
+/// A portal: whoever steps in comes out of another.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Gateway {
+    /// The brush stepped into, and its corners once the collision is known.
+    pub mouth: Piece,
+    pub bounds: Option<([f32; 3], [f32; 3])>,
+    /// Where one coming out stands.
+    pub lands: Spot,
+    /// The zone it is in.
+    pub zone: String,
+    /// It only leads to the top or the war room.
+    pub short: bool,
+}
+
+/// A switch of the war room: handle and bulb.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AlertSwitch {
+    pub origin: [f32; 3],
+    pub handle: Option<Piece>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Gateways {
+    pub all: Vec<Gateway>,
+    pub switches: Vec<AlertSwitch>,
+    /// The wall the Pack-a-Punch hides behind turns about this point.
+    pub pivot: [f32; 3],
+    pub wall: Vec<Piece>,
+    /// The way out of its room.
+    pub way_out: Option<usize>,
+}
+
+/// The zone the switches send everyone to.
+pub const PACK_ZONE: &str = "conference_level2";
+
+pub(super) fn read<'a>(
+    of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>,
+    doors: &mut Vec<Door>,
+) -> Option<Gateways> {
+    let mouths = of("portal_trigs");
+    if mouths.is_empty() {
+        return None;
+    }
+    let mut out = Gateways::default();
+    for e in mouths {
+        let lands = of(text(e, "target"))
+            .into_iter()
+            .find(|s| text(s, "script_noteworthy") == "player_pos")
+            .map_or((at(e, "origin"), 0.0), |s| {
+                (at(s, "origin"), at(s, "angles")[1])
+            });
+        out.all.push(Gateway {
+            mouth: piece(e, Motion::Vanish),
+            bounds: None,
+            lands,
+            zone: text(e, "script_noteworthy").to_owned(),
+            short: text(e, "script_string") == "power_room_portal",
+        });
+    }
+    for e in of("punch_switch") {
+        let handle = of(text(e, "target"))
+            .into_iter()
+            .find(|p| text(p, "script_noteworthy") == "defcon_handle");
+        out.switches.push(AlertSwitch {
+            origin: at(e, "origin"),
+            handle: handle.map(|h| piece(h, Motion::Turn([180.0, 0.0, 0.0]))),
+        });
+    }
+    if let Some(wall) = of("pack_hideaway").first() {
+        out.pivot = at(wall, "origin");
+        out.wall.push(piece(wall, Motion::Vanish));
+        let machine = of("zombie_vending_upgrade")
+            .first()
+            .map_or("", |t| text(t, "target"));
+        let sign = of(machine).first().map_or("", |m| text(m, "target"));
+        for name in [text(wall, "target"), machine, sign] {
+            out.wall.extend(
+                of(name)
+                    .iter()
+                    .filter(|p| {
+                        matches!(text(p, "classname"), "script_model" | "script_brushmodel")
+                    })
+                    .map(|p| piece(p, Motion::Vanish)),
+            );
+        }
+    }
+    if let Some(e) = of("pack_room_door").first() {
+        out.way_out = Some(doors.len());
+        let turned = |p: &Entity<'a>| {
+            let (from, to) = (at(p, "angles"), at(p, "script_angles"));
+            Motion::Turn(std::array::from_fn(|i| {
+                (to[i] - from[i] + 540.0).rem_euclid(360.0) - 180.0
+            }))
+        };
+        doors.push(Door {
+            target: "pack_room".to_owned(),
+            flag: "war_room_entry".to_owned(),
+            pieces: of(text(e, "target"))
+                .iter()
+                .filter(|p| p.contains_key("script_angles"))
+                .map(|p| piece(p, turned(p)))
+                .collect(),
+            ..Door::default()
+        });
+    }
+    Some(out)
+}

@@ -18,6 +18,10 @@ fn perk_look(perk: sim::zombies_map::ZombiePerk) -> (&'static str, Rgba) {
         P::SpeedCola => ("specialty_fastreload_zombies", [0.42, 0.72, 0.12, 1.0]),
         P::QuickRevive => ("specialty_quickrevive_zombies", [0.13, 0.66, 0.90, 1.0]),
         P::DoubleTap => ("specialty_doubletap_zombies", [0.95, 0.70, 0.16, 1.0]),
+        P::PhdFlopper => ("specialty_divetonuke_zombies", [0.55, 0.30, 0.80, 1.0]),
+        P::StaminUp => ("specialty_marathon_zombies", [0.95, 0.55, 0.10, 1.0]),
+        P::Deadshot => ("specialty_ads_zombies", [0.60, 0.60, 0.60, 1.0]),
+        P::MuleKick => ("specialty_extraprimaryweapon_zombies", [0.20, 0.65, 0.35, 1.0]),
     }
 }
 

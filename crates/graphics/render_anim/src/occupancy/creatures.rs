@@ -33,6 +33,62 @@ struct Look {
     scale: f32,
 }
 
+/// The dead of each map that has its own, before those any map may have.
+const ZOMBIES: &[&[Look]] = &[
+    // Five.
+    &[
+        Look { body: "c_usa_pent_zombie_militarypolice_body", head: Some("c_ger_zombie_head1"), scale: 1.0 },
+        Look { body: "c_usa_pent_zombie_officeworker_body", head: Some("c_ger_zombie_head2"), scale: 1.0 },
+        Look { body: "c_usa_pent_zombie_scientist_body", head: Some("c_ger_zombie_head3"), scale: 1.0 },
+        Look { body: "c_usa_pent_zombie_militarypolice_body", head: Some("c_ger_zombie_head4"), scale: 1.0 },
+    ],
+    // Ascension.
+    &[
+        Look { body: "c_zom_cosmo_scientist_body", head: Some("c_zom_cosmo_scientist_head2"), scale: 1.0 },
+        Look { body: "c_zom_cosmo_spetznaz_body", head: Some("c_zom_cosmo_head3_gasmask"), scale: 1.0 },
+        Look { body: "c_zom_cosmo_cosmonaut_body", head: Some("c_zom_cosmo_head1"), scale: 1.0 },
+        Look { body: "c_zom_cosmo_scientist_body", head: Some("c_zom_cosmo_scientist_head4"), scale: 1.0 },
+        Look { body: "c_zom_cosmo_spetznaz_body", head: Some("c_zom_cosmo_head2"), scale: 1.0 },
+    ],
+    // Call of the Dead.
+    &[
+        Look { body: "c_zom_soldier_body", head: Some("c_zom_head_1"), scale: 1.0 },
+        Look { body: "c_zom_barechest_body", head: Some("c_zom_head_2"), scale: 1.0 },
+        Look { body: "c_zom_scuba_body", head: Some("c_zom_head_scubamask"), scale: 1.0 },
+        Look { body: "c_zom_soldier_body", head: Some("c_zom_head_3"), scale: 1.0 },
+        Look { body: "c_zom_barechest_body", head: Some("c_zom_head_4"), scale: 1.0 },
+    ],
+    // Shangri-La.
+    &[
+        Look { body: "c_viet_zombie_nva1_body", head: Some("c_viet_zombie_nva1_head1"), scale: 1.0 },
+        Look { body: "c_viet_zombie_vc_grunt", head: Some("c_viet_zombie_vc_grunt_head"), scale: 1.0 },
+        Look { body: "c_viet_zombie_female", head: Some("c_viet_zombie_female_head"), scale: 1.0 },
+        Look { body: "c_viet_zombie_nva_body_alt", head: Some("c_viet_zombie_nva1_gasmask"), scale: 1.0 },
+    ],
+    // Moon.
+    &[
+        Look { body: "c_zom_moon_tech_body_shirtguts_1", head: Some("c_zom_moon_head1"), scale: 1.0 },
+        Look { body: "c_zom_moon_tech_body_shirtguts_2", head: Some("c_zom_moon_head2"), scale: 1.0 },
+        Look { body: "c_zom_moon_militarypolice_body_bloat", head: Some("c_zom_moon_head3"), scale: 1.0 },
+        Look { body: "c_zom_moon_tech_body_shirtguts_3", head: Some("c_zom_moon_head4"), scale: 1.0 },
+    ],
+    // Shi No Numa.
+    &[
+        Look { body: "char_jap_impinf_body5z_1", head: None, scale: 1.0 },
+        Look { body: "char_jap_impinf_body5z_2", head: None, scale: 1.0 },
+    ],
+    &[
+        Look { body: "c_ger_honorguard_body1", head: Some("c_ger_zombie_head1"), scale: 1.0 },
+        Look { body: "c_ger_honorguard_body2", head: Some("c_ger_zombie_head2"), scale: 1.0 },
+        Look { body: "c_ger_honorguard_body2", head: Some("c_ger_zombie_head3"), scale: 1.0 },
+        Look { body: "c_ger_honorguard_body2", head: Some("c_ger_zombie_head4"), scale: 1.0 },
+        Look { body: "c_zom_garbageman_body", head: Some("c_zom_garbageman_head"), scale: 1.0 },
+        Look { body: "c_zom_ger_body1", head: Some("c_zom_ger_head"), scale: 1.0 },
+        Look { body: "c_zom_secunityguard_body", head: Some("c_zom_secunityguard_head"), scale: 1.0 },
+        Look { body: "c_zom_worker_body", head: Some("c_zom_worker_head"), scale: 1.0 },
+    ],
+];
+
 /// The models a kind can wear, best first.
 fn looks(kind: CreatureKind) -> &'static [Look] {
     const fn plain(body: &'static str) -> Look {
@@ -49,16 +105,6 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
     const DRONE: &[Look] = &[
         plain("veh_t6_drone_hunterkiller"),
         Look { body: "vehicle_little_bird_armed", head: None, scale: 0.12 },
-    ];
-    const ZOMBIE: &[Look] = &[
-        Look { body: "c_ger_honorguard_body1", head: Some("c_ger_zombie_head1"), scale: 1.0 },
-        Look { body: "c_ger_honorguard_body2", head: Some("c_ger_zombie_head2"), scale: 1.0 },
-        Look { body: "c_ger_honorguard_body2", head: Some("c_ger_zombie_head3"), scale: 1.0 },
-        Look { body: "c_ger_honorguard_body2", head: Some("c_ger_zombie_head4"), scale: 1.0 },
-        Look { body: "c_zom_garbageman_body", head: Some("c_zom_garbageman_head"), scale: 1.0 },
-        Look { body: "c_zom_ger_body1", head: Some("c_zom_ger_head"), scale: 1.0 },
-        Look { body: "c_zom_secunityguard_body", head: Some("c_zom_secunityguard_head"), scale: 1.0 },
-        Look { body: "c_zom_worker_body", head: Some("c_zom_worker_head"), scale: 1.0 },
     ];
     // In `sim::PowerUp`'s order.
     const POWER_UP: &[Look] = &[
@@ -77,7 +123,7 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         CreatureKind::HellHound => HOUND,
         CreatureKind::RcXd => CAR,
         CreatureKind::HunterKiller => DRONE,
-        CreatureKind::Zombie => ZOMBIE,
+        CreatureKind::Zombie => ZOMBIES[ZOMBIES.len() - 1],
         CreatureKind::PowerUp => POWER_UP,
         CreatureKind::Crawler => CRAWLER,
     }
@@ -155,6 +201,7 @@ pub(crate) fn power_fixtures(
     const CURTAIN: &str = "o_zombie_theatre_curtain";
     let snapshot = presented.as_ref().and_then(|p| p.snapshot());
     let zombies = snapshot.and_then(|s| s.meta.zombies.as_ref());
+    let alert = zombies.map_or(1, |z| z.alert);
     let (Some(assets), true) = (assets, zombies.is_some_and(|z| z.black_ops && z.power)) else {
         *since = None;
         return;
@@ -166,6 +213,10 @@ pub(crate) fn power_fixtures(
             .filter(|m| m.starts_with("zombie_vending") || m.starts_with("zombie_theater"))
             .map(|m| (loaded(&assets, &format!("{m}_on")), m))
             .collect();
+        if std::env::var_os("JMOD_ZOMBIE_MODELS").is_some() {
+            let bodies: Vec<_> = assets.names().filter(|n| n.starts_with("c_") || n.starts_with("char_")).collect();
+            diag::info!(World, "zombies: bodies loaded: {bodies:?}");
+        }
         diag::info!(World, "zombies: power on; machines with a lit model: {machines:?}");
     }
     let on_for = time.elapsed_secs() - *since.get_or_insert(time.elapsed_secs());
@@ -176,6 +227,12 @@ pub(crate) fn power_fixtures(
             if loaded(&assets, &lit) {
                 fixture.dobj_state = assets::dobj::DObjSemanticState::bind_pose(lit.clone(), 2, 1);
                 fixture.current_model = assets::MapXModelAssetKey(lit);
+            }
+        } else if let Some(shown) = model.strip_prefix("p_zom_pent_defcon_sign_0") {
+            let sign = format!("p_zom_pent_defcon_sign_0{}", alert.clamp(1, 5));
+            if !sign.ends_with(shown) && loaded(&assets, &sign) {
+                fixture.dobj_state = assets::dobj::DObjSemanticState::bind_pose(sign.clone(), 2, 1);
+                fixture.current_model = assets::MapXModelAssetKey(sign);
             }
         } else if model == "zombie_zapper_cagelight" {
             let lit = "zombie_zapper_cagelight_green";
@@ -199,7 +256,11 @@ fn look_of(assets: &assets::MapXModelSceneCatalog, creature: &Creature) -> Optio
         let look = looks(creature.kind).get(usize::from(creature.look))?;
         return loaded(assets, look.body).then_some((look, false));
     }
-    let have: Vec<_> = looks(creature.kind).iter().filter(|look| loaded(assets, look.body)).collect();
+    let sets = if creature.kind == CreatureKind::Zombie { ZOMBIES } else { &[looks(creature.kind)] };
+    let have = sets
+        .iter()
+        .map(|set| set.iter().filter(|look| loaded(assets, look.body)).collect::<Vec<_>>())
+        .find(|have| !have.is_empty())?;
     // Zombies mix; the rest take the best.
     let pick = if creature.kind == CreatureKind::Zombie {
         usize::from(creature.look) % have.len().max(1)

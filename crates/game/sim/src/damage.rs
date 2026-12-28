@@ -185,7 +185,7 @@ pub(crate) fn apply_fall_damage(world: &mut FrameWorld, tick: Tick, id: ClientId
         return;
     }
     let height = fall_speed * fall_speed / (2.0 * ps.gravity as f32);
-    if height <= FALL_DAMAGE_MIN_HEIGHT {
+    if crate::zombies::flops(world, tick, id, height) || height <= FALL_DAMAGE_MIN_HEIGHT {
         return;
     }
     let share = ((height - FALL_DAMAGE_MIN_HEIGHT) / (FALL_DAMAGE_MAX_HEIGHT - FALL_DAMAGE_MIN_HEIGHT)).min(1.0);

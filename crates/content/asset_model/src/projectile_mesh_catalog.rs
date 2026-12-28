@@ -56,6 +56,11 @@ pub const STREAK_MODELS: &[&str] = &[
     "zombie_vending_nuke_on",
     "zombie_vending_ads_on",
     "zombie_vending_three_gun_on",
+    // Five's signs.
+    "p_zom_pent_defcon_sign_02",
+    "p_zom_pent_defcon_sign_03",
+    "p_zom_pent_defcon_sign_04",
+    "p_zom_pent_defcon_sign_05",
     // A trap's lamps, ready and not.
     "zombie_zapper_cagelight_green",
     "zombie_zapper_cagelight_red",
