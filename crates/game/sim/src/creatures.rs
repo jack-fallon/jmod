@@ -87,7 +87,7 @@ impl CreatureKind {
         }
     }
 
-    const fn walks(self) -> bool {
+    pub(crate) const fn walks(self) -> bool {
         matches!(self, Self::Dog | Self::Zombie | Self::HellHound | Self::Crawler)
     }
 }
@@ -378,6 +378,8 @@ pub(crate) struct Creatures {
     pub voices: Vec<(ClientId, u8)>,
     /// One of them is talking until then.
     pub talking_until_ms: i32,
+    /// Who falls to the nuke, and when.
+    pub doomed: Vec<(i32, u32)>,
     next_id: u32,
     pub packs: Vec<DogPack>,
 }
@@ -398,6 +400,7 @@ impl Creatures {
         self.fields.clear();
         self.packs.clear();
         self.lure = None;
+        self.doomed.clear();
         self.voices.clear();
         self.talking_until_ms = 0;
     }

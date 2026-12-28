@@ -1364,7 +1364,11 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
             }
         }
         PowerUp::Nuke => {
-            crate::creatures::kill_zombies(world, tick, now);
+            if world.creatures.black_ops {
+                nuke_marks(world, now);
+            } else {
+                crate::creatures::kill_zombies(world, tick, now);
+            }
             let times = world.zombies.as_ref().map_or(1, |z| z.doubled(now));
             for id in everyone {
                 award(world, id, 400 * times);
@@ -1388,6 +1392,41 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
         }
     }
     true
+}
+
+/// Black Ops' nuke fells them one after another.
+fn nuke_marks(world: &mut FrameWorld, now: i32) {
+    let doomed: Vec<u32> = world
+        .creatures
+        .list
+        .iter()
+        .filter(|c| c.alive() && c.view.owner == NO_OWNER && c.view.kind.walks())
+        .map(|c| c.view.id)
+        .collect();
+    let mut at = now + 500;
+    let mut marks = Vec::new();
+    for id in doomed {
+        at += 100 + world.combat_rng_mut().next_index(300) as i32;
+        marks.push((at, id));
+    }
+    world.creatures.doomed = marks;
+}
+
+fn advance_nuke(world: &mut FrameWorld, tick: Tick, now: i32) {
+    let due: Vec<u32> = world.creatures.doomed.iter().filter(|d| now >= d.0).map(|d| d.1).collect();
+    if due.is_empty() {
+        return;
+    }
+    world.creatures.doomed.retain(|d| now < d.0);
+    for id in due {
+        let Some(view) = world.creatures.list.iter().find(|c| c.view.id == id && c.alive()).map(|c| c.view) else {
+            continue;
+        };
+        crate::creatures::kill_where(world, tick, now, |c| c.id == id);
+        if view.kind == CreatureKind::Zombie {
+            crate::creatures::sound(world, tick, &view, "evt_nuked");
+        }
+    }
 }
 
 /// Fills one gun, or everything carried.
@@ -2940,7 +2979,8 @@ fn groan(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
         .collect();
     if !voices.is_empty() {
         let voice = voices[world.combat_rng_mut().next_index(voices.len())];
-        crate::creatures::sound(world, tick, &voice, "zmb_zombie_amb");
+        let screams = world.creatures.black_ops && voice.anim == CreatureAnim::Sprint;
+        crate::creatures::sound(world, tick, &voice, if screams { "zmb_vocals_zombie_sprint" } else { "zmb_zombie_amb" });
     }
 }
 
@@ -2985,6 +3025,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     advance_busy(world, &mut z, now);
     advance_traps(world, tick, &mut z, now);
     advance_monkeys(world, tick, &mut z, now);
+    advance_nuke(world, tick, now);
     advance_teleporter(world, tick, &mut z, now);
     advance_coming(world, tick, &mut z, now);
     hurry_last(world, &z);

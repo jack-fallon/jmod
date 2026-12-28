@@ -622,7 +622,7 @@ impl ZoneLane for T5Lane {
                         reflection_probe_images,
                         intermission_view,
                         exp_fog,
-                        film_vision: None,
+                        film_vision: zombies_film(path),
                         t6_film_grade: None,
                         film_visions: Default::default(),
                         createart_name,
@@ -919,4 +919,19 @@ impl ZoneLane for T5Lane {
             cac_tables: sink.stats_tables.into_values().collect(),
         }
     }
+}
+
+/// BO1's Zombies maps are drawn for its film curve, which lifts the shadows
+/// and leaves the lights; this stands in for it.
+fn zombies_film(map: &Path) -> Option<asset_world::FilmVision> {
+    map.file_stem()?.to_str()?.starts_with("zombie_").then_some(asset_world::FilmVision {
+        enable: true,
+        contrast: 1.08,
+        desaturation: 0.2,
+        desaturation_dark: 0.2,
+        dark_tint: [1.72, 1.78, 1.84],
+        medium_tint: [1.42, 1.42, 1.44],
+        light_tint: [1.08, 1.08, 1.09],
+        ..Default::default()
+    })
 }
