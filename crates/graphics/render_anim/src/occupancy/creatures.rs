@@ -142,6 +142,57 @@ fn loaded(assets: &assets::MapXModelSceneCatalog, name: &str) -> bool {
     )
 }
 
+/// What the power changes of a Black Ops map: the machines light up and the
+/// stage curtain draws back.
+pub(crate) fn power_fixtures(
+    presented: Option<Res<net::PresentedSnapshot>>,
+    assets: Option<Res<assets::MapXModelSceneCatalog>>,
+    xanims: Option<Res<assets::PreparedXAnims>>,
+    time: Res<Time>,
+    mut since: Local<Option<f32>>,
+    mut fixtures: Query<&mut WorldScriptModelInstance, Without<CreatureModel>>,
+) {
+    const CURTAIN: &str = "o_zombie_theatre_curtain";
+    let snapshot = presented.as_ref().and_then(|p| p.snapshot());
+    let zombies = snapshot.and_then(|s| s.meta.zombies.as_ref());
+    let (Some(assets), true) = (assets, zombies.is_some_and(|z| z.black_ops && z.power)) else {
+        *since = None;
+        return;
+    };
+    if since.is_none() {
+        let machines: Vec<_> = fixtures
+            .iter()
+            .map(|f| f.current_model.0.clone())
+            .filter(|m| m.starts_with("zombie_vending") || m.starts_with("zombie_theater"))
+            .map(|m| (loaded(&assets, &format!("{m}_on")), m))
+            .collect();
+        diag::info!(World, "zombies: power on; machines with a lit model: {machines:?}");
+    }
+    let on_for = time.elapsed_secs() - *since.get_or_insert(time.elapsed_secs());
+    for mut fixture in &mut fixtures {
+        let model = &fixture.current_model.0;
+        if model.starts_with("zombie_vending_") && !model.ends_with("_on") {
+            let lit = format!("{model}_on");
+            if loaded(&assets, &lit) {
+                fixture.dobj_state = assets::dobj::DObjSemanticState::bind_pose(lit.clone(), 2, 1);
+                fixture.current_model = assets::MapXModelAssetKey(lit);
+            }
+        } else if model == "zombie_zapper_cagelight" {
+            let lit = "zombie_zapper_cagelight_green";
+            if loaded(&assets, lit) {
+                fixture.dobj_state = assets::dobj::DObjSemanticState::bind_pose(lit.to_owned(), 2, 1);
+                fixture.current_model = assets::MapXModelAssetKey(lit.to_owned());
+            }
+        } else if model == "zombie_theater_curtain"
+            && let Some(clip) = xanims.as_ref().and_then(|x| scene_clip(&x.0, CURTAIN))
+        {
+            let share = (on_for / clip.duration().max(0.01)).min(0.999);
+            fixture.dobj_state =
+                assets::dobj::DObjSemanticState::one_leaf(model.clone(), CURTAIN.to_owned(), 2, 1, share);
+        }
+    }
+}
+
 /// The body for `creature` among those this match has.
 fn look_of(assets: &assets::MapXModelSceneCatalog, creature: &Creature) -> Option<(&'static Look, bool)> {
     if creature.kind == CreatureKind::PowerUp {

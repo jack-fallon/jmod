@@ -1,0 +1,174 @@
+//! The effects that stay on something in a Black Ops Zombies match: the
+//! zombies' and hounds' burning eyes, the hounds' fire, the crawlers' gas,
+//! the glow of a power-up and the light of a machine with the power on.
+
+use std::collections::HashMap;
+
+use assets::dobj::{dobj_bone_orientation, pose_dobj};
+use assets::{DObj, FxName, MapXModelSceneCatalog, PreparedXAnims};
+use bevy::prelude::*;
+use fx::{FxBoltOrientation, FxBoltTarget, FxResolvedBoltPose, PlayResult};
+use render_fx::{HostFxSystem, PreparedFxCatalog, PreparedFxElemInfos};
+use sim::{CreatureAnim, CreatureKind};
+
+use super::present::FxScene;
+use super::system::FxSceneAccess;
+use crate::prepare::scene::{camera::FlyCamera, world::WorldScriptModelInstance};
+
+/// Farther than this nobody sees an eye.
+const NEAR: f32 = 2_000.0;
+
+type Key = (u32, u16, &'static str);
+
+/// Where each glow is this frame.
+#[derive(Resource, Default)]
+pub(crate) struct ZombieGlows {
+    pins: HashMap<(u32, u16), FxBoltOrientation>,
+    playing: Vec<Key>,
+}
+
+impl ZombieGlows {
+    pub(crate) fn resolve(&self, dobj: u32, bone: u16) -> Option<FxResolvedBoltPose> {
+        let pose = self.pins.get(&(dobj, bone))?;
+        Some(FxResolvedBoltPose { centity_teleport: false, orientation: Some(*pose) })
+    }
+}
+
+/// The effects a creature or fixture wears, and on which bone; none is its
+/// origin.
+fn worn(kind: CreatureKind, anim: CreatureAnim) -> &'static [(&'static str, Option<&'static str>)] {
+    const EYE: &str = "misc/fx_zombie_eye_single";
+    match kind {
+        _ if anim == CreatureAnim::Death => &[],
+        CreatureKind::Zombie => &[(EYE, Some("j_eyeball_le")), (EYE, Some("j_eyeball_ri"))],
+        CreatureKind::HellHound => &[
+            ("maps/zombie/fx_zombie_dog_eyes", Some("j_eyeball_le")),
+            ("maps/zombie/fx_zombie_dog_fire_trail", None),
+        ],
+        CreatureKind::Crawler => &[("maps/zombie/fx_zombie_quad_trail", None)],
+        CreatureKind::PowerUp => &[("misc/fx_zombie_powerup_on", None)],
+        _ => &[],
+    }
+}
+
+fn machine_light(model: &str) -> Option<&'static str> {
+    Some(match model {
+        "zombie_vending_jugg_on" => "misc/fx_zombie_cola_jugg_on",
+        "zombie_vending_revive_on" => "misc/fx_zombie_cola_revive_on",
+        "zombie_vending_sleight_on" => "misc/fx_zombie_cola_on",
+        "zombie_vending_doubletap_on" => "misc/fx_zombie_cola_dtap_on",
+        _ => return None,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn pin_zombie_glows(
+    presented: Res<net::PresentedSnapshot>,
+    models: Option<Res<MapXModelSceneCatalog>>,
+    xanims: Option<Res<PreparedXAnims>>,
+    owners: Query<(&WorldScriptModelInstance, &Transform, &Visibility)>,
+    camera: Query<&Transform, With<FlyCamera>>,
+    catalog: Option<Res<PreparedFxCatalog>>,
+    mut elem_infos: ResMut<PreparedFxElemInfos>,
+    mut host: ResMut<HostFxSystem>,
+    fx_world: FxSceneAccess,
+    mut glows: ResMut<ZombieGlows>,
+) {
+    let glows = &mut *glows;
+    glows.pins.clear();
+    let mut wanted: Vec<Key> = Vec::new();
+    let snapshot = presented.snapshot().filter(|s| s.meta.zombies.as_ref().is_some_and(|z| z.black_ops));
+    if let (Some(snapshot), Some(models)) = (snapshot, models.as_deref()) {
+        let eye = camera.iter().next().map_or(Vec3::ZERO, |t| t.translation);
+        for (owner, transform, visibility) in &owners {
+            let Some(entnum) = owner.gentity_number.map(u32::from) else {
+                continue;
+            };
+            if *visibility == Visibility::Hidden || transform.translation.distance(eye) > NEAR {
+                continue;
+            }
+            let world = transform.to_matrix();
+            let mut pin = |effect: &'static str, bone: u16, matrix: Mat4| {
+                if let Ok(at) = dobj_bone_orientation(&[matrix], 0) {
+                    glows.pins.insert((entnum, bone), FxBoltOrientation { origin: at.origin, axis: at.axis });
+                    wanted.push((entnum, bone, effect));
+                }
+            };
+            if let Some(light) = machine_light(&owner.current_model.0) {
+                pin(light, 0, world);
+                continue;
+            }
+            let source = owner.id.source_ordinal();
+            let creature = snapshot
+                .meta
+                .creatures
+                .iter()
+                .find(|c| sim::killstreak_model_source(sim::CREATURE_MODEL_KIND, c.id) == source);
+            let Some(creature) = creature else {
+                continue;
+            };
+            let effects = worn(creature.kind, creature.anim);
+            for (i, (effect, _)) in effects.iter().enumerate().filter(|(_, (_, bone))| bone.is_none()) {
+                pin(effect, 0x7f0 + i as u16, world);
+            }
+            if !effects.iter().any(|(_, bone)| bone.is_some()) {
+                continue;
+            }
+            let Some((specs, skels)) =
+                crate::adapters::anim::script_model::collect_presented_models(models, &owner.dobj_state)
+            else {
+                continue;
+            };
+            let Ok(dobj) = DObj::build(&specs) else {
+                continue;
+            };
+            let clip = |name: &str| render_anim::occupancy::script_model::scene_clip(&xanims.as_ref()?.0, name);
+            let Ok(request) = owner.dobj_state.resolve_request(clip) else {
+                continue;
+            };
+            let Ok(pose) = pose_dobj(&dobj, &request, world) else {
+                continue;
+            };
+            for (effect, bone) in effects.iter().filter_map(|(effect, bone)| Some((*effect, (*bone)?))) {
+                let found = skels.iter().zip(&dobj.models).find_map(|(skel, slot)| {
+                    let at = skel.bone_names.iter().position(|name| name.eq_ignore_ascii_case(bone))?;
+                    Some(slot.base + at)
+                });
+                if let Some(matrix) = found.and_then(|at| pose.get(at)) {
+                    pin(effect, found.unwrap_or(0) as u16, *matrix);
+                }
+            }
+        }
+    }
+    let Some(catalog) = catalog else {
+        glows.playing.clear();
+        return;
+    };
+    glows.playing.retain(|key| {
+        let stays = wanted.contains(key);
+        if !stays {
+            host.0.stop_bolted(key.2, key.0, key.1);
+        }
+        stays
+    });
+    wanted.retain(|key| !glows.playing.contains(key));
+    if wanted.is_empty() {
+        return;
+    }
+    elem_infos.0.sync(&catalog.0);
+    for (dobj, bone, effect) in wanted {
+        let Some(orientation) = glows.pins.get(&(dobj, bone)).copied() else {
+            continue;
+        };
+        let _ = render_fx::present::play_named_bolted_in_world(
+            &mut host.0,
+            &catalog.0,
+            &elem_infos.0,
+            FxName::new(assets::AssetNamespace::T5, effect),
+            FxBoltTarget { dobj, bone, centity_teleport: false, orientation },
+            fx_world.view().as_ref().map(|scene| scene as &dyn FxScene),
+        )
+        .and_then(PlayResult::handle);
+        glows.playing.push((dobj, bone, effect));
+    }
+}

@@ -263,9 +263,51 @@ pub struct ZombieMap {
     pub pack: Option<[f32; 3]>,
     pub chests: Vec<Chest>,
     pub switches: Vec<Switch>,
+    pub traps: Vec<Trap>,
+    pub teleporter: Option<Teleporter>,
     pub nodes: Vec<[f32; 3]>,
     /// Climbs: from, to.
     pub climbs: Vec<([f32; 3], [f32; 3])>,
+}
+
+/// A stretch of floor that kills, for a while and a price.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Trap {
+    /// Where it is switched on.
+    pub uses: Vec<[f32; 3]>,
+    pub fire: bool,
+    pub cmodel: u32,
+    pub origin: [f32; 3],
+    /// Its corners, once the collision is known.
+    pub bounds: Option<([f32; 3], [f32; 3])>,
+    /// Where it burns or sparks.
+    pub flames: Vec<[f32; 3]>,
+}
+
+impl Trap {
+    pub fn holds(&self, at: [f32; 3]) -> bool {
+        self.bounds.is_some_and(|(low, high)| {
+            (0..2).all(|i| at[i] > low[i] - 12.0 && at[i] < high[i] + 12.0) && at[2] > low[2] - 60.0 && at[2] < high[2]
+        })
+    }
+}
+
+/// Origin and yaw.
+pub type Spot = ([f32; 3], f32);
+
+/// Kino der Toten's way up to the projection room.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Teleporter {
+    pub pad: [f32; 3],
+    /// The other end, where one comes back.
+    pub mainframe: [f32; 3],
+    pub between: Vec<Spot>,
+    pub upstairs: Vec<Spot>,
+    pub back: Vec<Spot>,
+    /// Rooms it may stop in on the way back.
+    pub detours: Vec<Spot>,
+    /// Its cable, dark and lit.
+    pub cables: [Option<Piece>; 2],
 }
 
 type Entity<'a> = HashMap<&'a str, &'a str>;
@@ -517,6 +559,52 @@ impl ZombieMap {
                 .map(|l| piece(l, Motion::Turn([0.0, 0.0, -90.0])));
             map.switches.push(Switch { origin, lever });
         }
+        for e in of("zombie_trap") {
+            let brush = piece(e, Motion::Vanish);
+            let parts = of(text(e, "target"));
+            let spots = |class: &str| {
+                parts.iter().filter(|p| text(p, "classname") == class).map(|p| at(p, "origin")).collect::<Vec<_>>()
+            };
+            map.traps.push(Trap {
+                uses: spots("trigger_use"),
+                fire: text(e, "script_noteworthy") == "fire",
+                cmodel: brush.cmodel,
+                origin: brush.origin,
+                bounds: None,
+                flames: spots("script_struct"),
+            });
+        }
+        if let Some(pad) = of("trigger_teleport_pad_0").first() {
+            let spots = |name: &str| -> Vec<Spot> {
+                (0..4)
+                    .filter_map(|i| of(&format!("{name}{i}")).first())
+                    .map(|e| (at(e, "origin"), at(e, "angles")[1]))
+                    .collect()
+            };
+            let cable = |name: &str| of(name).first().map(|e| piece(e, Motion::Vanish));
+            map.teleporter = Some(Teleporter {
+                pad: at(pad, "origin"),
+                mainframe: of(text(pad, "target")).first().map_or([0.0; 3], |e| at(e, "origin")),
+                between: spots("teleport_room_"),
+                upstairs: spots("projroom_teleport_player"),
+                back: spots("theater_teleport_player"),
+                detours: spots("ee_teleport_player"),
+                cables: [cable("teleporter_link_cable_off"), cable("teleporter_link_cable_on")],
+            })
+            .filter(|t| !t.between.is_empty() && !t.upstairs.is_empty() && !t.back.is_empty());
+        }
+        // The stage curtain goes up with the power.
+        if let Some(clip) = of("theater_curtains_clip").first() {
+            map.doors.push(Door {
+                target: "theater_curtains".to_owned(),
+                flag: String::new(),
+                triggers: Vec::new(),
+                cost: 0,
+                electric: true,
+                debris: false,
+                pieces: vec![piece(clip, Motion::Vanish)],
+            });
+        }
         map.link_zones();
         // The training map opens as a lesson, through rooms zombies have no
         // paths in. A match starts in the hall behind them, with the way back
@@ -605,6 +693,7 @@ impl ZombieMap {
             .chain(self.doors.iter_mut().flat_map(|d| d.pieces.iter_mut()))
             .chain(self.chests.iter_mut().flat_map(|c| c.lid.iter_mut().chain(c.body.iter_mut())))
             .chain(self.switches.iter_mut().filter_map(|s| s.lever.as_mut()))
+            .chain(self.teleporter.iter_mut().flat_map(|t| t.cables.iter_mut().flatten()))
     }
 }
 

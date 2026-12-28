@@ -86,7 +86,7 @@ struct FxFrameTransaction {
 }
 
 #[derive(SystemParam)]
-struct FxSceneAccess<'w> {
+pub(crate) struct FxSceneAccess<'w> {
     scene: Option<Res<'w, WorldScene>>,
     marks: Res<'w, EntityMarks>,
 }
@@ -100,7 +100,7 @@ impl FxSceneAccess<'_> {
         &self.marks
     }
 
-    fn view(&self) -> Option<FrontendFxScene<'_>> {
+    pub(crate) fn view(&self) -> Option<FrontendFxScene<'_>> {
         FrontendFxScene::wrap(self.scene(), self.marks())
     }
 }
@@ -109,6 +109,7 @@ pub(crate) fn register_combat_fx_systems(app: &mut App) {
     app.add_message::<BulletHitFx>()
         .add_message::<WeaponFireFx>()
         .init_resource::<render_fx::FxModelStaging>()
+        .init_resource::<super::zombie_glow::ZombieGlows>()
         .init_resource::<crate::assemble::drawsurf::GfxGlassMeshPlan>()
         .init_resource::<crate::assemble::drawsurf::CgGlassTable>()
         .add_systems(Update, latch_authority_load_hold.in_set(ClientSet::Load))
@@ -144,6 +145,7 @@ pub(crate) fn register_combat_fx_systems(app: &mut App) {
                 drain_bullet_hit_fx,
                 drain_pellet_fx,
                 present_tracker_light,
+                super::zombie_glow::pin_zombie_glows,
             )
                 .chain()
                 .after(render_anim::occupancy::fpv_present::publish_fpv_dobj_pose)
@@ -481,6 +483,7 @@ fn tick_fx_remaining_update(
     camera_origin: Res<FxCameraOrigin>,
     fx_world: FxSceneAccess,
     dobj_poses: Option<Res<crate::adapters::anim::dobj_pose::HostDObjPoseFrame>>,
+    glows: Res<super::zombie_glow::ZombieGlows>,
 ) {
     let msec = host.0.msec_now;
     let Some(catalog) = catalog else {
@@ -492,9 +495,9 @@ fn tick_fx_remaining_update(
         .filter(|p| p.0.is_armed() && p.0.world().has_world_clip())
         .map(|p| p.0.world());
     host.0.refresh_bolt_poses(|dobj, bone| {
-        dobj_poses
-            .as_deref()
-            .and_then(|poses| poses.resolve_live_bolt(dobj, bone))
+        glows
+            .resolve(dobj, bone)
+            .or_else(|| dobj_poses.as_deref()?.resolve_live_bolt(dobj, bone))
     });
     elem_infos.0.sync(&catalog.0);
     tick_fx_remaining(
@@ -2814,6 +2817,9 @@ fn cg_play_fx(
         Some(PlayResult::PlayedReleased { .. } | PlayResult::Held { .. }) => "spawned",
         Some(PlayResult::Failed(_)) | None => "miss_def",
     };
+    if spawn == "miss_def" {
+        diag::warn!(World, "fx: {def_name} cannot be played");
+    }
     if let Some(owner) = owner {
         presented.by_id.insert(
             owner,

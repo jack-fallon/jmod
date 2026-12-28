@@ -164,6 +164,13 @@ fn kill(world: &mut FrameWorld, tick: Tick, id: ClientId, life: crate::identitie
     hurt(world, tick, id, life, 100_000);
 }
 
+/// The same for a trap, from outside.
+pub(crate) fn burn(world: &mut FrameWorld, tick: Tick, id: ClientId, amount: i32) {
+    if let Some(life) = world.client_meta(id).map(|meta| meta.life_sequence) {
+        hurt(world, tick, id, life, amount);
+    }
+}
+
 fn hurt(world: &mut FrameWorld, tick: Tick, id: ClientId, life: crate::identities::LifeSequence, amount: i32) {
     let attempt = crate::damage::DamageAttempt {
         source: crate::identities::DamageSource::Fall,
@@ -181,7 +188,7 @@ fn hurt(world: &mut FrameWorld, tick: Tick, id: ClientId, life: crate::identitie
     let _ = crate::damage::apply_damage_attempt(world, tick, &attempt);
 }
 
-fn teleport(world: &mut FrameWorld, id: ClientId, to: [f32; 3], yaw: f32) {
+pub(crate) fn teleport(world: &mut FrameWorld, id: ClientId, to: [f32; 3], yaw: f32) {
     if !world.teleport(id, to) {
         return;
     }

@@ -1294,7 +1294,7 @@ fn capture_content(
     }
     // The killstreaks' own models, dressed like any gun's world model.
     if let Some(&(_, _, stand_in)) = wanted.values().next() {
-        for name in crate::STREAK_MODELS {
+        for &name in crate::STREAK_MODELS {
             if models.contains_key(name) {
                 wanted.entry(name.to_owned()).or_insert((false, false, stand_in));
             }

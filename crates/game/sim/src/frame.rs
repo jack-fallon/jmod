@@ -534,6 +534,15 @@ impl FrameWorld<'_> {
         })
     }
 
+    /// Everyone alive, and where.
+    pub(crate) fn players_on_foot(&self) -> Vec<(ClientId, [f32; 3])> {
+        self.client_ids_sorted()
+            .into_iter()
+            .filter(|id| self.client_meta(*id).is_some_and(|meta| meta.lifecycle == ClientLifecycle::Alive))
+            .filter_map(|id| self.player(id).map(|ps| (id, ps.origin)))
+            .collect()
+    }
+
     pub(crate) fn alive_origins(&self) -> Vec<[f32; 3]> {
         self.client_ids_sorted()
             .into_iter()

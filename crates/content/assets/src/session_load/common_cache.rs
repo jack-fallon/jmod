@@ -872,7 +872,7 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
             t6_projectiles += 1;
         }
     }
-    for name in crate::STREAK_MODELS {
+    for &name in crate::STREAK_MODELS {
         if let Some(model) = world_weapons.get(asset_core::AssetNamespace::Iw4, name) {
             projectile_meshes.absorb_world_weapon(model);
         }

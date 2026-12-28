@@ -142,6 +142,9 @@ pub enum ZombieHint {
     NeedsPower,
     Repair,
     Revive { player: ClientId },
+    Trap { cost: i32, fire: bool },
+    /// 0 links the pad, 1 the mainframe, 2 rides it, 3 is cooling down.
+    Teleporter { step: u8 },
 }
 
 impl ZombieHint {
@@ -160,6 +163,8 @@ impl ZombieHint {
             Self::NeedsPower => (10, 0, 0),
             Self::Repair => (11, 0, 0),
             Self::Revive { player } => (12, 0, player.0),
+            Self::Trap { cost, fire } => (13, cost, u32::from(fire)),
+            Self::Teleporter { step } => (14, 0, u32::from(step)),
         }
     }
 
@@ -177,6 +182,8 @@ impl ZombieHint {
             10 => Self::NeedsPower,
             11 => Self::Repair,
             12 => Self::Revive { player: ClientId(about) },
+            13 => Self::Trap { cost, fire: about != 0 },
+            14 => Self::Teleporter { step: about as u8 },
             _ => return None,
         })
     }
@@ -271,6 +278,32 @@ enum PackState {
     },
 }
 
+/// How far Kino's teleporter is.
+#[derive(Clone, Debug, Default)]
+enum Gate {
+    #[default]
+    Unlinked,
+    PadPressed,
+    Linked,
+    /// On the way: what comes next, when, and who rides.
+    Riding { next: Stop, at_ms: i32, riders: Vec<ClientId> },
+    Cooling { until_ms: i32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stop {
+    /// The dark between two places, then where.
+    Between(Place),
+    At(Place),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    Upstairs,
+    Detour,
+    Lobby,
+}
+
 #[derive(Clone, Debug, Default)]
 struct PlayerHost {
     id: ClientId,
@@ -340,6 +373,10 @@ struct Host {
     /// Hounds the lightning is about to bring: when, and to which spawner.
     coming: Vec<(i32, usize)>,
     pack: PackState,
+    /// Per trap: until when it kills, and when it can be bought again.
+    traps: Vec<(i32, i32)>,
+    trap_burns_ms: i32,
+    gate: Gate,
     pack_item: Option<i32>,
     chest_moves: u16,
     /// Poison a crawler left: where, and until when.
@@ -589,7 +626,12 @@ pub(crate) fn on_hurt(
         return;
     }
     world.client_meta_mut(attacker).kills += 1;
+    if died && victim.kind == CreatureKind::HellHound && rules.black_ops() {
+        effect(world, tick, "maps/zombie/fx_zombie_dog_explosion", victim.origin);
+        play(world, tick, "zmb_hellhound_explode", 2046, victim.origin);
+    }
     if victim.kind == CreatureKind::Crawler {
+        effect(world, tick, "maps/zombie/fx_zombie_quad_gas_nova6", victim.origin);
         crate::creatures::sound(world, tick, victim, "zmb_quad_explo");
         if let Some(z) = world.zombies.as_mut() {
             z.host.gas.push((victim.origin, now + 7_000));
@@ -1037,6 +1079,7 @@ fn place_all(world: &mut FrameWorld, z: &Zombies) {
         place(world, piece, sunk(piece), piece.angles);
         solid(world, piece, false);
     }
+    show_cables(world, z);
     show_chests(world, z);
 }
 
@@ -1172,6 +1215,12 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
     let kind = PowerUp::ALL[usize::from(body.view.look) % PowerUp::ALL.len()];
     diag::info!(Sim, "zombies: {} picked up", kind.title());
     play(world, tick, "zmb_powerup_grabbed", 2046, body.view.origin);
+    if world.creatures.black_ops {
+        effect(world, tick, "misc/fx_zombie_powerup_grab", body.view.origin);
+        if kind == PowerUp::Nuke {
+            effect(world, tick, "misc/fx_zombie_mini_nuke", body.view.origin);
+        }
+    }
     let everyone = world.client_ids_sorted();
     announce(world, tick, match kind {
         PowerUp::MaxAmmo => "zmb_vox_ann_maxammo",
@@ -1270,6 +1319,8 @@ enum Use {
     TakeGun(u32),
     TakePacked(u32),
     Pack,
+    Trap(usize),
+    Teleporter(u8),
     Switch(usize),
     NeedsPower,
     Window(usize),
@@ -1359,6 +1410,24 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
             _ => {}
         }
     }
+    for (i, trap) in z.map.traps.iter().enumerate() {
+        let ready = z.host.traps.get(i).is_none_or(|(_, ready)| z.host.now_ms >= *ready);
+        for at in trap.uses.iter().filter(|_| ready) {
+            offer(*at, USE_REACH, if z.view.power { Use::Trap(i) } else { Use::NeedsPower });
+        }
+    }
+    if let Some(gate) = &z.map.teleporter {
+        // The mainframe hangs in reach above the lobby's round plate.
+        let mainframe = [gate.mainframe[0], gate.mainframe[1], gate.mainframe[2] - 40.0];
+        match z.host.gate {
+            _ if !z.view.power => offer(gate.pad, USE_REACH, Use::NeedsPower),
+            Gate::Unlinked => offer(gate.pad, USE_REACH, Use::Teleporter(0)),
+            Gate::PadPressed => offer(mainframe, 110.0, Use::Teleporter(1)),
+            Gate::Linked => offer(gate.pad, USE_REACH, Use::Teleporter(2)),
+            Gate::Cooling { .. } => offer(gate.pad, USE_REACH, Use::Teleporter(3)),
+            Gate::Riding { .. } => {}
+        }
+    }
     for (i, switch) in z.map.switches.iter().enumerate().filter(|(i, _)| !z.host.switches[*i]) {
         offer(switch.origin, USE_REACH, Use::Switch(i));
     }
@@ -1392,6 +1461,8 @@ fn hint_of(z: &Zombies, what: Use) -> ZombieHint {
         Use::NeedsPower => ZombieHint::NeedsPower,
         Use::Window(_) => ZombieHint::Repair,
         Use::Revive(player) => ZombieHint::Revive { player },
+        Use::Trap(i) => ZombieHint::Trap { cost: TRAP_COST, fire: z.map.traps[i].fire },
+        Use::Teleporter(step) => ZombieHint::Teleporter { step },
     }
 }
 
@@ -1520,6 +1591,39 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
             hand_gun(world, tick, id, weapon);
         }
         Use::Pack => pack_gun(world, tick, z, id),
+        Use::Trap(i) => {
+            if pay(world, tick, z, id, TRAP_COST) {
+                z.host.traps.resize(map.traps.len(), (0, 0));
+                z.host.traps[i] = (now + 40_000, now + 100_000);
+                let at = map.traps[i].uses.first().copied().unwrap_or(map.traps[i].origin);
+                play(world, tick, if map.traps[i].fire { "zmb_firetrap_start" } else { "zmb_elec_start" }, 2046, at);
+                diag::info!(Sim, "zombies: trap {i} on");
+            }
+        }
+        Use::Teleporter(step) => {
+            let Some(gate) = &map.teleporter else {
+                return;
+            };
+            match step {
+                0 => {
+                    play(world, tick, "evt_teleporter_activate_start", 2046, gate.pad);
+                    z.host.gate = Gate::PadPressed;
+                }
+                1 => {
+                    play(world, tick, "evt_teleporter_activate_finish", 2046, gate.mainframe);
+                    z.host.gate = Gate::Linked;
+                    show_cables(world, z);
+                }
+                2 => {
+                    play(world, tick, "evt_teleporter_go", 2046, gate.pad);
+                    effect(world, tick, "maps/zombie/fx_transporter_start", gate.pad);
+                    effect(world, tick, "maps/zombie/fx_transporter_beam", gate.pad);
+                    z.host.gate =
+                        Gate::Riding { next: Stop::Between(Place::Upstairs), at_ms: now + 1_800, riders: Vec::new() };
+                }
+                _ => {}
+            }
+        }
         Use::Switch(i) => {
             z.host.switches[i] = true;
             z.view.power = z.host.switches.iter().all(|on| *on);
@@ -1652,6 +1756,154 @@ fn advance_busy(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
             player.perks |= perk.bit();
         }
         wear_perks(world, z, id, perk == ZombiePerk::Juggernog);
+    }
+}
+
+const TRAP_COST: i32 = 1_000;
+
+/// Plays one of the map's effects at `at` for everyone.
+fn effect(world: &mut FrameWorld, tick: Tick, name: &str, at: [f32; 3]) {
+    let event_parm = i32::from(world.effect_name_index(name));
+    world.push_entity_event(
+        tick,
+        crate::EventAudience::All,
+        entity_iw4::EntityEventKind::PLAY_FX,
+        crate::EntityEventPayload {
+            number: i32::from(trace_iw4::ENTITYNUM_WORLD),
+            event_parm,
+            origin: at,
+            direction: [0.0, 0.0, 1.0],
+            ..Default::default()
+        },
+    );
+}
+
+fn show_cables(world: &mut FrameWorld, z: &Zombies) {
+    let map = Arc::clone(&z.map);
+    let lit = matches!(z.host.gate, Gate::Linked | Gate::Riding { .. });
+    for (i, cable) in map.teleporter.iter().flat_map(|t| t.cables.iter().enumerate()) {
+        if let Some(cable) = cable {
+            place(world, cable, if (i == 1) == lit { cable.origin } else { sunk(cable) }, cable.angles);
+        }
+    }
+}
+
+fn advance_traps(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    if !z.host.traps.iter().any(|(until, _)| now < *until) {
+        return;
+    }
+    let map = Arc::clone(&z.map);
+    let burns = now >= z.host.trap_burns_ms;
+    if burns {
+        z.host.trap_burns_ms = now + 1_000;
+    }
+    let fast = world.players_on_foot();
+    for (trap, _) in map.traps.iter().zip(&z.host.traps).filter(|(_, state)| now < state.0) {
+        if burns {
+            let name = if trap.fire { "maps/zombie/fx_zombie_fire_trap_med" } else { "misc/fx_zombie_electric_trap" };
+            for at in &trap.flames {
+                effect(world, tick, name, *at);
+            }
+            play(world, tick, if trap.fire { "zmb_firetrap_loop" } else { "zmb_elec_arc" }, 2046, trap.origin);
+        }
+        // Each lasts up to a second and a quarter in it.
+        let luck = world.combat_rng_mut().next_index(100) as u32;
+        let fell = crate::creatures::kill_where(world, tick, now, |c| {
+            trap.holds(c.origin) && (luck + c.id * 37) % 100 < 7
+        });
+        if fell > 0 {
+            play(world, tick, "zmb_zombie_arc", 2046, trap.origin);
+        }
+        if now % 100 == 0 {
+            for (id, at) in &fast {
+                if trap.holds([at[0], at[1], at[2] + 10.0]) {
+                    let hurts = if z.has(*id, ZombiePerk::Juggernog) { 50 } else { 100 };
+                    crate::map_pieces::burn(world, tick, *id, hurts);
+                }
+            }
+        }
+    }
+}
+
+/// Puts each rider somewhere of `spots`.
+fn set_down(world: &mut FrameWorld, riders: &[ClientId], spots: &[plan::Spot]) {
+    let first = world.combat_rng_mut().next_index(spots.len().max(1));
+    for (i, id) in riders.iter().enumerate() {
+        if let Some((at, yaw)) = spots.get((first + i) % spots.len().max(1)) {
+            crate::map_pieces::teleport(world, *id, *at, *yaw);
+        }
+    }
+}
+
+fn advance_teleporter(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    let map = Arc::clone(&z.map);
+    let Some(gate) = &map.teleporter else {
+        return;
+    };
+    let (next, mut riders) = match &z.host.gate {
+        Gate::Cooling { until_ms } if now >= *until_ms => {
+            z.host.gate = Gate::Unlinked;
+            return;
+        }
+        Gate::Riding { next, at_ms, riders } if now >= *at_ms => (*next, riders.clone()),
+        _ => return,
+    };
+    riders.retain(|id| world.players_on_foot().iter().any(|(on, _)| on == id));
+    match next {
+        Stop::Between(to) => {
+            if to == Place::Upstairs {
+                riders = world
+                    .players_on_foot()
+                    .into_iter()
+                    .filter(|(_, at)| flat(*at, gate.pad) < 88.0 && (at[2] - gate.pad[2]).abs() < 100.0)
+                    .map(|(id, _)| id)
+                    .collect();
+                crate::creatures::kill_where(world, tick, now, |c| dist2(c.origin, gate.pad) < 300.0 * 300.0);
+                if riders.is_empty() {
+                    z.host.gate = Gate::Cooling { until_ms: now + 90_000 };
+                    show_cables(world, z);
+                    return;
+                }
+            }
+            set_down(world, &riders, &gate.between);
+            for id in &riders {
+                let at = world.player(*id).map_or(gate.pad, |ps| ps.origin);
+                play(world, tick, "evt_teleport_2d_fnt", 2046, at);
+            }
+            z.host.gate = Gate::Riding { next: Stop::At(to), at_ms: now + 2_000, riders };
+        }
+        Stop::At(place) => {
+            let detours = !gate.detours.is_empty() && world.combat_rng_mut().next_index(100) < 75;
+            let (spots, stays, then) = match place {
+                Place::Upstairs if detours => (&gate.upstairs, 30_000, Some(Place::Detour)),
+                Place::Upstairs => (&gate.upstairs, 30_000, Some(Place::Lobby)),
+                Place::Detour => (&gate.detours, 4_000, Some(Place::Lobby)),
+                Place::Lobby => (&gate.back, 0, None),
+            };
+            set_down(world, &riders, spots);
+            diag::info!(Sim, "zombies: teleporter puts {} down at {place:?}", riders.len());
+            if place == Place::Detour && world.combat_rng_mut().next_index(100) < 35 {
+                let at = riders.first().and_then(|id| world.player(*id)).map(|ps| ps.origin);
+                if let Some(at) = at {
+                    let yaw = world.player(riders[0]).map_or(0.0, |ps| ps.viewangles[1].to_radians());
+                    let kind = PowerUp::ALL[world.combat_rng_mut().next_index(3)];
+                    drop_power_up(world, tick, kind, [at[0] + yaw.cos() * 70.0, at[1] + yaw.sin() * 70.0, at[2]]);
+                }
+            }
+            match then {
+                Some(to) => {
+                    z.host.gate = Gate::Riding { next: Stop::Between(to), at_ms: now + stays, riders };
+                }
+                None => {
+                    effect(world, tick, "maps/zombie/fx_transporter_beam", gate.mainframe);
+                    crate::creatures::kill_where(world, tick, now, |c| {
+                        riders.iter().any(|_| flat(c.origin, gate.mainframe) < 70.0)
+                    });
+                    z.host.gate = Gate::Cooling { until_ms: now + 90_000 };
+                    show_cables(world, z);
+                }
+            }
+        }
     }
 }
 
@@ -2243,6 +2495,7 @@ fn send_one(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) -> bo
         z.host.last_kennel = Some(index);
         z.host.coming.push((now + 1_500, index));
         play(world, tick, "zmb_hellhound_prespawn", 2046, map.spawners[index].origin);
+        effect(world, tick, "maps/zombie/fx_zombie_dog_lightning_buildup", map.spawners[index].origin);
         return true;
     }
     bring(world, tick, z, now, index, node, goal)
@@ -2504,6 +2757,8 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     advance_box(world, tick, &mut z, now);
     advance_pack(world, tick, &mut z, now);
     advance_busy(world, &mut z, now);
+    advance_traps(world, tick, &mut z, now);
+    advance_teleporter(world, tick, &mut z, now);
     advance_coming(world, tick, &mut z, now);
     hurry_last(world, &z);
     z.host.gas.retain(|g| now < g.1);

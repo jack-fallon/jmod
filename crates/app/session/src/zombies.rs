@@ -19,6 +19,13 @@ pub(crate) fn prepare(zone: &str, world: &assets::PreparedWorld, clip: Option<&a
                 .collect();
         }
     }
+    if let Some(clip) = clip {
+        for trap in &mut map.traps {
+            trap.bounds = clip.cmodels.get(trap.cmodel as usize).map(|c| {
+                (std::array::from_fn(|i| c.mins[i] + trap.origin[i]), std::array::from_fn(|i| c.maxs[i] + trap.origin[i]))
+            });
+        }
+    }
     let mut missing = 0;
     for piece in map.pieces_mut() {
         piece.ordinal = find(world, piece);

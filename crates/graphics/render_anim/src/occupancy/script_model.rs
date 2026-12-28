@@ -244,6 +244,7 @@ pub fn register_script_model_systems(app: &mut App) {
                 sync_killstreak_scene_models,
                 crate::occupancy::creatures::sync_creatures,
                 apply_presented_script_model_dobjs,
+                crate::occupancy::creatures::power_fixtures,
                 apply_script_mover_centity_pose,
                 occupy_script_model_scene_ents,
             )
@@ -268,7 +269,7 @@ pub fn register_script_model_systems(app: &mut App) {
 
 /// A placed model's clip: MW2's, or that of the game whose dogs and zombies
 /// these are.
-pub(crate) fn scene_clip(
+pub fn scene_clip(
     xanims: &assets::XAnimCatalog,
     name: &str,
 ) -> Option<std::sync::Arc<assets::dobj::AnimClip>> {

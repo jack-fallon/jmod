@@ -886,6 +886,21 @@ pub(crate) fn kill_zombies(world: &mut FrameWorld, tick: Tick, now: i32) {
     world.creatures.list = list;
 }
 
+/// Kills whoever of the zombies `pick` names; how many.
+pub(crate) fn kill_where(world: &mut FrameWorld, tick: Tick, now: i32, pick: impl Fn(&Creature) -> bool) -> usize {
+    let mut list = std::mem::take(&mut world.creatures.list);
+    let mut fell = 0;
+    for body in &mut list {
+        if body.alive() && body.view.owner == NO_OWNER && body.view.kind.walks() && pick(&body.view) {
+            kill(world, tick, body, now);
+            fell += 1;
+        }
+    }
+    list.append(&mut world.creatures.list);
+    world.creatures.list = list;
+    fell
+}
+
 /// `damage` from `attacker` to the creature `id`; whether that killed it.
 fn hurt(world: &mut FrameWorld, tick: Tick, id: u32, attacker: ClientId, damage: i32, hit: Hit) {
     let Some(at) = world.creatures.list.iter().position(|c| c.view.id == id) else {
