@@ -204,8 +204,7 @@ pub fn build(wanted: &Wanted, installed: &Installed, tables: Tables) -> Result<C
         &fpv,
         &bodies,
         &tables.xanims,
-        crate::sandbox::skins::worn().as_deref(),
-        crate::sandbox::skins::worn_namespace(),
+        &[None, None],
     );
 
     let images = decode(&names, &materials, installed)?;

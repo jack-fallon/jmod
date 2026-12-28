@@ -3394,6 +3394,8 @@ fn skin_command(
             let here = bodies.map(|bodies| bodies.wearable_bodies()).unwrap_or_default();
             if here.contains(&name.as_str()) {
                 reload |= assets::sandbox::skins::body_changes_arms(Some(want));
+                // Kept in the wardrobe, which knows the game it comes from.
+                let _ = skin.borrow(want);
                 let message = format!("sandbox skin: wearing {name}");
                 skin.body = Some(name);
                 skin.head = None;

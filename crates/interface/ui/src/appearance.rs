@@ -531,6 +531,21 @@ pub(crate) fn publish_appearance_wardrobe(
         .filter_map(|key| catalog.by_key(key))
         .chain(bot_picks.iter().filter_map(|id| catalog.get(*id)))
         .chain(seen.iter().filter_map(|id| catalog.get(*id)));
+    // The guns are held in the sleeves of the outfit each side wears: the
+    // free-for-all pick on both where there are no teams.
+    let team_mode = presented
+        .snapshot()
+        .map(|snap| snap.meta.kind)
+        .or_else(|| mode.as_deref().map(|mode| mode.kind()))
+        .unwrap_or_else(sim::host_game_mode_kind)
+        .is_team();
+    assets::sandbox::skins::set_outfits_worn([false, true].map(|axis| {
+        let key = &store.look[side_index(Side::for_match(team_mode, axis))];
+        catalog
+            .by_key(key)
+            .filter(|outfit| outfits::host_permits(outfit.id, team_mode, axis))
+            .map(|outfit| outfit.wardrobe_name())
+    }));
     let mut zones: Vec<&str> = Vec::new();
     let mut names: Vec<String> = Vec::new();
     for outfit in keys {

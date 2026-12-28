@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use serde::{Deserialize, Serialize};
 
-const INDEX_VERSION: u32 = 3;
+const INDEX_VERSION: u32 = 4;
 /// Zones walked at once while indexing (each holds its inflated zone).
 const INDEX_WORKERS: usize = 2;
 
@@ -359,7 +359,8 @@ fn save_index(index: &SkinIndex, path: &Path, what: &str) {
 /// 4: WaW's `localized_mp_*` (its multiplayer teams) and Black Ops'
 /// `common_zombie`; COD4's multiplayer sleeves.
 /// 6: Black Ops II's campaign levels, read to their end.
-const OTHER_INDEX_VERSION: u32 = 6;
+/// 7: only sleeves whose textures are in the zone.
+const OTHER_INDEX_VERSION: u32 = 7;
 static OTHER_INDEX: RwLock<Option<Arc<SkinIndex>>> = RwLock::new(None);
 static OTHER_BUILDING: Mutex<Option<(usize, usize)>> = Mutex::new(None);
 
@@ -546,7 +547,10 @@ pub fn wardrobe() -> Vec<String> {
 }
 
 static WORN: Mutex<Option<String>> = Mutex::new(None);
-static LOADED_ARMS: Mutex<(Vec<String>, Option<String>)> = Mutex::new((Vec::new(), None));
+static OUTFITS_WORN: Mutex<[Option<String>; 2]> = Mutex::new([None, None]);
+
+/// A body somebody wears: its game and its name there.
+pub type WornBody = (crate::AssetNamespace, String);
 
 /// The body this player wears in Sandbox (None: the team's), so the next
 /// load holds its guns in that body's sleeves. Another game's body is named
@@ -555,88 +559,80 @@ pub fn set_worn(body: Option<String>) {
     *WORN.lock().unwrap_or_else(|poison| poison.into_inner()) = body;
 }
 
-/// The worn body, without its game.
-pub fn worn() -> Option<String> {
-    let worn = WORN.lock().unwrap_or_else(|poison| poison.into_inner()).clone()?;
-    Some(worn.split_once(':').map_or(worn.clone(), |(_, body)| body.to_owned()))
+/// The bodies of the outfits this player picked in Appearance for each side
+/// (allies, axis), named as [`set_worn`]'s: every match holds its guns in
+/// their sleeves.
+pub fn set_outfits_worn(bodies: [Option<String>; 2]) {
+    *OUTFITS_WORN.lock().unwrap_or_else(|poison| poison.into_inner()) = bodies;
 }
 
-/// The game the worn body comes from, when it is another game's
-/// (`t4:char_usa_marine_body1`); None for MW2's or the team's.
-pub fn worn_namespace() -> Option<crate::AssetNamespace> {
-    let worn = WORN
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner())
-        .clone()?;
-    worn.split_once(':')
-        .and_then(|(game, _)| crate::AssetNamespace::parse(game))
+fn parse_worn(name: &str) -> WornBody {
+    name.split_once(':')
+        .and_then(|(game, body)| Some((crate::AssetNamespace::parse(game)?, body.to_owned())))
+        .unwrap_or_else(|| (crate::AssetNamespace::Iw4, name.to_owned()))
 }
 
-/// Another game's bodies (`game:body`) the last loads found no sleeves for,
-/// so wearing one again needs no load for them.
-static NO_SLEEVES: Mutex<Vec<String>> = Mutex::new(Vec::new());
-/// The worn body (as `set_worn` named it) the last load was made for.
-static LOADED_WORN: Mutex<Option<String>> = Mutex::new(None);
+/// The body this player wears on each side (allies, axis): Sandbox's pick on
+/// both, else the side's outfit. None: the team's.
+pub fn worn() -> [Option<WornBody>; 2] {
+    let sandbox = WORN.lock().unwrap_or_else(|poison| poison.into_inner()).clone();
+    let outfits = OUTFITS_WORN.lock().unwrap_or_else(|poison| poison.into_inner()).clone();
+    outfits.map(|outfit| sandbox.clone().or(outfit).as_deref().map(parse_worn))
+}
 
-/// What the last load made of the worn body: whether it got its own sleeves.
-pub fn set_loaded_worn(got_sleeves: bool) {
-    let worn = WORN
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner())
-        .clone();
-    if let Some(body) = worn
-        .as_ref()
-        .filter(|body| body.contains(':') && !got_sleeves)
-    {
-        let mut none = NO_SLEEVES
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        if !none.contains(body) {
+/// The sleeves the last load held guns in for the body Sandbox wore
+/// (None: the team's).
+static LOADED_SLEEVES: Mutex<Option<String>> = Mutex::new(None);
+/// Bodies the last loads found no sleeves for, so wearing one again needs no
+/// load for them.
+static NO_SLEEVES: Mutex<Vec<WornBody>> = Mutex::new(Vec::new());
+
+/// The sleeves (game and name) each side's worn body gets from the ones a
+/// load holds: the pair picked across its game, else the closest there is.
+pub fn loaded_sleeves(fpv: &asset_model::FpvMeshCatalog) -> [Option<WornBody>; 2] {
+    worn().map(|worn| {
+        let worn = worn?;
+        let game = worn.0;
+        let picked = sleeves_for(&worn).filter(|sleeves| fpv.contains(sleeves.game, &sleeves.name));
+        if let Some(sleeves) = picked {
+            return Some((sleeves.game, sleeves.name));
+        }
+        let here: Vec<&str> = fpv
+            .names_in(game)
+            .filter(|name| asset_model::is_arms_model(name))
+            .filter(|name| game != crate::AssetNamespace::Iw3 || !asset_model::cod4_sleeves_break(name))
+            .collect();
+        let name = asset_model::arms_for_body(&worn.1, &here)?;
+        Some((game, name))
+    })
+}
+
+/// What the last load made of the bodies worn: the sleeves each side got.
+pub fn set_loaded_sleeves(worn: &[Option<WornBody>; 2], sleeves: &[Option<WornBody>; 2]) {
+    let mut none = NO_SLEEVES.lock().unwrap_or_else(|poison| poison.into_inner());
+    for (body, got) in worn.iter().zip(sleeves) {
+        if let Some(body) = body
+            && got.is_none()
+            && !none.contains(body)
+        {
             none.push(body.clone());
         }
     }
-    *LOADED_WORN
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner()) = worn.filter(|_| got_sleeves);
+    *LOADED_SLEEVES.lock().unwrap_or_else(|poison| poison.into_inner()) =
+        sleeves[0].as_ref().map(|(_, name)| name.clone());
 }
 
-/// What the last load had: the sleeves it could hold guns in, and the ones
-/// the worn body got (None: the team's).
-pub fn set_loaded_arms(arms: Vec<String>, worn_arms: Option<String>) {
-    *LOADED_ARMS.lock().unwrap_or_else(|poison| poison.into_inner()) = (arms, worn_arms);
-}
-
-/// Whether wearing `body` needs a load for its sleeves: they differ from the
-/// ones the loaded map holds guns in now.
+/// Whether wearing `body` in Sandbox needs a load for its sleeves: they
+/// differ from the ones the loaded map holds guns in now.
 pub fn body_changes_arms(body: Option<&str>) -> bool {
-    let loaded_worn = LOADED_WORN
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner())
-        .clone();
-    // Another game's body brings its sleeves only when worn at load.
-    if let Some(foreign) = body.filter(|body| body.contains(':')) {
-        if loaded_worn.as_deref() == Some(foreign) {
-            return false;
-        }
-        let none = NO_SLEEVES
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .iter()
-            .any(|b| b == foreign);
-        return !none || loaded_worn.is_some();
-    }
-    if loaded_worn.is_some() {
-        // Off another game's sleeves: back to this map's.
-        return true;
-    }
-    let (arms, current) = LOADED_ARMS
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner())
-        .clone();
-    let names: Vec<&str> = arms.iter().map(String::as_str).collect();
-    let body = body.map(|body| body.split_once(':').map_or(body, |(_, b)| b));
-    let wanted = body.and_then(|body| asset_model::arms_for_body(body, &names));
-    wanted != current
+    let loaded = LOADED_SLEEVES.lock().unwrap_or_else(|poison| poison.into_inner()).clone();
+    // Off the Sandbox body: back to the outfits' or the team's.
+    let Some(body) = body.map(parse_worn) else {
+        return loaded.is_some();
+    };
+    let none = NO_SLEEVES.lock().unwrap_or_else(|poison| poison.into_inner()).contains(&body);
+    let wanted = if none { None } else { sleeves_for(&body).map(|sleeves| sleeves.name) };
+    wanted != loaded
 }
 
 /// The vehicles the next load borrows (empty outside Sandbox).
@@ -661,31 +657,41 @@ pub fn garage() -> Vec<String> {
 
 type DonorResult = (String, Result<crate::lane::iw4::SoldierDonor, String>);
 
-/// The zone the worn body (another game's) borrows its first-person
-/// sleeves from, when its own zone has none for it: the smallest of its
-/// game's zones that does. None when its own zone has a pair, it has none
-/// anywhere, or the map being loaded is that zone.
-fn sleeve_source(here_key: &str) -> Option<String> {
-    let body = worn()?;
-    let game = worn_namespace()?.as_str();
-    let other = other_index()?;
-    let own = source_in(game, &body)?;
-    let fit = |zone: &IndexedZone| {
-        let arms: Vec<&str> = zone.arms.iter().map(String::as_str).collect();
-        asset_model::arms_for_body_scored(&body, &arms).map(|(_, score)| score)
-    };
-    let prefix = format!("{game}:");
-    // The closest pair across the game, from the smallest zone with it.
-    let best = other
-        .zones
-        .iter()
-        .filter(|zone| zone.zone.starts_with(&prefix))
-        .filter_map(|zone| fit(zone).map(|score| (score, zone)))
-        .max_by_key(|(score, zone)| (*score, std::cmp::Reverse(zone.bytes)))?;
-    if fit(&own).is_some_and(|score| score >= best.0) {
-        return None;
-    }
-    Some(best.1.zone.clone()).filter(|zone| zone != here_key)
+/// First-person sleeves to fetch: the game they are from, their name there,
+/// and the smallest installed zone that has them.
+pub struct Sleeves {
+    pub game: crate::AssetNamespace,
+    pub name: String,
+    pub zone: String,
+}
+
+/// The first-person sleeves that go with a body among every pair its game
+/// has; without one there, MW2's of the same unit (COD4's Marines and MW3's
+/// SEAL divers, whose own pairs lack their textures). None when neither has
+/// any, or no index is built yet.
+pub fn sleeves_for(worn: &WornBody) -> Option<Sleeves> {
+    sleeves_in(worn.0, &worn.1).or_else(|| {
+        (worn.0 != crate::AssetNamespace::Iw4)
+            .then(|| sleeves_in(crate::AssetNamespace::Iw4, &worn.1))
+            .flatten()
+    })
+}
+
+fn sleeves_in(game: crate::AssetNamespace, body: &str) -> Option<Sleeves> {
+    let index = if game == crate::AssetNamespace::Iw4 { index() } else { other_index() }?;
+    let prefix = format!("{}:", game.as_str());
+    let zones = || index.zones.iter().filter(|zone| zone.zone.starts_with(&prefix));
+    let mut arms: Vec<&str> = zones()
+        .flat_map(|zone| zone.arms.iter().map(String::as_str))
+        .filter(|name| game != crate::AssetNamespace::Iw3 || !asset_model::cod4_sleeves_break(name))
+        .collect();
+    arms.sort_unstable();
+    arms.dedup();
+    let name = asset_model::arms_for_body(body, &arms)?;
+    let zone = zones()
+        .filter(|zone| zone.arms.contains(&name))
+        .min_by_key(|zone| (zone.zone.contains("_gump_"), zone.bytes))?;
+    Some(Sleeves { game, zone: zone.zone.clone(), name })
 }
 
 /// Donor walks running beside a map walk ([`start_donors`]), one zone after
@@ -716,7 +722,8 @@ pub(crate) fn start_donors(
     let no_soldiers = no_soldiers || mw2_fallback;
     let mut garage = garage();
     let library = library();
-    if wanted.is_empty() && garage.is_empty() && library.is_empty() && !no_soldiers {
+    let worn: Vec<WornBody> = worn().into_iter().flatten().collect();
+    if wanted.is_empty() && garage.is_empty() && library.is_empty() && !no_soldiers && worn.is_empty() {
         return None;
     }
     let index = index();
@@ -795,13 +802,20 @@ pub(crate) fn start_donors(
         }
         lend_from(&source.zone, lend);
     }
-    // The worn body's sleeves come from its own zone when that has a pair
-    // for it, else from the smallest zone of its game that does (a campaign
-    // body from a level without first-person arms).
-    let sleeve_zone = sleeve_source(&here_key);
-    if let Some(zone) = &sleeve_zone {
-        report.push(format!("skin donors: sleeves for the worn body from {zone}"));
-        lend_from(zone, Vec::new());
+    // The sleeves of the bodies this player wears, from the smallest zone
+    // with them (a campaign body's level often has none).
+    let mut sleeves: Vec<(String, String)> = Vec::new();
+    for body in &worn {
+        let Some(Sleeves { name, zone, .. }) = sleeves_for(body) else {
+            report.push(format!("skin donors: no sleeves known for {}:{}", body.0.as_str(), body.1));
+            continue;
+        };
+        if zone == here_key || sleeves.iter().any(|(kept, _)| *kept == name) {
+            continue;
+        }
+        report.push(format!("skin donors: sleeves {name} for {} from {zone}", body.1));
+        lend_from(&zone, Vec::new());
+        sleeves.push((name, zone));
     }
     if no_soldiers {
         // Known without the index, which may not be built yet.
@@ -873,27 +887,23 @@ pub(crate) fn start_donors(
         return None;
     }
     let seed = seed.clone();
-    // The worn body's sleeves come with it from its zone.
-    let worn = worn();
     let handle = std::thread::Builder::new()
         .name("skin donors".into())
         .spawn(move || {
             walks
                 .into_iter()
                 .map(|(zone, path, names)| {
-                    let arms_for: Vec<String> = worn
+                    let arms: Vec<String> = sleeves
                         .iter()
-                        .filter(|body| {
-                            names.contains(body) || sleeve_zone.as_deref() == Some(zone.as_str())
-                        })
-                        .cloned()
+                        .filter(|(_, from)| *from == zone)
+                        .map(|(name, _)| name.clone())
                         .collect();
                     let walked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         crate::lane::iw4::walk_soldier_donor_with_arms(
                             &path,
                             seed.clone(),
                             &|name| names.iter().any(|n| n == name),
-                            &arms_for,
+                            &arms,
                         )
                     }))
                     .unwrap_or_else(|_| Err("walk panicked".to_owned()));

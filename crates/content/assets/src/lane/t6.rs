@@ -1878,7 +1878,7 @@ pub(crate) fn walk_soldier_donor_t6(
     path: &Path,
     seed: asset_material::MaterialCatalog,
     keep: &dyn Fn(&str) -> bool,
-    arms_for: &[String],
+    wanted_arms: &[String],
 ) -> Result<super::iw4::SoldierDonor, String> {
     let started = std::time::Instant::now();
     let image = asset_transport::open_t6_zone(path).map_err(|error| format!("open: {error:?}"))?;
@@ -1926,16 +1926,11 @@ pub(crate) fn walk_soldier_donor_t6(
         .collect();
     drop(found);
     let wanted: Vec<String> = names.iter().filter(|name| keep(name)).cloned().collect();
-    let arm_refs: Vec<&str> = zone_arms.iter().map(String::as_str).collect();
-    let mut wanted_arms: Vec<String> = arms_for
-        .iter()
-        .filter_map(|body| asset_model::arms_for_body(body, &arm_refs))
-        .collect();
-    wanted_arms.dedup();
     let mut materials = seed;
     let mut bodies = Vec::new();
     let mut arms = asset_model::FpvMeshBuild::default();
-    if !wanted.is_empty() {
+    // A zone may lend sleeves alone (for a body from another level).
+    if !wanted.is_empty() || !wanted_arms.is_empty() {
         // Materials a zone names by stub are defined in the shared zones.
         let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
         let shared_names = shared_zone_names(path);
@@ -1974,7 +1969,7 @@ pub(crate) fn walk_soldier_donor_t6(
             &shared,
             &ipaks,
             &wanted,
-            &wanted_arms,
+            wanted_arms,
             false,
             &mut materials,
             &mut report,

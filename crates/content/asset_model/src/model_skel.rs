@@ -110,6 +110,51 @@ pub struct ModelSkel {
 }
 
 impl ModelSkel {
+    /// Adds the bone `name` as `from` has it, on the parent of the same name:
+    /// a tag its clips move and no vertex follows. False when it is here
+    /// already, or either model lacks it or its parent.
+    pub fn borrow_tag(&mut self, name: &str, from: &ModelSkel) -> bool {
+        let (Some(pose), Some(theirs)) = (self.pose.as_mut(), from.pose.as_ref()) else {
+            return false;
+        };
+        let find = |names: &[String], name: &str| names.iter().position(|bone| bone == name);
+        if find(&pose.bone_names, name).is_some() || pose.num_bones != pose.bone_names.len() {
+            return false;
+        }
+        // Parents are stored as the distance back to them, roots left out.
+        let Some((bone, child)) = find(&theirs.bone_names, name)
+            .and_then(|bone| Some((bone, bone.checked_sub(theirs.num_root_bones)?)))
+        else {
+            return false;
+        };
+        let parent = theirs
+            .parent_list
+            .get(child)
+            .and_then(|back| bone.checked_sub(usize::from(*back)))
+            .and_then(|parent| find(&pose.bone_names, theirs.bone_names.get(parent)?));
+        let Some(back) = parent.and_then(|parent| u8::try_from(pose.num_bones - parent).ok()) else {
+            return false;
+        };
+        let (Some(quat), Some(trans), Some(base), Some(bind)) = (
+            theirs.quats.get(child),
+            theirs.trans.get(child),
+            theirs.base_mat.get(bone),
+            from.bones.get(bone),
+        ) else {
+            return false;
+        };
+        pose.bone_names.push(name.to_owned());
+        pose.parent_list.push(back);
+        pose.quats.push(*quat);
+        pose.trans.push(*trans);
+        pose.base_mat.push(*base);
+        pose.num_bones += 1;
+        self.bone_names.push(name.to_owned());
+        self.bones.push(*bind);
+        self.bone_collision.push(None);
+        true
+    }
+
     /// Give back what the vertex lists grew past their contents. Every gun and
     /// outfit of every game is kept, so the slack came to half a gigabyte.
     fn trimmed(mut self) -> Self {

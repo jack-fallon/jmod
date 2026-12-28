@@ -1011,7 +1011,7 @@ pub(crate) fn walk_soldier_donor_iw3(
     path: &Path,
     seed: crate::MaterialCatalog,
     keep: &dyn Fn(&str) -> bool,
-    arms_for: &[String],
+    wanted_arms: &[String],
 ) -> Result<super::iw4::SoldierDonor, String> {
     let started = std::time::Instant::now();
     let image = asset_transport::open_zone(path).map_err(|error| format!("open: {error:?}"))?;
@@ -1069,19 +1069,14 @@ pub(crate) fn walk_soldier_donor_iw3(
         .map(str::to_owned)
         .collect();
     let bodies = build.take_where(keep);
-    // The worn body's sleeves, by the same naming rule the map's use.
     // World at War's sleeves hold MW2's guns, as do COD4's multiplayer ones
     // (`viewhands_sas_woodland`); its campaign's (`viewhands_player_*`)
     // come apart under MW2's animations, so they are left out.
     let arm_names: Vec<String> = zone_arms
         .names_in(arms_ns)
         .filter(|name| arms_ns == crate::AssetNamespace::T4 || !asset_model::cod4_sleeves_break(name))
+        .filter(|name| super::iw4::sleeves_have_textures(&zone_arms, arms_ns, name, &materials))
         .map(str::to_owned)
-        .collect();
-    let arm_refs: Vec<&str> = arm_names.iter().map(String::as_str).collect();
-    let wanted_arms: Vec<String> = arms_for
-        .iter()
-        .filter_map(|body| asset_model::arms_for_body(body, &arm_refs))
         .collect();
     let arms = zone_arms.take_where(&|name| wanted_arms.iter().any(|arm| arm == name));
     let mut wanted: std::collections::HashSet<String> = bodies

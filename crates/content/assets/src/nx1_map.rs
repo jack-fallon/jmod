@@ -715,10 +715,11 @@ pub fn build(mut prepared: PreparedMatch, key: &str) -> Result<PreparedMatch, St
         .into_iter()
         .any(|axis| kits.kit(axis).is_some_and(|kit| kit.nx1_arms.is_some()))
     {
-        let census = Arc::make_mut(&mut prepared.weapons).reresolve_fpv_hands(
+        let census = Arc::make_mut(&mut prepared.weapons).reresolve_fpv_hands_worn(
             &prepared.fpv_meshes,
             &prepared.bodies,
             &prepared.xanims,
+            &crate::sandbox::skins::loaded_sleeves(&prepared.fpv_meshes),
         );
         let sleeves: Vec<String> = [false, true]
             .into_iter()

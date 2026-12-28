@@ -687,6 +687,8 @@ const CHARACTERS: &[(&str, &str)] = &[
     ("harper", "Harper"),
     ("salazar", "Salazar"),
     ("farid", "Farid"),
+    // Before Karma, whose level DeFalco has an outfit from.
+    ("defalco", "DeFalco"),
     ("karma", "Karma"),
     ("roebuck", "Roebuck"),
     ("sullivan", "Sullivan"),
@@ -697,7 +699,6 @@ const CHARACTERS: &[(&str, &str)] = &[
     ("moss", "Moss"),
     ("masonjr", "David Mason"),
     ("haper", "Harper"),
-    ("defalco", "DeFalco"),
     ("briggs", "Briggs"),
     ("chloe", "Karma"),
     ("noriega", "Noriega"),

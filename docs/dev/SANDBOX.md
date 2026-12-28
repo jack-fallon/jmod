@@ -784,7 +784,7 @@ A donor costs its zone's walk in parallel with the map's: 0.15 s (Spec Ops) to 5
 The resident map is reused only for the same wardrobe. Campaign maps without multiplayer
 bodies take their own soldiers as team kits.
 
-Other games' soldiers come from a second index (`Data/sandbox/outfit_index_other.json`, version 2:
+Other games' soldiers come from a second index (`Data/sandbox/outfit_index_other.json`:
 MW3, Black Ops, COD4, World at War and Black Ops II, ~40 s once) and are worn as `game:body`
 (`sandbox skin t6:c_zom_tomb_dempsey_fb`). COD4 and WaW zones are walked by
 `lane::iw3::walk_soldier_donor_iw3` (soldier models only; WaW's `char_*` names), Black Ops II by
@@ -799,20 +799,22 @@ Favourites live in the Appearance menu, not Sandbox: its FAVORITE button toggles
 and TYPE: FAVORITES lists them (`outfit_catalog::{favourites, toggle_favourite}`, kept in
 `Settings/Sandbox/favourites.txt`).
 
-Another game's worn body is published as `game:body`, and the donor walk brings its first-person
-sleeves in that game's namespace (`resolve_fpv_hands_worn`'s `worn_ns`): MW3 `viewhands_*`, BO1
-and WaW `viewmodel_*_arms`, BO2 `c_*_viewhands` and COD4's multiplayer `viewhands_*` hold MW2's
-guns. COD4's campaign `viewhands_player_*` come apart under MW2's animations and are never used
-for a worn body (`asset_model::cod4_sleeves_break`). The other-games index (version 4) lists each
-zone's sleeves (`IndexedZone::arms`) and walks WaW's `localized_mp_*` zones, where its
-multiplayer teams and their sleeves live (`common_mp` only holds the scripts naming them), and
-BO1's `common_zombie`. When the body's own zone has no pair as close as another zone of its game,
-`skins::sleeve_source` borrows the sleeves alone from the smallest zone with the closest pair
-(`asset_model::arms_for_body_scored`; a variant letter like `_a` counts as no shared word).
-Bodies their game made no sleeves for (civilians, campaign one-offs, BO1's Germans) wear a
-stand-in pair of the same game (`STAND_IN_ARMS`): every indexed body now has sleeves.
-Sleeves come at load, so wearing another game's body loads the map unless the last load already
-brought that body's sleeves, or found it has none (`skins::body_changes_arms`).
+First-person sleeves follow the body worn in every mode. `skins::worn()` names each side's body:
+Sandbox's SKINS pick on both, else the side's Appearance outfit (the free-for-all one on both where
+there are no teams; `publish_appearance_wardrobe`). `skins::sleeves_for` picks a pair among all its
+game has, by `asset_model::arms_for_body`: BO2's multiplayer classes as its class scripts dress them
+(`t6_class_arms`), then the table of bodies whose name does not say (`DRESSED_ARMS`; add a row there
+when a pair looks wrong), the closest name, and a stand-in (`STAND_IN_ARMS`). A game without a
+usable pair takes MW2's of that unit (COD4's Marines, MW3's SEAL divers). Every one of the 1,319
+offered bodies has a pair. The donor walk brings it in its own game's namespace, from the smallest
+zone with it, whether or not that zone lends the body too. `viewhands_player_*` (scripted scenes) and
+pairs with a gadget modelled on are never worn. The indexes (`skin_index.json` version 4,
+`outfit_index_other.json` version 7) list each zone's sleeves (`IndexedZone::arms`), leaving out
+those whose materials the zone only names (`sleeves_have_textures`): a gun held in them is not drawn.
+Worn sleeves hold every game's guns, BO2's with their own clips too; for Black Ops' dual wield they
+get its left-gun tag (`give_left_gun_tag`). The load logs `skin allies <game:body>: sleeves <pair>`.
+Sleeves come at load: in Sandbox a body with other ones loads the map again
+(`skins::body_changes_arms`), and an outfit picked mid-match has its own from the next map.
 
 Scripted effect animations (`fxanim_*`) carry no bullet or grenade collision
 (`bullet_collision::is_effect_animation`): Nuketown's dust devils had bone boxes 2000 units

@@ -173,7 +173,7 @@ fn choose_kit(
     Some(SoldierKit {
         body: body.to_owned(),
         head: choose_head(body, heads, side),
-        arms: choose_arms(body, arms, side),
+        arms: arms_for_body(body, arms),
         nx1_arms: None,
     })
 }
@@ -272,15 +272,25 @@ fn choose_arms(body: &str, arms: &[&str], side: Option<Side>) -> Option<String> 
         .max_by(|left, right| {
             (
                 arms_overlap(left, body, &body_tokens, &body_class),
+                plain_cut(left),
                 std::cmp::Reverse(*left),
             )
                 .cmp(&(
                     arms_overlap(right, body, &body_tokens, &body_class),
+                    plain_cut(right),
                     std::cmp::Reverse(*right),
                 ))
         })
         .filter(|name| arms_overlap(name, body, &body_tokens, &body_class) > 0)
         .map(str::to_owned)
+}
+
+/// Whether a pair is its faction's everyday one, not a class's kit or a snow,
+/// wet or camouflaged dress: what a body that says neither takes.
+fn plain_cut(name: &str) -> bool {
+    !name
+        .split('_')
+        .any(|token| matches!(token, "armor" | "camo" | "flak" | "utility" | "snw" | "w" | "ca"))
 }
 
 fn class_tokens(name: &str) -> impl Iterator<Item = &str> {
@@ -291,7 +301,10 @@ fn class_tokens(name: &str) -> impl Iterator<Item = &str> {
 fn arms_overlap(name: &str, body: &str, body_tokens: &[&str], body_class: &[&str]) -> i32 {
     // MW2 spells the faction `opforce` on bodies and `op_force` on arms.
     let name = &name.replace("op_force", "opforce");
+    // Black Ops' `c_usa_…` names every American: a nation alone is no match.
+    let broad = body.starts_with("c_");
     let family = distinctive_tokens(name)
+        .filter(|token| !(broad && matches!(*token, "usa" | "rus" | "cub" | "mul" | "zom" | "player")))
         .filter(|token| *token != "viewmodel" && *token != "arms")
         // A variant letter (`_a`, `_b`) names no faction.
         .filter(|token| token.len() > 1)
@@ -420,6 +433,15 @@ pub fn cod4_sleeves_break(name: &str) -> bool {
     name.starts_with("viewhands_player_")
 }
 
+/// Sleeves no worn body takes: the campaigns' `viewhands_player_*` (made for
+/// scripted scenes), and pairs with a gadget modelled on (David Mason's arm
+/// launcher, Farid's datapad).
+fn sleeves_for_scenes(name: &str) -> bool {
+    name.starts_with("viewhands_player_") || name.contains("_armlaunch") || name.contains("_datapad")
+}
+
+/// The first-person arms among `arms` (one game's) that go with `body`: the
+/// pair its game gives it, else the closest by name, else a stand-in.
 pub fn arms_for_body(body: &str, arms: &[&str]) -> Option<String> {
     // CoD Online's merged characters and looks have arms of their own name
     // (`mp_body_complete_codol_tf_m_woo_smg` → `viewhands_codol_tf_m_woo`).
@@ -431,8 +453,186 @@ pub fn arms_for_body(body: &str, arms: &[&str]) -> Option<String> {
             .max_by_key(|(_, own)| own.len())
             .map(|(name, _)| (*name).to_owned());
     }
-    choose_arms(body, arms, classify(body)).or_else(|| stand_in_arms(body, arms))
+    let arms: Vec<&str> = arms.iter().copied().filter(|name| !sleeves_for_scenes(name)).collect();
+    t6_class_arms(body, &arms)
+        .or_else(|| {
+            DRESSED_ARMS
+                .iter()
+                .filter(|(words, _)| words.iter().all(|word| body.contains(word)))
+                .find(|(_, pair)| arms.contains(pair))
+                .map(|(_, pair)| (*pair).to_owned())
+        })
+        .or_else(|| choose_arms(body, &arms, classify(body)))
+        .or_else(|| stand_in_arms(body, &arms))
 }
+
+/// A Black Ops II multiplayer soldier (`c_usa_mp_seal6_smg_snw_fb`) has the
+/// sleeves its faction gives the class: a pair of the class's own (ISA,
+/// Cordis Die), or long, short or armoured ones, in the map's dress.
+fn t6_class_arms(body: &str, arms: &[&str]) -> Option<String> {
+    let (faction, rest) = body.strip_prefix("c_")?.strip_suffix("_fb")?.split_once("_mp_")?;
+    let (unit, rest) = rest.split_once('_')?;
+    let (class, dress) = rest.split_once('_').unwrap_or((rest, ""));
+    let sleeve = match (unit, class) {
+        ("pla", "lmg" | "shotgun") => "armorsleeve",
+        ("pla", _) => "longsleeve",
+        ("seal6" | "pmc", "shotgun") | (_, "smg") => "shortsleeve",
+        _ => "longsleeve",
+    };
+    let dressed = [class, sleeve, "assault", "assault_shortsleeve", "longsleeve"]
+        .map(|cut| format!("c_{faction}_mp_{unit}_{cut}_{dress}_viewhands"));
+    let plain = [class, sleeve].map(|cut| format!("c_{faction}_mp_{unit}_{cut}_viewhands"));
+    dressed
+        .into_iter()
+        .filter(|_| !dress.is_empty())
+        .chain(plain)
+        .find(|pair| arms.contains(&pair.as_str()))
+}
+
+/// The pair that goes with a body whose name does not say so, or says it
+/// wrongly: every word must be in the body's name, and the first row whose
+/// pair the body's game has wins. MW3's four Russian pairs go by where its
+/// maps put each with its soldiers.
+const DRESSED_ARMS: &[(&[&str], &str)] = &[
+    // MW3
+    (&["russian", "airborne"], "viewhands_russian_b"),
+    (&["russian_air_sniper"], "viewhands_russian_b"),
+    (&["ghillie", "arctic"], "viewhands_iw5_ghillie_arctic"),
+    (&["ghillie", "desert"], "viewhands_iw5_ghillie_desert"),
+    (&["ghillie", "africa"], "viewhands_iw5_ghillie_desert"),
+    (&["ghillie", "urban"], "viewhands_iw5_ghillie_urban"),
+    (&["ghillie", "woodland"], "viewhands_iw5_ghillie_woodland"),
+    (&["russian", "woodland"], "viewhands_russian_c"),
+    (&["russian", "arctic"], "viewhands_russian_d"),
+    (&["president"], "viewhands_fso"),
+    (&["russian"], "viewhands_russian_a"),
+    (&["africa_militia"], "viewhands_african_militia"),
+    (&["fso"], "viewhands_fso"),
+    (&["airport"], "viewhands_yuri_airport"),
+    (&["price_europe"], "viewhands_yuri_europe"),
+    (&["_dirty"], "viewhands_delta_dirty"),
+    // MW2
+    (&["army_dmg"], "viewhands_us_army_dmg"),
+    (&["ghillie", "arctic"], "viewhands_ghillie_arctic"),
+    (&["ghillie", "desert"], "viewhands_ghillie_desert"),
+    (&["ghillie", "forest"], "viewhands_ghillie_forest"),
+    (&["ghillie", "urban"], "viewhands_ghillie_urban"),
+    (&["opforce_sniper_ghillie"], "viewhands_ghillie_forest"),
+    (&["tf141_arctic_sniper"], "viewhands_sniper_tf141_arctic"),
+    (&["tf141_desert_sniper"], "viewhands_sniper_tf141_desert"),
+    (&["tf141_forest_sniper"], "viewhands_sniper_tf141_forest"),
+    (&["op_arab_sniper"], "viewhands_sniper_op_arab"),
+    (&["op_airborne_sniper"], "viewhands_sniper_op_airborne"),
+    (&["op_arctic"], "viewhands_arctic_opforce"),
+    (&["opforce_arctic"], "viewhands_arctic_opforce"),
+    (&["opforce_arab"], "viewhands_op_force"),
+    (&["riot_op_arab"], "viewhands_op_force"),
+    (&["opforce_merc"], "viewhands_op_force"),
+    (&["sp_opforce"], "viewhands_op_force"),
+    (&["miltia"], "viewhands_militia"),
+    (&["desert_tf141"], "viewhands_tf141"),
+    (&["tf141_desert"], "viewhands_tf141"),
+    (&["forest_tf141"], "viewhands_tf141"),
+    (&["tf141_forest"], "viewhands_tf141"),
+    (&["tf141"], "viewhands_arctic"),
+    (&["soap_arctic"], "viewhands_arctic"),
+    (&["socom"], "viewhands_tf141_favela"),
+    (&["soccom"], "viewhands_tf141_favela"),
+    (&["price_gulag"], "viewhands_udt"),
+    // COD4
+    (&["sas_urban"], "viewhands_black_kit"),
+    (&["sas_ct"], "viewhands_black_kit"),
+    (&["usmc", "sniper"], "viewhands_marine_sniper"),
+    (&["usmc_woodland"], "viewhands_marine_sniper"),
+    // Black Ops II: the Zombies casts, then the campaign's.
+    (&["zom_player_cia"], "c_zom_suit_viewhands"),
+    (&["zom_player_cdc"], "c_zom_hazmat_viewhands"),
+    (&["sloth"], "c_zom_zombie_viewhands"),
+    (&["sgirl"], "c_zom_buried_zombie_sgirl_viewhands"),
+    (&["ghost_woman"], "c_zom_ghost_viewhands"),
+    (&["grief_guard"], "c_zom_grief_guard_viewhands"),
+    (&["zom_guard"], "c_zom_grief_guard_viewhands"),
+    (&["grief_inmate"], "c_zom_oleary_shortsleeve_viewhands"),
+    (&["zom_inmate"], "c_zom_oleary_shortsleeve_viewhands"),
+    (&["german_player"], "c_zom_richtofen_viewhands"),
+    (&["zom_player_zombie"], "c_zom_zombie_viewhands"),
+    (&["zom_zombie"], "c_zom_zombie_viewhands"),
+    (&["dlc0_zom_haz"], "c_zom_hazmat_viewhands"),
+    (&["zom_dlc0"], "c_zom_zombie_viewhands"),
+    (&["menendez_young"], "c_mul_menendez_nicaragua_viewhands"),
+    (&["menendez"], "c_mul_menendez_captured_viewhands"),
+    (&["defalco_karma"], "c_usa_masonjr_karma_viewhands"),
+    (&["defalco"], "c_mul_mp_pmc_longsleeve_viewhands"),
+    (&["farid"], "c_mul_mp_pmc_shortsleeve_viewhands"),
+    // His own have a wrist computer on; the others of his team wear none.
+    (&["cia_combat_masonjr"], "c_usa_cia_masonjr_viewhands"),
+    (&["unioninsp"], "c_usa_mp_seal6_longsleeve_viewhands"),
+    (&["usa_cia_combat"], "c_usa_mp_seal6_longsleeve_viewhands"),
+    (&["chloe"], "c_zom_farmgirl_viewhands"),
+    (&["hudson"], "c_usa_seal80s_mason_viewhands"),
+    (&["nicaragua_mason"], "c_usa_seal80s_mason_viewhands"),
+    (&["captured_mason"], "c_usa_seal80s_mason_viewhands"),
+    (&["nicaragua_woods"], "c_usa_woods_panama_viewhands"),
+    (&["mcknight"], "c_usa_woods_panama_viewhands"),
+    (&["7thinf"], "c_usa_seal80s_mason_viewhands"),
+    (&["lapd"], "c_usa_mp_fbi_longsleeve_viewhands"),
+    (&["secserv"], "c_zom_suit_viewhands"),
+    (&["presstaff"], "c_zom_suit_viewhands"),
+    (&["pmc_body"], "c_mul_mp_pmc_longsleeve_viewhands"),
+    (&["pmc_undercover"], "c_usa_masonjr_karma_viewhands"),
+    (&["jinan_it"], "c_mul_mp_pmc_shortsleeve_viewhands"),
+    (&["jinan"], "c_usa_masonjr_karma_viewhands"),
+    (&["cuban_forces"], "c_usa_seal80s_mason_viewhands"),
+    (&["mul_civ"], "c_zom_oleary_shortsleeve_viewhands"),
+    (&["redcross"], "c_zom_oleary_shortsleeve_viewhands"),
+    (&["vtol_pilot"], "c_mul_mp_pmc_longsleeve_viewhands"),
+    (&["afr_"], "c_usa_mp_seal6_shortsleeve_viewhands"),
+    (&["pak_civ"], "c_zom_oleary_shortsleeve_viewhands"),
+    (&["pak_isi"], "c_mul_mp_pmc_longsleeve_viewhands"),
+    (&["yem_"], "c_mul_mp_pmc_longsleeve_viewhands"),
+    (&["pan_civ"], "c_zom_oleary_shortsleeve_viewhands"),
+    (&["pan_noriega_body"], "c_zom_oleary_shortsleeve_viewhands"),
+    (&["pan_"], "c_usa_seal80s_mason_viewhands"),
+    (&["rus_afghan"], "c_usa_seal80s_mason_viewhands"),
+    // Black Ops: Zombies' four, as its maps hand them out, then the rest.
+    (&["dempsey"], "viewmodel_usa_pow_arms"),
+    (&["nikolai"], "viewmodel_rus_prisoner_arms"),
+    (&["takeo"], "viewmodel_vtn_nva_standard_arms"),
+    (&["richtofen"], "viewmodel_usa_hazmat_arms"),
+    (&["hazmat"], "viewmodel_usa_hazmat_arms"),
+    (&["rebirth_weaver"], "viewmodel_usa_hazmat_arms"),
+    (&["cosmonaut"], "viewmodel_zom_pressure_suit_arms"),
+    (&["pressure_suit"], "viewmodel_zom_pressure_suit_arms"),
+    (&["sr71_pilot"], "viewmodel_zom_pressure_suit_arms"),
+    (&["cubcasual"], "viewmodel_usa_cuban_casual_arms"),
+    (&["cubrebel"], "viewmodel_usa_cuban_casual_arms"),
+    (&["disguise"], "viewmodel_usa_blackops_spetsnaz_arms"),
+    (&["specop"], "viewmodel_usa_blackops_urban_arms"),
+    (&["blackops", "winter"], "viewmodel_usa_blackops_winter_arms"),
+    (&["sr71_groundcrew"], "viewmodel_usa_blackops_winter_arms"),
+    (&["blackops"], "viewmodel_usa_blackops_urban_arms"),
+    (&["interrogation"], "viewmodel_usa_mason_interrogation_arms"),
+    (&["clark"], "viewmodel_usa_cuban_casual_arms"),
+    (&["jungmar", "pris"], "viewmodel_usa_pow_arms"),
+    (&["huey"], "viewmodel_usa_jungmar_arms"),
+    (&["militarypolice"], "viewmodel_usa_jungmar_arms"),
+    (&["moto_cop"], "viewmodel_usa_blackops_urban_arms"),
+    (&["pent"], "viewmodel_usa_ubase_arms"),
+    (&["reznov_pris"], "viewmodel_rus_prisoner_arms"),
+    (&["rus_prisoner"], "viewmodel_rus_prisoner_arms"),
+    (&["sergei"], "viewmodel_rus_prisoner_arms"),
+    (&["reznov_rebirth"], "viewmodel_rus_prisoner_arms"),
+    (&["reznov_macv"], "viewmodel_rus_prisoner_arms"),
+    (&["reznov"], "viewmodel_rus_reznov_winter_arms"),
+    (&["rus_fullahead"], "viewmodel_rus_reznov_winter_arms"),
+    (&["rus", "winter"], "viewmodel_rus_spetwin_standard_arms"),
+    (&["rus", "snow"], "viewmodel_rus_spetwin_standard_arms"),
+    (&["castro"], "viewmodel_cub_tropas_standard_arms"),
+    (&["cub_police"], "viewmodel_cub_tropas_standard_arms"),
+    (&["cub_dancer"], "viewmodel_usa_cuban_casual_arms"),
+    (&["cub_prostitute"], "viewmodel_usa_cuban_casual_arms"),
+    (&["zom_snow_camo"], "viewmodel_usa_blackops_winter_arms"),
+];
 
 /// Sleeves for bodies their game never made a pair for (civilians, the
 /// campaign's one-offs, Black Ops' Germans): the closest-looking pair of
@@ -444,7 +644,7 @@ const STAND_IN_ARMS: &[(&[&str], &[&str])] = &[
     (&["suit", "secret_service", "fso"], &["viewhands_fso"]),
     (&["gign", "soap", "tf141", "sas"], &["viewhands_sas"]),
     (
-        &["rangers", "airborne", "tank_crew", "tank_pilot", "cobra_pilot", "doctor"],
+        &["rangers", "airborne", "us_army", "tank_crew", "tank_pilot", "cobra_pilot", "doctor"],
         &["viewhands_delta"],
     ),
     (
@@ -464,6 +664,24 @@ const STAND_IN_ARMS: &[(&[&str], &[&str])] = &[
     ),
     (&["brt_"], &["viewmodel_usa_sog_standard_arms"]),
     (&["moss"], &["viewmodel_usa_cuban_casual_arms"]),
+    (&["rus_"], &["viewmodel_rus_spet_standard_arms"]),
+    (&["cub_"], &["viewmodel_cub_rebels_standard_arms"]),
+    (&["usa_"], &["viewmodel_usa_jungmar_arms"]),
+    (&["zom_"], &["viewmodel_usa_pow_arms"]),
+    // Black Ops II
+    (&["zom_"], &["c_zom_zombie_viewhands"]),
+    (&["usa_"], &["c_usa_mp_seal6_longsleeve_viewhands"]),
+    (&["c_"], &["c_mul_mp_pmc_longsleeve_viewhands"]),
+    // MW2
+    (
+        &["civ", "secret_service", "airport", "fsb", "vip", "suit"],
+        &["viewhands_airport"],
+    ),
+    (&["udt", "velinda", "zack"], &["viewhands_udt"]),
+    (&["shadow_co", "flightsuit", "sas_ct"], &["viewhands_black_kit"]),
+    (&["merc", "juggernaut", "sp_opforce"], &["viewhands_op_force"]),
+    (&["faust", "nikolai"], &["viewhands_militia"]),
+    (&["shepherd", "army", "ranger"], &["viewhands_us_army"]),
     // COD4
     (&["arab", "asad"], &["viewhands_desert_opfor"]),
     (
@@ -482,17 +700,47 @@ fn stand_in_arms(body: &str, arms: &[&str]) -> Option<String> {
         .map(|pair| (*pair).to_owned())
 }
 
-/// [`arms_for_body`] with how well the pick fits (higher is closer), to
-/// choose between zones that each have a pair.
-pub fn arms_for_body_scored(body: &str, arms: &[&str]) -> Option<(String, i32)> {
-    if let Some(pick) = choose_arms(body, arms, classify(body)) {
-        let body_tokens: Vec<&str> = distinctive_tokens(body).collect();
-        let body_class: Vec<&str> = class_tokens(body).collect();
-        let score = arms_overlap(&pick, body, &body_tokens, &body_class);
-        return Some((pick, score));
+#[cfg(test)]
+mod sleeve_tests {
+    use super::arms_for_body;
+
+    #[test]
+    fn bo2_classes_wear_their_factions_sleeves() {
+        let arms = [
+            "c_usa_mp_seal6_longsleeve_viewhands",
+            "c_usa_mp_seal6_shortsleeve_viewhands",
+            "c_usa_mp_seal6_shortsleeve_snw_viewhands",
+            "c_usa_mp_isa_smg_viewhands",
+        ];
+        let pick = |body| arms_for_body(body, &arms).unwrap();
+        assert_eq!(pick("c_usa_mp_seal6_assault_fb"), arms[0]);
+        assert_eq!(pick("c_usa_mp_seal6_smg_fb"), arms[1]);
+        assert_eq!(pick("c_usa_mp_seal6_smg_snw_fb"), arms[2]);
+        assert_eq!(pick("c_usa_mp_isa_smg_fb"), arms[3]);
     }
-    // A stand-in ranks below any pair sharing a word with the body.
-    stand_in_arms(body, arms).map(|pick| (pick, 0))
+
+    #[test]
+    fn scene_arms_are_never_worn() {
+        let arms = [
+            "viewhands_player_sas",
+            "viewhands_sas",
+            "c_usa_cia_masonjr_armlaunch_viewhands",
+            "c_usa_cia_masonjr_viewhands",
+        ];
+        assert_eq!(arms_for_body("mp_body_sas_urban_smg", &arms).as_deref(), Some("viewhands_sas"));
+        assert_eq!(
+            arms_for_body("c_usa_cia_combat_masonjr_fb", &arms).as_deref(),
+            Some("c_usa_cia_masonjr_viewhands")
+        );
+        assert_eq!(arms_for_body("mp_body_sas_urban_smg", &arms[..1]), None);
+    }
+
+    #[test]
+    fn a_nation_alone_picks_no_specialists_sleeves() {
+        let arms = ["viewmodel_usa_hazmat_arms", "viewmodel_usa_jungmar_arms"];
+        assert_eq!(arms_for_body("c_usa_huey_pilot_body", &arms).as_deref(), Some(arms[1]));
+        assert_eq!(arms_for_body("c_usa_rebirth_hazmat_body", &arms).as_deref(), Some(arms[0]));
+    }
 }
 
 #[cfg(test)]
@@ -532,13 +780,15 @@ mod arms_tests {
     #[test]
     fn mw2_bodies_get_their_factions_sleeves() {
         let pick = |body| arms_for_body(body, &MW2);
-        assert_eq!(pick("mp_body_tf141_lmg").as_deref(), Some("viewhands_tf141"));
+        // Task Force 141 on the snow maps, named for no terrain.
+        assert_eq!(pick("mp_body_tf141_lmg").as_deref(), Some("viewhands_arctic"));
+        assert_eq!(pick("mp_body_forest_tf141_lmg").as_deref(), Some("viewhands_tf141"));
         assert_eq!(pick("mp_body_militia_smg_aa_blk").as_deref(), Some("viewhands_militia"));
         assert_eq!(pick("mp_body_opforce_arab_assault_a").as_deref(), Some("viewhands_op_force"));
         assert_eq!(pick("mp_body_us_army_assault").as_deref(), Some("viewhands_us_army"));
         assert_eq!(pick("mp_body_seal_udt_smg").as_deref(), Some("viewhands_udt"));
         assert_eq!(pick("mp_body_opforce_arctic_lmg").as_deref(), Some("viewhands_arctic"));
-        assert_eq!(pick("body_tf141_ghost").as_deref(), Some("viewhands_tf141"));
+        assert_eq!(pick("body_forest_tf141_ghost").as_deref(), Some("viewhands_tf141"));
         let desert = ["viewhands_tf141", "viewhands_sniper_tf141_desert"];
         assert_eq!(
             arms_for_body("mp_body_tf141_desert_assault_a", &desert).as_deref(),

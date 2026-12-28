@@ -2390,8 +2390,8 @@ t6	b	c_mul_menendez_young_body	ax	c
 t6	b	c_mul_menendez_young_scar_fb	ax	c	
 t6	b	c_mul_menendez_young_scar_rage_fb	ax	c	
 t6	b	c_mul_pmc_body_1_1	ax	c	Mercs (Campaign)
-t6	b	c_mul_pmc_body_1_1_fr	ax	c	Mercs (Campaign)
-t6	b	c_mul_pmc_body_1_1_ol	ax	c	Mercs (Campaign)
+t6	b	c_mul_pmc_body_1_1_cl	ax	c	Mercs (Campaign)
+t6	b	c_mul_pmc_body_1_1_cl_wt	ax	c	Mercs (Campaign)
 t6	b	c_mul_pmc_body_1_1_wt	ax	c	Mercs (Campaign)
 t6	b	c_mul_pmc_undercover_body1	ax	c	Undercover Mercs
 t6	b	c_mul_redcross_doctor_body	bo	c	Red Cross civilians

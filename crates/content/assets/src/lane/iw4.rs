@@ -1640,12 +1640,31 @@ pub(crate) struct SoldierDonor {
     /// The static models kept (borrowed Sandbox vehicles), their surface
     /// materials indexing `materials`.
     pub models: Vec<(String, asset_world::MapXModelSceneAsset)>,
-    /// First-person sleeves for the kept bodies `arms_for` names.
+    /// The first-person sleeves asked for.
     pub arms: asset_model::FpvMeshBuild,
     /// Every first-person sleeve model the zone has that a worn body may use
     /// (COD4's are left out: they come apart under MW2's animations).
     pub arm_names: Vec<String>,
     pub report: Vec<String>,
+}
+
+/// Whether a zone holds a pair of sleeves whole: some levels name materials
+/// another zone defines (WaW's Makin raid), and a gun held in sleeves without
+/// them is not drawn at all.
+pub(crate) fn sleeves_have_textures(
+    sleeves: &asset_model::FpvMeshBuild,
+    game: crate::AssetNamespace,
+    name: &str,
+    materials: &crate::MaterialCatalog,
+) -> bool {
+    sleeves.get(game, name).is_some_and(|entry| {
+        entry.material_keys.iter().flatten().all(|key| {
+            materials
+                .materials
+                .iter()
+                .any(|material| material.name == key.name.as_str() && !material.textures.is_empty())
+        })
+    })
 }
 
 /// Walks an MW2 zone for its soldier and vehicle models alone: keeps the
@@ -1661,19 +1680,19 @@ pub(crate) fn walk_soldier_donor(
     walk_soldier_donor_with_arms(path, seed, keep, &[])
 }
 
-/// [`walk_soldier_donor`], also keeping the first-person sleeves that go with
-/// each body in `arms_for` (the one a Sandbox player wears).
+/// [`walk_soldier_donor`], also keeping the first-person sleeves
+/// `wanted_arms` names (those of the bodies this player wears).
 pub(crate) fn walk_soldier_donor_with_arms(
     path: &Path,
     seed: crate::MaterialCatalog,
     keep: &dyn Fn(&str) -> bool,
-    arms_for: &[String],
+    wanted_arms: &[String],
 ) -> Result<SoldierDonor, String> {
     match crate::zone_game_for_path(path) {
         Some(ZoneGame::Iw3 | ZoneGame::T4) => {
-            return super::iw3::walk_soldier_donor_iw3(path, seed, keep, arms_for);
+            return super::iw3::walk_soldier_donor_iw3(path, seed, keep, wanted_arms);
         }
-        Some(ZoneGame::T6) => return super::t6::walk_soldier_donor_t6(path, seed, keep, arms_for),
+        Some(ZoneGame::T6) => return super::t6::walk_soldier_donor_t6(path, seed, keep, wanted_arms),
         _ => {}
     }
     let started = std::time::Instant::now();
@@ -1734,12 +1753,11 @@ pub(crate) fn walk_soldier_donor_with_arms(
         .fpv_meshes
         .names_in(sink.fpv_meshes.capture_namespace())
         .filter(|name| asset_model::is_arms_model(name))
+        .filter(|name| {
+            let game = sink.fpv_meshes.capture_namespace();
+            sleeves_have_textures(&sink.fpv_meshes, game, name, &materials)
+        })
         .map(str::to_owned)
-        .collect();
-    let arm_refs: Vec<&str> = zone_arms.iter().map(String::as_str).collect();
-    let wanted_arms: Vec<String> = arms_for
-        .iter()
-        .filter_map(|body| asset_model::arms_for_body(body, &arm_refs))
         .collect();
     let arms = sink.fpv_meshes.take_where(&|name| wanted_arms.iter().any(|arm| arm == name));
     let vehicles: Vec<String> = sink
