@@ -414,7 +414,10 @@ fn keep_zombies_lobby(
         if !setup.selected_mode.is_zombies() {
             setup.selected_mode = sim::HostGameModeSelection::ZOMBIES;
         }
-    } else if !open && let Some(aside) = setup.map_aside.take() {
+    } else if !open && setup.map_aside.is_some() {
+        // Only touched when there is something to give back: a changed setup
+        // redraws the whole menu, and a menu redrawn every frame takes no clicks.
+        let aside = setup.map_aside.take().flatten();
         setup.selected_map = aside.clone();
         setup.previewed_map = aside;
         if setup.selected_mode.is_zombies() {
@@ -876,5 +879,42 @@ fn drive_ingame_class(
             }
             Err(error) => diag::warn!(Ui, "choose class: {error}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A setup marked changed redraws the menu; one that is redrawn every
+    /// frame drops every hover and click.
+    #[test]
+    fn an_idle_menu_leaves_the_setup_alone() {
+        #[derive(Resource, Default)]
+        struct Changes(u32);
+        let mut app = App::new();
+        app.init_resource::<RetailMenuStack>()
+            .init_resource::<MenuMapList>()
+            .init_resource::<GameSetupDraft>()
+            .init_resource::<Changes>()
+            .add_systems(
+                Update,
+                (
+                    sync_game_map_preview_from_focus,
+                    leave_sandbox_mode_in_create_game,
+                    keep_zombies_lobby,
+                    |setup: Res<GameSetupDraft>, mut changes: ResMut<Changes>| {
+                        changes.0 += u32::from(setup.is_changed());
+                    },
+                )
+                    .chain(),
+            )
+            .init_resource::<Focus>();
+        app.world_mut().resource_mut::<RetailMenuStack>().names = vec!["main_text".into()];
+        for _ in 0..5 {
+            app.update();
+        }
+        // Once, for having been made.
+        assert_eq!(app.world().resource::<Changes>().0, 1);
     }
 }
