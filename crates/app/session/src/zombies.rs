@@ -36,7 +36,8 @@ pub(crate) fn prepare(zone: &str, world: &assets::PreparedWorld, clip: Option<&a
         let outpost = map.outpost.iter_mut().flat_map(|o| {
             o.flingers.iter_mut().map(|f| &mut f.over).chain(std::iter::once(&mut o.wilds))
         });
-        let coast = map.coast.iter_mut().flat_map(|c| c.volumes_mut());
+        let cart = map.minecart.iter_mut().map(|c| &mut c.inside);
+        let coast = map.coast.iter_mut().flat_map(|c| c.volumes_mut()).chain(cart);
         for volume in map.shrine.iter_mut().flat_map(|s| s.volumes_mut()).chain(outpost).chain(coast) {
             let at = volume.brush.origin;
             volume.bounds = clip.cmodels.get(volume.brush.cmodel as usize).map(|c| {

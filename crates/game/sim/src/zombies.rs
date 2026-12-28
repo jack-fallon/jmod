@@ -8,6 +8,7 @@ mod coast;
 mod director;
 mod lander;
 mod lifts;
+mod minecart;
 mod monkeys;
 mod outpost;
 mod shrine;
@@ -517,6 +518,7 @@ struct Host {
     coast: coast::CoastHost,
     director: director::DirectorHost,
     monkey: monkeys::MonkeyHost,
+    minecart: minecart::MinecartHost,
     turned: turned::TurnedHost,
     /// Who is to be hurt once the state is back in the world: how much and
     /// from where.
@@ -707,7 +709,7 @@ pub(crate) fn lets_hurt(world: &FrameWorld, target: ClientId, source: crate::Dam
 
 /// A fall of `height`: PhD Flopper takes none of it, and passes it on.
 pub(crate) fn flops(world: &mut FrameWorld, tick: Tick, id: ClientId, height: f32) -> bool {
-    if world.zombies.as_ref().is_some_and(|z| vacuum::lands_softly(z, id) || coast::lands_softly(z, id)) {
+    if world.zombies.as_ref().is_some_and(|z| vacuum::lands_softly(z, id) || coast::lands_softly(z, id) || minecart::lands_softly(z, id)) {
         return true;
     }
     if !world.zombies.as_ref().is_some_and(|z| z.has(id, ZombiePerk::PhdFlopper)) {
@@ -778,6 +780,7 @@ pub(crate) fn is_prey(world: &FrameWorld, id: ClientId) -> bool {
         !z.player(id).is_some_and(|p| p.down)
             && !z.host.ignored.contains(&id)
             && !coast::is_out_of_reach(z, id)
+            && !minecart::is_out_of_reach(z, id)
             && !z.host.players.iter().any(|p| p.id == id && z.host.now_ms < p.safe_until_ms)
     })
 }
@@ -1531,6 +1534,7 @@ pub(crate) fn adopt_solids(state: &mut crate::world::SimState) {
     lifts::adopt(state);
     lander::adopt(state);
     shrine::adopt(state);
+    minecart::adopt(state);
     let Some(z) = &state.zombies else {
         return;
     };
@@ -1650,7 +1654,7 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
         return false;
     }
     // In the thief's hands.
-    if body.heads_for.is_some() {
+    if up == CART || body.heads_for.is_some() {
         return false;
     }
     if up == TEDDY {
@@ -1888,6 +1892,7 @@ enum Use {
     /// One of the war room's.
     Alert(usize),
     Suit,
+    Minecart,
     Switch(usize),
     NeedsPower,
     Window(usize),
@@ -2002,6 +2007,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
             offer(*at, USE_REACH, if z.view.power { Use::Trap(i) } else { Use::NeedsPower });
         }
     }
+    if let Some((at, cost)) = minecart::offer(z) {
+        offer(at, 140.0, if cost.is_some() { Use::Minecart } else { Use::NeedsPower });
+    }
     for at in vacuum::suit_offers(z, id) {
         offer(at, USE_REACH, Use::Suit);
     }
@@ -2080,6 +2088,7 @@ fn hint_of(z: &Zombies, what: Use) -> ZombieHint {
         Use::Teleporter(step) | Use::Pad(_, step) => ZombieHint::Teleporter { step },
         Use::Alert(_) => ZombieHint::Alert,
         Use::Suit => ZombieHint::Suit,
+        Use::Minecart => ZombieHint::Lift { cost: z.map.minecart.as_ref().map_or(0, |c| c.cost), what: 8 },
         Use::Lander(what) => lander::hint(what),
         Use::Lift(i, call) => {
             let zip = z.map.lifts[i].kind == plan::LiftKind::Zip;
@@ -2188,6 +2197,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
     let map = Arc::clone(&z.map);
     match what {
         Use::Suit => vacuum::put_on(world, tick, z, id),
+        Use::Minecart => minecart::use_it(world, tick, z, id, now),
         Use::Door(i) => {
             if pay(world, tick, z, id, map.doors[i].cost) {
                 diag::info!(Sim, "zombies: client {} opens door {i}", id.0);
@@ -2943,6 +2953,8 @@ const TEDDY_MS: i32 = 6_500;
 const TEDDY: usize = PowerUp::ALL.len();
 /// What Ascension's monkeys come down in.
 const CAPSULE: usize = TEDDY + 1;
+/// Shangri-La's minecart.
+const CART: usize = TEDDY + 2;
 
 fn box_shows(world: &mut FrameWorld, z: &mut Zombies, weapon: Option<u32>, rise: f32) {
     if let Some(number) = z.host.box_item.take() {
@@ -3737,6 +3749,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         lander::place_all(world, &mut z);
         shrine::place_all(world, &mut z);
         coast::place_all(world, &mut z);
+        minecart::place_all(world, &mut z);
         gateways::place_all(world, &mut z);
         outpost::place_all(world, &mut z);
         match z.map.name.as_str() {
@@ -3785,6 +3798,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     astronaut::advance(world, tick, &mut z, now);
     coast::advance(world, tick, &mut z, now);
     monkeys::advance(world, tick, &mut z, now);
+    minecart::advance(world, tick, &mut z, now);
     turned::advance(world, tick, &mut z, now);
     gateways::advance(world, tick, &mut z, now);
     outpost::advance(world, tick, &mut z, now);

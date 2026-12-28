@@ -5,6 +5,7 @@
 mod gateways;
 mod coast;
 mod lander;
+mod minecart;
 mod monkeys;
 mod lifts;
 mod outpost;
@@ -13,6 +14,7 @@ mod shrine;
 pub use gateways::{Gateway, Gateways, PACK_ZONE};
 pub use outpost::{Outpost, Pad, on_earth};
 pub use coast::{Coast, Thrower};
+pub use minecart::{Minecart, Track};
 pub use monkeys::Monkeys;
 pub use shrine::Shrine;
 pub use lander::{Lander, LanderPad};
@@ -347,6 +349,7 @@ pub struct ZombieMap {
     pub shrine: Option<Shrine>,
     pub coast: Option<Coast>,
     pub monkeys: Option<Monkeys>,
+    pub minecart: Option<Minecart>,
     /// Where its special zombies come up, and which way they face.
     pub specials: Vec<([f32; 3], f32)>,
     pub gateways: Option<Gateways>,
@@ -1019,6 +1022,10 @@ impl ZombieMap {
             &mut doors,
         );
         map.doors = doors;
+        map.minecart = minecart::read(
+            &|name| of(name).to_vec(),
+            &|name| map.zones.iter().position(|z| z.name == name),
+        );
         map.monkeys = monkeys::read(
             &|name| of(name).to_vec(),
             &|name| map.zones.iter().position(|z| z.name == name),
@@ -1265,6 +1272,7 @@ impl ZombieMap {
             .chain(self.lander.iter_mut().flat_map(Lander::pieces_mut))
             .chain(self.shrine.iter_mut().flat_map(Shrine::pieces_mut))
             .chain(self.coast.iter_mut().flat_map(Coast::pieces_mut))
+            .chain(self.minecart.iter_mut().flat_map(Minecart::pieces_mut))
             .chain(self.outpost.iter_mut().flat_map(|o| {
                 let gates = o.pads.iter_mut().flat_map(|p| p.gates.iter_mut().map(|g| &mut g.0));
                 gates.chain(o.hatch.iter_mut())
