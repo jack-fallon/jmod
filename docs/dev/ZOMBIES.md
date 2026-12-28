@@ -135,30 +135,40 @@ rules under `Rules::BlackOps`, with numbers read from the game's files. The rest
 - Kino: teleporter, traps, dogs, crawlers, monkey bombs, claymores, Bowie knife, each character's arms.
 - Der Riese: three teleporters linked to the mainframe open the Pack-a-Punch; the drawbridge falls with the power.
 - Verrückt: electric barriers. Nacht: the sniper cabinet. Shi No Numa: zip line and flogger, perks shuffled.
-- Lifts and the zip line: `zombies/lifts.rs`. Five's portals and DEFCON switches: `zombies/gateways.rs`.
-- Moon: `zombies/outpost.rs` has the Area 51 fight, the teleporters and gates, low gravity;
+- Lifts and the zip line: `zombies/lifts.rs`. Five's portals (glow: `render_anim`'s `zombie_glow.rs`), the
+  shutters the power lifts, and the DEFCON switches: `zombies/gateways.rs`.
+- Ascension, `zombies/lander.rs`: call the lander from any pad, ride for 250, all three pads flown from, then the
+  rocket's panel, then the blast door to the Pack-a-Punch. It starts docked; nobody spawns while it is up. The
+  sickle stands in for the Bowie knife there and on Call of the Dead.
+- Shangri-La, `zombies/shrine.rs`: perks dealt out anew each match, two water switches for the power, the raised
+  pressure plate (one per player) that lifts the stairs for 60 s, the water that washes you out.
+  `zombies/special.rs`: the burning zombie (from round 5) and the shrieker (from round 4).
+- Moon, `zombies/outpost.rs`: Area 51's fight and dogs, the teleporters and gates, low gravity, the bay's hatch.
+  `zombies/vacuum.rs`: 15 s without air (17 with Juggernog), the P.E.S. suit (worn by itself where it is needed;
+  Black Ops has you put it on), jump pads, the dead walking light. `zombies/astronaut.rs`.
   `drawsurf/two_skies.rs` picks sky, fog and sun by where the camera is. Airlocks stay open once bought.
+- Anything that bursts on impact bursts on creatures (`creatures::flown_into`), in every mode.
+- The menu's Zombies tab opens a lobby (`ui/src/screens/modes.rs`): the ten maps, first round, starting points,
+  HUD style, public or LAN. Sandbox opens the same maps with nobody in them, to walk around.
+- "Zombies HUD" (lobby and Options): Black Ops' own, or jmod's.
+- Appearance has a ZOMBIES tab; its default is one of the map's own four.
 - To test: `JMOD_GAMETYPE=zombies` with `t5:zombie_theater`, and `sandbox zombies …`
-  (`points n | round n | open | drop 0-5 | perks | gun n | status`).
+  (`points n | round n | open | drop 0-5 | perks | gun n | special 0-2 | status`; special: burning zombie,
+  shrieker, astronaut). `JMOD_MENU_START_ZOMBIES=<round step>,<points step>` sets the lobby up.
 
 ### Open
 
-Seen and wrong:
-- Call of the Dead: some zombies stand with their backs to the player (`status` prints which way each faces).
-- Five: the portals work but do not glow.
-- Moon's jump height (`MOON_JUMP`) is a guess. Area 51's sky is nearly white near the horizon.
-
 Written, never tried in a match:
-- Five: the lift to the labs, ordinary portals, packing a gun.
-- The four later perks (PhD Flopper, Stamin-Up, Deadshot, Mule Kick): effect, bottle, icon and sound names are guesses.
-- Shi No Numa: two of the four hut traps, the perk shuffle. Der Riese: the traps at the two bridge buildings.
-- Nacht's cabinet doors swinging, a betty under a zombie, co-op on any map.
+- Public and LAN co-op on any map. Returning from a match to the Zombies lobby.
+- The four later perks (PhD Flopper, Stamin-Up, Deadshot, Mule Kick): effect, bottle and sound names are guesses.
+- Shi No Numa: two of the four hut traps. Der Riese: the traps at the two bridge buildings.
+- Nacht's cabinet doors swinging, a betty under a zombie. The sickle on Call of the Dead.
+- Moon's jump height (`MOON_JUMP`) is a guess; the wave gun is unchecked.
 
 Missing:
-- Five: the thief, bonfire sale. Der Riese: rooms past the drawbridge are not linked by the power.
-- Ascension: landers, the Pack-a-Punch they open, monkey rounds, sickle, Gersch device, dolls.
-- Call of the Dead: George Romero, zip lines, slides, launcher, its wonder weapons.
-- Shangri-La: random perk places, its power, spikemores, monkeys, napalm and shrieker zombies, minecart, slide, geysers.
-- Moon: Area 51's dogs, oxygen and the P.E.S. suit, astronaut, hacker, excavators, jump pads, zombies' own low
-  gravity walk, quantum bomb and wave gun not checked.
-- Side quests on every map.
+- Every map: side quests. Semtex and explosive bolts pass through zombies instead of sticking to them.
+- Five: the thief, bonfire sale, the minigun drop, the plate on the lift's button.
+- Ascension: monkey rounds, Gersch device, dolls, the fly-in, flames under rocket and lander, panel lights.
+- Call of the Dead: George Romero, zip lines, slides, launcher, freezing water, its wonder weapons.
+- Shangri-La: monkeys, spikemores, minecart, slide, geysers, the Pack-a-Punch's dials.
+- Moon: excavators, hacker, quantum bomb, the visor's overlay, the airlocks' green lamps.
