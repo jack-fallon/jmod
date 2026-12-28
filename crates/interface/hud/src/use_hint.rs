@@ -128,6 +128,9 @@ pub(crate) fn update(
                 if weapons.as_ref().is_some_and(|w| w.0.name_of(weapon).starts_with("bowie_knife")) {
                     return "Bowie Knife".to_owned();
                 }
+                if weapons.as_ref().is_some_and(|w| w.0.name_of(weapon).contains("cymbal_monkey")) {
+                    return "Monkey Bombs".to_owned();
+                }
                 weapons
                     .as_ref()
                     .zip(strings.as_ref())

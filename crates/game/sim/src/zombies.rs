@@ -385,6 +385,8 @@ struct Host {
     traps: Vec<(i32, i32)>,
     trap_burns_ms: i32,
     gate: Gate,
+    /// Monkey bombs already singing.
+    monkeys: Vec<i32>,
     pack_item: Option<i32>,
     chest_moves: u16,
     /// Poison a crawler left: where, and until when.
@@ -1889,6 +1891,36 @@ fn advance_traps(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) 
     }
 }
 
+/// A monkey bomb that has come to rest plays its song, and the dead come.
+fn advance_monkeys(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    if !world.creatures.black_ops {
+        return;
+    }
+    let thrown: Vec<(i32, [f32; 3], bool)> = world
+        .projectile_numbers()
+        .into_iter()
+        .filter_map(|n| world.projectile_by_number(n))
+        .filter(|p| world.weapon_script_name(p.weapon).contains("cymbal_monkey"))
+        .map(|p| (p.entnum, p.origin_at(now), p.pos.tr_type == entity_iw4::TR_STATIONARY))
+        .collect();
+    world.creatures.lure = thrown.first().map(|(_, at, _)| *at);
+    z.host.monkeys.retain(|n| thrown.iter().any(|(on, ..)| on == n));
+    for (entnum, at, still) in thrown {
+        if !still || z.host.monkeys.contains(&entnum) {
+            continue;
+        }
+        z.host.monkeys.push(entnum);
+        play(world, tick, "zmb_monkey_song", entnum, at);
+        // Its fuse starts over once it stands.
+        if let Some(p) = world.projectile_mut_by_number(entnum) {
+            p.detonate_at_ms = Some(now + MONKEY_MS);
+        }
+    }
+}
+
+/// How long a monkey bomb plays.
+const MONKEY_MS: i32 = 7_500;
+
 /// Puts each rider somewhere of `spots`.
 fn set_down(world: &mut FrameWorld, riders: &[ClientId], spots: &[plan::Spot]) {
     let first = world.combat_rng_mut().next_index(spots.len().max(1));
@@ -2827,6 +2859,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     advance_pack(world, tick, &mut z, now);
     advance_busy(world, &mut z, now);
     advance_traps(world, tick, &mut z, now);
+    advance_monkeys(world, tick, &mut z, now);
     advance_teleporter(world, tick, &mut z, now);
     advance_coming(world, tick, &mut z, now);
     hurry_last(world, &z);

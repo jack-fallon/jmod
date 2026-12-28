@@ -74,6 +74,10 @@ impl DerefMut for FrameWorld<'_> {
 }
 
 impl FrameWorld<'_> {
+    pub(crate) fn projectile_numbers(&self) -> Vec<i32> {
+        projectile_numbers_sorted(self.ecs)
+    }
+
     pub(crate) fn projectile_by_number(&self, entnum: i32) -> Option<ProjectileState> {
         let entity = entity_by_number(self.ecs, entnum)?;
         Some(self.ecs.get::<ProjectileRow>(entity)?.0)

@@ -372,6 +372,8 @@ pub(crate) struct Creatures {
     pub list: Vec<CreatureBody>,
     pub nav: Arc<CreatureNav>,
     fields: Vec<CreatureField>,
+    /// Where a monkey bomb plays: every zombie near goes there.
+    pub lure: Option<[f32; 3]>,
     next_id: u32,
     pub packs: Vec<DogPack>,
 }
@@ -497,10 +499,18 @@ fn nearest_target(world: &FrameWorld, body: &CreatureBody, now: i32) -> Option<C
         .map(|(id, _)| id)
 }
 
+/// Stands for the monkey bomb where a player would be hunted.
+const LURE: ClientId = ClientId(u32::MAX);
+const LURE_REACH: f32 = 1_536.0;
+
+fn feet_of(world: &FrameWorld, target: ClientId) -> Option<[f32; 3]> {
+    if target == LURE { world.creatures.lure } else { world.player(target).map(|ps| ps.origin) }
+}
+
 /// The next step for each node toward `target`, worked out again at most
 /// twice a second and only once they have moved.
 fn field_to(world: &mut FrameWorld, target: ClientId, now: i32) -> Option<Arc<Vec<u16>>> {
-    let feet = world.player(target)?.origin;
+    let feet = feet_of(world, target)?;
     let held = world.creatures.fields.iter().position(|f| f.target == target);
     if let Some(at) = held {
         let field = &world.creatures.fields[at];
@@ -527,7 +537,7 @@ fn field_to(world: &mut FrameWorld, target: ClientId, now: i32) -> Option<Arc<Ve
 
 /// Moves a walker one tick toward `target`.
 fn walk(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, target: ClientId, now: i32, dt: f32) {
-    let Some(goal) = world.player(target).map(|ps| ps.origin) else {
+    let Some(goal) = feet_of(world, target) else {
         return;
     };
     let at = body.view.origin;
@@ -777,18 +787,27 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
         body.target = nearest_target(world, body, now);
         body.think_at_ms = now + THINK_MS;
     }
-    let Some(target) = body.target else {
+    let lured = body.view.owner == NO_OWNER
+        && world.creatures.lure.is_some_and(|at| dist2_xy(at, body.view.origin) < LURE_REACH * LURE_REACH);
+    let Some(target) = body.target.map(|t| if lured { LURE } else { t }) else {
         body.play(CreatureAnim::Idle);
         settle(world, body, dt);
         return;
     };
-    let Some(feet) = world.player(target).map(|ps| ps.origin) else {
+    let Some(feet) = feet_of(world, target) else {
         return;
     };
+    // A ring around the monkey, no nearer.
+    if target == LURE && dist2_xy(body.view.origin, feet) < (45.0 + (body.view.id % 4) as f32 * 14.0).powi(2) {
+        body.play(CreatureAnim::Idle);
+        settle(world, body, dt);
+        return;
+    }
     let (reach, lands, lasts) = body.view.kind.attack();
     let at = body.view.origin;
     let lift = |p: [f32; 3]| [p[0], p[1], p[2] + 30.0];
-    if dist2_xy(at, feet) < reach * reach
+    if target != LURE
+        && dist2_xy(at, feet) < reach * reach
         && (feet[2] - at[2]).abs() < 72.0
         && clear_line(world, lift(at), lift(feet), 0.0)
     {
