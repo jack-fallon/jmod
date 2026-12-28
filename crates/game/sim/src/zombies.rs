@@ -516,6 +516,9 @@ struct Host {
     outpost: outpost::OutpostHost,
     /// Testing: lifts hardly rest.
     hurried: bool,
+    /// Testing: every hit kills a zombie, and whom zombies leave alone.
+    one_shot: bool,
+    ignored: Vec<ClientId>,
     /// Monkey bombs already singing.
     monkeys: Vec<i32>,
     pack_item: Option<i32>,
@@ -573,6 +576,23 @@ impl Zombies {
             drop_step: 2_000.0,
             ..Host::default()
         };
+    }
+
+    /// The N menu's switches: every hit kills, and whether zombies leave
+    /// `id` alone.
+    pub fn switches(&self, id: ClientId) -> (bool, bool) {
+        (self.host.one_shot, self.host.ignored.contains(&id))
+    }
+
+    /// The guns `ZombiesCheat::Gun` numbers: the box's, then the walls'.
+    pub fn guns(&self) -> Vec<String> {
+        let mut guns: Vec<String> = box_guns(&self.map).into_iter().map(str::to_owned).collect();
+        for gun in &self.map.guns {
+            if !guns.contains(&gun.weapon) {
+                guns.push(gun.weapon.clone());
+            }
+        }
+        guns
     }
 
     fn player(&self, id: ClientId) -> Option<&ZombiePlayer> {
@@ -747,6 +767,7 @@ pub(crate) fn goes_down(world: &mut FrameWorld, id: ClientId, now: i32) -> Optio
 pub(crate) fn is_prey(world: &FrameWorld, id: ClientId) -> bool {
     world.zombies.as_ref().is_none_or(|z| {
         !z.player(id).is_some_and(|p| p.down)
+            && !z.host.ignored.contains(&id)
             && !z.host.players.iter().any(|p| p.id == id && z.host.now_ms < p.safe_until_ms)
     })
 }
@@ -755,7 +776,7 @@ pub(crate) fn scaled_damage(world: &FrameWorld, attacker: ClientId, damage: i32,
     let Some(z) = &world.zombies else {
         return damage;
     };
-    if now < z.view.insta_kill_until_ms {
+    if now < z.view.insta_kill_until_ms || z.host.one_shot {
         return i32::MAX / 2;
     }
     let mut damage = damage;
@@ -3219,7 +3240,10 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
     z.view.round = if first { crate::rules::zombies_start().0.max(1) } else { z.view.round + 1 };
     let round = u32::from(z.view.round);
     let players = z.view.players.len().max(1) as u32;
-    let dogs = z.map.spawners.iter().any(|s| s.kind == plan::SpawnKind::Dog);
+    // The later maps still have kennels, but nothing sends hounds from them.
+    let hounds = !z.map.rules.black_ops()
+        || matches!(z.map.name.as_str(), "zombie_theater" | "zombie_cod5_sumpf" | "zombie_cod5_factory");
+    let dogs = hounds && z.map.spawners.iter().any(|s| s.kind == plan::SpawnKind::Dog);
     if z.map.rules.black_ops() {
         if round == 1 || z.host.next_dog_round == 0 {
             z.host.next_dog_round = z.view.round.max(4) + 1 + world.combat_rng_mut().next_index(3) as u16;
@@ -3737,6 +3761,58 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             }
             wear_perks(world, &z, id, true);
         }
+        ZombiesCheat::Skip(rounds) => {
+            z.view.round = z.view.round.saturating_add(rounds).saturating_sub(1);
+            z.view.phase = ZombiesPhase::Break;
+            z.host.to_spawn = 0;
+            z.host.phase_until_ms = now + 1_000;
+        }
+        ZombiesCheat::Power => {
+            for on in &mut z.host.switches {
+                *on = true;
+            }
+            z.view.power = true;
+            for i in 0..z.map.doors.len() {
+                if z.map.doors[i].electric {
+                    open_door(world, tick, &mut z, i, now);
+                }
+            }
+        }
+        ZombiesCheat::Kill => {}
+        ZombiesCheat::Perk(n) => {
+            let perk = ZombiePerk::ALL[usize::from(n) % ZombiePerk::ALL.len()];
+            if let Some(player) = z.player_mut(id) {
+                player.perks ^= perk.bit();
+            }
+            wear_perks(world, &z, id, true);
+        }
+        ZombiesCheat::Pack => {
+            if packable(world, &z, id).is_some() {
+                if let Some(player) = z.player_mut(id) {
+                    player.points += PACK_COST;
+                }
+                pack_gun(world, tick, &mut z, id);
+                // Straight into their hands, wherever they are.
+                if let PackState::Working { weapon, .. } = z.host.pack {
+                    z.host.pack = PackState::Idle;
+                    hand_gun(world, tick, id, weapon, z.room(id));
+                }
+            }
+        }
+        ZombiesCheat::Ammo => fill_ammo(world, id, None),
+        ZombiesCheat::Revive => {
+            if z.player(id).is_some_and(|p| p.down) {
+                get_up(world, tick, &mut z, id);
+            }
+        }
+        ZombiesCheat::OneShot => z.host.one_shot = !z.host.one_shot,
+        ZombiesCheat::Ignored => {
+            if z.host.ignored.contains(&id) {
+                z.host.ignored.retain(|other| *other != id);
+            } else {
+                z.host.ignored.push(id);
+            }
+        }
         ZombiesCheat::Status => {
             diag::info!(
                 Sim,
@@ -3772,16 +3848,16 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             }
         }
         ZombiesCheat::Gun(n) => {
-            let guns = box_guns(&z.map);
-            let name = guns[usize::from(n) % guns.len()];
-            match first_of(world, &[name]) {
+            let guns = z.guns();
+            let name = guns[usize::from(n) % guns.len()].as_str();
+            match first_of(world, &[name]).or_else(|| wall_gun(world, name)) {
                 Some(weapon) => hand_gun(world, tick, id, weapon, z.room(id)),
                 None => diag::info!(Sim, "zombies: {name} is not loaded or cannot be used"),
             }
         }
     }
     world.zombies = Some(z);
-    if matches!(op, ZombiesCheat::Round(_)) {
+    if matches!(op, ZombiesCheat::Round(_) | ZombiesCheat::Skip(_) | ZombiesCheat::Kill) {
         crate::creatures::kill_zombies(world, tick, now);
     }
 }
@@ -3793,8 +3869,23 @@ pub enum ZombiesCheat {
     OpenAll,
     Drop(u8),
     Perks,
-    /// The mystery box's gun of this number.
+    /// The gun of this number (`Zombies::guns`).
     Gun(u8),
+    /// This many rounds on.
+    Skip(u16),
+    Power,
+    /// Every zombie out now.
+    Kill,
+    /// Gives or takes one perk (its place in `ZombiePerk::ALL`).
+    Perk(u8),
+    /// Upgrades the gun held, for nothing.
+    Pack,
+    Ammo,
+    Revive,
+    /// Every hit kills, on and off.
+    OneShot,
+    /// Zombies leave this player alone, on and off.
+    Ignored,
     /// The burning zombie, or the shrieking one.
     Special(bool),
     Astronaut,
@@ -3814,6 +3905,15 @@ impl ZombiesCheat {
             Self::Status => (6, 0),
             Self::Special(shrieks) => (7, i32::from(shrieks)),
             Self::Astronaut => (8, 0),
+            Self::Skip(n) => (9, i32::from(n)),
+            Self::Power => (10, 0),
+            Self::Kill => (11, 0),
+            Self::Perk(n) => (12, i32::from(n)),
+            Self::Pack => (13, 0),
+            Self::Ammo => (14, 0),
+            Self::Revive => (15, 0),
+            Self::OneShot => (16, 0),
+            Self::Ignored => (17, 0),
         }
     }
 
@@ -3828,6 +3928,15 @@ impl ZombiesCheat {
             6 => Self::Status,
             7 => Self::Special(n != 0),
             8 => Self::Astronaut,
+            9 => Self::Skip(n as u16),
+            10 => Self::Power,
+            11 => Self::Kill,
+            12 => Self::Perk(n as u8),
+            13 => Self::Pack,
+            14 => Self::Ammo,
+            15 => Self::Revive,
+            16 => Self::OneShot,
+            17 => Self::Ignored,
             _ => return None,
         })
     }

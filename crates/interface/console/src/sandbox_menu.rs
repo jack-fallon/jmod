@@ -2962,6 +2962,17 @@ pub(crate) fn route_sandbox_commands(
                         let number = args.get(2).and_then(|n| n.parse::<i32>().ok());
                         let cheat = match args.get(1).map(|a| a.as_ref()) {
                             Some("points") => Z::Points(number.unwrap_or(10_000)),
+                            Some("round") if args.get(2).is_some_and(|n| n.starts_with('+')) => {
+                                Z::Skip(number.unwrap_or(1).clamp(1, 200) as u16)
+                            }
+                            Some("power") => Z::Power,
+                            Some("kill") => Z::Kill,
+                            Some("perk") => Z::Perk(number.unwrap_or(0).clamp(0, 7) as u8),
+                            Some("pack") => Z::Pack,
+                            Some("ammo") => Z::Ammo,
+                            Some("revive") => Z::Revive,
+                            Some("oneshot") => Z::OneShot,
+                            Some("ignore") => Z::Ignored,
                             Some("round") => Z::Round(number.unwrap_or(5).clamp(1, 255) as u16),
                             Some("open") => Z::OpenAll,
                             Some("drop") => Z::Drop(number.unwrap_or(0).clamp(0, 5) as u8),
@@ -2971,7 +2982,7 @@ pub(crate) fn route_sandbox_commands(
                             Some("special") => Z::Special(number == Some(1)),
                             Some("gun") => Z::Gun(number.unwrap_or(0).clamp(0, 255) as u8),
                             _ => {
-                                line.0 = "usage: sandbox zombies points <n> | round <n> | open | drop <0-5> | perks | gun <n> | special <0-2> | status".into();
+                                line.0 = "usage: sandbox zombies points <n> | round <n | +n> | power | open | kill | drop <0-5> | perks | perk <0-7> | gun <n> | pack | ammo | revive | oneshot | ignore | special <0-2> | status".into();
                                 continue;
                             }
                         };

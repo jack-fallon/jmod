@@ -32,7 +32,8 @@ const MENU_BITS: u32 = GAMEPAD_DPAD_UP
     | GAMEPAD_LEFT_SHOULDER
     | GAMEPAD_RIGHT_SHOULDER;
 
-const MAX_ROWS: usize = 12;
+/// Rows shown at once; a longer tab scrolls.
+const MAX_ROWS: usize = 13;
 
 /// (give name, label): the guns trickshot lobbies hand out.
 const GUNS: [(&str, &str); 8] = [
@@ -57,6 +58,124 @@ enum Page {
     Mods,
     /// Skateboard, Faith Runner, web swing, portal gun, and the way out.
     Special,
+    // A Zombies match has its own tabs, those of the Zombies app's menu.
+    ZombiesMain,
+    Round,
+    Perks,
+    Drops,
+    Guns,
+    Physics,
+    World,
+}
+
+const ZOMBIES_TABS: [Page; 7] = [
+    Page::ZombiesMain,
+    Page::Round,
+    Page::Perks,
+    Page::Drops,
+    Page::Guns,
+    Page::Physics,
+    Page::World,
+];
+
+/// What the Zombies guns' script names stand for; others show their own.
+const ZOMBIES_GUNS: [(&str, &str); 52] = [
+    ("ray_gun", "Ray Gun"),
+    ("thundergun", "Thundergun"),
+    ("tesla_gun", "Wunderwaffe DG-2"),
+    ("freezegun", "Winter's Howl"),
+    ("shrink_ray", "31-79 JGb215"),
+    ("humangun", "V-R11"),
+    ("sniper_explosive", "Scavenger"),
+    ("microwavegundw", "Wave Gun"),
+    ("zombie_cymbal_monkey", "Monkey Bombs"),
+    ("zombie_black_hole_bomb", "Gersh Device"),
+    ("zombie_nesting_dolls", "Matryoshka Dolls"),
+    ("zombie_quantum_bomb", "QED"),
+    ("crossbow_explosive", "Crossbow"),
+    ("knife_ballistic", "Ballistic Knife"),
+    ("m72_law", "M72 LAW"),
+    ("china_lake", "China Lake"),
+    ("hk21", "HK21"),
+    ("rpk", "RPK"),
+    ("galil", "Galil"),
+    ("commando", "Commando"),
+    ("famas", "FAMAS"),
+    ("aug_acog", "AUG"),
+    ("fnfal", "FN FAL"),
+    ("g11_lps", "G11"),
+    ("spectre", "Spectre"),
+    ("m14", "M14"),
+    ("m16", "M16"),
+    ("ak74u", "AK-74u"),
+    ("mp5k", "MP5K"),
+    ("mp40", "MP40"),
+    ("mpl", "MPL"),
+    ("pm63", "PM63"),
+    ("spas", "SPAS-12"),
+    ("hs10", "HS-10"),
+    ("ithaca", "Stakeout"),
+    ("rottweil72", "Olympia"),
+    ("dragunov", "Dragunov"),
+    ("l96a1", "L96A1"),
+    ("python", "Python"),
+    ("cz75", "CZ75"),
+    ("cz75dw", "CZ75 Dual Wield"),
+    ("m1911", "M1911"),
+    ("zombie_thompson", "Thompson"),
+    ("zombie_kar98k", "Kar98k"),
+    ("zombie_gewehr43", "Gewehr 43"),
+    ("zombie_m1carbine", "M1A1 Carbine"),
+    ("zombie_type99_rifle", "Arisaka"),
+    ("zombie_type100_smg", "Type 100"),
+    ("zombie_stg44", "STG-44"),
+    ("zombie_shotgun", "Trench Gun"),
+    ("zombie_doublebarrel", "Double Barrel"),
+    ("zombie_bar", "BAR"),
+];
+
+fn gun_label(name: &str) -> String {
+    let base = name.trim_end_matches("_zm").trim_end_matches("_mp");
+    ZOMBIES_GUNS
+        .iter()
+        .find(|(gun, _)| *gun == base)
+        .map_or_else(
+            || base.trim_start_matches("zombie_").replace('_', " ").to_ascii_uppercase(),
+            |(_, label)| (*label).to_owned(),
+        )
+}
+
+/// The Zombies match the menu is open in.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct ZombiesNow {
+    one_shot: bool,
+    ignored: bool,
+    perks: u8,
+    guns: Vec<String>,
+    /// What this map sends besides zombies: (label, command).
+    specials: Vec<(&'static str, &'static str)>,
+}
+
+impl ZombiesNow {
+    fn read(world: &sim::SimWorld, local: sim::ClientId) -> Option<Self> {
+        let z = world.zombies.as_ref()?;
+        let (one_shot, ignored) = z.switches(local);
+        let specials = match z.map.name.as_str() {
+            "zombie_temple" => vec![
+                ("Send A Napalm Zombie", "sandbox zombies special 0"),
+                ("Send A Shrieker", "sandbox zombies special 1"),
+            ],
+            "zombie_moon" => vec![("Send The Astronaut", "sandbox zombies special 2")],
+            _ => Vec::new(),
+        };
+        Some(Self {
+            one_shot,
+            ignored,
+            perks: z.view.players.iter().find(|p| p.id == local).map_or(0, |p| p.perks),
+            guns: z.guns(),
+            specials,
+        })
+    }
 }
 
 const TABS: [Page; 6] = [
@@ -167,12 +286,21 @@ impl Page {
             Page::Lobby => "LOBBY",
             Page::Mods => "MODS",
             Page::Special => "SPECIAL",
+            Page::ZombiesMain => "MAIN",
+            Page::Round => "ROUND",
+            Page::Perks => "PERKS",
+            Page::Drops => "DROPS",
+            Page::Guns => "GUNS",
+            Page::Physics => "PHYSICS",
+            Page::World => "WORLD",
         }
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Entry {
+    /// A Zombies switch or command made for this match.
+    Shown(String, String),
     /// Picks which of the saved-position slots Save and Load use.
     Slot,
     SavePos,
@@ -190,8 +318,90 @@ enum Entry {
     Close,
 }
 
-fn entries(page: Page) -> Vec<Entry> {
+fn entries(page: Page, zombies: Option<&ZombiesNow>) -> Vec<Entry> {
+    let none = ZombiesNow::default();
+    let z = zombies.unwrap_or(&none);
+    let switch = |label: &str, on: bool, command: &str| {
+        Entry::Shown(format!("{label}  [{}]", if on { "ON" } else { "OFF" }), command.to_owned())
+    };
     match page {
+        Page::ZombiesMain => vec![
+            Entry::Toggle("UFO", Cheat::Noclip, "noclip"),
+            Entry::Toggle("God Mode", Cheat::God, "god"),
+            Entry::Toggle("Infinite Ammo", Cheat::InfiniteAmmo, "infammo"),
+            switch("One-Shot Kills", z.one_shot, "sandbox zombies oneshot"),
+            switch("Zombies Ignore You", z.ignored, "sandbox zombies ignore"),
+            Entry::Toggle("Rapid Fire", Cheat::RapidFire, "rapidfire"),
+            Entry::Toggle("No Spread", Cheat::NoSpread, "nospread"),
+            Entry::NoRecoil,
+            Entry::ThirdPerson,
+            Entry::Slot,
+            Entry::SavePos,
+            Entry::LoadPos,
+            Entry::Close,
+        ],
+        Page::Round => [
+            Entry::Run("+500 Points", "sandbox zombies points 500"),
+            Entry::Run("+5,000 Points", "sandbox zombies points 5000"),
+            Entry::Run("+50,000 Points", "sandbox zombies points 50000"),
+            Entry::Run("Turn The Power On", "sandbox zombies power"),
+            Entry::Run("Power On + Open Every Door", "sandbox zombies open"),
+            Entry::Run("Kill All Zombies", "sandbox zombies kill"),
+            Entry::Run("Next Round", "sandbox zombies round +1"),
+            Entry::Run("Skip 5 Rounds", "sandbox zombies round +5"),
+            Entry::Run("Skip 10 Rounds", "sandbox zombies round +10"),
+            Entry::Run("Get Up (When Down)", "sandbox zombies revive"),
+        ]
+        .into_iter()
+        .chain(z.specials.iter().map(|&(label, command)| Entry::Run(label, command)))
+        .chain([Entry::Run("Restart The Map", "map_restart"), Entry::Close])
+        .collect(),
+        Page::Perks => std::iter::once(Entry::Run("Every Perk", "sandbox zombies perks"))
+            .chain(sim::zombies_map::ZombiePerk::ALL.iter().enumerate().map(|(n, perk)| {
+                switch(perk.title(), z.perks & perk.bit() != 0, &format!("sandbox zombies perk {n}"))
+            }))
+            .chain([Entry::Close])
+            .collect(),
+        Page::Drops => sim::PowerUp::ALL
+            .iter()
+            .enumerate()
+            .map(|(n, drop)| Entry::Shown(drop.title().to_owned(), format!("sandbox zombies drop {n}")))
+            .chain([Entry::Close])
+            .collect(),
+        Page::Guns => [
+            Entry::Run("Pack-a-Punch This Gun", "sandbox zombies pack"),
+            Entry::Run("Fill All Ammo", "sandbox zombies ammo"),
+        ]
+        .into_iter()
+        .chain(z.guns.iter().enumerate().map(|(n, gun)| {
+            Entry::Shown(gun_label(gun), format!("sandbox zombies gun {n}"))
+        }))
+        .chain([Entry::Close])
+        .collect(),
+        Page::Physics => vec![
+            Entry::Slider("Gravity", Physics::Gravity),
+            Entry::Slider("Jump Height", Physics::Jump),
+            Entry::Slider("Move Speed", Physics::Speed),
+            Entry::Run("Reset Physics", "physics_reset"),
+            Entry::Run("Freeze The Game", "timescale 0"),
+            Entry::Run("Slow Motion", "timescale 0.3"),
+            Entry::Run("Normal Speed", "timescale 1"),
+            Entry::Run("Double Speed", "timescale 2"),
+            Entry::Close,
+        ],
+        Page::World => vec![
+            Entry::Run("Every Setting (Panel)", "env open"),
+            Entry::Run("Noon", "env time noon"),
+            Entry::Run("Sunset", "env time dusk"),
+            Entry::Run("Midnight", "env time midnight"),
+            Entry::Run("Clear", "env weather clear"),
+            Entry::Run("Rain", "env weather rain"),
+            Entry::Run("Storm", "env weather storm"),
+            Entry::Run("Snow", "env weather snow"),
+            Entry::Run("Fog", "env weather fog"),
+            Entry::Run("Back To The Map's Own", "env reset"),
+            Entry::Close,
+        ],
         // UFO first: N, Enter, N toggles it.
         Page::Main => vec![
             Entry::Toggle("UFO", Cheat::Noclip, "noclip"),
@@ -253,6 +463,8 @@ pub(crate) struct TrickshotMenu {
     pub(crate) open: bool,
     page: Page,
     cursor: usize,
+    /// First row shown of a tab longer than the panel.
+    top: usize,
     /// Saved-position slot, 0-based.
     slot: usize,
     /// Gamepad bits held back from gameplay until released.
@@ -262,8 +474,9 @@ pub(crate) struct TrickshotMenu {
     drawn: Option<DrawnState>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
 struct DrawnState {
+    zombies: Option<ZombiesNow>,
     page: Page,
     cursor: usize,
     slot: usize,
@@ -274,6 +487,7 @@ struct DrawnState {
 
 /// Live state the menu reads to label and drive its rows.
 struct MenuView {
+    zombies: Option<ZombiesNow>,
     cheats: CheatFlags,
     physics: PhysicsTweaks,
     third_person: bool,
@@ -290,6 +504,7 @@ impl MenuView {
         extras: &frame::ViewExtras,
     ) -> Self {
         Self {
+            zombies: authority.and_then(|world| ZombiesNow::read(&world.0, local)),
             no_recoil: extras.no_recoil,
             cheats: authority
                 .and_then(|world| world.0.client_meta(local))
@@ -320,7 +535,7 @@ pub(crate) fn spawn_trickshot_menu(commands: &mut Commands, font: Handle<Font>) 
                 // High enough that the longest page and its hint line fit
                 // in a 720-pixel-tall window.
                 top: px(72),
-                width: px(340),
+                width: px(450),
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(px(10)),
                 row_gap: px(2),
@@ -451,12 +666,17 @@ fn apply(
     queue: &mut ConsoleQueue,
     view: &MenuView,
 ) {
-    let rows = entries(menu.page);
-    let row = rows[menu.cursor.min(rows.len() - 1)];
+    let tabs = tabs_of(view.zombies.is_some());
+    if !tabs.contains(&menu.page) {
+        (menu.page, menu.cursor, menu.top) = (tabs[0], 0, 0);
+    }
+    let rows = entries(menu.page, view.zombies.as_ref());
+    menu.cursor = menu.cursor.min(rows.len() - 1);
+    let row = rows[menu.cursor].clone();
     let switch_tab = |menu: &mut TrickshotMenu, delta: isize| {
-        let index = TABS.iter().position(|tab| *tab == menu.page).unwrap_or(0) as isize;
-        menu.page = TABS[(index + delta).rem_euclid(TABS.len() as isize) as usize];
-        menu.cursor = 0;
+        let index = tabs.iter().position(|tab| *tab == menu.page).unwrap_or(0) as isize;
+        menu.page = tabs[(index + delta).rem_euclid(tabs.len() as isize) as usize];
+        (menu.cursor, menu.top) = (0, 0);
     };
     match action {
         // Reopens where it was left: the tab and row last highlighted.
@@ -493,6 +713,7 @@ fn apply(
             Entry::SavePos => queue.push_line(&format!("savepos {}", menu.slot + 1)),
             Entry::LoadPos => queue.push_line(&format!("loadpos {}", menu.slot + 1)),
             Entry::Toggle(_, _, command) | Entry::Run(_, command) => queue.push_line(command),
+            Entry::Shown(_, command) => queue.push_line(&command),
             Entry::Special(special) => {
                 menu.last_special = Some(special);
                 queue.push_line(special.enter());
@@ -513,6 +734,12 @@ fn apply(
             Entry::Close => menu.open = false,
         },
     }
+    // Keep the highlighted row on the panel.
+    menu.top = menu.top.min(menu.cursor).max((menu.cursor + 1).saturating_sub(MAX_ROWS));
+}
+
+fn tabs_of(zombies: bool) -> &'static [Page] {
+    if zombies { &ZOMBIES_TABS } else { &TABS }
 }
 
 /// `trickmenu [toggle|up|down|left|right|select|back|prevtab|nexttab]` —
@@ -575,6 +802,7 @@ pub(crate) fn draw_trickshot_menu(
     *visibility = Visibility::Inherited;
     let view = MenuView::read(authority.as_deref(), local.0, &settings, &mod_menu, &extras);
     let state = DrawnState {
+        zombies: view.zombies.clone(),
         page: menu.page,
         cursor: menu.cursor,
         slot: menu.slot,
@@ -582,13 +810,16 @@ pub(crate) fn draw_trickshot_menu(
         physics: view.physics,
         flags: [view.third_person, view.freeze_bots, view.no_recoil],
     };
-    if menu.drawn == Some(state) {
+    if menu.drawn.as_ref() == Some(&state) {
         return;
     }
     menu.drawn = Some(state);
 
-    let list = entries(menu.page);
-    let tabs = TABS
+    let all = entries(menu.page, view.zombies.as_ref());
+    let end = (menu.top + MAX_ROWS).min(all.len());
+    let list = &all[menu.top.min(end)..end];
+    let more = [menu.top > 0, end < all.len()];
+    let tabs = tabs_of(view.zombies.is_some())
         .iter()
         .map(|tab| {
             if *tab == menu.page {
@@ -602,12 +833,14 @@ pub(crate) fn draw_trickshot_menu(
     let on_off = |on: bool| if on { "ON" } else { "OFF" };
     for (row, mut text, mut color) in &mut rows {
         let (line, tint) = match row.0 {
+            0 if view.zombies.is_some() => ("ZOMBIES MOD MENU".to_owned(), Color::srgb(0.95, 0.22, 0.18)),
             0 => ("TRICKSHOT MENU".to_owned(), Color::srgb(0.75, 0.55, 1.0)),
             1 => (tabs.clone(), Color::srgb(0.7, 0.72, 0.8)),
             index => {
                 if let Some(entry) = list.get(index - 2) {
-                    let selected = index - 2 == menu.cursor;
-                    let label = match *entry {
+                    let selected = index - 2 + menu.top == menu.cursor;
+                    let label = match entry.clone() {
+                        Entry::Shown(label, _) => label,
                         Entry::Slot => format!("Position Slot  < {} >", menu.slot + 1),
                         Entry::SavePos => format!("Save Position {}", menu.slot + 1),
                         Entry::LoadPos => format!("Load Position {}", menu.slot + 1),
@@ -634,10 +867,13 @@ pub(crate) fn draw_trickshot_menu(
                     } else {
                         Color::srgb(0.92, 0.94, 0.96)
                     };
-                    (format!("{} {label}", if selected { ">" } else { " " }), tint)
+                    // More of the tab above or below the panel.
+                    let edge = (index == 2 && more[0]) || (index == list.len() + 1 && more[1]);
+                    let dots = if edge { "   ..." } else { "" };
+                    (format!("{} {label}{dots}", if selected { ">" } else { " " }), tint)
                 } else if index == list.len() + 2 {
                     (
-                        "Up/Down move  Enter/A select  Q/E or LB/RB tabs  Bksp/B close".to_owned(),
+                        "Arrows move   Enter pick   Q/E tab   N close".to_owned(),
                         Color::srgb(0.6, 0.62, 0.7),
                     )
                 } else {
@@ -657,7 +893,7 @@ mod tests {
     #[test]
     fn every_page_fits_and_ends_with_close() {
         for page in TABS {
-            let rows = entries(page);
+            let rows = entries(page, None);
             assert!(rows.len() <= MAX_ROWS, "{page:?} has {} rows", rows.len());
             assert!(matches!(rows.last(), Some(Entry::Close)), "{page:?}");
         }
@@ -666,7 +902,7 @@ mod tests {
     #[test]
     fn ufo_is_first_so_n_enter_n_toggles_it() {
         assert!(matches!(
-            entries(Page::Main).first(),
+            entries(Page::Main, None).first(),
             Some(Entry::Toggle(_, Cheat::Noclip, _))
         ));
     }
@@ -680,6 +916,7 @@ mod tests {
         let mut mod_menu = ModMenu::default();
         let mut queue = ConsoleQueue::default();
         let view = MenuView {
+            zombies: None,
             cheats: CheatFlags::default(),
             physics: PhysicsTweaks::default(),
             third_person: false,
@@ -698,7 +935,7 @@ mod tests {
 
     #[test]
     fn slot_wraps_both_ways() {
-        let slot_row = entries(Page::Main)
+        let slot_row = entries(Page::Main, None)
             .iter()
             .position(|entry| matches!(entry, Entry::Slot))
             .expect("MAIN has the slot row");
@@ -710,6 +947,7 @@ mod tests {
         let mut mod_menu = ModMenu::default();
         let mut queue = ConsoleQueue::default();
         let view = MenuView {
+            zombies: None,
             cheats: CheatFlags::default(),
             physics: PhysicsTweaks::default(),
             third_person: false,
