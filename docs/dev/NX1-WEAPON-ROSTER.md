@@ -3,6 +3,11 @@
 Base guns imported from NX1, including MW2 carryovers using NX1 source assets.
 Each also offers NX1's own attachment variants, up to two at a time ([NX1-WEAPONS.md](NX1-WEAPONS.md)).
 
+Sixteen carryovers have MW2's own model, vertex for vertex, and nearly its numbers
+(`SAME_AS_MW2` in `nx1_map/weapons.rs`): only Future Warfare loads those. jmod leaves
+them out, and a saved class that has one gets MW2's gun. The FAL stays: NX1's is built
+on another rifle.
+
 | Weapon | Console key | Magazine |
 |---|---|---:|
 | ECR Phoenix | `nx1:weapon/ecr_mp` | 44 |

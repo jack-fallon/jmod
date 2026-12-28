@@ -296,6 +296,10 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 4])> {
         // development weapons: `assets::not_a_loadout_choice`) becomes the
         // slot's default gun, without attachments.
         let default = ClassSlotState::default_for(slots.len());
+        // An NX1 gun that is MW2's own becomes MW2's.
+        let twins = [*primary, *secondary].map(assets::nx1_mw2_twin);
+        let primary = twins[0].as_deref().unwrap_or(primary);
+        let secondary = twins[1].as_deref().unwrap_or(secondary);
         // CoD Online's edition offers only its own guns: another game's
         // becomes the slot's default too.
         let (primary, primary_attachments) = if dropped_weapon(primary)
@@ -303,14 +307,14 @@ fn decode_slots(text: &str) -> Option<(Vec<ClassSlotState>, [String; 4])> {
         {
             (default.primary.clone(), default.primary_attachments.clone())
         } else {
-            ((*primary).to_owned(), kept_attachments(primary, primary_attachments))
+            (primary.to_owned(), kept_attachments(primary, primary_attachments))
         };
         let (secondary, secondary_attachments) = if dropped_weapon(secondary)
             || !crate::class_setup::gun_offered(secondary)
         {
             (default.secondary.clone(), default.secondary_attachments.clone())
         } else {
-            ((*secondary).to_owned(), kept_attachments(secondary, secondary_attachments))
+            (secondary.to_owned(), kept_attachments(secondary, secondary_attachments))
         };
         let camos = [camo1, camo2].map(|camo| {
             if assets::camo_number(camo) != 0 {

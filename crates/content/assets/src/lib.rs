@@ -247,6 +247,7 @@ pub use cac_stats::{
     is_stats_table_name, item_group_for_weapon, iw4_fallback_item_group, perk_row, perk_rows,
     primary_sniper_keys, weapon_preview,
 };
+pub use nx1_map::weapons::mw2_twin as nx1_mw2_twin;
 pub use cac_stats::{
     CODOL_PERKS, CodolPerk, CodolPerkSlot, codol_perk, codol_perk_row, codol_perks_from_mw2, codol_slot_references, mw2_wildcard_desc,
     NX1_PERKS, Nx1CacSlot, Nx1Perk, nx1_perk, nx1_perk_row, nx1_perk_text, nx1_slot_references,

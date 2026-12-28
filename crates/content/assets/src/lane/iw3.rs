@@ -768,9 +768,16 @@ impl AssetLinkSink for Iw3Walk {
             }
             if !name.starts_with(',')
                 && asset_model::model_kind(name) == Some(asset_model::ModelKind::Soldier)
-                && let Some(skel) =
+                && let Some(mut skel) =
                     asset_model::capture_map_skel_iw3(s, &self.strings, header, Some(&self.materials))
             {
+                // World at War's faces are not on MW2's rig, whose keys the
+                // player animations carry.
+                if s.shape() == fastfile_iw3::ZoneShape::T4
+                    && let Some(pose) = skel.pose.as_mut()
+                {
+                    pose.face_from_anims = false;
+                }
                 found.push(skel);
             }
             return Ok(());

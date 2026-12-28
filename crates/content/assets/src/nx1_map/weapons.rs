@@ -50,6 +50,43 @@ const BASE_WEAPONS: &[&str] = &[
     "g3_grenadier_abg_mp",
 ];
 
+/// NX1's carry-overs from MW2 whose model is MW2's own, vertex for vertex,
+/// with next to the same numbers. (Its FAL is another gun.) Future Warfare
+/// carries them; jmod already has MW2's.
+const SAME_AS_MW2: &[&str] = &[
+    "beretta393_mp",
+    "scar_mp",
+    "p90_mp",
+    "ump45_mp",
+    "glock_mp",
+    "beretta_mp",
+    "coltanaconda_mp",
+    "barrett_mp",
+    "cheytac_mp",
+    "m21_mp",
+    "aa12_mp",
+    "m1014_mp",
+    "spas12_mp",
+    "rpd_mp",
+    "m240_mp",
+    "rpg_mp",
+];
+
+/// The MW2 gun that stands in for a saved NX1 one this edition leaves out.
+pub fn mw2_twin(key: &str) -> Option<String> {
+    let base = key.strip_prefix("nx1:weapon/")?;
+    (!diag::edition::is_future_warfare() && SAME_AS_MW2.contains(&base)).then(|| format!("iw4:weapon/{base}"))
+}
+
+/// The guns this edition brings in.
+fn base_weapons() -> impl Iterator<Item = &'static str> {
+    let all = diag::edition::is_future_warfare();
+    BASE_WEAPONS
+        .iter()
+        .copied()
+        .filter(move |name| all || !SAME_AS_MW2.contains(name))
+}
+
 pub(crate) struct WeaponBundle {
     pub materials: MaterialCatalog,
     pub weapons: WeaponBuild,
@@ -187,7 +224,7 @@ pub(crate) fn load(
         Ok(())
     };
     let mut weapons = Vec::new();
-    for &name in BASE_WEAPONS {
+    for name in base_weapons() {
         let weapon = capture
             .weapons
             .get(name)
@@ -487,7 +524,7 @@ pub(crate) fn load(
                 table,
                 format!(
                     "NX1 attachments: {} variants loaded; gaps [{}]; offers dropped [{}]; pairs NX1 ships no variant for [{}]",
-                    weapons.len() - BASE_WEAPONS.len(),
+                    weapons.len() - base_weapons().count(),
                     variant_gaps.join("; "),
                     pruned.join(", "),
                     unshipped_pairs.join(", ")
@@ -675,8 +712,7 @@ impl Nx1Tables {
     fn rows(&self) -> impl Iterator<Item = (i32, &str)> {
         (1..self.stats.rows as i32).filter_map(|row| {
             let base = self.stats.cell(row, STATS_WEAPON);
-            BASE_WEAPONS
-                .iter()
+            base_weapons()
                 .any(|name| name.strip_suffix("_mp") == Some(base))
                 .then_some((row, base))
         })
@@ -787,7 +823,7 @@ impl Nx1Tables {
                 .display_name_key
                 .as_deref()
                 .ok_or_else(|| format!("NX1 {} display name missing", weapon.name))?;
-            if !ingest(name) && BASE_WEAPONS.contains(&weapon.name.as_str()) {
+            if !ingest(name) && base_weapons().any(|base| base == weapon.name) {
                 return Err(format!("NX1 weapon string {name} not captured"));
             }
         }
@@ -1312,7 +1348,7 @@ impl MaterialSink for Capture {
         let variant = self.wanted_variants.contains(name)
             || lower.starts_with("gl_")
             || self.wanted_alternates.contains(&lower);
-        if BASE_WEAPONS.contains(&name) || variant {
+        if base_weapons().any(|base| base == name) || variant {
             match asset_game::capture_nx1_weapon(s, g, self.strings, |kind, p| match kind {
                 Nx1WeaponAssetKind::Model => self.model_names.get(&p).cloned(),
                 Nx1WeaponAssetKind::Material => self.map.material_name(p).map(str::to_owned),
