@@ -1006,6 +1006,10 @@ pub fn map_ents_entity_string<'a>(s: &'a ZoneStream<'_>) -> Option<&'a str> {
     entity_string(s)
 }
 
+pub fn map_ents_entity_string_t5<'a>(s: &'a fastfile_t5::ZoneStream<'_>) -> Option<&'a str> {
+    entity_string_t5(s)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MapEntsKeyCensus {
     pub quoted_pairs: u32,

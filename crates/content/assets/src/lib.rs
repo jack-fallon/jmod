@@ -377,7 +377,7 @@ pub use menu_catalog::{
     ITEM_TYPE_BUTTON, ITEM_TYPE_TEXT, MenuCatalog, MenuDef, MenuItem, MenuRect, MenuSetLocalVar,
     UI_MENU_ZONES, ZoneUiImage, load_menu_catalog, load_ui_menu_catalog, ui_games_root,
 };
-pub use asset_transport::{LevelKind, codol_mission_title, level_and_mission, level_kind, level_picture, level_title, list_levels, list_sp_maps, sp_map_title};
+pub use asset_transport::{LevelKind, codol_mission_title, level_and_mission, level_kind, level_picture, level_title, list_levels, list_sp_maps, plays_zombies, sp_map_title};
 
 /// NX1 campaign levels for Sandbox, offered once the NX1 donor map is
 /// installed as well.

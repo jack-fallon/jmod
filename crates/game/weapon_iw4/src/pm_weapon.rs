@@ -4,6 +4,8 @@ use crate::weaponstate::{FireType, WeaponDecodeError, WeaponState};
 pub const BURST_COOLDOWN_DEFAULT_MS: i32 = 200;
 
 pub const PERK_FASTRELOAD: u32 = 4;
+/// Black Ops' Double Tap: guns fire a third faster.
+pub const PERK_ROF: u32 = 8;
 
 pub const PERK_WEAP_RELOAD_MULTIPLIER_DEFAULT: f32 = 0.5;
 
@@ -1124,6 +1126,9 @@ pub fn pm_weapon_ordinary(
             }
             hand.weaponstate = WeaponState::Firing as i32;
             hand.weapon_time = facts.fire_time_ms.max(1);
+            if cmd.perks0 & PERK_ROF != 0 {
+                hand.weapon_time = (hand.weapon_time * 3 / 4).max(1);
+            }
             // The delay runs once, from the press; the shot it delayed fires
             // when it runs out rather than arming it again.
             if delayed_fire {

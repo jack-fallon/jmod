@@ -449,6 +449,9 @@ impl XAnimBuild {
         } else {
             copy_u16_t5(s, geometry.indices, geometry.index_count)
         };
+        let delta_trans = geometry
+            .delta_trans
+            .and_then(|p| copy_delta_trans_t5(s, p, geometry.indices_are_bytes));
 
         self.insert_in(
             AssetNamespace::T5,
@@ -469,7 +472,7 @@ impl XAnimBuild {
                     names,
                     notifies,
                     indices,
-                    delta_trans: None,
+                    delta_trans,
                 }),
             },
         );
@@ -834,6 +837,34 @@ fn copy_u32_iw5(
         .chunks_exact(4)
         .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect()
+}
+
+fn copy_delta_trans_t5(
+    s: &fastfile_t5::ZoneStream<'_>,
+    p: fastfile_t5::Ptr,
+    indices_are_bytes: bool,
+) -> Option<RawDeltaTrans> {
+    let size = s.u16_at(p, 0).ok()?;
+    let small = s.u8_at(p, 2).ok()? != 0;
+    let vec3 = |at: usize| -> Option<[f32; 3]> {
+        Some([s.f32_at(p, at).ok()?, s.f32_at(p, at + 4).ok()?, s.f32_at(p, at + 8).ok()?])
+    };
+    let mins = vec3(4)?;
+    if size == 0 {
+        return Some(RawDeltaTrans { size, small, mins, step: [0.0; 3], indices: Vec::new(), packed: Vec::new() });
+    }
+    let n = usize::from(size) + 1;
+    let keys = Some(p.at(32));
+    let indices = if indices_are_bytes {
+        copy_u8_t5(s, keys, n).into_iter().map(u16::from).collect()
+    } else {
+        copy_u16_t5(s, keys, n)
+    };
+    let fastfile_t5::ZonePtr::Offset(frames) = s.ptr_at(p.at(28), 0).ok()? else {
+        return None;
+    };
+    let packed = copy_u8_t5(s, Some(frames), if small { 3 * n } else { 6 * n });
+    Some(RawDeltaTrans { size, small, mins, step: vec3(16)?, indices, packed })
 }
 
 fn copy_u8_t5(

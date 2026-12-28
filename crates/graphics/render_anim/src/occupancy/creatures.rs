@@ -23,6 +23,8 @@ pub(crate) struct CreatureModel {
     clip: &'static str,
     /// Seconds into the clip.
     at: f32,
+    /// Where the host has it, eased.
+    pos: Vec3,
 }
 
 struct Look {
@@ -49,6 +51,10 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         Look { body: "vehicle_little_bird_armed", head: None, scale: 0.12 },
     ];
     const ZOMBIE: &[Look] = &[
+        Look { body: "c_ger_honorguard_body1", head: Some("c_ger_zombie_head1"), scale: 1.0 },
+        Look { body: "c_ger_honorguard_body2", head: Some("c_ger_zombie_head2"), scale: 1.0 },
+        Look { body: "c_ger_honorguard_body2", head: Some("c_ger_zombie_head3"), scale: 1.0 },
+        Look { body: "c_ger_honorguard_body2", head: Some("c_ger_zombie_head4"), scale: 1.0 },
         Look { body: "c_zom_garbageman_body", head: Some("c_zom_garbageman_head"), scale: 1.0 },
         Look { body: "c_zom_ger_body1", head: Some("c_zom_ger_head"), scale: 1.0 },
         Look { body: "c_zom_secunityguard_body", head: Some("c_zom_secunityguard_head"), scale: 1.0 },
@@ -61,7 +67,11 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         plain("zombie_x2_icon"),
         plain("zombie_bomb"),
         plain("zombie_carpenter"),
+        plain("zombie_firesale"),
+        plain("zombie_teddybear"),
     ];
+    const CRAWLER: &[Look] =
+        &[Look { body: "c_zom_quad_body", head: Some("c_zom_quad_head"), scale: 1.0 }];
     match kind {
         CreatureKind::Dog => DOG,
         CreatureKind::HellHound => HOUND,
@@ -69,13 +79,14 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         CreatureKind::HunterKiller => DRONE,
         CreatureKind::Zombie => ZOMBIE,
         CreatureKind::PowerUp => POWER_UP,
+        CreatureKind::Crawler => CRAWLER,
     }
 }
 
 fn clips(kind: CreatureKind, anim: CreatureAnim) -> &'static [&'static str] {
     match kind {
         CreatureKind::Dog | CreatureKind::HellHound => match anim {
-            CreatureAnim::Attack => &["german_shepherd_run_attack"],
+            CreatureAnim::Attack | CreatureAnim::RunAttack => &["german_shepherd_run_attack"],
             CreatureAnim::Death => &["german_shepherd_death_front"],
             CreatureAnim::Idle | CreatureAnim::Rise => &["german_shepherd_attackidle_bark"],
             _ => &["german_shepherd_run"],
@@ -93,21 +104,31 @@ fn clips(kind: CreatureKind, anim: CreatureAnim) -> &'static [&'static str] {
             ],
             CreatureAnim::Run => &["ai_zombie_run_v1", "ai_zombie_run_v2", "ai_zombie_run_v3"],
             CreatureAnim::Sprint => &["ai_zombie_sprint_v1", "ai_zombie_sprint_v2"],
-            CreatureAnim::Attack => &["ai_zombie_attack_v1", "ai_zombie_attack_v2", "ai_zombie_attack_v4"],
+            CreatureAnim::Attack | CreatureAnim::RunAttack | CreatureAnim::Reach => &["ai_zombie_attack_v1", "ai_zombie_attack_v2", "ai_zombie_attack_v4"],
             CreatureAnim::Death => &["ai_zombie_death_v1", "ai_zombie_death_v2"],
             CreatureAnim::Rise => &["ai_zombie_traverse_ground_v1_walk", "ai_zombie_traverse_ground_v2_walk"],
             CreatureAnim::Tear => &["ai_zombie_boardtear_m_1", "ai_zombie_boardtear_l_2", "ai_zombie_boardtear_r_3"],
-            CreatureAnim::Climb => &["ai_zombie_traverse_v1", "ai_zombie_traverse_v2"],
+            CreatureAnim::Climb | CreatureAnim::Vault | CreatureAnim::Leap | CreatureAnim::Drop => &["ai_zombie_traverse_v1", "ai_zombie_traverse_v2"],
         },
-        CreatureKind::RcXd | CreatureKind::HunterKiller | CreatureKind::PowerUp => &[],
+        CreatureKind::RcXd | CreatureKind::HunterKiller | CreatureKind::PowerUp | CreatureKind::Crawler => &[],
     }
 }
 
 fn loops(anim: CreatureAnim) -> bool {
-    !matches!(
-        anim,
-        CreatureAnim::Attack | CreatureAnim::Death | CreatureAnim::Rise | CreatureAnim::Tear | CreatureAnim::Climb
-    )
+    anim.goes_on()
+}
+
+/// Where the clip has the body `share` of the way through, beside where the
+/// host has it: the host moves a climber evenly from end to end, and leaves
+/// the dead where they fell.
+fn carried(clip: &assets::dobj::AnimClip, anim: CreatureAnim, share: f32) -> Vec3 {
+    let at = |t: f32| Vec3::from_array(clip.abs_delta_trans(t));
+    match anim {
+        CreatureAnim::Death => at(share),
+        CreatureAnim::Climb | CreatureAnim::Vault | CreatureAnim::Leap => at(share) - at(1.0) * share,
+        CreatureAnim::Rise => at(share) - at(1.0),
+        _ => Vec3::ZERO,
+    }
 }
 
 fn loaded(assets: &assets::MapXModelSceneCatalog, name: &str) -> bool {
@@ -179,6 +200,7 @@ pub(crate) fn sync_creatures(
         return;
     };
     let creatures = &snapshot.meta.creatures;
+    let black_ops = snapshot.meta.zombies.as_ref().is_some_and(|z| z.black_ops);
     let source_of = |c: &Creature| sim::killstreak_model_source(sim::CREATURE_MODEL_KIND, c.id);
     for (entity, model, ..) in &existing {
         if !creatures.iter().any(|c| source_of(c) == model.source) {
@@ -203,8 +225,16 @@ pub(crate) fn sync_creatures(
             });
             continue;
         };
+        let own = if black_ops {
+            sim::zombie_clips::clip(creature.kind, creature.anim, creature.look, creature.anim_seq)
+        } else {
+            None
+        };
         let options = clips(creature.kind, creature.anim);
-        let clip = options.get(usize::from(creature.look) % options.len().max(1)).copied().unwrap_or("");
+        let clip = own.map_or_else(
+            || options.get(usize::from(creature.look) % options.len().max(1)).copied().unwrap_or(""),
+            |own| own.name,
+        );
         let info = (!clip.is_empty())
             .then(|| scene_clip(&xanims.as_ref()?.0, clip))
             .flatten();
@@ -213,6 +243,10 @@ pub(crate) fn sync_creatures(
             let at = (at * POSE_RATE).round() / POSE_RATE;
             let share = at / duration;
             Some((clip, if loops(creature.anim) { share.fract() } else { share.min(0.999) }))
+        };
+        let travel = |at: f32| {
+            let info = info.as_ref()?;
+            Some(carried(info, creature.anim, (at / info.duration().max(0.01)).min(0.999)))
         };
         let pos = Vec3::from_array(creature.origin);
         // A power-up turns on the spot.
@@ -232,22 +266,31 @@ pub(crate) fn sync_creatures(
             owner.dobj_state = state_of(look, with_head, pose(model.at), source);
             owner.gentity_number = Some(entnum);
             owner.lighting_origin = [creature.origin[0], creature.origin[1], creature.origin[2] + 24.0];
-            if transform.translation.distance(pos) < SNAP_DISTANCE {
+            if model.pos.distance(pos) < SNAP_DISTANCE {
                 let ease = if creature.kind == CreatureKind::RcXd { CAR_EASE_SECS } else { EASE_SECS };
                 let k = 1.0 - (-time.delta_secs() / ease).exp();
-                transform.translation = transform.translation.lerp(pos, k);
+                model.pos = model.pos.lerp(pos, k);
                 transform.rotation = transform.rotation.slerp(rotation, k);
             } else {
-                transform.translation = pos;
+                model.pos = pos;
                 transform.rotation = rotation;
             }
+            let carry = travel(model.at).unwrap_or_default();
+            transform.translation = model.pos + transform.rotation * carry;
+            // About to go: it blinks.
+            let fading = creature.kind == CreatureKind::PowerUp && creature.anim == CreatureAnim::Run;
+            transform.scale = if fading && time.elapsed_secs_wrapped() * 3.0 % 1.0 > 0.6 {
+                Vec3::splat(0.001)
+            } else {
+                scale
+            };
             continue;
         }
         // Everyone starts somewhere else in their walk.
         let at = if loops(creature.anim) { (creature.id % 16) as f32 * 0.11 } else { 0.0 };
         let transform = Transform::from_translation(pos).with_rotation(rotation).with_scale(scale);
         commands.spawn((
-            CreatureModel { source, seq: creature.anim_seq, clip, at },
+            CreatureModel { source, seq: creature.anim_seq, clip, at, pos },
             transform,
             Visibility::Inherited,
             WorldScriptModelInstance {

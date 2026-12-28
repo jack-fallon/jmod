@@ -404,6 +404,7 @@ pub fn build_t5_world_draw(
         })
         .transpose()?;
 
+    let (brush_models, brush_model_bounds) = decode_brush_models(s, geometry)?;
     Ok((
         WorldDraw {
             sky_model: None,
@@ -431,8 +432,8 @@ pub fn build_t5_world_draw(
             surface_primary_lights,
             sort_key_distortion: None,
             capture: world_capture_from_casters(surface_casts_sun_shadow),
-            brush_models: Vec::new(),
-            brush_model_bounds: Vec::new(),
+            brush_models,
+            brush_model_bounds,
             surface_materials,
             primary_lights,
             light_defs: s
@@ -1340,4 +1341,37 @@ fn decode_bc1_level(data: &[u8], width: u32, height: u32) -> Result<Vec<u8>, Str
         }
     }
     Ok(out)
+}
+
+/// The pieces of the world its entities move: doors, boards, lifts.
+fn decode_brush_models(
+    s: &ZoneStream<'_>,
+    geometry: GfxWorldGeometry,
+) -> Result<(Vec<crate::GfxBrushModelSurfs>, Vec<crate::GfxBrushModelBounds>), WorldMeshError> {
+    let mut surfs = Vec::with_capacity(geometry.model_count);
+    let mut bounds = Vec::with_capacity(geometry.model_count);
+    let Some(models) = geometry.models else {
+        return Ok((surfs, bounds));
+    };
+    let bad = |_| WorldMeshError::NoGeometry;
+    for i in 0..geometry.model_count {
+        let model = models.at(i * t5_sz::GFX_BRUSH_MODEL);
+        // A piece that is only clip names no first surface.
+        let count = u16::try_from(s.u32_at(model, 52).map_err(bad)?).unwrap_or(0);
+        let start = u16::try_from(s.u32_at(model, 56).map_err(bad)?).ok();
+        let surface_count = if start.is_some() { count } else { 0 };
+        surfs.push(crate::GfxBrushModelSurfs {
+            start_surf: start.unwrap_or(0),
+            surface_count,
+            surface_count_no_decal: surface_count,
+        });
+        let mut own = crate::GfxBrushModelBounds::default();
+        for axis in 0..3 {
+            let (low, high) = (s.f32_at(model, 28 + axis * 4).map_err(bad)?, s.f32_at(model, 40 + axis * 4).map_err(bad)?);
+            own.mid[axis] = (low + high) * 0.5;
+            own.half[axis] = (high - low) * 0.5;
+        }
+        bounds.push(own);
+    }
+    Ok((surfs, bounds))
 }

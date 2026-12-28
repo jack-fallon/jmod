@@ -1646,8 +1646,11 @@ fn sandbox_picker_of(
         ]
     };
     // The Zombies maps play Zombies.
-    let zombies = screen == "codol_zombies";
-    let start = |map: &str| start_in(if zombies { "zombies" } else { "sandbox" }, map);
+    let zombies = screen == "codol_zombies" || pick.as_deref().is_some_and(assets::plays_zombies);
+    let start = |map: &str| {
+        let rounds = screen == "codol_zombies" || assets::plays_zombies(map);
+        start_in(if rounds { "zombies" } else { "sandbox" }, map)
+    };
     let mut widgets = jmod::map_picker(
         screen,
         title,

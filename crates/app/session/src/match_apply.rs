@@ -1456,7 +1456,7 @@ fn preflight_match_install(
         .copied()
         .unwrap_or_else(sim::HostGameModeSelection::from_env)
         .is_zombies()
-        .then(|| crate::zombies::prepare(zone, &prepared.world))
+        .then(|| crate::zombies::prepare(zone, &prepared.world, prepared.clip.as_deref()))
         .transpose()
         .map_err(|error| InstallRefusal::new(format!("Zombies refused: {error}")))?;
     let boards = zombies.iter().flat_map(|map| &map.windows).flat_map(|window| &window.boards);

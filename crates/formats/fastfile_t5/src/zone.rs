@@ -460,6 +460,8 @@ pub struct XAnimPartsGeometry {
     pub indices: Option<Ptr>,
     pub index_count: usize,
     pub indices_are_bytes: bool,
+    /// How the clip carries its body along: the header its keys hang on.
+    pub delta_trans: Option<Ptr>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -492,6 +494,9 @@ pub struct GfxLightmapImages {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GfxWorldGeometry {
+    /// The pieces of the world that move, the still one first.
+    pub models: Option<Ptr>,
+    pub model_count: usize,
     pub vertices: Option<Ptr>,
     pub vertex_count: usize,
 

@@ -1,19 +1,36 @@
 //! Puts the Zombies mode on a map made for it.
 
-use sim::zombies_map::{Piece, ZombieMap};
+use sim::zombies_map::{Piece, Rules, ZombieMap};
 
 /// The map's plan with its moving pieces matched to what was loaded.
-pub(crate) fn prepare(zone: &str, world: &assets::PreparedWorld) -> Result<ZombieMap, String> {
+pub(crate) fn prepare(zone: &str, world: &assets::PreparedWorld, clip: Option<&assets::ClipCollision>) -> Result<ZombieMap, String> {
     let mut map = world
         .zombies_text
         .as_deref()
         .and_then(ZombieMap::parse)
         .ok_or_else(|| format!("{zone} is not a Zombies map"))?;
+    if let Some(clip) = clip {
+        for zone in &mut map.zones {
+            zone.boxes = zone
+                .cmodels
+                .iter()
+                .filter_map(|(c, at)| Some((clip.cmodels.get(*c as usize)?, at)))
+                .map(|(c, at)| (std::array::from_fn(|i| c.mins[i] + at[i]), std::array::from_fn(|i| c.maxs[i] + at[i])))
+                .collect();
+        }
+    }
     let mut missing = 0;
     for piece in map.pieces_mut() {
         piece.ordinal = find(world, piece);
         missing += usize::from(piece.ordinal.is_none());
     }
+    diag::info!(
+        Sim,
+        "zombies: {zone} plays by {:?} rules in {} zones ({} links)",
+        map.rules,
+        map.zones.len(),
+        map.links.len()
+    );
     diag::info!(
         Sim,
         "zombies: {zone} has {} starts, {} spawners, {} windows, {} doors, {} wall guns, {} perks, {} boxes, {} switches; {missing} pieces not found",
@@ -26,6 +43,10 @@ pub(crate) fn prepare(zone: &str, world: &assets::PreparedWorld) -> Result<Zombi
         map.chests.len(),
         map.switches.len()
     );
+    if let Some((start, _)) = map.starts.first() {
+        let zone = map.zone_at(*start).map_or("none", |z| map.zones[z].name.as_str());
+        diag::info!(Sim, "zombies: players start in zone {zone}");
+    }
     Ok(map)
 }
 
@@ -53,10 +74,14 @@ pub(crate) fn install(
     map: ZombieMap,
     weapons: &assets::WeaponRegistry,
 ) -> Result<(), String> {
+    let game = match map.rules {
+        Rules::CodOnline => assets::AssetNamespace::Codol,
+        Rules::BlackOps => assets::AssetNamespace::T5,
+    };
     let guns: Vec<(String, u32)> = (1..weapons.script_names_table().len() as u32)
-        .filter(|&id| weapons.namespace_of(id) == Some(assets::AssetNamespace::Codol))
+        .filter(|&id| weapons.namespace_of(id) == Some(game))
         .map(|id| (weapons.name_of(id).to_owned(), id))
-        .filter(|(name, _)| name.ends_with("_zm"))
+        .filter(|(name, _)| name.ends_with("_zm") || name == "zombie_cymbal_monkey")
         .collect();
     let names: Vec<&str> = guns.iter().map(|(name, _)| name.trim_end_matches("_zm")).collect();
     diag::info!(Sim, "zombies: {} Zombies weapons loaded: {}", guns.len(), names.join(" "));

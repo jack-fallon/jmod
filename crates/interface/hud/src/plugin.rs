@@ -135,6 +135,7 @@ impl Plugin for HudPlugin {
                             crate::use_hint::update,
                             update_match_start,
                             crate::codol_hud::update,
+                            crate::rounds::update,
                             crate::minecraft_inventory::update_minecraft_hud,
                             hud_stage_close::<7>,
                         )

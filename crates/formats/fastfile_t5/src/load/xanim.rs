@@ -37,8 +37,10 @@ pub(super) fn load_xanim_parts(
         sz::XANIM_NOTIFY_INFO * notify_count,
     )?;
 
+    let mut delta_trans = None;
     if let Some(delta) = always_array(s, p.at(sz::XANIM_DELTA_PART_OFF), 4, sz::XANIM_DELTA_PART)? {
         load_delta_part(s, delta, numframes as usize)?;
+        delta_trans = pointed(s, delta)?;
     }
 
     let data_byte_ptr = always_array(s, p.at(sz::XANIM_DATA_BYTE_OFF), 1, data_byte)?;
@@ -75,7 +77,8 @@ pub(super) fn load_xanim_parts(
             name,
             numframes,
 
-            flags: if b_loop != 0 { 1 } else { 0 },
+            // MW2's flag bits: it loops, it carries its body along.
+            flags: u8::from(b_loop != 0) | (u8::from(delta_trans.is_some()) << 1),
             bone_count,
             notify_count,
             framerate,
@@ -97,9 +100,18 @@ pub(super) fn load_xanim_parts(
             indices,
             index_count,
             indices_are_bytes: numframes < 256,
+            delta_trans,
         },
     )?;
     s.pop()
+}
+
+/// What a pointer already loaded leads to.
+fn pointed(s: &ZoneStream<'_>, slot: Ptr) -> Result<Option<Ptr>> {
+    Ok(match s.ptr_at(slot, 0)? {
+        ZonePtr::Offset(q) => Some(q),
+        _ => None,
+    })
 }
 
 fn load_indices(

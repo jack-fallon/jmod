@@ -1,0 +1,212 @@
+//! The clips Black Ops' zombies, hounds and crawlers move by. Their bodies go
+//! as far as the clip carries them, and a swing lands when the clip says so,
+//! so the host and every client pick from the same lists.
+
+use crate::creatures::{CreatureAnim, CreatureKind};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clip {
+    pub name: &'static str,
+    pub ms: i32,
+    /// Units a second.
+    pub speed: f32,
+    /// When it hurts whoever is in reach, or takes hold of a board; 0: not.
+    pub hits: [i32; 2],
+}
+
+const fn go(name: &'static str, ms: i32, speed: f32) -> Clip {
+    Clip {
+        name,
+        ms,
+        speed,
+        hits: [0, 0],
+    }
+}
+
+const fn act(name: &'static str, ms: i32, hits: [i32; 2]) -> Clip {
+    Clip {
+        name,
+        ms,
+        speed: 0.0,
+        hits,
+    }
+}
+
+const WALK: [Clip; 8] = [
+    go("ai_zombie_walk_v1", 4_133, 37.6),
+    go("ai_zombie_walk_v2", 3_133, 39.0),
+    go("ai_zombie_walk_v3", 3_567, 37.5),
+    go("ai_zombie_walk_v4", 2_867, 47.7),
+    go("ai_zombie_walk_v6", 4_200, 22.9),
+    go("ai_zombie_walk_v7", 3_433, 23.0),
+    go("ai_zombie_walk_v8", 3_900, 27.4),
+    go("ai_zombie_walk_v9", 4_400, 26.1),
+];
+const RUN: [Clip; 5] = [
+    go("ai_zombie_walk_fast_v1", 2_733, 65.4),
+    go("ai_zombie_walk_fast_v2", 2_467, 80.8),
+    go("ai_zombie_walk_fast_v3", 2_267, 78.5),
+    go("ai_zombie_run_v2", 2_233, 108.3),
+    go("ai_zombie_run_v4", 2_467, 94.4),
+];
+const SPRINT: [Clip; 2] = [
+    go("ai_zombie_sprint_v1", 2_133, 142.1),
+    go("ai_zombie_sprint_v2", 1_967, 139.4),
+];
+const ATTACK: [Clip; 7] = [
+    act("ai_zombie_attack_v1", 1_800, [833, 1_300]),
+    act("ai_zombie_attack_forward_v1", 2_333, [967, 1_400]),
+    act("ai_zombie_attack_v6", 2_333, [100, 1_633]),
+    act("ai_zombie_walk_attack_v1", 1_067, [200, 0]),
+    act("ai_zombie_walk_attack_v2", 1_567, [933, 0]),
+    act("ai_zombie_walk_attack_v3", 1_233, [467, 0]),
+    act("ai_zombie_walk_attack_v4", 1_467, [633, 0]),
+];
+const RUN_ATTACK: [Clip; 3] = [
+    Clip {
+        name: "ai_zombie_run_attack_v1",
+        ms: 700,
+        speed: 104.9,
+        hits: [467, 0],
+    },
+    Clip {
+        name: "ai_zombie_run_attack_v2",
+        ms: 733,
+        speed: 85.9,
+        hits: [167, 0],
+    },
+    Clip {
+        name: "ai_zombie_run_attack_v3",
+        ms: 933,
+        speed: 92.1,
+        hits: [100, 0],
+    },
+];
+const TEAR: [Clip; 9] = [
+    act("ai_zombie_boardtear_m_1", 3_133, [1_867, 0]),
+    act("ai_zombie_boardtear_l_2", 2_567, [1_200, 0]),
+    act("ai_zombie_boardtear_r_3", 2_500, [1_200, 0]),
+    act("ai_zombie_boardtear_m_3", 2_833, [1_067, 0]),
+    act("ai_zombie_boardtear_l_5", 2_633, [1_400, 0]),
+    act("ai_zombie_boardtear_r_2", 2_500, [1_300, 0]),
+    act("ai_zombie_boardtear_m_5", 2_833, [1_400, 0]),
+    act("ai_zombie_boardtear_l_6", 2_500, [1_100, 0]),
+    act("ai_zombie_boardtear_r_6", 2_667, [1_333, 0]),
+];
+const REACH: [Clip; 2] = [
+    act("ai_zombie_window_attack_arm_l_out", 2_267, [300, 1_500]),
+    act("ai_zombie_window_attack_arm_r_out", 2_833, [367, 2_233]),
+];
+const CLIMB: [Clip; 2] = [
+    act("ai_zombie_traverse_v1", 1_933, [0, 0]),
+    act("ai_zombie_traverse_v2", 1_467, [0, 0]),
+];
+const VAULT: [Clip; 1] = [act("ai_zombie_traverse_v5", 1_567, [0, 0])];
+const LEAP: [Clip; 2] = [
+    act("ai_zombie_traverse_v6", 1_133, [0, 0]),
+    act("ai_zombie_traverse_v7", 1_400, [0, 0]),
+];
+const DROP: [Clip; 1] = [act("ai_zombie_jump_down_120", 1_300, [0, 0])];
+const DEATH: [Clip; 2] = [
+    act("ai_zombie_death_v1", 2_000, [0, 0]),
+    act("ai_zombie_death_v2", 2_267, [0, 0]),
+];
+const RISE: [Clip; 1] = [act("ai_zombie_traverse_ground_v2_walk", 2_633, [0, 0])];
+const TAUNT: [Clip; 3] = [
+    act("ai_zombie_taunts_4", 4_300, [0, 0]),
+    act("ai_zombie_taunts_7", 1_467, [0, 0]),
+    act("ai_zombie_taunts_9", 1_767, [0, 0]),
+];
+
+const HOUND_RUN: [Clip; 1] = [go("zombie_dog_run", 2_000, 362.1)];
+const HOUND_ATTACK: [Clip; 1] = [act("zombie_dog_run_attack", 1_500, [300, 0])];
+const HOUND_DEATH: [Clip; 1] = [act("zombie_dog_death_front", 1_167, [0, 0])];
+const HOUND_IDLE: [Clip; 1] = [act("zombie_dog_attackidle_bark", 1_200, [0, 0])];
+
+const CRAWL: [Clip; 5] = [
+    go("ai_zombie_quad_crawl_run", 8_033, 54.0),
+    go("ai_zombie_quad_crawl_run_2", 2_700, 60.2),
+    go("ai_zombie_quad_crawl_run_3", 2_367, 65.0),
+    go("ai_zombie_quad_crawl_run_4", 2_333, 78.7),
+    go("ai_zombie_quad_crawl_run_5", 3_133, 63.7),
+];
+const CRAWL_FAST: [Clip; 3] = [
+    go("ai_zombie_quad_crawl_sprint", 6_367, 81.6),
+    go("ai_zombie_quad_crawl_sprint_2", 2_533, 128.4),
+    go("ai_zombie_quad_crawl_sprint_3", 1_533, 152.2),
+];
+const CRAWL_ATTACK: [Clip; 6] = [
+    act("ai_zombie_quad_attack", 1_200, [500, 0]),
+    act("ai_zombie_quad_attack_2", 1_267, [467, 0]),
+    act("ai_zombie_quad_attack_3", 1_467, [600, 0]),
+    act("ai_zombie_quad_attack_4", 867, [367, 0]),
+    act("ai_zombie_quad_attack_5", 1_067, [700, 0]),
+    act("ai_zombie_quad_attack_6", 1_467, [667, 0]),
+];
+const CRAWL_DEATH: [Clip; 3] = [
+    act("ai_zombie_quad_death", 1_467, [0, 0]),
+    act("ai_zombie_quad_death_2", 1_067, [0, 0]),
+    act("ai_zombie_quad_death_4", 1_533, [0, 0]),
+];
+const CRAWL_IDLE: [Clip; 1] = [act("ai_zombie_quad_idle", 17_767, [0, 0])];
+const CRAWL_CLIMB: [Clip; 1] = [act("ai_zombie_traverse_v3", 3_567, [0, 0])];
+const CRAWL_DROP: [Clip; 1] = [act("ai_zombie_quad_jump_down_128", 1_500, [0, 0])];
+
+fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
+    use CreatureAnim as A;
+    match kind {
+        CreatureKind::Zombie => match anim {
+            A::Idle => &TAUNT,
+            A::Walk => &WALK,
+            A::Run => &RUN,
+            A::Sprint => &SPRINT,
+            A::Attack => &ATTACK,
+            A::RunAttack => &RUN_ATTACK,
+            A::Death => &DEATH,
+            A::Rise => &RISE,
+            A::Tear => &TEAR,
+            A::Reach => &REACH,
+            A::Climb => &CLIMB,
+            A::Vault => &VAULT,
+            A::Leap => &LEAP,
+            A::Drop => &DROP,
+        },
+        CreatureKind::Crawler => match anim {
+            A::Idle => &CRAWL_IDLE,
+            A::Sprint => &CRAWL_FAST,
+            A::Attack | A::RunAttack | A::Tear | A::Reach => &CRAWL_ATTACK,
+            A::Death => &CRAWL_DEATH,
+            A::Climb | A::Vault | A::Leap => &CRAWL_CLIMB,
+            A::Drop | A::Rise => &CRAWL_DROP,
+            _ => &CRAWL,
+        },
+        CreatureKind::HellHound => match anim {
+            A::Attack | A::RunAttack => &HOUND_ATTACK,
+            A::Death => &HOUND_DEATH,
+            A::Idle => &HOUND_IDLE,
+            _ => &HOUND_RUN,
+        },
+        _ => &[],
+    }
+}
+
+/// The clip a creature looking like `look` plays for `anim` the `seq`th time.
+/// Its way of walking stays its own; what it does once varies.
+pub fn clip(kind: CreatureKind, anim: CreatureAnim, look: u8, seq: u8) -> Option<&'static Clip> {
+    let clips = list(kind, anim);
+    let turn = if anim.goes_on() { 0 } else { usize::from(seq) };
+    clips.get((usize::from(look) / 4 + turn) % clips.len().max(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn walkers_keep_their_walk_and_vary_their_swings() {
+        let of = |anim, seq| clip(CreatureKind::Zombie, anim, 40, seq).unwrap().name;
+        assert_eq!(of(CreatureAnim::Walk, 1), of(CreatureAnim::Walk, 9));
+        assert_ne!(of(CreatureAnim::Attack, 1), of(CreatureAnim::Attack, 2));
+        assert!(clip(CreatureKind::PowerUp, CreatureAnim::Idle, 0, 0).is_none());
+    }
+}

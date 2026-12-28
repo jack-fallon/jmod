@@ -393,6 +393,9 @@ impl ZoneLane for T5Lane {
                     script_structs,
                     ..
                 } = map_models;
+                let zombies_text = asset_world::map_ents_entity_string_t5(&stream)
+                    .filter(|text| text.contains("\"initial_spawn_points\""))
+                    .map(std::sync::Arc::<str>::from);
                 let intermission_view = intermission_view_t5(&stream);
                 let minimap_corners = minimap_corners_t5(&stream);
                 let north_yaw = crate::worldspawn_north_yaw_t5(&stream);
@@ -600,7 +603,7 @@ impl ZoneLane for T5Lane {
                         static_model_meshes,
                         static_model_instances,
                         static_script_models: Vec::new(),
-                        zombies_text: None,
+                        zombies_text,
                         zombie_doors: Vec::new(), zombie_boards: Vec::new(),
                         map_xmodel_scene_assets,
                         script_model_instances,

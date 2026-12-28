@@ -1125,6 +1125,18 @@ pub(crate) fn drop_held_weapon(world: &mut FrameWorld, tick: Tick, id: ClientId)
     meta.mirror_held_ammo(next);
 }
 
+/// Takes the held gun away for good and raises the next.
+pub(crate) fn take_held_weapon(world: &mut FrameWorld, tick: Tick, id: ClientId) {
+    let before = world.dropped_item_numbers_sorted();
+    drop_held_weapon(world, tick, id);
+    let new = world.dropped_item_numbers_sorted().into_iter().find(|n| !before.contains(n));
+    if let Some(number) = new
+        && let Some(item) = world.remove_dropped_item_by_number(number)
+    {
+        world.free_dynamic_entity_number(item.state.number);
+    }
+}
+
 /// Lays a map's weapon pickup at `origin`: still, with a full clip and the
 /// weapon's starting stock. Returns its entity number.
 pub(crate) fn place_map_weapon(world: &mut FrameWorld, weapon: u32, origin: [f32; 3], yaw: f32) -> Option<i32> {

@@ -162,7 +162,7 @@ pub(super) fn load_gfxworld(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSin
     ) = load_draw(s, links, p.at(sz::GFX_WORLD_DRAW_OFF))?;
     let light_grid = load_light_grid(s, p.at(sz::GFX_WORLD_LIGHT_GRID_OFF))?;
 
-    always_array(
+    let models = always_array(
         s,
         p.at(sz::GFX_WORLD_MODELS_OFF),
         4,
@@ -371,6 +371,8 @@ pub(super) fn load_gfxworld(s: &mut ZoneStream<'_>, links: &mut dyn AssetLinkSin
     )?;
 
     s.record_gfx_world(GfxWorldGeometry {
+        models,
+        model_count,
         vertices,
         vertex_count,
         vertex_layer,

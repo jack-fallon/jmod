@@ -3237,6 +3237,8 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
     out.put_u8(u8::from(view.power));
     out.put_i32(view.insta_kill_until_ms);
     out.put_i32(view.double_points_until_ms);
+    out.put_i32(view.fire_sale_until_ms);
+    out.put_u8(u8::from(view.black_ops));
     out.put_u8(view.players.len() as u8);
     for player in &view.players {
         out.put_u32(player.id.0);
@@ -3275,6 +3277,8 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
         power: input.get_u8()? != 0,
         insta_kill_until_ms: input.get_i32()?,
         double_points_until_ms: input.get_i32()?,
+        fire_sale_until_ms: input.get_i32()?,
+        black_ops: input.get_u8()? != 0,
         ..Default::default()
     };
     for _ in 0..input.get_u8()? {

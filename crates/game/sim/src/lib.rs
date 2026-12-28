@@ -25,6 +25,7 @@ mod killstreaks_mw2;
 mod killstreaks_codol;
 mod creatures;
 mod zombies;
+pub mod zombie_clips;
 pub mod zombies_map;
 pub use zombies::{PowerUp, ZombieHint, ZombiePlayer, Zombies, ZombiesCheat, ZombiesPhase, ZombiesView};
 pub use creatures::{
@@ -202,7 +203,7 @@ pub use use_object::{
 pub use weapon_iw4::{
     AimAssistRanges,
     BulletPenFacts, CapturedCombatInput, FireType, HITLOC_COUNT, LOCATION_DAMAGE_IDENTITY,
-    MissingCombatFacts, PERK_FASTRELOAD, PenetrationDepthTable, WeaponCombatFacts,
+    MissingCombatFacts, PERK_FASTRELOAD, PERK_ROF, PenetrationDepthTable, WeaponCombatFacts,
     bake_location_damage, location_damage_is_valid, location_damage_scale,
 };
 pub use world::{

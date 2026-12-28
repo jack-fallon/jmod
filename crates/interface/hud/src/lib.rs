@@ -32,6 +32,7 @@ mod presentation_scale;
 mod reticle;
 mod ride_overlay;
 mod score_popup;
+mod rounds;
 mod scorebar;
 mod scoreboard;
 mod splash;

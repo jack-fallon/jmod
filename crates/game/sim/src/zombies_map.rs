@@ -74,11 +74,122 @@ pub struct Piece {
     pub motion: Motion,
 }
 
+/// Whose numbers, guns and prices a map plays by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Rules {
+    #[default]
+    CodOnline,
+    BlackOps,
+}
+
+impl Rules {
+    pub const fn black_ops(self) -> bool {
+        matches!(self, Self::BlackOps)
+    }
+
+    /// What a zombie's swing takes off.
+    pub const fn zombie_damage(self) -> i32 {
+        if self.black_ops() { 60 } else { 50 }
+    }
+
+    pub const fn juggernog_health(self) -> i32 {
+        if self.black_ops() { 160 } else { 250 }
+    }
+
+    /// A lone player with Quick Revive is down this long.
+    pub const fn self_revive_ms(self) -> i32 {
+        if self.black_ops() { 10_000 } else { 8_000 }
+    }
+
+    /// How often Quick Revive can be bought alone.
+    pub const fn lone_revives(self) -> u8 {
+        if self.black_ops() { 3 } else { u8::MAX }
+    }
+
+    /// The pace zombies are sent at in `round`; Black Ops raises it only
+    /// once a round is over.
+    pub const fn pace(self, round: u32) -> u32 {
+        if !self.black_ops() {
+            round * 8
+        } else if round <= 1 {
+            1
+        } else {
+            (round - 1) * 8
+        }
+    }
+
+    /// Points for a kill.
+    pub const fn kill_points(self, hit: Hit) -> i32 {
+        match (self, hit) {
+            (_, Hit::Knife) => 130,
+            (_, Hit::Head) => 100,
+            (Self::BlackOps, Hit::Neck) => 70,
+            (_, Hit::Neck | Hit::Torso) => 60,
+            (Self::BlackOps, Hit::Limb) => 50,
+            (_, Hit::Limb) => 60,
+        }
+    }
+
+    pub fn wall_price(self, weapon: &str) -> i32 {
+        if !self.black_ops() {
+            return wall_price(weapon);
+        }
+        match weapon.trim_end_matches("_zm") {
+            "frag_grenade" => 250,
+            "m14" | "rottweil72" => 500,
+            "m16" | "ak74u" => 1_200,
+            "ithaca" => 1_500,
+            "bowie_knife" => 3_000,
+            _ => 1_000,
+        }
+    }
+}
+
+/// Where the shot that counted landed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Hit {
+    Head,
+    Neck,
+    #[default]
+    Torso,
+    Limb,
+    Knife,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SpawnKind {
+    #[default]
+    Zombie,
+    Dog,
+    /// Drops from the roof on all fours.
+    Crawler,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Spawner {
     pub origin: [f32; 3],
     pub yaw: f32,
-    pub dog: bool,
+    pub kind: SpawnKind,
+    /// The part of the map it belongs to, where the map is divided up.
+    pub zone: Option<usize>,
+}
+
+/// A part of the map whose spawners run while someone is in or beside it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Zone {
+    pub name: String,
+    /// The brushes that fill it, and where each stands.
+    pub cmodels: Vec<(u32, [f32; 3])>,
+    /// Their boxes in the world, once matched to the loaded map.
+    pub boxes: Vec<([f32; 3], [f32; 3])>,
+}
+
+/// What joins two zones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Link {
+    Always,
+    Door(usize),
+    Power,
 }
 
 /// A window zombies tear open and climb through.
@@ -94,6 +205,8 @@ pub struct Window {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Door {
     target: String,
+    /// The map's name for its being open.
+    flag: String,
     pub triggers: Vec<[f32; 3]>,
     pub cost: i32,
     /// Opens with the power instead.
@@ -134,6 +247,9 @@ pub struct Switch {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ZombieMap {
+    pub rules: Rules,
+    pub zones: Vec<Zone>,
+    pub links: Vec<(usize, usize, Link)>,
     /// Origin and yaw.
     pub starts: Vec<([f32; 3], f32)>,
     pub spawners: Vec<Spawner>,
@@ -199,7 +315,45 @@ fn piece(e: &Entity<'_>, motion: Motion) -> Piece {
     }
 }
 
+fn spawner(e: &Entity<'_>, kind: SpawnKind) -> Spawner {
+    Spawner { origin: at(e, "origin"), yaw: at(e, "angles")[1], kind, zone: None }
+}
+
+/// Which doors join Kino der Toten's zones; the map's script knows, its
+/// entities do not.
+const KINO_LINKS: [(&str, &str, &str); 13] = [
+    ("foyer_zone", "foyer2_zone", ""),
+    ("foyer_zone", "vip_zone", "magic_box_foyer1"),
+    ("foyer2_zone", "crematorium_zone", "magic_box_crematorium1"),
+    ("foyer_zone", "crematorium_zone", "magic_box_crematorium1"),
+    ("vip_zone", "dining_zone", "vip_to_dining"),
+    ("crematorium_zone", "alleyway_zone", "magic_box_alleyway1"),
+    ("dining_zone", "dressing_zone", "dining_to_dressing"),
+    ("dressing_zone", "stage_zone", "magic_box_dressing1"),
+    ("stage_zone", "west_balcony_zone", "magic_box_west_balcony2"),
+    ("theater_zone", "foyer2_zone", "power"),
+    ("theater_zone", "stage_zone", "power"),
+    ("west_balcony_zone", "alleyway_zone", "magic_box_west_balcony1"),
+    ("theater_zone", "foyer_zone", "power"),
+];
+
 impl ZombieMap {
+    /// Joins the zones by the doors between them.
+    fn link_zones(&mut self) {
+        let zone = |name: &str| self.zones.iter().position(|z| z.name == name);
+        self.links = KINO_LINKS
+            .iter()
+            .filter_map(|(a, b, by)| {
+                let link = match *by {
+                    "" => Link::Always,
+                    "power" => Link::Power,
+                    flag => Link::Door(self.doors.iter().position(|d| d.flag == flag)?),
+                };
+                Some((zone(a)?, zone(b)?, link))
+            })
+            .collect();
+    }
+
     /// The plan in a map's entity text; `None` when it has no zombies in it.
     pub fn parse(source: &str) -> Option<Self> {
         let all = entities(source);
@@ -211,6 +365,7 @@ impl ZombieMap {
         }
         let of = |name: &str| named.get(name).map_or(&[][..], Vec::as_slice);
         let mut map = Self::default();
+        let mut homes: Vec<&str> = Vec::new();
         for e in of("initial_spawn_points") {
             map.starts.push((at(e, "origin"), at(e, "angles")[1]));
         }
@@ -223,13 +378,41 @@ impl ZombieMap {
                         map.climbs.push((at(e, "origin"), at(end, "origin")));
                     }
                 }
-                "script_struct" if name.ends_with("_spawners_dog") => {
-                    map.spawners.push(Spawner { origin: at(e, "origin"), yaw: at(e, "angles")[1], dog: true });
+                "script_struct" if name.ends_with("_dog") => {
+                    map.spawners.push(spawner(e, SpawnKind::Dog));
+                    homes.push(name.trim_end_matches("_dog"));
                 }
                 _ if text(e, "script_noteworthy") == "zombie_spawner" => {
-                    map.spawners.push(Spawner { origin: at(e, "origin"), yaw: at(e, "angles")[1], dog: false });
+                    map.spawners.push(spawner(e, SpawnKind::Zombie));
+                    homes.push(name);
+                }
+                _ if text(e, "script_noteworthy") == "quad_zombie_spawner" => {
+                    map.spawners.push(spawner(e, SpawnKind::Crawler));
+                    homes.push(name);
                 }
                 _ => {}
+            }
+            if class.starts_with("actor_zombie") {
+                map.rules = Rules::BlackOps;
+            }
+        }
+        if map.rules == Rules::BlackOps {
+            let mut fed: Vec<&str> = Vec::new();
+            for e in all.iter().filter(|e| text(e, "classname") == "info_volume" && e.contains_key("target")) {
+                let name = text(e, "targetname");
+                if !name.ends_with("_zone") {
+                    continue;
+                }
+                let at = map.zones.iter().position(|z| z.name == name).unwrap_or_else(|| {
+                    map.zones.push(Zone { name: name.to_owned(), ..Zone::default() });
+                    fed.push(text(e, "target"));
+                    map.zones.len() - 1
+                });
+                let brush = piece(e, Motion::Vanish);
+                map.zones[at].cmodels.push((brush.cmodel, brush.origin));
+            }
+            for (spawner, home) in map.spawners.iter_mut().zip(&homes) {
+                spawner.zone = fed.iter().position(|target| target == home);
             }
         }
         for e in of("exterior_goal") {
@@ -274,7 +457,13 @@ impl ZombieMap {
                         } else if let Some(by) = p.get("script_vector").and_then(|v| vec3(v)) {
                             Motion::Slide(by)
                         } else if let Some(by) = p.get("script_angles").and_then(|v| vec3(v)) {
-                            Motion::Turn(by)
+                            // Black Ops' doors turn to these angles, not by them.
+                            let from = at(p, "angles");
+                            Motion::Turn(if map.rules == Rules::BlackOps {
+                                std::array::from_fn(|i| (by[i] - from[i] + 540.0).rem_euclid(360.0) - 180.0)
+                            } else {
+                                by
+                            })
                         } else if debris {
                             Motion::Lift
                         } else {
@@ -285,6 +474,7 @@ impl ZombieMap {
                     .collect();
                 map.doors.push(Door {
                     target: target.to_owned(),
+                    flag: text(e, "script_flag").to_owned(),
                     triggers: vec![origin],
                     cost: text(e, "zombie_cost").parse().unwrap_or(1_000),
                     electric: text(e, "script_noteworthy").ends_with("electric_door"),
@@ -327,6 +517,7 @@ impl ZombieMap {
                 .map(|l| piece(l, Motion::Turn([0.0, 0.0, -90.0])));
             map.switches.push(Switch { origin, lever });
         }
+        map.link_zones();
         // The training map opens as a lesson, through rooms zombies have no
         // paths in. A match starts in the hall behind them, with the way back
         // shut and the lesson's currents across the later doors off.
@@ -372,6 +563,38 @@ impl ZombieMap {
             let origin = [at[0] + 3.0 * yaw.cos(), at[1] + 3.0 * yaw.sin(), at[2]];
             self.guns.push(WallGun { origin, weapon: weapon.to_owned(), hang: Some(angles[1]) });
         }
+    }
+
+    /// The zone `at` is in.
+    pub fn zone_at(&self, at: [f32; 3]) -> Option<usize> {
+        let mid = [at[0], at[1], at[2] + 30.0];
+        self.zones.iter().position(|zone| {
+            zone.boxes.iter().any(|(lo, hi)| (0..3).all(|i| mid[i] >= lo[i] && mid[i] <= hi[i]))
+        })
+    }
+
+    /// The zones whose spawners run: those someone is in, and those a door
+    /// already open joins to them.
+    pub fn live_zones(&self, players: &[[f32; 3]], open: &[bool], power: bool) -> Vec<bool> {
+        let mut held = vec![false; self.zones.len()];
+        for at in players {
+            if let Some(zone) = self.zone_at(*at) {
+                held[zone] = true;
+            }
+        }
+        let mut live = held.clone();
+        for &(a, b, link) in &self.links {
+            let joined = match link {
+                Link::Always => true,
+                Link::Door(door) => open.get(door).copied().unwrap_or(false),
+                Link::Power => power,
+            };
+            if joined {
+                live[a] |= held[b];
+                live[b] |= held[a];
+            }
+        }
+        live
     }
 
     /// Every piece that moves, to be matched to the loaded map.

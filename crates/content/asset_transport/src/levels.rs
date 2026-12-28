@@ -193,6 +193,12 @@ pub fn level_kind(key: &str) -> Option<LevelKind> {
     })
 }
 
+/// Whether jmod's own rounds run on this level; the other Zombies levels
+/// open to walk around in.
+pub fn plays_zombies(key: &str) -> bool {
+    matches!(key, "t5:zombie_theater")
+}
+
 fn known_title(game: &str, stem: &str) -> Option<&'static str> {
     LEVELS
         .iter()
