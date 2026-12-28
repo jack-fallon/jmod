@@ -144,6 +144,23 @@ pub fn base_name(name: &str) -> &str {
     base
 }
 
+/// The right half (`fiveseven_dw_mp`) a dual-wield left half
+/// (`fiveseven_lh_mp`) belongs to; `None` for any other weapon.
+pub fn right_half_of(left: &str) -> Option<String> {
+    let left = left.to_ascii_lowercase();
+    let (stem, mode) = ["_mp", "_zm", ""]
+        .iter()
+        .find_map(|mode| Some((left.strip_suffix(mode)?, *mode)))?;
+    Some(format!("{}_dw{mode}", stem.strip_suffix("_lh")?))
+}
+
+#[test]
+fn left_halves_name_their_right() {
+    assert_eq!(right_half_of("fiveseven_lh_mp").as_deref(), Some("fiveseven_dw_mp"));
+    assert_eq!(right_half_of("kard_lh").as_deref(), Some("kard_dw"));
+    assert_eq!(right_half_of("fiveseven_dw_mp"), None);
+}
+
 /// BO2's zombies-only guns (walked from the zombies zones) and the MW2 gun
 /// each stands in on, by full name: the plain zombies copies of
 /// multiplayer guns (`an94_zm`) and the Pack-a-Punched ones, whose camo

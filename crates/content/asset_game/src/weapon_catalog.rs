@@ -8070,6 +8070,40 @@ impl WeaponBuild {
         }
     }
 
+    /// A T6 dual-wield pair is two weapons: `X_dw`, the right hand and the
+    /// one a player holds, and `X_lh`, the left. The right one draws the
+    /// left's gun beside its own and poses the left arm with its clips, as
+    /// [`pair_t5_dual_wield`] does for T5. Pairs not drawn with their own
+    /// guns and clips stay as they are. Returns how many were paired.
+    fn pair_t6_dual_wield(&mut self) -> usize {
+        let rows = &mut self.registry.rows;
+        let left_halves: HashMap<String, (String, [Option<String>; WEAPON_ANIM_SLOTS])> = rows
+            .iter()
+            .filter(|row| row.namespace == crate::AssetNamespace::T6)
+            .filter(|row| xanims_idle(&row.sz_xanims_left).is_some())
+            .filter_map(|row| {
+                let right = crate::weapon_t6::right_half_of(&row.name)?;
+                Some((right, (row.gun_xmodel.clone()?, row.sz_xanims_left.clone())))
+            })
+            .collect();
+        let mut paired = 0;
+        for row in rows.iter_mut() {
+            if row.namespace != crate::AssetNamespace::T6
+                || row.hand_xmodel.is_none()
+                || xanims_idle(&row.sz_xanims).is_none()
+            {
+                continue;
+            }
+            let Some((gun, clips)) = left_halves.get(&row.name.to_ascii_lowercase()) else {
+                continue;
+            };
+            row.secondary_gun_xmodel = Some(gun.clone());
+            row.sz_xanims_left = clips.clone();
+            paired += 1;
+        }
+        paired
+    }
+
     /// Gives every T6 row the models, animations, sounds, effects and icons
     /// of its IW4 stand-in. The row keeps its own name, display key and
     /// gameplay facts; the facts that only make sense with the stand-in's
@@ -8099,17 +8133,6 @@ impl WeaponBuild {
         melee: Option<&T6Melee>,
     ) -> T6StandInCensus {
         let mut census = T6StandInCensus::default();
-        // A dual-wield pair is `X_dw` (the right hand, the row a player
-        // holds) and `X_lh` (the left, whose gun and left-hand clips the
-        // right row takes in `resolve_sz_xanim_edges`).
-        let _left_halves: HashSet<String> = self
-            .registry
-            .rows
-            .iter()
-            .filter(|row| row.namespace == crate::AssetNamespace::T6)
-            .filter(|row| xanims_idle(&row.sz_xanims_left).is_some())
-            .map(|row| row.name.clone())
-            .collect();
         for index in 1..self.registry.rows.len() {
             let own = &self.registry.rows[index];
             if own.namespace != crate::AssetNamespace::T6 {
@@ -8225,7 +8248,6 @@ impl WeaponBuild {
                     dressed.knife_xmodel = Some(melee.knife.clone());
                     census.borrowed_melee += 1;
                 }
-                // Two-gun (`X_dw`) viewmodels are not ported to jmod yet.
             }
             // A left half shows its own gun with its own left-hand clips.
             if own_gun && own.sz_xanims_left[weap_anim::IDLE].as_deref().is_some_and(&own_anim) {
@@ -8327,6 +8349,7 @@ impl WeaponBuild {
             }
             census.dressed += 1;
         }
+        census.dual_wield = self.pair_t6_dual_wield();
         self.registry.rebuild_name_maps();
         self.registry.revision = mint_weapon_revision();
         census
@@ -10825,6 +10848,15 @@ impl WeaponRegistry {
         self.rows
             .get(index as usize)
             .and_then(|row| row.gun_xmodel.as_deref())
+    }
+
+    /// The hands Black Ops II's dual-wield guns come with, which hold two.
+    pub fn t6_two_gun_hands(&self) -> Option<&str> {
+        self.rows
+            .iter()
+            .filter(|row| row.namespace == crate::AssetNamespace::T6)
+            .find(|row| row.secondary_gun_xmodel.is_some())
+            .and_then(|row| row.hand_xmodel.as_deref())
     }
 
     pub fn hand_xmodel_of(&self, index: u32) -> Option<&str> {

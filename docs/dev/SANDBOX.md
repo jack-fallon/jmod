@@ -811,8 +811,11 @@ zone with it, whether or not that zone lends the body too. `viewhands_player_*` 
 pairs with a gadget modelled on are never worn. The indexes (`skin_index.json` version 4,
 `outfit_index_other.json` version 7) list each zone's sleeves (`IndexedZone::arms`), leaving out
 those whose materials the zone only names (`sleeves_have_textures`): a gun held in them is not drawn.
-Worn sleeves hold every game's guns, BO2's with their own clips too; for Black Ops' dual wield they
-get its left-gun tag (`give_left_gun_tag`). The load logs `skin allies <game:body>: sleeves <pair>`.
+Worn sleeves hold every game's guns, BO2's with their own clips too; for the dual wield of Black Ops
+and Black Ops II they get the left-gun tag of those games' hands (`give_left_gun_tag`).
+BO2's pairs are two weapons, `X_dw` and `X_lh` (`pair_t6_dual_wield`, five pairs). In both games'
+pairs the left gun moves with the right on one trigger: one bullet a shot, one magazine, and the
+muzzle flash at the right gun. The load logs `skin allies <game:body>: sleeves <pair>`.
 Sleeves come at load: in Sandbox a body with other ones loads the map again
 (`skins::body_changes_arms`), and an outfit picked mid-match has its own from the next map.
 

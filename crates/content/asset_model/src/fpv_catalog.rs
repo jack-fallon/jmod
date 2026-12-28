@@ -473,17 +473,23 @@ impl FpvMeshBuild {
         true
     }
 
-    /// Gives the sleeves `name` the tag Black Ops' dual-wield guns hang the
-    /// left one on, as Black Ops' own hands have it, so they can hold a pair.
-    pub fn give_left_gun_tag(&mut self, game: AssetNamespace, name: &str) -> bool {
-        let Some(hands) = self
-            .catalog
-            .get(AssetNamespace::T5, VIEWHANDS_NAME_T5)
-            .map(|entry| std::sync::Arc::clone(&entry.skel))
-        else {
-            return false;
-        };
-        let Some(index) = self.catalog.index_by_name(game, name) else {
+    /// Gives the sleeves `name` the tag Black Ops' and Black Ops II's
+    /// dual-wield guns hang the left one on, as `own`'s hands (the first
+    /// here) have it, so they can hold a pair.
+    pub fn give_left_gun_tag(
+        &mut self,
+        game: AssetNamespace,
+        name: &str,
+        own: &[(AssetNamespace, &str)],
+    ) -> bool {
+        let hands = own
+            .iter()
+            .copied()
+            .chain([(AssetNamespace::T5, VIEWHANDS_NAME_T5)])
+            .filter_map(|(game, name)| self.catalog.get(game, name))
+            .find(|entry| entry.skel.bone_names.iter().any(|bone| bone == "tag_weapon1"))
+            .map(|entry| std::sync::Arc::clone(&entry.skel));
+        let (Some(hands), Some(index)) = (hands, self.catalog.index_by_name(game, name)) else {
             return false;
         };
         std::sync::Arc::make_mut(&mut self.catalog.entries[index].skel).borrow_tag("tag_weapon1", &hands)

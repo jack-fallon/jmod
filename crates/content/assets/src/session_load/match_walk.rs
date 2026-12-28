@@ -315,8 +315,13 @@ pub(super) async fn walk_prepared_match(
     weapons.resolve_fpv_mesh_edges(&fpv_meshes);
     let worn = crate::sandbox::skins::worn();
     let sleeves = crate::sandbox::skins::loaded_sleeves(&fpv_meshes);
+    let two_gun_hands: Vec<_> = weapons
+        .t6_two_gun_hands()
+        .map(|name| (crate::AssetNamespace::T6.content(), name))
+        .into_iter()
+        .collect();
     for (game, name) in sleeves.iter().flatten() {
-        fpv_meshes.give_left_gun_tag(*game, name);
+        fpv_meshes.give_left_gun_tag(*game, name, &two_gun_hands);
     }
     weapons.resolve_fpv_hands_worn(&fpv_meshes, &bodies, &sleeves);
     {
