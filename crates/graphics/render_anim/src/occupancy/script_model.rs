@@ -667,6 +667,7 @@ fn apply_script_mover_centity_pose(
     vehicle: Option<Res<frame::VehicleMode>>,
     slots: Option<Res<net::CEntitySlots>>,
     presented: Option<Res<net::PresentedSnapshot>>,
+    local: Option<Res<net::LocalPresentClient>>,
     runtimes: Query<&net::CEntityRuntime>,
     mut owners: Query<(&WorldScriptModelInstance, &mut Transform)>,
     mut persist: ResMut<ScriptModelDobjs>,
@@ -679,6 +680,11 @@ fn apply_script_mover_centity_pose(
         return;
     };
     let at_time = net::ServerTime::from_tick(snapshot.tick);
+    let ahead = presented
+        .as_ref()
+        .zip(local.as_ref())
+        .and_then(|(p, id)| p.carried_ahead(id.0))
+        .map_or(Vec3::ZERO, Vec3::from_array);
     // The car the local player drives, and cars left rolling, where they
     // are this frame.
     let driven: Vec<_> = vehicle.as_deref().map_or_else(Vec::new, |v| {
@@ -761,7 +767,8 @@ fn apply_script_mover_centity_pose(
             pitch.to_radians(),
             roll.to_radians(),
         );
-        transform.translation = Vec3::from_array(origin);
+        let along = if runtime.current.pos.tr_delta == [0.0; 3] { Vec3::ZERO } else { ahead };
+        transform.translation = Vec3::from_array(origin) + along;
         persist
             .mover_pose
             .insert(mapent, ScriptMoverCentitySample::posed(angles));

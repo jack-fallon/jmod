@@ -2,6 +2,10 @@
 //! the boarded windows, the doors, guns, perks, mystery boxes and power
 //! switches, and the paths zombies walk. Read from the map's entity text.
 
+mod lifts;
+
+pub use lifts::{Lift, LiftKind};
+
 use std::collections::HashMap;
 
 /// A perk a machine sells.
@@ -294,6 +298,7 @@ pub struct ZombieMap {
     pub traps: Vec<Trap>,
     pub teleporter: Option<Teleporter>,
     pub relay: Option<Relay>,
+    pub lifts: Vec<Lift>,
     pub nodes: Vec<[f32; 3]>,
     /// Climbs: from, to.
     pub climbs: Vec<([f32; 3], [f32; 3])>,
@@ -760,6 +765,7 @@ impl ZombieMap {
                     .collect(),
             });
         }
+        map.lifts = lifts::read(&all, &|name| of(name).to_vec(), &mut map.doors);
         // Der Riese's drawbridge comes down with the power.
         if !of("wnuen_bridge").is_empty() {
             let mut pieces = Vec::new();
@@ -923,6 +929,7 @@ impl ZombieMap {
             .chain(self.teleporter.iter_mut().flat_map(|t| t.cables.iter_mut().flatten()))
             .chain(self.relay.iter_mut().filter_map(|r| r.shutter.as_mut()))
             .chain(self.traps.iter_mut().flat_map(|t| t.levers.iter_mut().chain(t.blades.iter_mut())))
+            .chain(self.lifts.iter_mut().flat_map(Lift::pieces_mut))
     }
 }
 

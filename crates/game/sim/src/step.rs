@@ -3420,6 +3420,13 @@ fn apply_cheats(world: &mut FrameWorld) {
             ps.gravity = physics.gravity;
             ps.speed = physics.speed;
         }
+        // Something of the map carries them: no weight, no steps.
+        if world.carried.contains(&id)
+            && let Some(ps) = world.player_mut(id)
+        {
+            ps.gravity = 0;
+            ps.speed = 0;
+        }
         let Some(meta) = world.client_meta(id) else {
             continue;
         };

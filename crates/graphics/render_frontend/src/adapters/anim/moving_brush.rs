@@ -43,8 +43,15 @@ pub struct MovedBrushes {
 
 fn pose(origin: [f32; 3], angles: [f32; 3]) -> Pose {
     let axis = math_iw4::angles_to_axis(angles);
-    let turn = Quat::from_mat3(&Mat3::from_cols(axis[0].into(), axis[1].into(), axis[2].into()));
-    Pose { origin: origin.into(), turn: turn.normalize() }
+    let turn = Quat::from_mat3(&Mat3::from_cols(
+        axis[0].into(),
+        axis[1].into(),
+        axis[2].into(),
+    ));
+    Pose {
+        origin: origin.into(),
+        turn: turn.normalize(),
+    }
 }
 
 fn write(brush: &assets::MovingBrush, at: Pose, patches: &mut Vec<(u32, Vec<u8>)>) {
@@ -66,13 +73,18 @@ fn write(brush: &assets::MovingBrush, at: Pose, patches: &mut Vec<(u32, Vec<u8>)
 pub(crate) fn move_brushes(
     scene: Option<Res<WorldScene>>,
     presented: Option<Res<net::PresentedSnapshot>>,
+    local: Option<Res<net::LocalPresentClient>>,
     time: Res<Time<Real>>,
     mut moved: ResMut<MovedBrushes>,
 ) {
     let Some(scene) = scene else {
         return;
     };
-    if moved.map.as_ref().is_none_or(|map| !Arc::ptr_eq(map, &scene.moving_brushes)) {
+    if moved
+        .map
+        .as_ref()
+        .is_none_or(|map| !Arc::ptr_eq(map, &scene.moving_brushes))
+    {
         moved.map = Some(Arc::clone(&scene.moving_brushes));
         moved.drawn = vec![None; scene.moving_brushes.len()];
         moved.patches = Arc::default();
@@ -86,24 +98,66 @@ pub(crate) fn move_brushes(
         return;
     };
     let now = time.elapsed_secs();
+    let ahead = presented
+        .as_ref()
+        .zip(local.as_ref())
+        .and_then(|(p, id)| p.carried_ahead(id.0));
     let mut changed = false;
     for mover in &snapshot.meta.script_movers {
         let ordinal = mover.id.to_wire();
-        for (brush, drawn) in scene.moving_brushes.iter().zip(&mut moved.drawn).filter(|(b, _)| b.ordinal == ordinal) {
+        for (brush, drawn) in scene
+            .moving_brushes
+            .iter()
+            .zip(&mut moved.drawn)
+            .filter(|(b, _)| b.ordinal == ordinal)
+        {
             let to = pose(mover.state.tr_base, mover.state.apos_tr_base);
             let Some(drawn) = drawn else {
-                *drawn = Some(Drawn { from: to, to, since: now, now: to });
+                *drawn = Some(Drawn {
+                    from: to,
+                    to,
+                    since: now,
+                    now: to,
+                });
                 changed = true;
                 continue;
             };
+            // It carries the player: always right under them.
+            if let Some(ahead) = ahead.filter(|_| mover.state.tr_delta != [0.0; 3]) {
+                let at = Pose {
+                    origin: to.origin + Vec3::from(ahead),
+                    ..to
+                };
+                changed |= at != drawn.now;
+                *drawn = Drawn {
+                    from: at,
+                    to: at,
+                    since: now,
+                    now: at,
+                };
+                continue;
+            }
             if drawn.to != to {
-                let from = if drawn.now.origin.distance(to.origin) > SNAP { to } else { drawn.now };
-                *drawn = Drawn { from, to, since: now, now: drawn.now };
+                let from = if drawn.now.origin.distance(to.origin) > SNAP {
+                    to
+                } else {
+                    drawn.now
+                };
+                *drawn = Drawn {
+                    from,
+                    to,
+                    since: now,
+                    now: drawn.now,
+                };
             }
             let t = ((now - drawn.since) / EASE_SECS).clamp(0.0, 1.0);
             let at = Pose {
                 origin: drawn.from.origin.lerp(drawn.to.origin, t),
-                turn: if t >= 1.0 { drawn.to.turn } else { drawn.from.turn.slerp(drawn.to.turn, t) },
+                turn: if t >= 1.0 {
+                    drawn.to.turn
+                } else {
+                    drawn.from.turn.slerp(drawn.to.turn, t)
+                },
             };
             changed |= at != drawn.now;
             drawn.now = at;

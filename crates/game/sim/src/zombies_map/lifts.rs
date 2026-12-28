@@ -1,0 +1,220 @@
+//! What carries players about a Zombies map: lifts and a zip line.
+
+use super::{Door, Entity, Motion, Piece, at, flat2, piece, text, vec3};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LiftKind {
+    /// Closes its doors on whoever is inside.
+    #[default]
+    Cab,
+    /// An open cage on a rope: riders hang on.
+    Zip,
+}
+
+/// A door of a lift: open while the cab stands at its end.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LiftDoor {
+    pub piece: Piece,
+    /// How far it slides open.
+    pub by: [f32; 3],
+    /// The end it belongs to, if not both.
+    pub end: Option<u8>,
+    /// Goes with the cab.
+    pub aboard: bool,
+}
+
+/// Something that takes players from one end of a path to the other.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Lift {
+    pub kind: LiftKind,
+    pub cab: Vec<Piece>,
+    pub doors: Vec<LiftDoor>,
+    /// Steps of the way, from where the map has the cab.
+    pub path: Vec<[f32; 3]>,
+    pub takes_ms: i32,
+    pub rests_ms: i32,
+    pub cost: i32,
+    pub call_cost: i32,
+    /// Set off from here on board, while at the first end.
+    pub buy: [f32; 3],
+    /// Called from here to each end.
+    pub calls: [Option<[f32; 3]>; 2],
+    /// Thrown while it is under way, and once before it runs at all.
+    pub lever: Option<Piece>,
+    /// Whoever is in this brush rides: its middle and half size once the
+    /// collision is known.
+    pub hold: Piece,
+    pub bounds: Option<([f32; 3], [f32; 3])>,
+    /// The door it opens on first coming to the far end.
+    pub opens: Option<usize>,
+}
+
+impl Lift {
+    /// How far the cab is from where the map has it, `t` of the way along.
+    pub fn along(&self, t: f32) -> [f32; 3] {
+        let leg = |i: usize| -> f32 {
+            (0..3)
+                .map(|a| (self.path[i + 1][a] - self.path[i][a]).powi(2))
+                .sum::<f32>()
+                .sqrt()
+        };
+        let legs = self.path.len().saturating_sub(1);
+        let mut left = (0..legs).map(leg).sum::<f32>() * t.clamp(0.0, 1.0);
+        for i in 0..legs {
+            let long = leg(i);
+            if left <= long || i + 1 == legs {
+                let part = (left / long.max(0.001)).min(1.0);
+                return std::array::from_fn(|a| {
+                    self.path[i][a] + (self.path[i + 1][a] - self.path[i][a]) * part
+                });
+            }
+            left -= long;
+        }
+        [0.0; 3]
+    }
+
+    pub fn end(&self, end: u8) -> [f32; 3] {
+        self.along(f32::from(end))
+    }
+
+    pub(super) fn pieces_mut(&mut self) -> impl Iterator<Item = &mut Piece> {
+        self.cab
+            .iter_mut()
+            .chain(self.doors.iter_mut().map(|d| &mut d.piece))
+            .chain(self.lever.iter_mut())
+    }
+}
+
+/// The lifts of a map, and the doors that open when one first arrives.
+pub(super) fn read<'a>(
+    all: &[Entity<'a>],
+    of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>,
+    doors: &mut Vec<Door>,
+) -> Vec<Lift> {
+    let mut out = Vec::new();
+    if let Some(cage) = of("zipline").first() {
+        out.push(zip_line(cage, of, doors));
+    }
+    // Five: down to the war room, and from there to the laboratories.
+    for (name, drop, flag) in [
+        ("elevator2", 320.0, "war_room_start"),
+        ("elevator1", 201.0, "labs_enabled"),
+    ] {
+        let Some(cab) = of(name).first().copied() else {
+            continue;
+        };
+        let mut lift = Lift {
+            cab: vec![piece(cab, Motion::Vanish)],
+            path: vec![[0.0; 3], [0.0, 0.0, -drop]],
+            takes_ms: 5_000,
+            rests_ms: 1_000,
+            cost: 250,
+            opens: Some(doors.len()),
+            ..Lift::default()
+        };
+        doors.push(Door {
+            target: format!("{name}_way"),
+            flag: flag.to_owned(),
+            ..Door::default()
+        });
+        let called = |part: &str| part.strip_prefix(name).map(str::to_owned);
+        for e in all {
+            let Some(part) = called(text(e, "script_noteworthy")) else {
+                continue;
+            };
+            let end = match () {
+                () if part.ends_with("_up") => Some(0),
+                () if part.ends_with("_down") => Some(1),
+                () => None,
+            };
+            match text(e, "classname") {
+                "trigger_use" if part == "_buy" => lift.buy = at(e, "origin"),
+                "trigger_use_touch" => {
+                    if let Some(end) = end {
+                        lift.calls[usize::from(end)] = Some(at(e, "origin"));
+                    }
+                }
+                "script_brushmodel" | "script_model" if part.contains("doors") => {
+                    lift.doors.push(LiftDoor {
+                        piece: piece(e, Motion::Vanish),
+                        by: vec3(text(e, "script_vector")).unwrap_or_default(),
+                        end,
+                        aboard: !part.contains("outerdoors"),
+                    });
+                }
+                _ => {}
+            }
+        }
+        if let Some(hold) = of(&format!("{name}_up_riders")).first() {
+            lift.hold = piece(hold, Motion::Vanish);
+        }
+        out.push(lift);
+    }
+    out
+}
+
+/// Shi No Numa's zip line. Its lever brings the cage over and opens the
+/// gate at the other end; from then on it can be ridden or called.
+fn zip_line<'a>(
+    cage: &Entity<'a>,
+    of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>,
+    doors: &mut Vec<Door>,
+) -> Lift {
+    let start = at(cage, "origin");
+    let mut path = Vec::new();
+    let mut next = "zipline_spline".to_owned();
+    while let Some(node) = of(&next).first().filter(|_| path.len() < 100) {
+        let to = at(node, "origin");
+        path.push(std::array::from_fn(|a| to[a] - start[a]));
+        next = text(node, "target").to_owned();
+    }
+    let parts = ["zip_temp_clip", "zip_handle_box", "zip_handle"];
+    let spots: Vec<[f32; 3]> = of("zipline_buy_trigger")
+        .iter()
+        .map(|e| at(e, "origin"))
+        .collect();
+    let near = |to: [f32; 3]| {
+        spots
+            .iter()
+            .copied()
+            .min_by(|a, b| flat2(*a, to).total_cmp(&flat2(*b, to)))
+    };
+    let far = near(at(of("zip_lever").first().unwrap_or(&cage), "origin"));
+    doors.push(Door {
+        target: "zipline_blocker".to_owned(),
+        pieces: of("zipline_blocker")
+            .iter()
+            .map(|e| piece(e, Motion::Turn([0.0, 80.0, 0.0])))
+            .collect(),
+        ..Door::default()
+    });
+    // The volume of its riders is the one its main hook names.
+    let hook = of(text(cage, "target"))
+        .into_iter()
+        .find(|e| text(e, "script_noteworthy") == "main_spot");
+    let hold = hook.and_then(|e| of(text(e, "target")).first().copied());
+    Lift {
+        kind: LiftKind::Zip,
+        cab: std::iter::once(piece(cage, Motion::Vanish))
+            .chain(
+                parts
+                    .iter()
+                    .flat_map(|name| of(name))
+                    .map(|e| piece(e, Motion::Vanish)),
+            )
+            .collect(),
+        takes_ms: 4_800,
+        rests_ms: 40_000,
+        cost: 1_500,
+        call_cost: 1_500,
+        buy: near(start).unwrap_or(start),
+        calls: [None, far],
+        lever: of("zip_lever")
+            .first()
+            .map(|e| piece(e, Motion::Turn([180.0, 0.0, 0.0]))),
+        hold: hold.map(|e| piece(e, Motion::Vanish)).unwrap_or_default(),
+        opens: Some(doors.len() - 1),
+        path,
+        ..Lift::default()
+    }
+}

@@ -476,6 +476,13 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
             };
             cost(tr(what).to_owned(), c)
         }
+        Z::Lift { cost: 0, what } => tr(match what {
+            2 => "Hold ^3&&1^7 to Activate the Zip Line",
+            _ => "Hold ^3&&1^7 to Call the Elevator",
+        })
+        .to_owned(),
+        Z::Lift { cost: price, what: 1 } => cost(tr("Hold ^3&&1^7 to Use the Zip Line").to_owned(), price),
+        Z::Lift { cost: price, .. } => cost(tr("Hold ^3&&1^7 to Use the Elevator").to_owned(), price),
         Z::Teleporter { step: 4 } => cost(tr("Hold ^3&&1^7 to Teleport").to_owned(), 1_500),
         Z::Teleporter { step } => tr(match step {
             0 => "Hold ^3&&1^7 to Initiate Link to Mainframe",

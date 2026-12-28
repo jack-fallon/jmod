@@ -266,6 +266,15 @@ impl PresentedSnapshot {
             .map(|(_, ps)| ps)
     }
 
+    /// How far the local player is drawn ahead of the snapshot while the map
+    /// carries them: what carries them is drawn as far ahead.
+    pub fn carried_ahead(&self, local: ClientId) -> Option<[f32; 3]> {
+        let (_, sent) = self.inner.as_ref()?.players.iter().find(|(c, _)| *c == local)?;
+        let drawn = self.pose.get(&local)?;
+        (sent.gravity == 0 && sent.speed == 0 && sent.velocity != [0.0; 3])
+            .then(|| std::array::from_fn(|i| drawn.origin[i] - sent.origin[i]))
+    }
+
     pub fn raw_hand_sample(&self, id: ClientId) -> Option<FpvRawHandSample> {
         let ps = self.player(id)?;
         Some(FpvRawHandSample {

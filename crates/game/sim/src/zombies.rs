@@ -2,6 +2,10 @@
 //! box, power-ups, going down and getting up. The host runs it on the map's
 //! own plan (`zombies_map`); everyone else reads its `ZombiesView`.
 
+mod lifts;
+
+pub use lifts::LiftView;
+
 use std::sync::Arc;
 
 use playerstate_iw4::buttons;
@@ -185,6 +189,9 @@ pub enum ZombieHint {
     /// 0 links the pad, 1 the mainframe, 2 rides it, 3 is cooling down, 4
     /// rides it for a price.
     Teleporter { step: u8 },
+    /// Sets off or calls a lift; 0 is a cab, 1 the zip line, 2 its lever, 3
+    /// calls the cab.
+    Lift { cost: i32, what: u8 },
 }
 
 impl ZombieHint {
@@ -205,6 +212,7 @@ impl ZombieHint {
             Self::Revive { player } => (12, 0, player.0),
             Self::Trap { cost, kind } => (13, cost, u32::from(kind)),
             Self::Teleporter { step } => (14, 0, u32::from(step)),
+            Self::Lift { cost, what } => (15, cost, u32::from(what)),
         }
     }
 
@@ -224,6 +232,7 @@ impl ZombieHint {
             12 => Self::Revive { player: ClientId(about) },
             13 => Self::Trap { cost, kind: about as u8 },
             14 => Self::Teleporter { step: about as u8 },
+            15 => Self::Lift { cost, what: about as u8 },
             _ => return None,
         })
     }
@@ -263,6 +272,7 @@ pub struct ZombiesView {
     /// Per window, a bit for each board up.
     pub boards: Vec<u8>,
     pub power: bool,
+    pub lifts: Vec<LiftView>,
     pub insta_kill_until_ms: i32,
     pub double_points_until_ms: i32,
 }
@@ -454,6 +464,9 @@ struct Host {
     trap_levers: Vec<bool>,
     gate: Gate,
     relay: RelayHost,
+    lifts: Vec<lifts::LiftHost>,
+    /// Testing: lifts hardly rest.
+    hurried: bool,
     /// Monkey bombs already singing.
     monkeys: Vec<i32>,
     pack_item: Option<i32>,
@@ -1124,14 +1137,13 @@ fn recheck_doors(world: &mut FrameWorld, z: &mut Zombies) {
 // Pieces of the map
 // ---------------------------------------------------------------------------
 
+fn mover_of<'a>(world: &'a mut FrameWorld, piece: &Piece) -> Option<&'a mut crate::gentity::ScriptMoverGentity> {
+    let number = world.gentity_number(ScriptModelId::from_authored_source_ordinal(piece.ordinal?))?;
+    world.script_mover_mut_by_number(number)
+}
+
 fn place(world: &mut FrameWorld, piece: &Piece, origin: [f32; 3], angles: [f32; 3]) {
-    let Some(number) = piece
-        .ordinal
-        .and_then(|o| world.gentity_number(ScriptModelId::from_authored_source_ordinal(o)))
-    else {
-        return;
-    };
-    if let Some(mover) = world.script_mover_mut_by_number(number) {
+    if let Some(mover) = mover_of(world, piece) {
         mover.state.tr_base = origin;
         mover.state.apos_tr_base = angles;
     }
@@ -1285,6 +1297,7 @@ fn show_chests(world: &mut FrameWorld, z: &Zombies) {
 
 /// A client's copy of what is open, for its own walking.
 pub(crate) fn adopt_solids(state: &mut crate::world::SimState) {
+    lifts::adopt(state);
     let Some(z) = &state.zombies else {
         return;
     };
@@ -1567,6 +1580,8 @@ enum Use {
     Teleporter(u8),
     /// One of three pads, and what is done there.
     Pad(usize, u8),
+    /// A lift, and whether it is called from the other end.
+    Lift(usize, bool),
     Switch(usize),
     NeedsPower,
     Window(usize),
@@ -1673,6 +1688,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
             offer(*at, USE_REACH, if z.view.power { Use::Trap(i) } else { Use::NeedsPower });
         }
     }
+    for (at, i, call) in lifts::offers(z) {
+        offer(at, USE_REACH, Use::Lift(i, call));
+    }
     if let Some(relay) = &z.map.relay {
         let host = &z.host.relay;
         let resting = host.trip.is_some() || z.host.now_ms < host.busy_until_ms;
@@ -1737,6 +1755,17 @@ fn hint_of(z: &Zombies, what: Use) -> ZombieHint {
         Use::Revive(player) => ZombieHint::Revive { player },
         Use::Trap(i) => ZombieHint::Trap { cost: z.map.traps[i].cost, kind: z.map.traps[i].kind as u8 },
         Use::Teleporter(step) | Use::Pad(_, step) => ZombieHint::Teleporter { step },
+        Use::Lift(i, call) => {
+            let zip = z.map.lifts[i].kind == plan::LiftKind::Zip;
+            let cost = lifts::cost(z, i, call);
+            let what = match (zip, call) {
+                (true, true) if cost == 0 => 2,
+                (true, _) => 1,
+                (false, true) => 3,
+                (false, false) => 0,
+            };
+            ZombieHint::Lift { cost, what }
+        }
     }
 }
 
@@ -1935,6 +1964,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                 play(world, tick, "zmb_bowie_flourish_start", 2046, at);
             }
         }
+        Use::Lift(i, call) => lifts::use_it(world, tick, z, id, i, call, now),
         Use::Trap(i) => {
             let trap = &map.traps[i];
             if pay(world, tick, z, id, trap.cost) {
@@ -3307,6 +3337,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
             z.host.chest = rooms[world.combat_rng_mut().next_index(rooms.len())];
         }
         place_all(world, &z);
+        lifts::place_all(world, &mut z);
         for gun in &z.map.guns {
             if let Some(yaw) = gun.hang
                 && let Some(weapon) = wall_gun(world, &gun.weapon)
@@ -3335,6 +3366,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     advance_nuke(world, tick, now);
     advance_teleporter(world, tick, &mut z, now);
     advance_relay(world, tick, &mut z, now);
+    lifts::advance(world, tick, &mut z, now);
     advance_coming(world, tick, &mut z, now);
     hurry_last(world, &z);
     z.host.gas.retain(|g| now < g.1);
@@ -3381,6 +3413,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             z.host.phase_until_ms = now + 1_000;
         }
         ZombiesCheat::OpenAll => {
+            z.host.hurried = true;
             for i in 0..z.host.switches.len() {
                 z.host.switches[i] = true;
             }
