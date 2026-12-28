@@ -669,7 +669,11 @@ fn apply_script_mover_centity_pose(
     presented: Option<Res<net::PresentedSnapshot>>,
     local: Option<Res<net::LocalPresentClient>>,
     runtimes: Query<&net::CEntityRuntime>,
-    mut owners: Query<(&WorldScriptModelInstance, &mut Transform)>,
+    mut owners: Query<(
+        &WorldScriptModelInstance,
+        &mut Transform,
+        Has<crate::occupancy::creatures::CreatureModel>,
+    )>,
     mut persist: ResMut<ScriptModelDobjs>,
 ) {
     persist.mover_pose.clear();
@@ -696,8 +700,17 @@ fn apply_script_mover_centity_pose(
             .map(|(prop, pose)| (sim::sandbox_prop_model_source(prop), pose))
             .collect()
     });
-    for (owner, mut transform) in &mut owners {
+    for (owner, mut transform, creature) in &mut owners {
         let mapent = owner.id.source_ordinal();
+        // `sync_creatures` has turned and placed it: its mover only knows the
+        // angle it came in at, and nothing of its clip's own travel.
+        if creature {
+            let (yaw, pitch, roll) = transform.rotation.to_euler(EulerRot::ZYX);
+            persist
+                .mover_pose
+                .insert(mapent, ScriptMoverCentitySample::posed([pitch, yaw, roll].map(f32::to_degrees)));
+            continue;
+        }
         if let Some(&(_, (origin, angles))) = driven.iter().find(|(source, _)| *source == mapent) {
             let [pitch, yaw, roll] = angles.map(f32::to_radians);
             transform.rotation = Quat::from_euler(EulerRot::ZYX, yaw, pitch, roll);
