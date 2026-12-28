@@ -1505,12 +1505,13 @@ pub fn world_scene_from_draw(
     let map_xmodel_materials = map_xmodel_scene_assets.resolve_surface_materials(&map_ids);
     diag::info!(
         World,
-        "map xmodel surface materials: models={} surfaces={} bound={} unbound={} absent={}",
+        "map xmodel surface materials: models={} surfaces={} bound={} unbound={} absent={} without={:?}",
         map_xmodel_materials.models,
         map_xmodel_materials.surfaces,
         map_xmodel_materials.bound,
         map_xmodel_materials.unbound,
         map_xmodel_materials.absent,
+        map_xmodel_materials.unbound_models,
     );
 
     let bmodel_world_from_local = authored_bmodel_world_from_local(

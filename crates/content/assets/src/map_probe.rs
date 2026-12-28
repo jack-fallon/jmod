@@ -120,6 +120,7 @@ fn map_probe() {
         // JMOD_PROBE_SHADERS=<substring>: the passes of the technique sets whose
         // name holds it, each with its shaders' names and sizes.
         if let Ok(wanted) = std::env::var("JMOD_PROBE_SHADERS") {
+            println!("  inputs never fed: {:?}", loaded.materials.leftover_t5_arg_hits);
             let shader = |index: Option<usize>| match index.and_then(|i| loaded.materials.shaders.get(i)) {
                 Some(shader) => format!("{}({})", shader.name.as_str(), shader.program.len()),
                 None => "none".to_owned(),

@@ -370,7 +370,7 @@ pub struct MapXModelSceneCatalog {
     resolved: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MapXModelMaterialCensus {
     pub models: usize,
     pub surfaces: usize,
@@ -378,6 +378,8 @@ pub struct MapXModelMaterialCensus {
     pub unbound: usize,
 
     pub absent: usize,
+    /// The models those are on.
+    pub unbound_models: std::collections::BTreeSet<String>,
 }
 
 impl MapXModelSceneCatalog {
@@ -432,6 +434,7 @@ impl MapXModelSceneCatalog {
                     }
                     None => {
                         census.unbound += 1;
+                        census.unbound_models.insert(key.0.clone());
                         row.push(None);
                     }
                 }

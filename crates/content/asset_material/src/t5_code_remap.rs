@@ -683,8 +683,9 @@ pub const T5_CODE_CUSTOMWIND_SPRING: u16 = 0xc1;
 
 /// Values the game's scripts drive (burning, dissolving, trampled grass) that
 /// nothing drives here, so they hold their resting value of zero: grass parms
-/// and forces, charred amount, dissolve colour.
-pub const T5_CODE_AT_REST: [u16; 5] = [0x51, 0x52, 0x53, 0x76, 0xb3];
+/// and forces, charred amount, dissolve colour, and how far a body is swollen
+/// (Moon's zombies out of the air).
+pub const T5_CODE_AT_REST: [u16; 6] = [0x51, 0x52, 0x53, 0x76, 0xb3, 0xba];
 
 pub const T5_CUSTOM_SAMPLER_DEST: [u16; 4] = [15, 12, 13, 14];
 
