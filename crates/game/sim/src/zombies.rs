@@ -3081,6 +3081,8 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             z.view.round = round.max(1) - 1;
             z.view.phase = ZombiesPhase::Break;
             z.host.to_spawn = 0;
+            // The dogs, if any, come the round after.
+            z.host.next_dog_round = round.max(1) + 1;
             z.host.phase_until_ms = now + 1_000;
         }
         ZombiesCheat::OpenAll => {
