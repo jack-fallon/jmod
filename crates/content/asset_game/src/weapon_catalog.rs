@@ -6413,6 +6413,8 @@ pub struct WeaponRegistry {
     camos: Arc<crate::weapon_camo::CamoTable>,
 
     alternate_fpv: HashMap<(u32, u32), [Option<Result<crate::FpvSideAssemblies, String>>; 2]>,
+    /// The better knife a Black Ops Zombies map sells is a sickle.
+    sells_sickle: bool,
     fpv_clip_tracks: Arc<crate::FpvClipTracks>,
 
     revision: u64,
@@ -8903,6 +8905,10 @@ impl WeaponBuild {
         }
     }
 
+    pub fn set_sells_sickle(&mut self, sells: bool) {
+        self.registry.sells_sickle = sells;
+    }
+
     pub fn resolve_fpv_assemblies(
         &mut self,
         fpv: &crate::FpvMeshCatalog,
@@ -8966,9 +8972,10 @@ impl WeaponBuild {
                     .bound_index()
                     .map(crate::FpvMeshIndex::from_order)
             });
-            // Only Black Ops' Zombies maps load the Bowie knife.
+            // Only Black Ops' Zombies maps load the Bowie knife, or a sickle.
+            let better = if self.registry.sells_sickle { "t5_sickle_viewmodel" } else { "viewmodel_knife_bowie" };
             let bowie_model = knife_model.filter(|_| row.namespace == crate::AssetNamespace::T5).and_then(|_| {
-                fpv.index_by_name(row.namespace.content(), "viewmodel_knife_bowie")
+                fpv.index_by_name(row.namespace.content(), better)
                     .map(crate::FpvMeshIndex::from_order)
             });
             let mut assemble = |hands: crate::FpvMeshIndex,
@@ -9626,6 +9633,7 @@ impl WeaponBuild {
             item_groups: HashMap::new(),
             families: crate::WeaponFamilies::default(),
             alternate_fpv: HashMap::new(),
+            sells_sickle: false,
             fpv_clip_tracks: Arc::default(),
             revision: mint_weapon_revision(),
         };

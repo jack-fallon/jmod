@@ -358,6 +358,7 @@ pub(super) async fn walk_prepared_match(
         report.push(format!("FPV hands: allies={} axis={} (sleeves here: {})", side(false), side(true), names.join(" ")));
     }
     let assembly_started = std::time::Instant::now();
+    weapons.set_sells_sickle(["zombie_cosmodrome", "zombie_coast"].iter().any(|map| zone_name.contains(map)));
     let assemblies = weapons.resolve_fpv_assemblies(&fpv_meshes, &xanims);
     report.push(format!(
         "FPV assemblies: built={} kit sides linked={} refused={} clip track tables={} elapsed_ms={:.1}",

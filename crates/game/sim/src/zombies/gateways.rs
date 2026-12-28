@@ -25,6 +25,7 @@ pub(super) struct GatewayHost {
     /// The wall is turned from, until.
     wall: Option<(i32, i32)>,
     door_open: bool,
+    glowing: bool,
 }
 
 /// Whether the Pack-a-Punch can be reached; always on maps that do not hide
@@ -146,6 +147,19 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
     host.cooling.retain(|c| now < c.2);
     let pack = map.zones.iter().position(|zone| zone.name == PACK_ZONE);
     let full = z.view.alert >= FULL_ALERT || host.alert_until_ms.is_some();
+    if z.view.power && !std::mem::replace(&mut host.glowing, true) {
+        for gate in &gates.all {
+            let yaw = gate.lands.1.to_radians();
+            let out = [yaw.cos(), yaw.sin(), 0.0];
+            effect_facing(
+                world,
+                tick,
+                "maps/zombie/fx_zombie_portal_nix_num",
+                gate.mouth.origin,
+                out,
+            );
+        }
+    }
     if z.view.power {
         for (id, at) in &players {
             let Some(from) = gates.all.iter().position(|g| inside(g, *at)) else {
@@ -179,7 +193,7 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
             effect(world, tick, "maps/zombie/fx_transporter_start", *at);
             play(world, tick, "evt_teleporter_out", 2046, *at);
             let (spot, yaw) = gates.all[to].lands;
-            let spot = standing_room(world, spot);
+            let spot = standing_room(world, spot).unwrap_or(spot);
             crate::map_pieces::teleport(world, *id, spot, yaw);
             effect(world, tick, "maps/zombie/fx_transporter_beam", spot);
             play(world, tick, "evt_teleporter_go", 2046, spot);
@@ -254,19 +268,6 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         }
     }
     z.host.gateways = host;
-}
-
-/// `spot`, raised until someone fits: the marks lie a little inside the
-/// ramps the portals stand on, which would hold a player fast.
-fn standing_room(world: &FrameWorld, spot: [f32; 3]) -> [f32; 3] {
-    let (mins, maxs) = ([-15.0, -15.0, 0.0], [15.0, 15.0, 70.0]);
-    (0..16)
-        .map(|step| [spot[0], spot[1], spot[2] + 1.0 + step as f32 * 3.0])
-        .find(|at| {
-            let up = [at[0], at[1], at[2] + 0.5];
-            world.trace_world(*at, up, mins, maxs, crate::MASK_PLAYER_SOLID).startsolid == 0
-        })
-        .unwrap_or(spot)
 }
 
 fn near_door(door: &plan::Door, at: [f32; 3]) -> bool {

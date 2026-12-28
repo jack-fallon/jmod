@@ -38,7 +38,7 @@ pub(super) struct LiftHost {
     hums_ms: i32,
 }
 
-fn plus(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+pub(super) fn plus(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|i| a[i] + b[i])
 }
 
@@ -47,7 +47,7 @@ fn eased(t: f32) -> f32 {
     t - (t * std::f32::consts::TAU).sin() * 0.06
 }
 
-fn solid_at(state: &mut crate::world::SimState, cmodel: u32, at: [f32; 3]) {
+pub(super) fn solid_at(state: &mut crate::world::SimState, cmodel: u32, at: [f32; 3]) {
     for cap in state.entity_collision_capabilities_mut() {
         for brush in cap
             .linked_brushes

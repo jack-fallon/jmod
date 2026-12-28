@@ -3,11 +3,13 @@
 //! switches, and the paths zombies walk. Read from the map's entity text.
 
 mod gateways;
+mod lander;
 mod lifts;
 mod outpost;
 
 pub use gateways::{Gateway, Gateways, PACK_ZONE};
 pub use outpost::{Outpost, Pad, on_earth};
+pub use lander::{Lander, LanderPad};
 pub use lifts::{Lift, LiftKind};
 
 use std::collections::HashMap;
@@ -322,12 +324,14 @@ pub struct ZombieMap {
     pub pack: Option<[f32; 3]>,
     /// Where the Bowie knife hangs.
     pub bowie: Option<[f32; 3]>,
+    pub sickle: bool,
     pub chests: Vec<Chest>,
     pub switches: Vec<Switch>,
     pub traps: Vec<Trap>,
     pub teleporter: Option<Teleporter>,
     pub relay: Option<Relay>,
     pub lifts: Vec<Lift>,
+    pub lander: Option<Lander>,
     pub gateways: Option<Gateways>,
     pub outpost: Option<Outpost>,
     pub nodes: Vec<[f32; 3]>,
@@ -879,6 +883,11 @@ impl ZombieMap {
             });
         }
         map.bowie = of("bowie_upgrade").first().map(|e| at(e, "origin"));
+        // Ascension and Call of the Dead sell a sickle in its place.
+        if let Some(e) = of("sickle_upgrade").first() {
+            map.bowie = Some(at(e, "origin"));
+            map.sickle = true;
+        }
         for e in of("treasure_chest_use") {
             let lid = of(text(e, "target")).first();
             let spot = lid.and_then(|l| of(text(l, "target")).first());
@@ -966,6 +975,7 @@ impl ZombieMap {
             });
         }
         map.lifts = lifts::read(&all, &|name| of(name).to_vec(), &mut map.doors);
+        map.lander = lander::read(&all, &|name| of(name).to_vec(), &mut map.doors);
         map.outpost = outpost::read(&all, &|name| of(name).to_vec(), &map.zones, &map.perks);
         map.gateways = gateways::read(&|name| of(name).to_vec(), &mut map.doors);
         // Its Pack-a-Punch comes out on the other side of a wall.
@@ -1146,6 +1156,7 @@ impl ZombieMap {
             .chain(self.relay.iter_mut().filter_map(|r| r.shutter.as_mut()))
             .chain(self.traps.iter_mut().flat_map(|t| t.levers.iter_mut().chain(t.blades.iter_mut())))
             .chain(self.lifts.iter_mut().flat_map(Lift::pieces_mut))
+            .chain(self.lander.iter_mut().flat_map(Lander::pieces_mut))
             .chain(self.outpost.iter_mut().flat_map(|o| o.pads.iter_mut()).flat_map(|p| p.gates.iter_mut().map(|g| &mut g.0)))
             .chain(self.gateways.iter_mut().flat_map(|g| {
                 g.wall.iter_mut().chain(g.switches.iter_mut().filter_map(|s| s.handle.as_mut()))

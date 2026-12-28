@@ -128,6 +128,9 @@ pub(crate) fn update(
                 if weapons.as_ref().is_some_and(|w| w.0.name_of(weapon).starts_with("bowie_knife")) {
                     return "Bowie Knife".to_owned();
                 }
+                if weapons.as_ref().is_some_and(|w| w.0.name_of(weapon).starts_with("sickle_knife")) {
+                    return "Sickle".to_owned();
+                }
                 if weapons.as_ref().is_some_and(|w| w.0.name_of(weapon).contains("cymbal_monkey")) {
                     return "Monkey Bombs".to_owned();
                 }
@@ -479,10 +482,14 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
         Z::Alert => tr("Hold ^3&&1^7 to Activate the DEFCON Switch").to_owned(),
         Z::Lift { cost: 0, what } => tr(match what {
             2 => "Hold ^3&&1^7 to Activate the Zip Line",
+            5 => "Hold ^3&&1^7 to Call Lunar Lander",
+            6 => "Hold ^3&&1^7 to Launch Rocket",
+            7 => "Rocket Launch Is Waiting for Authorization",
             _ => "Hold ^3&&1^7 to Call the Elevator",
         })
         .to_owned(),
         Z::Lift { cost: price, what: 1 } => cost(tr("Hold ^3&&1^7 to Use the Zip Line").to_owned(), price),
+        Z::Lift { cost: price, what: 4 } => cost(tr("Hold ^3&&1^7 to Use Lunar Lander").to_owned(), price),
         Z::Lift { cost: price, .. } => cost(tr("Hold ^3&&1^7 to Use the Elevator").to_owned(), price),
         Z::Teleporter { step: 4 } => cost(tr("Hold ^3&&1^7 to Teleport").to_owned(), 1_500),
         Z::Teleporter { step } => tr(match step {

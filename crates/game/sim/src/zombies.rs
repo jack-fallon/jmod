@@ -3,9 +3,11 @@
 //! own plan (`zombies_map`); everyone else reads its `ZombiesView`.
 
 mod gateways;
+mod lander;
 mod lifts;
 mod outpost;
 
+pub use lander::LanderView;
 pub use lifts::LiftView;
 
 use std::sync::Arc;
@@ -191,7 +193,8 @@ pub enum ZombieHint {
     /// rides it for a price.
     Teleporter { step: u8 },
     /// Sets off or calls a lift; 0 is a cab, 1 the zip line, 2 its lever, 3
-    /// calls the cab.
+    /// calls the cab; 4 rides and 5 calls the lander, 6 launches the rocket,
+    /// and 7 is that button before it may.
     Lift { cost: i32, what: u8 },
     Alert,
 }
@@ -277,6 +280,7 @@ pub struct ZombiesView {
     pub boards: Vec<u8>,
     pub power: bool,
     pub lifts: Vec<LiftView>,
+    pub lander: Option<LanderView>,
     /// Five's alert, 1 to 5.
     pub alert: u8,
     pub insta_kill_until_ms: i32,
@@ -301,6 +305,8 @@ enum MoveKind {
     Tear([f32; 2]),
     /// A board flying back in from there.
     Mend([f32; 2]),
+    /// Ever faster into the sky, and gone.
+    Launch,
     /// From this high to that high, beside where the map has it.
     Shift(f32, f32),
 }
@@ -471,6 +477,7 @@ struct Host {
     gate: Gate,
     relay: RelayHost,
     lifts: Vec<lifts::LiftHost>,
+    lander: lander::LanderHost,
     gateways: gateways::GatewayHost,
     outpost: outpost::OutpostHost,
     /// Testing: lifts hardly rest.
@@ -1182,6 +1189,18 @@ fn recheck_doors(world: &mut FrameWorld, z: &mut Zombies) {
 // Pieces of the map
 // ---------------------------------------------------------------------------
 
+/// `spot`, raised until someone fits: marks of the map can lie a little inside
+/// its floor, which would hold a player fast.
+fn standing_room(world: &FrameWorld, spot: [f32; 3]) -> Option<[f32; 3]> {
+    let (mins, maxs) = ([-15.0, -15.0, 0.0], [15.0, 15.0, 70.0]);
+    (0..16)
+        .map(|step| [spot[0], spot[1], spot[2] + 1.0 + step as f32 * 3.0])
+        .find(|at| {
+            let up = [at[0], at[1], at[2] + 0.5];
+            world.trace_world(*at, up, mins, maxs, crate::MASK_PLAYER_SOLID).startsolid == 0
+        })
+}
+
 fn mover_of<'a>(world: &'a mut FrameWorld, piece: &Piece) -> Option<&'a mut crate::gentity::ScriptMoverGentity> {
     let number = world.gentity_number(ScriptModelId::from_authored_source_ordinal(piece.ordinal?))?;
     world.script_mover_mut_by_number(number)
@@ -1239,6 +1258,8 @@ fn advance_pieces(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
                 Motion::Turn(by) => (o, std::array::from_fn(|i| a[i] + by[i] * (1.0 - t))),
                 _ => (o, a),
             },
+            MoveKind::Launch if done => (sunk(&m.piece), a),
+            MoveKind::Launch => ([o[0], o[1], o[2] + 50_000.0 * t * t], a),
             MoveKind::Shift(from, to) => ([o[0], o[1], o[2] + from + (to - from) * t], a),
             MoveKind::Tear(_) if done => (sunk(&m.piece), a),
             MoveKind::Tear(out) => {
@@ -1365,6 +1386,7 @@ fn show_chests(world: &mut FrameWorld, z: &Zombies) {
 /// A client's copy of what is open, for its own walking.
 pub(crate) fn adopt_solids(state: &mut crate::world::SimState) {
     lifts::adopt(state);
+    lander::adopt(state);
     let Some(z) = &state.zombies else {
         return;
     };
@@ -1649,6 +1671,7 @@ enum Use {
     Pad(usize, u8),
     /// A lift, and whether it is called from the other end.
     Lift(usize, bool),
+    Lander(lander::LanderUse),
     /// One of the war room's.
     Alert(usize),
     Switch(usize),
@@ -1672,6 +1695,13 @@ fn near(ps: &playerstate_iw4::PlayerState, at: [f32; 3], reach: f32, above: f32)
     let yaw = ps.viewangles[1].to_radians();
     let facing = ((at[0] - chest[0]) * yaw.cos() + (at[1] - chest[1]) * yaw.sin()) / d.max(1.0);
     (d < 24.0 || facing > 0.25).then_some(d)
+}
+
+/// The knife the map sells. It is never held, only swung, so it counts even
+/// where its own model did not load.
+fn better_knife(world: &FrameWorld, sickle: bool) -> Option<u32> {
+    let name = if sickle { "sickle_knife_zm" } else { "bowie_knife_zm" };
+    world.zombie_guns.iter().find(|(gun, _)| gun == name).map(|(_, id)| *id)
 }
 
 fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
@@ -1715,7 +1745,7 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     }
     if let Some(at) = z.map.bowie
         && !z.host.players.iter().any(|p| p.id == id && p.bowie)
-        && let Some(knife) = first_of(world, &["bowie_knife_zm"])
+        && let Some(knife) = better_knife(world, z.map.sickle)
     {
         offer(at, USE_REACH, Use::Bowie(knife));
     }
@@ -1763,6 +1793,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     }
     for (at, i, call) in lifts::offers(z) {
         offer(at, USE_REACH, Use::Lift(i, call));
+    }
+    for (at, what) in lander::offers(z) {
+        offer(at, USE_REACH, what.map_or(Use::NeedsPower, Use::Lander));
     }
     if let Some(relay) = &z.map.relay {
         let host = &z.host.relay;
@@ -1829,6 +1862,7 @@ fn hint_of(z: &Zombies, what: Use) -> ZombieHint {
         Use::Trap(i) => ZombieHint::Trap { cost: z.map.traps[i].cost, kind: z.map.traps[i].kind as u8 },
         Use::Teleporter(step) | Use::Pad(_, step) => ZombieHint::Teleporter { step },
         Use::Alert(_) => ZombieHint::Alert,
+        Use::Lander(what) => lander::hint(what),
         Use::Lift(i, call) => {
             let zip = z.map.lifts[i].kind == plan::LiftKind::Zip;
             let cost = lifts::cost(z, i, call);
@@ -2053,6 +2087,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         }
         Use::Alert(i) => gateways::throw(world, tick, z, i, now),
         Use::Lift(i, call) => lifts::use_it(world, tick, z, id, i, call, now),
+        Use::Lander(what) => lander::use_it(world, tick, z, id, what, now),
         Use::Trap(i) => {
             let trap = &map.traps[i];
             if pay(world, tick, z, id, trap.cost) {
@@ -2243,6 +2278,10 @@ fn advance_busy(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
 
 /// Plays one of the map's effects at `at` for everyone.
 fn effect(world: &mut FrameWorld, tick: Tick, name: &str, at: [f32; 3]) {
+    effect_facing(world, tick, name, at, [0.0, 0.0, 1.0]);
+}
+
+fn effect_facing(world: &mut FrameWorld, tick: Tick, name: &str, at: [f32; 3], direction: [f32; 3]) {
     let event_parm = i32::from(world.effect_name_index(name));
     world.push_entity_event(
         tick,
@@ -2252,7 +2291,7 @@ fn effect(world: &mut FrameWorld, tick: Tick, name: &str, at: [f32; 3]) {
             number: i32::from(trace_iw4::ENTITYNUM_WORLD),
             event_parm,
             origin: at,
-            direction: [0.0, 0.0, 1.0],
+            direction,
             ..Default::default()
         },
     );
@@ -3352,7 +3391,9 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
         ZombiesPhase::Fight => {
             let black_dogs = z.host.dog_round && z.map.rules.black_ops();
             let most = if black_dogs { z.view.players.len().max(1) * 2 } else { AT_ONCE };
-            if z.host.to_spawn > 0 && now >= z.host.next_spawn_ms && living < most {
+            // None come while the lander is up.
+            let aloft = z.view.lander.is_some_and(|l| l.moving);
+            if z.host.to_spawn > 0 && now >= z.host.next_spawn_ms && living < most && !aloft {
                 if send_one(world, tick, z, now) {
                     z.host.to_spawn -= 1;
                     z.host.dogs_sent += 1;
@@ -3440,6 +3481,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         }
         place_all(world, &z);
         lifts::place_all(world, &mut z);
+        lander::place_all(world, &mut z);
         gateways::place_all(world, &mut z);
         outpost::place_all(world, &mut z);
         if z.map.name == "zombie_cod5_sumpf" {
@@ -3474,6 +3516,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     advance_teleporter(world, tick, &mut z, now);
     advance_relay(world, tick, &mut z, now);
     lifts::advance(world, tick, &mut z, now);
+    lander::advance(world, tick, &mut z, now);
     gateways::advance(world, tick, &mut z, now);
     outpost::advance(world, tick, &mut z, now);
     advance_coming(world, tick, &mut z, now);
@@ -3523,6 +3566,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
         }
         ZombiesCheat::OpenAll => {
             z.host.hurried = true;
+            lander::authorize(&mut z);
             for i in 0..z.host.switches.len() {
                 z.host.switches[i] = true;
             }

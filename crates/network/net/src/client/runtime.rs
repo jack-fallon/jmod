@@ -1296,8 +1296,11 @@ pub fn enforce_client_work_limits(
     let oldest = pending.iter().next().map(|(_, cmd, _)| cmd.server_time);
     let duration =
         queued_command_duration(prediction.0.history().iter().map(|row| row.cmd.server_time));
-    let stalled = oldest.is_some_and(|oldest| cg.time().saturating_sub(oldest) > BACKLOG_STALL_MS)
-        || duration > BACKLOG_STALL_MS;
+    // Nothing is sent while photo mode or the editor holds the controls, so
+    // nothing is acknowledged either; that is no stall.
+    let stalled = gate.local_cmds_enabled
+        && (oldest.is_some_and(|oldest| cg.time().saturating_sub(oldest) > BACKLOG_STALL_MS)
+            || duration > BACKLOG_STALL_MS);
     let stall = if stalled {
         stalls.note(cg.time(), prediction.0.metrics().acks_matched)
     } else {
