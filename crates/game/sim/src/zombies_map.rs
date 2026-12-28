@@ -994,6 +994,12 @@ impl ZombieMap {
         for name in ["brush_pap_traversal", "brush_pap_side_l", "brush_pap_side_r", "brush_pap_pathing_ramp_l", "brush_pap_pathing_ramp_r"] {
             map.cleared.extend(of(name).iter().map(|p| piece(p, Motion::Vanish)));
         }
+        // Shangri-La's spears bar the way only while they are out, and its
+        // meteor comes down in the side quest.
+        for trap in of("spear_trap") {
+            map.cleared.extend(of(text(trap, "target")).iter().map(|p| piece(p, Motion::Vanish)));
+        }
+        map.cleared.extend(of("sq_meteorite").iter().map(|p| piece(p, Motion::Vanish)));
         map.lander = lander::read(&all, &|name| of(name).to_vec(), &mut map.doors);
         map.outpost = outpost::read(&all, &|name| of(name).to_vec(), &map.zones, &map.perks);
         map.gateways = gateways::read(&|name| of(name).to_vec(), &mut map.doors);
@@ -1192,6 +1198,7 @@ impl ZombieMap {
             .iter_mut()
             .flat_map(|w| w.boards.iter_mut())
             .chain(self.doors.iter_mut().flat_map(|d| d.pieces.iter_mut()))
+            .chain(self.cleared.iter_mut())
             .chain(self.chests.iter_mut().flat_map(|c| c.lid.iter_mut().chain(c.body.iter_mut())))
             .chain(self.switches.iter_mut().filter_map(|s| s.lever.as_mut()))
             .chain(self.perks.iter_mut().filter_map(|p| p.stand.as_mut()))

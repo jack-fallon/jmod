@@ -297,11 +297,24 @@ pub(crate) fn update(
     // Bottom right, over the ammo: everyone's points, one's own lowest.
     let side = [FAR, FAR];
     let black_ops = view.black_ops && !settings.zombies_jmod_hud && draw.has("hud_dpad_blood") && draw.has("scorebar_zom_1");
-    // The space suit, bright while there is no air.
+    // The space suit, bright while there is no air, and what it is doing: it
+    // goes on and comes off by itself.
     let suit = own.map_or(sim::Suit::None, |p| p.suit);
-    if suit != sim::Suit::None && draw.has("icon_helmet") {
-        let bright = if suit == sim::Suit::On { 1.0 } else { 0.4 };
-        draw.picture("icon_helmet", [-150.0, -52.0, 26.0, 26.0], side, [1.0, 1.0, 1.0, bright]);
+    let (say, bright) = match suit {
+        sim::Suit::None => ("", 0.0),
+        sim::Suit::Off => ("SUIT READY - GOES ON BY ITSELF", 0.45),
+        sim::Suit::On => ("SUIT ON", 1.0),
+        sim::Suit::Needed => ("NO AIR - GET A SPACE SUIT", 1.0),
+    };
+    if !say.is_empty() {
+        // Above the points, whose bars Black Ops stacks higher.
+        let y = if black_ops { -136.0 } else { -116.0 } - 22.0 * (view.players.len().min(4) as f32 - 1.0);
+        let lit = [1.0, 1.0, 1.0, bright];
+        let color = if suit == sim::Suit::Needed && (now / 400) % 2 == 0 { RED } else { [1.0, 1.0, 1.0, bright.max(0.8)] };
+        if draw.has("icon_helmet") {
+            draw.picture("icon_helmet", [-32.0, y, 22.0, 22.0], side, lit);
+        }
+        draw.text(say, [-36.0, y + 15.0], side, 0.26, 1.0, color);
     }
     if black_ops {
         pass.weaponbar = TessJob::Hide;

@@ -129,16 +129,20 @@ pub(crate) fn install(
     diag::info!(Sim, "zombies: {} Zombies weapons loaded: {}", guns.len(), names.join(" "));
     if map.rules.black_ops() {
         world.set_zombies_character(assets::sandbox::skins::zombies_character());
-        for name in ["m1911_zm", "m1911_upgraded_zm", "ray_gun_zm", "mp40_zm", "rottweil72_zm", "l96a1_zm", "zombie_perk_bottle_jugg", "zombie_knuckle_crack", "frag_grenade_zm"] {
+        for name in ["m1911_zm", "m1911_upgraded_zm", "ray_gun_zm", "mp40_zm", "rottweil72_zm", "l96a1_zm", "zombie_perk_bottle_jugg", "zombie_knuckle_crack", "frag_grenade_zm", "stielhandgranate", "sticky_grenade_zm"] {
             let Some(f) = weapons.own_t5_facts(name) else {
                 diag::info!(Sim, "zombies: {name} is not loaded");
                 continue;
             };
             diag::info!(
                 Sim,
-                "zombies: {name} {}-{} damage, x{:?} to the head, {} shots, {} ms, {}/{} rounds, blast {}-{} in {}, raise {}",
+                "zombies: {name} {}-{} damage, x{:?} to the head, {} shots, {} ms, {}/{} rounds, blast {}-{} in {}, raise {}, {}",
                 f.damage, f.min_damage, f.location_damage_mult.map(|m| m[2]), f.shots_per_fire, f.fire_time_ms,
-                f.clip_size, f.max_ammo, f.explosion_inner_damage, f.explosion_outer_damage, f.explosion_radius, f.raise_time_ms
+                f.clip_size, f.max_ammo, f.explosion_inner_damage, f.explosion_outer_damage, f.explosion_radius, f.raise_time_ms,
+                guns.iter()
+                    .find(|(gun, _)| gun == name)
+                    .and_then(|(_, id)| weapons.combat_fx_of(*id)?.explosion_present())
+                    .map_or("no explosion of its own", |fx| fx.name)
             );
         }
     }

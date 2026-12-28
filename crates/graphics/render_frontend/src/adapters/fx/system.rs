@@ -2626,6 +2626,13 @@ fn cg_explosion(
     combat.last_explosion_table = names.table.map(|n| n.name.to_owned());
     combat.last_explosion_slot = names.slot.map(|n| n.name.to_owned());
     combat.last_explosion_name = names.table.or(names.slot).map(|n| n.name.to_owned());
+    diag::debug!(
+        World,
+        "fx: explosion of weapon {}: impact type {impact_type:?}, table {:?}, own {:?}",
+        payload.weapon,
+        combat.last_explosion_table,
+        combat.last_explosion_slot
+    );
     if let Some(row) = names.row {
         combat.last_row = Some(row as i64);
         combat.last_surf = Some(i64::from(payload.surf_type));

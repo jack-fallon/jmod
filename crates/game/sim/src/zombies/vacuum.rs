@@ -140,7 +140,8 @@ fn breathe(
     host.dimmed.retain(|d| now < d.1);
     for player in &mut z.view.players {
         player.suit = match (host.suits.contains(&player.id), airless(world, player.id)) {
-            (false, _) => Suit::None,
+            (false, false) => Suit::None,
+            (false, true) => Suit::Needed,
             (true, false) => Suit::Off,
             (true, true) => Suit::On,
         };

@@ -3521,7 +3521,7 @@ fn leftover_t5_combat_fx(
             body,
             sz::WEAPON_DEF_WORLD_LAST_SHOT_EJECT_OFF,
         ),
-        explosion: None,
+        explosion: leftover_t5_asset_slot(stream, body, sz::WEAPON_DEF_PROJ_EXPLOSION_EFFECT_OFF),
         tracer: None,
     };
     let fx = WeaponCombatFx {
@@ -3539,6 +3539,8 @@ fn leftover_t5_combat_fx(
         world_last_shot_eject_hint: body.and_then(|b| {
             leftover_t5_header_name(stream, b, sz::WEAPON_DEF_WORLD_LAST_SHOT_EJECT_OFF)
         }),
+        explosion_hint: body
+            .and_then(|b| leftover_t5_header_name(stream, b, sz::WEAPON_DEF_PROJ_EXPLOSION_EFFECT_OFF)),
         last_shot_eject_pair_authored: slots.last_shot_pair_authored(),
         ..WeaponCombatFx::default()
     };
@@ -3712,6 +3714,10 @@ fn capture_t5_body_facts(
     facts.proj_impact_explode = u8_at_t5(stream, body, sz::WEAPON_DEF_PROJ_IMPACT_EXPLODE_OFF) != 0;
     facts.offhand_class =
         leftover_t5_offhand_class(i32_at_t5(stream, body, sz::WEAPON_DEF_OFFHAND_CLASS_OFF));
+    // A grenade is thrown, never switched to.
+    if facts.offhand_class != 0 {
+        facts.inventory_type = 1;
+    }
     facts.hold_fire_time_ms = i32_at_t5(stream, body, sz::WEAPON_DEF_HOLD_FIRE_TIME_OFF);
     facts.fuse_time_ms = i32_at_t5(stream, body, sz::WEAPON_DEF_FUSE_TIME_OFF);
     facts.cook_off_hold = u8_at_t5(stream, body, sz::WEAPON_DEF_COOK_OFF_HOLD_OFF) != 0;

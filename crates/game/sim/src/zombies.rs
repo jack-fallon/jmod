@@ -279,6 +279,8 @@ pub enum Suit {
     None,
     Off,
     On,
+    /// None, where there is no air.
+    Needed,
 }
 
 /// The state of the game everyone sees.
@@ -633,7 +635,11 @@ pub(crate) fn spawn_pistol(world: &FrameWorld) -> Option<u32> {
 }
 
 pub(crate) fn spawn_frag(world: &FrameWorld) -> u32 {
-    first_of(world, &FRAGS).unwrap_or(0)
+    // Every Black Ops map has both of its grenades; only World at War's four
+    // start with the German one.
+    let german = world.zombies.as_ref().is_none_or(|z| z.map.name.starts_with("zombie_cod5"));
+    let frags = if german { &FRAGS[..] } else { &FRAGS[1..] };
+    first_of(world, frags).unwrap_or(0)
 }
 
 /// Where `id` starts.

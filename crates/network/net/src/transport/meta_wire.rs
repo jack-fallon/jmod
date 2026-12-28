@@ -3310,6 +3310,7 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
             suit: match state >> 4 & 3 {
                 1 => sim::Suit::Off,
                 2 => sim::Suit::On,
+                3 => sim::Suit::Needed,
                 _ => sim::Suit::None,
             },
         });

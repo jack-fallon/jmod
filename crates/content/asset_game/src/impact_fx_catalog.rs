@@ -153,7 +153,8 @@ impl ImpactFxCatalog {
                             block: ptr.block,
                             offset: ptr.offset,
                         }) {
-                            *cell = name.to_owned();
+                            // A comma marks a stand-in for another file's effect.
+                            *cell = name.trim_start_matches(',').to_owned();
                         } else {
                             gaps += 1;
                         }
