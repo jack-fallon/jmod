@@ -104,6 +104,15 @@ mod tests {
     use crate::codol_characters::{NONE, OPTIONAL};
 
     #[test]
+    fn jmod_offers_every_preset() {
+        for preset in PRESETS {
+            let key = preset.look().key();
+            let model = key.strip_prefix("codol:").unwrap();
+            assert!(outfits::guests::guest("codol", model).is_some(), "{}: {key}", preset.english);
+        }
+    }
+
+    #[test]
     fn presets_are_whole_looks_that_round_trip() {
         let mut keys = std::collections::HashSet::new();
         for preset in PRESETS {

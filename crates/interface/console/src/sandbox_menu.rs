@@ -1475,7 +1475,9 @@ fn outfit_tiles(refs: &Refs<'_>, search: &str, list: OutfitList) -> Vec<Tile> {
     let catalog = assets::outfit_catalog::catalog();
     let game = SKIN_GAMES.get(refs.skin_game).map_or("", |(_, game)| *game);
     let listed = |outfit: &&assets::outfit_catalog::Outfit| {
-        (game.is_empty() || outfit.game == game)
+        // CoD Online's and NX1's are worn from Appearance, which Sandbox follows.
+        !matches!(outfit.game, "codol" | "nx1")
+            && (game.is_empty() || outfit.game == game)
             && match list {
                 OutfitList::All => true,
                 OutfitList::Section(section) => outfit.naming.section == section,

@@ -113,7 +113,7 @@ impl ZoneLane for Iw4Lane {
             ZoneWalkSink::with_stage(progress.begin_scoped(StageId::MapAssets, "walk", None));
         let mut material_seed = material_seed;
         if image.game == crate::ZoneGame::Codol
-            && let Some(donor) = codol_common_donor(path, progress, &mut report)
+            && let Some(donor) = codol_common_donor(path, diag::edition::is_cod_online(), progress, &mut report)
         {
             // The donor props' materials join the map's catalog first, and
             // those players' own looks need.
@@ -127,7 +127,7 @@ impl ZoneLane for Iw4Lane {
         sink.map_xmodels.shared_surfaces = shared_surfaces;
         if image.game == crate::ZoneGame::Codol {
             sink.map_xmodels.codol_models = asset_transport::CodolModelFiles::for_zone(path);
-            sink.map_xmodels.codol_donor = codol_common_donor(path, progress, &mut report);
+            sink.map_xmodels.codol_donor = codol_common_donor(path, diag::edition::is_cod_online(), progress, &mut report);
         }
         sink.set_capture_zone(crate::ZoneOwner::from_zone_path(path));
         sink.set_capture_ns(crate::AssetNamespace::Iw4);
@@ -1451,7 +1451,7 @@ pub(crate) fn codol_prewarm_donor() {
         return;
     };
     let mut report = Vec::new();
-    let _ = codol_common_donor(&found.path, &LoadProgress::default(), &mut report);
+    let _ = codol_common_donor(&found.path, true, &LoadProgress::default(), &mut report);
     for line in report.iter().filter(|line| line.contains("codol characters: 536") || line.contains("lend")) {
         diag::info!(World, "codol prewarm: {line}");
     }
@@ -1462,17 +1462,23 @@ pub(crate) fn codol_prewarm_donor() {
 /// holds; `code_post_gfx_mp` (first, so its shaders link) and
 /// `common_gametype_mp` hold a few more, such as the shell casings on
 /// mp_killhouse_sh's range.
+///
+/// `characters` reads the parts its characters are made of too. In jmod only
+/// a CoD Online outfit needs them, and then nothing else.
 fn codol_common_donor(
     map: &Path,
+    characters: bool,
     progress: &LoadProgress,
     report: &mut Vec<String>,
 ) -> Option<std::sync::Arc<crate::lane::CodolDonorModels>> {
     use std::sync::{Arc, Mutex};
-    static WALKED: Mutex<Vec<(std::path::PathBuf, Option<Arc<crate::lane::CodolDonorModels>>)>> =
+    static WALKED: Mutex<Vec<((std::path::PathBuf, bool), Option<Arc<crate::lane::CodolDonorModels>>)>> =
         Mutex::new(Vec::new());
     let dir = map.parent()?.to_path_buf();
+    let key = (dir.clone(), characters);
+    let props = !characters || diag::edition::is_cod_online();
     let mut walked = WALKED.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((_, donor)) = walked.iter().find(|(d, _)| *d == dir) {
+    if let Some((_, donor)) = walked.iter().find(|(d, _)| *d == key) {
         return donor.clone();
     }
     let started = std::time::Instant::now();
@@ -1503,10 +1509,9 @@ fn codol_common_donor(
         let mut catalog = models.take().unwrap_or_default();
         catalog.codol_models = asset_transport::CodolModelFiles::for_zone(&path);
         catalog.skip_gun_parts = true;
-        sink.models = Some(catalog);
-        // Its characters' parts are in `common_gametype_mp`; in jmod players
-        // on its maps wear the other games' outfits.
-        if zone == "common_gametype_mp" && diag::edition::is_cod_online() {
+        sink.models = props.then_some(catalog);
+        // Its characters' parts are in `common_gametype_mp`.
+        if zone == "common_gametype_mp" && characters {
             sink.codol_parts = asset_transport::CodolModelFiles::for_zone(&path)
                 .map(crate::codol_characters::PartCapture::new);
         }
@@ -1528,7 +1533,7 @@ fn codol_common_donor(
         }
         seed = sink.materials;
     }
-    let characters = parts
+    let built = parts
         .map(|parts| crate::codol_characters::build(parts, &part_tables, &seed, report))
         .unwrap_or_default();
     let mut models = models.unwrap_or_default();
@@ -1539,14 +1544,14 @@ fn codol_common_donor(
             std::mem::take(&mut models.failed_names).join(", ")
         ));
     }
-    let donor = (!models.captured_meshes().is_empty() || !characters.characters.is_empty())
-        .then(|| Arc::new(crate::lane::CodolDonorModels::new(seed, models, characters)));
+    let donor = (!models.captured_meshes().is_empty() || !built.characters.is_empty())
+        .then(|| Arc::new(crate::lane::CodolDonorModels::new(seed, models, built)));
     report.push(format!(
         "codol props: CoD Online's common zones lend {} models ({:.0}ms)",
         donor.as_ref().map_or(0, |d| d.len()),
         started.elapsed().as_secs_f64() * 1000.0
     ));
-    walked.push((dir, donor.clone()));
+    walked.push((key, donor.clone()));
     donor
 }
 
@@ -1645,6 +1650,8 @@ pub(crate) struct SoldierDonor {
     /// Every first-person sleeve model the zone has that a worn body may use
     /// (COD4's are left out: they come apart under MW2's animations).
     pub arm_names: Vec<String>,
+    /// Outfits worn as a kit of their own rather than by their body's name.
+    pub outfit_kits: Vec<(u32, asset_model::SoldierKit)>,
     pub report: Vec<String>,
 }
 
@@ -1872,6 +1879,7 @@ pub(crate) fn walk_soldier_donor_with_arms(
         models,
         arms,
         arm_names: zone_arms,
+        outfit_kits: Vec::new(),
         report,
     })
 }

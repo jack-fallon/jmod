@@ -650,7 +650,9 @@ impl KitKey {
         }
         // An outfit with no record is a look the map builds itself
         // (CoD Online's); until it is built, the class's or team's kit.
-        if let Some(outfit) = self.outfit.filter(|&id| outfits::record_by_id(id).is_some()) {
+        if let Some(outfit) = self
+            .outfit
+            .filter(|&id| outfits::record_by_id(id).is_some() && !diag::edition::is_cod_online()) {
             let worn = outfits::record_by_id(outfit)
                 .and_then(|record| bodies.chosen_kit(self.axis, record.model, None));
             return match worn {

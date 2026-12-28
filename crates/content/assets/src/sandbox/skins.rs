@@ -701,6 +701,9 @@ pub fn garage() -> Vec<String> {
 
 type DonorResult = (String, Result<crate::lane::iw4::SoldierDonor, String>);
 
+/// The zone CoD Online's looks are borrowed from.
+const CODOL_WARDROBE: &str = "codol:common_gametype_mp";
+
 /// First-person sleeves to fetch: the game they are from, their name there,
 /// and the smallest installed zone that has them.
 pub struct Sleeves {
@@ -714,6 +717,14 @@ pub struct Sleeves {
 /// SEAL divers, whose own pairs lack their textures). None when neither has
 /// any, or no index is built yet.
 pub fn sleeves_for(worn: &WornBody) -> Option<Sleeves> {
+    if worn.0 == crate::AssetNamespace::Codol {
+        // A look's arms are built with it.
+        return Some(Sleeves {
+            game: worn.0,
+            name: crate::codol_characters::look_arms_name(outfits::key_id(&format!("codol:{}", worn.1))?),
+            zone: CODOL_WARDROBE.to_owned(),
+        });
+    }
     sleeves_in(worn.0, &worn.1).or_else(|| {
         (worn.0 != crate::AssetNamespace::Iw4)
             .then(|| sleeves_in(crate::AssetNamespace::Iw4, &worn.1))
@@ -813,6 +824,14 @@ pub(crate) fn start_donors(
             None => ("iw4", wanted_name.clone()),
         };
         if game == "iw4" && index.is_none() {
+            continue;
+        }
+        if game == "codol" {
+            lend_from(CODOL_WARDROBE, vec![name]);
+            continue;
+        }
+        // NX1's join once the map is prepared (`nx1_map::dress_guests`).
+        if game == "nx1" {
             continue;
         }
         if here_names.as_ref().is_some_and(|names| names.contains(&&name)) {
@@ -931,6 +950,7 @@ pub(crate) fn start_donors(
         return None;
     }
     let seed = seed.clone();
+    let stem = zone_ff.file_stem()?.to_str()?.to_ascii_lowercase();
     let handle = std::thread::Builder::new()
         .name("skin donors".into())
         .spawn(move || {
@@ -943,6 +963,9 @@ pub(crate) fn start_donors(
                         .map(|(name, _)| name.clone())
                         .collect();
                     let walked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        if zone == CODOL_WARDROBE {
+                            return crate::codol_looks::guests(&names, &stem);
+                        }
                         crate::lane::iw4::walk_soldier_donor_with_arms(
                             &path,
                             seed.clone(),
@@ -989,6 +1012,9 @@ impl DonorJobs {
                         bodies.insert_extra(name, entry);
                     }
                     fpv.absorb_missing(donor.arms);
+                    for (id, kit) in donor.outfit_kits {
+                        bodies.set_outfit_kit(id, kit);
+                    }
                     materials.push((donor.materials, donor.models));
                 }
                 Err(error) => report.push(format!("skin donor {zone}: {error}")),

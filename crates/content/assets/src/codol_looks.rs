@@ -5,7 +5,8 @@
 //! needs no new load: [`build`] (on a worker) merges its body and
 //! first-person arms, binds them to the materials the match installed and
 //! decodes their images; the renderer fills those images' places and swaps
-//! the model tables in.
+//! the model tables in. In jmod the same looks are borrowed for other games'
+//! maps as they load ([`guests`]).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -223,6 +224,94 @@ pub fn build(wanted: &Wanted, installed: &Installed, tables: Tables) -> Result<C
     })
 }
 
+/// `keys`' looks (`tf:hea_ghost,...`) for another game's map `stem`: their
+/// bodies and first-person arms, and the materials they use with their images
+/// decoded. Reads the wardrobe if nothing has yet.
+pub(crate) fn guests(keys: &[String], stem: &str) -> Result<crate::lane::iw4::SoldierDonor, String> {
+    let started = std::time::Instant::now();
+    if characters::read_wardrobe().is_none() {
+        crate::lane::iw4::codol_prewarm_donor();
+    }
+    let (wardrobe, all) = characters::read_wardrobe().ok_or("the wardrobe is not read")?;
+    let wanted: Vec<(u32, characters::Look)> = keys
+        .iter()
+        .filter_map(|key| {
+            let key = format!("codol:{key}");
+            Some((outfits::key_id(&key)?, characters::Look::parse(&key)?))
+        })
+        .collect();
+    let mut report = Vec::new();
+    let environment = characters::map_environment(stem);
+    let built = characters::build_these(&wardrobe, environment, &wanted, &mut report);
+    let names: HashSet<String> = built
+        .iter()
+        .flat_map(|(_, _, (_, keys), arms)| keys.iter().chain(arms.iter().flat_map(|(_, keys)| keys)))
+        .flatten()
+        .map(|key| key.name.clone())
+        .collect();
+    let mut materials = (*all).clone();
+    materials.retain_materials(|material| names.contains(material.name.as_str()));
+    decode_from_codol(&mut materials)?;
+    let bind = |skel: &mut asset_model::ModelSkel, keys: &[Option<crate::MaterialKey>]| {
+        for (slot, key) in skel.surface_materials.iter_mut().zip(keys) {
+            *slot = key
+                .as_ref()
+                .and_then(|key| materials.material_index_by_key(key))
+                .map(|index| asset_model::WalkLocalMaterialIndex::from_walk(index.order()));
+        }
+    };
+    let mut bodies = Vec::new();
+    let mut fpv = asset_model::FpvMeshBuild::default();
+    let mut outfit_kits = Vec::new();
+    for (id, _, (mut skel, keys), arms) in built {
+        bind(&mut skel, &keys);
+        let body = skel.name.clone();
+        bodies.push((body.clone(), crate::BodyMeshEntry::keyed(skel, keys, &materials)));
+        let arms = arms.map(|(mut skel, keys)| {
+            bind(&mut skel, &keys);
+            let name = skel.name.clone();
+            fpv.insert_in(crate::AssetNamespace::Codol, skel, Some(&materials));
+            name
+        });
+        outfit_kits.push((id, asset_model::SoldierKit { body, head: None, arms, nx1_arms: None }));
+    }
+    report.push(format!(
+        "{} looks for {environment}, {} materials, {:.0}ms",
+        outfit_kits.len(),
+        materials.materials.len(),
+        started.elapsed().as_secs_f64() * 1000.0
+    ));
+    Ok(crate::lane::iw4::SoldierDonor {
+        bodies,
+        materials,
+        names: Vec::new(),
+        vehicles: Vec::new(),
+        props: Vec::new(),
+        models: Vec::new(),
+        arms: fpv,
+        arm_names: Vec::new(),
+        outfit_kits,
+        report,
+    })
+}
+
+/// Decodes `materials`' images from CoD Online's image archives.
+fn decode_from_codol(materials: &mut crate::MaterialCatalog) -> Result<(), String> {
+    let root = crate::games_root_from_env().map_err(|error| error.to_string())?;
+    let zone = crate::find_zone_file(&root, "codol:common_gametype_mp")
+        .map_err(|error| format!("{error:?}"))?;
+    let progress = crate::LoadProgress::default();
+    let stage = progress.begin_scoped(crate::StageId::Images, "look change", None);
+    crate::decode_material_color_maps(
+        &zone.path,
+        materials,
+        &stage,
+        crate::session_load::load_pool(),
+    )?;
+    stage.done();
+    Ok(())
+}
+
 /// The images of the materials `names`, decoded as a map load decodes them,
 /// by their place in the match.
 fn decode(
@@ -235,18 +324,7 @@ fn decode(
     }
     let mut materials = wardrobe.clone();
     materials.retain_materials(|material| names.contains(material.name.as_str()));
-    let root = crate::games_root_from_env().map_err(|error| error.to_string())?;
-    let zone = crate::find_zone_file(&root, "codol:common_gametype_mp")
-        .map_err(|error| format!("{error:?}"))?;
-    let progress = crate::LoadProgress::default();
-    let stage = progress.begin_scoped(crate::StageId::Images, "look change", None);
-    crate::decode_material_color_maps(
-        &zone.path,
-        &mut materials,
-        &stage,
-        crate::session_load::load_pool(),
-    )?;
-    stage.done();
+    decode_from_codol(&mut materials)?;
     let mut out: HashMap<usize, Arc<crate::Picture>> = HashMap::new();
     for material in &materials.materials {
         let key = (material.namespace, material.name.as_str().to_owned());

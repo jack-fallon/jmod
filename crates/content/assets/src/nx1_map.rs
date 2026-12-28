@@ -1,4 +1,6 @@
 mod characters;
+mod guests;
+pub(crate) use guests::{dress as dress_guests, preview as preview_guest};
 mod coverage;
 mod effects;
 mod facts;

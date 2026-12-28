@@ -9,14 +9,18 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-/// The six source games, by `ZoneGame` prefix, and their picker titles.
-pub const GAMES: [(&str, &str); 6] = [
+pub mod guests;
+
+/// The source games, by `ZoneGame` prefix, and their picker titles.
+pub const GAMES: [(&str, &str); 8] = [
     ("iw4", "MW2"),
     ("iw3", "COD4"),
     ("t4", "WaW"),
     ("t5", "BO1"),
     ("iw5", "MW3"),
     ("t6", "BO2"),
+    ("codol", "CODOL"),
+    ("nx1", "NX1"),
 ];
 
 pub fn game_title(game: &str) -> &str {
@@ -193,7 +197,7 @@ struct Audit {
 fn audit() -> &'static Audit {
     static AUDIT_TABLE: OnceLock<Audit> = OnceLock::new();
     AUDIT_TABLE.get_or_init(|| {
-        let records: Vec<Record> = AUDIT
+        let mut records: Vec<Record> = AUDIT
             .lines()
             .filter(|line| !line.starts_with('#') && !line.is_empty())
             .filter_map(|line| {
@@ -223,6 +227,14 @@ fn audit() -> &'static Audit {
                 Some(Record { game, kind, model, faction, found, group })
             })
             .collect();
+        records.extend(guests::GUESTS.iter().map(|guest| Record {
+            game: guest.game,
+            kind: Kind::Body,
+            model: guest.model,
+            faction: guest.faction,
+            found: if guest.model.starts_with("nx_") { Found::Campaign } else { Found::Multiplayer },
+            group: guest.family,
+        }));
         let by_id = records
             .iter()
             .enumerate()
@@ -263,13 +275,15 @@ const NOT_FOR_BOTS: &[&str] = &["george_romero"];
 
 /// Games Game Setup's bot model pool can draw from, as (record game,
 /// label). Bit `n` of the pool's game mask is `BOT_POOL_GAMES[n]`.
-pub const BOT_POOL_GAMES: [(&str, &str); 6] = [
+pub const BOT_POOL_GAMES: [(&str, &str); 8] = [
     ("iw3", "Call of Duty 4"),
     ("iw4", "Modern Warfare 2"),
     ("iw5", "Modern Warfare 3"),
     ("t4", "World at War"),
     ("t5", "Black Ops"),
     ("t6", "Black Ops II"),
+    ("codol", "CoD Online"),
+    ("nx1", "NX1"),
 ];
 /// The pool's faction filters: any, or only outfits reviewed for one side.
 pub const BOT_POOL_FACTIONS: [&str; 3] = ["Any", "Allies", "Axis"];
@@ -496,7 +510,7 @@ pub fn bot_pool_permits(id: u32) -> bool {
         4 => naming(record).section == Section::Civilians,
         _ => true,
     };
-    let game_ok = games & 0x3f == 0
+    let game_ok = games == 0
         || BOT_POOL_GAMES
             .iter()
             .position(|(game, _)| *game == record.game)
@@ -827,6 +841,26 @@ fn is_variant_letter(token: &str) -> bool {
 }
 
 pub fn naming(record: &Record) -> Naming {
+    if let Some(guest) = guests::guest(record.game, record.model) {
+        let side = match guest.model.split_once(':') {
+            Some(("tf", _)) => "task force cod online",
+            Some(_) => "shadow company cod online",
+            None => "future warfare",
+        };
+        return Naming {
+            section: guest.section,
+            family: guest.family.to_owned(),
+            variant: guest.variant.to_owned(),
+            search: format!(
+                "{} {} {} {} {side} {}",
+                guest.family.to_ascii_lowercase(),
+                guest.variant.to_ascii_lowercase(),
+                guest.section.label().to_ascii_lowercase(),
+                game_title(guest.game).to_ascii_lowercase(),
+                guest.model.split_once(':').map_or(guest.model, |_| ""),
+            ),
+        };
+    }
     let model = record.model;
     let short = strip_prefix(model);
     let tokens: Vec<&str> = short.split('_').filter(|t| !t.is_empty()).collect();

@@ -2011,6 +2011,7 @@ pub(crate) fn walk_soldier_donor_t6(
         models: Vec::new(),
         arms,
         arm_names: zone_arms,
+        outfit_kits: Vec::new(),
         report,
     })
 }

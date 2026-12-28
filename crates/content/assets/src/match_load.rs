@@ -245,7 +245,7 @@ fn start_match_load(
         {
             attach_map.prepared_map.spawns = starts;
         }
-        let prepared = match (sandbox_name, map) {
+        let mut prepared = match (sandbox_name, map) {
             (Some(name), Some(map)) => sandbox::build_map(attach_map, name, map),
             (_, edits) => {
                 let base = if asset_transport::nx1_maps::map_stem(&zone).is_some() {
@@ -259,6 +259,7 @@ fn start_match_load(
                 }
             }
         };
+        crate::nx1_map::dress_guests(&mut prepared);
         render_frame::roof_map::set(sandbox::roof::build(&prepared));
         crate::snowrace::set_current(race.map(|(_, race)| race));
         Ok(Some(PreparedMatchReady {

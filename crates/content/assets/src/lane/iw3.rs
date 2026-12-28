@@ -1136,6 +1136,7 @@ pub(crate) fn walk_soldier_donor_iw3(
         models: Vec::new(),
         arms,
         arm_names,
+        outfit_kits: Vec::new(),
         report,
     })
 }

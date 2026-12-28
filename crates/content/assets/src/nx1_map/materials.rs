@@ -1249,6 +1249,42 @@ impl SharedZone {
         )
     }
 
+    /// The soldier models `wanted` names, and the colour map of each of their
+    /// materials: this zone's, or `common`'s (opened only when one needs it)
+    /// for those the multiplayer shared zone holds.
+    pub(super) fn take_guests(
+        &mut self,
+        wanted: impl Fn(&str) -> bool,
+        common: &dyn Fn() -> Option<SharedZone>,
+    ) -> (Vec<asset_model::Nx1FpvCapture>, HashMap<String, super::textures::MapPixels>) {
+        self.capture.characters.retain(|model| wanted(&model.model.name));
+        let names: HashSet<String> = self
+            .capture
+            .characters
+            .iter()
+            .flat_map(|m| m.material_names.iter().flatten().cloned())
+            .collect();
+        let mut out = HashMap::new();
+        for material in &self.capture.materials {
+            if !names.contains(&material.name) || out.contains_key(&material.name) {
+                continue;
+            }
+            if let Some(Ok(pixels)) = material.color_image.map(|image| {
+                super::textures::decode_map(&self.source, &self.capture.images[image], 32 * 1024 * 1024)
+            }) {
+                out.insert(material.name.clone(), pixels);
+            }
+        }
+        if names.iter().any(|name| !out.contains_key(name))
+            && let Some(common) = common()
+        {
+            for (name, pixels) in shared_character_images(&common, &self.capture) {
+                out.entry(name).or_insert(pixels);
+            }
+        }
+        (std::mem::take(&mut self.capture.characters), out)
+    }
+
     /// Installs this zone's materials named `names` for soldiers borrowed
     /// from it, decoding their colour images from this zone, or taking them
     /// from `shared` for `,` materials.

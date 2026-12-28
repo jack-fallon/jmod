@@ -392,6 +392,17 @@ impl BodyMeshCatalog {
         self.entries.insert(name, entry);
     }
 
+    /// Adds a soldier model no team wears, worn through an outfit's kit.
+    pub fn insert_guest(&mut self, name: String, entry: BodyMeshEntry) {
+        self.extra.insert(name.clone());
+        self.entries.insert(name, entry);
+    }
+
+    /// The kit worn for outfit `id`.
+    pub fn set_outfit_kit(&mut self, id: u32, kit: SoldierKit) {
+        self.outfit_kits.insert(id, kit);
+    }
+
     /// Fixes the team kits instead of choosing them from model names.
     pub fn set_team_kits(&mut self, kits: SoldierKits) {
         self.kits_cache = std::sync::OnceLock::new();

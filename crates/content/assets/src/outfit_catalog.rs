@@ -5,7 +5,8 @@
 //! ([`set_appearance_wardrobe`]).
 //!
 //! MW2 has its soldier index; MW3, Black Ops, COD4, WaW and Black Ops II
-//! share a second one.
+//! share a second one. CoD Online's and NX1's are listed in
+//! `outfits::guests`.
 
 use std::sync::{Arc, Mutex};
 
@@ -33,6 +34,10 @@ pub struct Outfit {
 impl Outfit {
     /// `MP` for a multiplayer model, `Campaign` otherwise.
     pub fn origin(&self) -> &'static str {
+        // CoD Online's looks and NX1's Ares suits are multiplayer's too.
+        if self.game == "codol" || (self.game == "nx1" && !self.body.starts_with("nx_") && !self.body.starts_with("china_")) {
+            return "MP";
+        }
         if self.body.starts_with("mp_") || self.body.contains("_mp_") { "MP" } else { "Campaign" }
     }
 
@@ -135,8 +140,19 @@ impl OutfitCatalog {
 fn lane_gap(game: &str) -> Option<&'static str> {
     match game {
         "iw4" | "iw5" | "t5" | "iw3" | "t4" | "t6" => None,
+        "codol" if !codol_installed() => Some("CoD Online is not installed"),
+        "nx1" if asset_transport::nx1_maps::assets_root().is_none() => Some("NX1 is not installed"),
+        "codol" | "nx1" => None,
         _ => Some("unknown game"),
     }
+}
+
+fn codol_installed() -> bool {
+    static FOUND: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FOUND.get_or_init(|| {
+        crate::games_root_from_env()
+            .is_ok_and(|root| crate::find_zone_file(&root, "codol:common_gametype_mp").is_ok())
+    })
 }
 
 fn build(
@@ -150,6 +166,35 @@ fn build(
             index.zones.iter().flat_map(|zone| zone.names.iter().map(String::as_str)).collect()
         });
     for record in outfits::records() {
+        // CoD Online's and NX1's come with their zone named.
+        if let Some(guest) = outfits::guests::guest(record.game, record.model) {
+            let gap = lane_gap(guest.game);
+            catalog.report.push(ReportRow {
+                game: record.game,
+                model: record.model,
+                kind: record.kind,
+                faction: record.faction,
+                status: gap.unwrap_or("offered").to_owned(),
+                outfit: gap.is_none().then(|| record.key()),
+                head: (!guest.head.is_empty()).then(|| guest.head.to_owned()),
+                zone: gap.is_none().then(|| guest.zone.to_owned()),
+            });
+            if gap.is_none() {
+                catalog.outfits.push(Outfit {
+                    id: record.id(),
+                    key: record.key(),
+                    game: record.game,
+                    body: guest.model.to_owned(),
+                    head: (!guest.head.is_empty()).then(|| guest.head.to_owned()),
+                    zone: if guest.game == "nx1" { format!("nx1:{}", guest.zone) } else { guest.zone.to_owned() },
+                    faction: record.faction,
+                    naming: outfits::naming(record),
+                    twin: false,
+                    tag: String::new(),
+                });
+            }
+            continue;
+        }
         let index = if record.game == "iw4" { index } else { other };
         let mut row = ReportRow {
             game: record.game,

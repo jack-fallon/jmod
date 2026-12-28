@@ -104,6 +104,9 @@ fn load(key: &str) -> Result<PreviewMesh, String> {
     if key.starts_with("codol:") {
         return load_codol_look(key);
     }
+    if let Some(model) = key.strip_prefix("nx1:") {
+        return load_nx1(model);
+    }
     let catalog = crate::outfit_catalog::catalog();
     let outfit = catalog.by_key(key).ok_or("not an installed outfit")?;
     let root = crate::games_root_from_env().map_err(|error| error.to_string())?;
@@ -164,27 +167,7 @@ fn push_model(
     keys: &[Option<crate::MaterialKey>],
     materials: &crate::MaterialCatalog,
 ) {
-    let base = mesh.positions.len() as u32;
-    mesh.positions.extend(skel.positions.iter().map(|p| place.transform_point3(bevy::math::Vec3::from_array(*p)).to_array()));
-    mesh.normals.extend(skel.normals.iter().map(|n| place.transform_vector3(bevy::math::Vec3::from_array(*n)).to_array()));
-    mesh.uvs.extend_from_slice(&skel.uvs);
-    for position in &mesh.positions[base as usize..] {
-        for axis in 0..3 {
-            mesh.min[axis] = mesh.min[axis].min(position[axis]);
-            mesh.max[axis] = mesh.max[axis].max(position[axis]);
-        }
-    }
-    // The model holds every LOD; draw only the nearest.
-    let lod0 = skel.surfaces_for_lod(0);
-    for (surface, &(start, count)) in skel.surface_index_ranges.iter().enumerate() {
-        if !lod0.contains(&surface) {
-            continue;
-        }
-        let range = start.min(skel.indices.len())..(start + count).min(skel.indices.len());
-        let tris: Vec<[u32; 3]> = skel.indices[range]
-            .chunks_exact(3)
-            .map(|tri| [base + tri[0], base + tri[1], base + tri[2]])
-            .collect();
+    push_surfaces(mesh, skel, place, |mesh, surface| {
         let material = keys
             .get(surface)
             .and_then(Option::as_ref)
@@ -220,8 +203,71 @@ fn push_model(
             }),
             None => None,
         };
+        texture
+    });
+}
+
+/// Adds `skel`'s nearest LOD, moved by `place`, to `mesh`, each surface with
+/// the texture `texture_for` finds it.
+fn push_surfaces(
+    mesh: &mut PreviewMesh,
+    skel: &asset_model::ModelSkel,
+    place: bevy::math::Mat4,
+    mut texture_for: impl FnMut(&mut PreviewMesh, usize) -> Option<usize>,
+) {
+    let base = mesh.positions.len() as u32;
+    mesh.positions.extend(skel.positions.iter().map(|p| place.transform_point3(bevy::math::Vec3::from_array(*p)).to_array()));
+    mesh.normals.extend(skel.normals.iter().map(|n| place.transform_vector3(bevy::math::Vec3::from_array(*n)).to_array()));
+    mesh.uvs.extend_from_slice(&skel.uvs);
+    for position in &mesh.positions[base as usize..] {
+        for axis in 0..3 {
+            mesh.min[axis] = mesh.min[axis].min(position[axis]);
+            mesh.max[axis] = mesh.max[axis].max(position[axis]);
+        }
+    }
+    // The model holds every LOD; draw only the nearest.
+    let lod0 = skel.surfaces_for_lod(0);
+    for (surface, &(start, count)) in skel.surface_index_ranges.iter().enumerate() {
+        if !lod0.contains(&surface) {
+            continue;
+        }
+        let range = start.min(skel.indices.len())..(start + count).min(skel.indices.len());
+        let tris: Vec<[u32; 3]> = skel.indices[range]
+            .chunks_exact(3)
+            .map(|tri| [base + tri[0], base + tri[1], base + tri[2]])
+            .collect();
+        let texture = texture_for(mesh, surface);
         mesh.surfaces.push((tris, texture));
     }
+}
+
+/// An NX1 soldier, from the zone its record names.
+fn load_nx1(model: &str) -> Result<PreviewMesh, String> {
+    let (models, images) = crate::nx1_map::preview_guest(model)?;
+    let body = models.first().ok_or("not in its zone")?;
+    let mut mesh = PreviewMesh::empty();
+    let mut texture_of: HashMap<String, Option<usize>> = HashMap::new();
+    for (index, capture) in models.iter().enumerate() {
+        let place = if index == 0 {
+            bevy::math::Mat4::IDENTITY
+        } else {
+            head_on_body(&capture.model, &body.model)
+        };
+        push_surfaces(&mut mesh, &capture.model, place, |mesh, surface| {
+            let name = capture.material_names.get(surface)?.as_ref()?;
+            *texture_of.entry(name.clone()).or_insert_with(|| {
+                let (width, height, mut rgba) =
+                    asset_material::decoded_image_top_level_rgba8(images.get(name)?).ok()?;
+                rgba.chunks_exact_mut(4).for_each(|texel| texel[3] = 255);
+                mesh.textures.push(shrink(width, height, rgba));
+                Some(mesh.textures.len() - 1)
+            })
+        });
+    }
+    if mesh.positions.is_empty() {
+        return Err("no geometry".into());
+    }
+    Ok(mesh)
 }
 
 /// A CoD Online look (`codol:tf:fja_ghost,...`), built from its parts as a

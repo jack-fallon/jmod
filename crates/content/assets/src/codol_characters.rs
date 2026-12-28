@@ -1185,7 +1185,7 @@ pub(crate) fn environment_of(name: &str) -> Option<&'static str> {
     ENVIRONMENTS.into_iter().find(|known| *known == tag)
 }
 
-fn look_arms_name(id: u32) -> String {
+pub(crate) fn look_arms_name(id: u32) -> String {
     format!("viewhands_codol_look_{id:08x}")
 }
 

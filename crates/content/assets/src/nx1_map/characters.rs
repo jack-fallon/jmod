@@ -287,7 +287,7 @@ fn ares(axis: bool) -> (String, String) {
 }
 
 /// A faction's body and head per class; None is the team kit.
-fn outfits(faction: Faction, axis: bool) -> Vec<(Option<KitClass>, (String, String))> {
+fn faction_outfits(faction: Faction, axis: bool) -> Vec<(Option<KitClass>, (String, String))> {
     let space = |side: &str| {
         (
             format!("mp_nx_{side}_space_assault_body"),
@@ -370,10 +370,16 @@ fn outfits(faction: Faction, axis: bool) -> Vec<(Option<KitClass>, (String, Stri
 }
 
 pub(super) fn wanted(name: &str) -> bool {
+    if outfits::guests::GUESTS
+        .iter()
+        .any(|guest| guest.game == "nx1" && (guest.model == name || guest.head == name))
+    {
+        return true;
+    }
     Faction::ALL.into_iter().any(|faction| {
         faction.nx1_arms() == Some(name)
             || [false, true].into_iter().any(|axis| {
-                outfits(faction, axis)
+                faction_outfits(faction, axis)
                     .iter()
                     .any(|(_, (body, head))| name == body || name == head)
             })
@@ -393,7 +399,7 @@ pub(super) fn install(
     let sides: Vec<(bool, Option<KitClass>, (String, String))> = [(false, allies), (true, axis)]
         .into_iter()
         .flat_map(|(is_axis, faction)| {
-            outfits(faction, is_axis)
+            faction_outfits(faction, is_axis)
                 .into_iter()
                 .map(move |(class, models)| (is_axis, class, models))
         })
