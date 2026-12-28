@@ -312,6 +312,71 @@ fn playing_distance_players(world: &FrameWorld) -> Vec<SpawnDistancePlayer> {
     out
 }
 
+/// Where everyone who would shoot this player stands.
+fn enemy_origins(world: &FrameWorld, id: crate::ClientId, team: i32) -> Vec<[f32; 3]> {
+    let sides = matches!(team, TEAM_AXIS | TEAM_ALLIES) && world.bootstrap_ref().kind.is_team();
+    let mut out = Vec::new();
+    world.visit_players(|other, ps| {
+        let foe = world.client_meta(other).is_some_and(|meta| {
+            meta.lifecycle == ClientLifecycle::Alive && !(sides && meta.client_state_team == team)
+        });
+        if other != id && foe {
+            out.push(ps.origin);
+        }
+    });
+    out
+}
+
+/// How many of `enemies` could see someone standing at `at`.
+fn in_view(world: &FrameWorld, at: [f32; 3], enemies: &[[f32; 3]]) -> usize {
+    const EYE: f32 = 58.0;
+    let eye = [at[0], at[1], at[2] + EYE];
+    enemies
+        .iter()
+        .filter(|foe| {
+            let to = [foe[0], foe[1], foe[2] + EYE];
+            world.trace_clip(eye, to, [0.0; 3], [0.0; 3], crate::MASK_SHOT).fraction >= 1.0
+        })
+        .count()
+}
+
+/// The same, of a player's own enemies as they stand now.
+pub(crate) fn enemies_in_view(world: &FrameWorld, at: [f32; 3], id: crate::ClientId, team: i32) -> usize {
+    in_view(world, at, &enemy_origins(world, id, team))
+}
+
+/// MW2 keeps players off a spawn an enemy can see, off the one they had
+/// last, and off one somebody used in the last ten seconds and still stands
+/// near. The sight penalty dwarfs every distance.
+fn spawn_penalty(
+    world: &FrameWorld,
+    spawns: &[AuthoredSpawnPoint],
+    index: usize,
+    id: crate::ClientId,
+    enemies: &[[f32; 3]],
+    now_ms: i32,
+) -> f32 {
+    let at = spawns[index].origin;
+    let seen = in_view(world, at, enemies);
+    let mut penalty =
+        gamemode_iw4::los_penalty(None) * seen as f32 / enemies.len().max(1) as f32;
+    for &(client, _, when) in world.last_spawns().iter().filter(|(_, source, _)| *source == index) {
+        if client == id {
+            penalty += gamemode_iw4::AVOID_SAME_SPAWN_PENALTY;
+        }
+        let mut stands = None;
+        world.visit_players(|other, ps| {
+            if other == client {
+                stands = Some(ps.origin);
+            }
+        });
+        if let Some(by) = stands.filter(|_| client != id) {
+            penalty += gamemode_iw4::spawn_reuse_worsen(now_ms - when, dist_sq(at, by)).unwrap_or(0.0);
+        }
+    }
+    penalty
+}
+
 fn opposite_playable(team: GameObjectTeam) -> Option<GameObjectTeam> {
     match team {
         GameObjectTeam::Allies => Some(GameObjectTeam::Axis),
@@ -635,6 +700,8 @@ pub(crate) fn decide_spawn_seeded_report(
     rng: &mut MatchRng,
     avoid: &[[f32; 3]],
     client_state_team: i32,
+    id: crate::ClientId,
+    now_ms: i32,
 ) -> SpawnAttemptReport {
     let kind = world.bootstrap_ref().kind;
     let spawn_team =
@@ -717,6 +784,7 @@ pub(crate) fn decide_spawn_seeded_report(
         0
     };
     let spawns = world.bootstrap_ref().spawns.clone();
+    let enemies = if world.use_start_spawns() { Vec::new() } else { enemy_origins(world, id, client_state_team) };
     let mut scored: Vec<(f32, usize)> = candidates
         .iter()
         .map(|&idx| {
@@ -731,6 +799,11 @@ pub(crate) fn decide_spawn_seeded_report(
                 }
             } else {
                 score_spawn(spawns[idx].origin, avoid)
+            };
+            let score = if world.use_start_spawns() {
+                score
+            } else {
+                score - spawn_penalty(world, &spawns, idx, id, &enemies, now_ms)
             };
             (score, idx)
         })

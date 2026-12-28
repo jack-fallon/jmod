@@ -309,6 +309,13 @@ pub(super) fn lobby_game_setup(setup: Option<&GameSetupDraft>, master_available:
     if !sandbox && !mode.is_bomb_mode() {
         rows.push(("time", format!("TIME LIMIT: {time}"), cycle("time")));
     }
+    if !sandbox {
+        rows.push((
+            "presets",
+            "PRESETS...".to_owned(),
+            vec![ScreenCmd::PlaySound("mouse_click".into()), ScreenCmd::Open("match_presets".into())],
+        ));
+    }
     if privacy == GamePrivacy::Public || master_available {
         rows.push((
             "privacy",
@@ -599,6 +606,71 @@ pub(super) fn bot_model_pool(setup: Option<&GameSetupDraft>, settings: Option<&f
     ));
     Screen {
         id: "bot_model_pool".into(),
+        layer: UiLayer::Shell,
+        modality: Modality::Overlay,
+        background: None,
+        bed: None,
+        widgets,
+        focus_overrides: Vec::new(),
+        on_open: Vec::new(),
+        on_back: vec![ScreenCmd::Back],
+    }
+}
+
+/// Game Setup's presets: save the settings as they are, use one saved
+/// before, or remove it.
+pub(super) fn match_presets(setup: Option<&GameSetupDraft>) -> Screen {
+    const ID: &str = "match_presets";
+    const X: f32 = 120.0;
+    const W: f32 = 400.0;
+    let presets = setup.map_or(&[][..], |setup| setup.presets.0.as_slice());
+    let step = 26.0;
+    let height = 44.0 + (presets.len() as f32 + 3.0) * step;
+    let top = 240.0 - height / 2.0;
+    let first = top + 44.0;
+    let send = |option: String| {
+        vec![ScreenCmd::PlaySound("mouse_click".into()), ScreenCmd::Emit(UiIntent::CycleGameSetup(option))]
+    };
+    let mut widgets = retail_popup(ID, X, top, W, height);
+    widgets.push(retail_title(&format!("{ID}/title"), X, top, W - 4.0, "MATCH PRESETS"));
+    let mut line = |id: String, x: f32, y: f32, w: f32, text: &str, then: Vec<ScreenCmd>| {
+        let mut row = button(&format!("{ID}/{id}"), x, y, w, 22.0, text, then);
+        row.style.font_enum = 3;
+        row.style.text_scale = 0.27;
+        row.style.selection_outline = true;
+        widgets.push(row);
+    };
+    let full = presets.len() >= crate::match_presets::MAX_PRESETS;
+    let saved = setup.is_some_and(|setup| {
+        (0..presets.len()).any(|at| crate::match_presets::is_current(setup, at))
+    });
+    let caption = if saved {
+        "THESE SETTINGS ARE SAVED"
+    } else if full {
+        "FULL: REMOVE ONE TO SAVE ANOTHER"
+    } else {
+        "+ SAVE THESE SETTINGS"
+    };
+    line("save".into(), X + 12.0, first, W - 24.0, caption, send("preset_save".into()));
+    for (at, preset) in presets.iter().enumerate() {
+        let (title, rest) = preset.caption();
+        let mark = if setup.is_some_and(|setup| crate::match_presets::is_current(setup, at)) { "> " } else { "" };
+        let y = first + (at as f32 + 1.0) * step;
+        let text = format!("{mark}{title}: {rest}");
+        line(format!("use_{at}"), X + 12.0, y, W - 104.0, &text, send(format!("preset_use:{at}")));
+        line(format!("remove_{at}"), X + W - 84.0, y, 72.0, "REMOVE", send(format!("preset_remove:{at}")));
+    }
+    let bottom = first + (presets.len() as f32 + 1.5) * step;
+    line(
+        "back".into(),
+        X + 12.0,
+        bottom,
+        W - 24.0,
+        "BACK",
+        vec![ScreenCmd::PlaySound("mouse_click".into()), ScreenCmd::Back],
+    );
+    Screen {
+        id: ID.into(),
         layer: UiLayer::Shell,
         modality: Modality::Overlay,
         background: None,
@@ -1190,6 +1262,10 @@ pub(super) fn map_picker(
     let tab_maps: Vec<&String> = open.map_or_else(Vec::new, |open| {
         maps.iter().filter(|map| map_tab_of(map) == open).collect()
     });
+    let mut tab_maps = tab_maps;
+    if tab_maps.iter().all(|map| map.starts_with("codol:mp_")) {
+        tab_maps.sort_by_key(|map| assets::map_rank(map));
+    }
     let pages = tab_maps.len().div_ceil(TILES_PER_PAGE).max(1);
     let page_index = page_index.min(pages - 1);
 
@@ -1310,6 +1386,19 @@ pub(super) fn map_picker(
             &game_map_label(map),
         );
         name.style.text_align_mode = 5;
+        let origin = map
+            .starts_with("codol:mp_")
+            .then(|| assets::map_rank(map).0);
+        let tag = match origin {
+            Some(assets::MapOrigin::Own) => Some(("ORIGINAL", [0.95, 0.75, 0.2, 1.0])),
+            Some(assets::MapOrigin::Remade) => Some(("REMADE", [0.55, 0.76, 0.83, 1.0])),
+            _ => None,
+        };
+        if let Some((text, color)) = tag {
+            let mut tag = label(&format!("{id}/{map}/origin"), x + 5.0, y + 5.0, 60.0, 11.0, 0.17, text);
+            tag.style.fore_color = color;
+            widgets.push(tag);
+        }
         if picked {
             name.style.fore_color = [1.0, 0.85, 0.4, 1.0];
         }

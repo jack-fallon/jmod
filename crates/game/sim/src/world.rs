@@ -652,6 +652,8 @@ pub struct SimState {
     best_spawn_flag_allies: Option<u32>,
 
     dom_spawn_graph: Vec<gamemode_iw4::DomFlagSpawnNode>,
+    /// Each player's latest spawn: the point and when, in level time.
+    last_spawns: Vec<(crate::world::ClientId, usize, i32)>,
     use_throwing_grenade: Vec<(crate::world::ClientId, bool)>,
     use_objective_scaler: Vec<(crate::world::ClientId, f32)>,
 
@@ -813,6 +815,7 @@ impl Default for SimState {
             best_spawn_flag_axis: None,
             best_spawn_flag_allies: None,
             dom_spawn_graph: Vec::new(),
+            last_spawns: Vec::new(),
             use_throwing_grenade: Vec::new(),
             use_objective_scaler: Vec::new(),
             item_pickups: Vec::new(),
@@ -2233,6 +2236,15 @@ impl SimState {
             gamemode_iw4::GameObjectTeam::Allies => self.best_spawn_flag_allies,
             gamemode_iw4::GameObjectTeam::Neutral | gamemode_iw4::GameObjectTeam::None => None,
         }
+    }
+
+    pub(crate) fn note_spawn(&mut self, id: crate::world::ClientId, source: usize, now_ms: i32) {
+        self.last_spawns.retain(|(client, ..)| *client != id);
+        self.last_spawns.push((id, source, now_ms));
+    }
+
+    pub(crate) fn last_spawns(&self) -> &[(crate::world::ClientId, usize, i32)] {
+        &self.last_spawns
     }
 
     pub(crate) fn set_dom_spawn_graph(&mut self, graph: Vec<gamemode_iw4::DomFlagSpawnNode>) {

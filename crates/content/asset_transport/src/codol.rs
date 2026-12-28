@@ -61,6 +61,63 @@ const MAP_PICTURES: [(&str, &str); 7] = [
     ("mp_showdown", "mp_showdown_hh"),
 ];
 
+/// How a CoD Online map came to be, in the order the map list shows them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum MapOrigin {
+    /// Made for CoD Online.
+    Own,
+    /// Another game's map rebuilt, enlarged or given a new setting.
+    Remade,
+    /// Another game's map, close to how it was.
+    Carried,
+}
+
+const OWN_MAPS: [&str; 7] = [
+    "mp_boomtown",
+    "mp_offshore",
+    "mp_tunisia",
+    "mp_sd_jardin",
+    "mp_mideast",
+    "mp_cha_quad",
+    "mp_awp_arena",
+];
+
+/// The furthest from their first games first: under half of a map's geometry
+/// is where the first game has it, or its setting changed.
+const REMADE_MAPS: [&str; 20] = [
+    "mp_killhouse_sh",
+    "mp_crash_tropical",
+    "mp_estate_tropical",
+    "mp_fav_tropical",
+    "mp_rust_long",
+    "mp_shipment_long",
+    "mp_abandon_sh_mk",
+    "mp_storm_spring",
+    "mp_highrise",
+    "mp_cargoship_sh",
+    "mp_village",
+    "mp_backlot_sh",
+    "mp_strike_sh",
+    "mp_bog_sh",
+    "mp_wasteland_sh",
+    "mp_crash_intro",
+    "mp_cross_fire",
+    "mp_ambush_sh",
+    "mp_seatown",
+    "mp_showdown",
+];
+
+/// Where a CoD Online map stands in the map list: its kind, then its place
+/// among them (those carried over stay in the list's own order).
+pub fn map_rank(zone: &str) -> (MapOrigin, usize) {
+    let zone = zone.trim_start_matches("codol:");
+    let place = |list: &[&str]| list.iter().position(|map| *map == zone);
+    place(&OWN_MAPS)
+        .map(|at| (MapOrigin::Own, at))
+        .or_else(|| place(&REMADE_MAPS).map(|at| (MapOrigin::Remade, at)))
+        .unwrap_or((MapOrigin::Carried, 0))
+}
+
 /// A map's title in capitals (`mp_backlot_sh`: BACKLOT).
 pub fn map_title(zone: &str) -> String {
     if let Some((_, title)) = MAP_TITLES.iter().find(|(name, _)| *name == zone) {

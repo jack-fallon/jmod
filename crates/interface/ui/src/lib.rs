@@ -8,6 +8,7 @@ mod equip_txn;
 mod font_choice;
 mod gap_hud;
 mod gungame_setup;
+mod match_presets;
 mod launch_report;
 mod layers;
 mod load_table;

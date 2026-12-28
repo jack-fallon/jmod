@@ -65,6 +65,38 @@ fn map_probe() {
             let area = clip.map_or(0, |clip| asset_world::walk_area(clip, spawn.origin, 4000));
             println!("  start: {:?} yaw {:.0} area={area}", spawn.origin, spawn.angles[1]);
         }
+        // JMOD_PROBE_SPAWNS=<folder>: a file per map with its spawn points,
+        // which Team Deathmatch spots see each other (at eye height), and
+        // where its props and surfaces stand, to compare two games' versions.
+        if let (Some(clip), Ok(folder)) = (clip, std::env::var("JMOD_PROBE_SPAWNS")) {
+            use std::fmt::Write;
+            let mut out = String::new();
+            for s in &loaded.spawns {
+                let [x, y, z] = s.origin;
+                let _ = writeln!(out, "spawn {} {x} {y} {z} {}", s.classname, s.angles[1]);
+            }
+            let spots: Vec<[f32; 3]> = loaded
+                .spawns
+                .iter()
+                .filter(|s| s.classname == "mp_tdm_spawn")
+                .map(|s| [s.origin[0], s.origin[1], s.origin[2] + 58.0])
+                .collect();
+            for (i, a) in spots.iter().enumerate() {
+                let seen: Vec<String> = (0..spots.len())
+                    .filter(|&j| j != i)
+                    .filter(|&j| clip.sweep_box(*a, spots[j], [0.0; 3], [0.0; 3], 0x1).fraction >= 1.0)
+                    .map(|j| j.to_string())
+                    .collect();
+                let _ = writeln!(out, "sees {i} {}", seen.join(" "));
+            }
+            for at in loaded.world.static_model_instances.iter().flatten() {
+                let _ = writeln!(out, "prop {:.0} {:.0} {:.0}", at.origin[0], at.origin[1], at.origin[2]);
+            }
+            for p in draw.iter().flat_map(|d| d.positions.iter()) {
+                let _ = writeln!(out, "vert {:.0} {:.0} {:.0}", p[0], p[1], p[2]);
+            }
+            let _ = std::fs::write(std::path::Path::new(&folder).join(map.replace(':', "_")), out);
+        }
         // JMOD_PROBE_MATERIALS=<substring>: the materials whose technique
         // set or name holds it, with their constants.
         if let Ok(wanted) = std::env::var("JMOD_PROBE_MATERIALS") {

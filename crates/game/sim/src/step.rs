@@ -2638,6 +2638,7 @@ fn resolve_pending_spawns(world: &mut FrameWorld, tick: Tick) {
     }
 
     let mut avoid = world.alive_origins();
+    let now_ms = crate::corpse::level_time_ms(tick);
 
     for id in pending {
         let client_state_team = world
@@ -2653,7 +2654,7 @@ fn resolve_pending_spawns(world: &mut FrameWorld, tick: Tick) {
         } else {
             let mut rng = crate::identities::MatchRng::new(0);
             core::mem::swap(&mut rng, world.spawn_rng_mut());
-            let report = decide_spawn_seeded_report(world, &mut rng, &avoid, client_state_team);
+            let report = decide_spawn_seeded_report(world, &mut rng, &avoid, client_state_team, id, now_ms);
             core::mem::swap(&mut rng, world.spawn_rng_mut());
             report
         };
@@ -2721,15 +2722,18 @@ fn resolve_pending_spawns(world: &mut FrameWorld, tick: Tick) {
         if forced.is_none() {
             diag::info!(
                 Sim,
-                "spawn: grounded client={} at [{:.1}, {:.1}, {:.1}] source={} tried={}",
+                "spawn: grounded client={} at [{:.1}, {:.1}, {:.1}] source={} tried={} in view of {} enemies",
                 id.0,
                 decision.traced_origin[0],
                 decision.traced_origin[1],
                 decision.traced_origin[2],
                 decision.source_index,
-                report.tried
+                report.tried,
+                crate::spawn::enemies_in_view(world, decision.traced_origin, id, client_state_team)
             );
         }
+
+        world.note_spawn(id, decision.source_index, now_ms);
 
         let (mut loadout, using_copycat) = world.client_meta_mut(id).take_spawn_loadout();
         let mode_primary = crate::modes::spawn_primary(world, id);

@@ -1093,6 +1093,9 @@ fn cycle_game_setup(setup: &mut crate::menu::GameSetupDraft, option: &str, forwa
         let step = if forward { 1 } else { count - 1 };
         ((usize::from(value) + step) % count) as u8
     };
+    if crate::match_presets::handle(setup, option) {
+        return;
+    }
     match option {
         "bots" => {
             let steps = crate::menu::BOT_STEPS;

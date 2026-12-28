@@ -125,6 +125,7 @@ fn lookup_plain(id: &str, host: Host<'_>) -> Option<Screen> {
         )),
         "game_mode_select" => Some(jmod::game_mode_select(host.game_setup)),
         "bot_model_pool" if !fw => Some(jmod::bot_model_pool(host.game_setup, host.settings)),
+        "match_presets" if !fw => Some(jmod::match_presets(host.game_setup)),
         "bot_team_packs" if !fw => Some(jmod::bot_team_packs(host.settings)),
         "game_map_select" => Some(game_map_select(host.maps, host.game_setup)),
         modes::ZOMBIES_LOBBY if !fw => {

@@ -162,6 +162,10 @@ pub(crate) fn run_menu_shots(
     if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "modes") {
         machine.step = 600;
     }
+    // `JMOD_MENU_SHOT_TOUR=create`: Game Setup, its presets, CoD Online's maps.
+    if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "create") {
+        machine.step = 700;
+    }
     const MODE_SHOTS: [(&str, &[&str]); 8] = [
         ("70-main", &[]),
         ("71-zombies-lobby", &["zombies_lobby"]),
@@ -188,6 +192,37 @@ pub(crate) fn run_menu_shots(
             focus.widget = None;
             machine.wait = MENU_SHOT_SETTLE * 4;
             machine.step += 1;
+        }
+        step @ 700..=715 => {
+            let shot = (step - 700) / 2;
+            if step % 2 == 1 {
+                capture_menu(&mut commands, dir, &format!("80-create-{shot}"));
+                machine.wait = MENU_SHOT_WRITE;
+                machine.capture_pending = true;
+                return;
+            }
+            let open: &[&str] = match shot {
+                0 => &["game_lobby", "lobby_game_setup"],
+                1 | 2 => &["game_lobby", "lobby_game_setup", "match_presets"],
+                _ => &["game_lobby", "map_setup", "game_map_select"],
+            };
+            if shot == 2 {
+                for (mode, bots, score, time) in [("war", 11, 2, 3), ("dom", 17, 0, 4), ("gun", 7, 0, 0)] {
+                    setup.selected_mode = sim::HostGameModeSelection::from_token(mode).unwrap_or(setup.selected_mode);
+                    (setup.bot_count, setup.score_step, setup.time_step) = (bots, score, time);
+                    crate::match_presets::handle(&mut setup, "preset_save");
+                }
+                crate::match_presets::handle(&mut setup, "preset_use:0");
+            }
+            setup.map_tab = Some(crate::screens::map_tab_of("codol:mp_rust"));
+            setup.map_page = (shot as usize).saturating_sub(3);
+            stack.names = std::iter::once("main").chain(open.iter().copied()).map(str::to_owned).collect();
+            focus.widget = None;
+            machine.wait = MENU_SHOT_SETTLE * 4;
+            machine.step += 1;
+        }
+        716 => {
+            exit.write(AppExit::Success);
         }
         616 => {
             exit.write(AppExit::Success);

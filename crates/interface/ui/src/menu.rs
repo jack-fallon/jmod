@@ -78,6 +78,8 @@ pub struct GameSetupDraft {
     pub bot_models: bool,
     /// Game Setup's Gun Game choices (saved as they change).
     pub gun_game: crate::GunGameSetup,
+    /// Game Setup's saved presets.
+    pub presets: crate::match_presets::MatchPresets,
     /// The map picked in Zombies' lobby.
     pub zombies_map: Option<String>,
     /// Zombies' setup: indexes into [`ZOMBIES_ROUNDS`] and [`ZOMBIES_POINTS`].
@@ -145,6 +147,7 @@ impl Default for GameSetupDraft {
             time_step: 0,
             bot_models: false,
             gun_game: crate::GunGameSetup::default(),
+            presets: crate::match_presets::MatchPresets::load(),
             zombies_map: None,
             zombies_round_step: 0,
             zombies_points_step: 0,
