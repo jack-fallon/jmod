@@ -231,8 +231,24 @@ pub struct Spawner {
     pub origin: [f32; 3],
     pub yaw: f32,
     pub kind: SpawnKind,
+    pub way: SpawnWay,
     /// The part of the map it belongs to, where the map is divided up.
     pub zone: Option<usize>,
+}
+
+/// What the maps call the pieces of a window's barricade: planks, Five's
+/// planks and glass, Ascension's bars, Moon's vents.
+const BOARDS: [&str; 4] = ["board", "repair_board", "bar", "barricade_vents"];
+
+/// How one comes into the map there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SpawnWay {
+    /// On foot, or out of the ground where there is no window on its way.
+    #[default]
+    Walks,
+    Rises,
+    /// Out of the ceiling.
+    Falls,
 }
 
 /// A part of the map whose spawners run while someone is in or beside it.
@@ -260,6 +276,24 @@ pub struct Window {
     pub inside: [f32; 3],
     /// In the order they are torn off.
     pub boards: Vec<Piece>,
+    /// What comes off and goes back with each.
+    pub beside: Vec<Vec<Piece>>,
+    /// What stands there instead until it is first torn off: whole planks,
+    /// the glass of an office door.
+    pub whole: Vec<Option<Piece>>,
+}
+
+impl Window {
+    /// Everything that is board `i` once it has been put back.
+    pub fn board(&self, i: usize) -> impl Iterator<Item = &Piece> {
+        self.boards.get(i).into_iter().chain(self.beside.get(i).into_iter().flatten())
+    }
+
+    /// Everything that is board `i` from the start.
+    pub fn first(&self, i: usize) -> impl Iterator<Item = &Piece> {
+        let whole = self.whole.get(i).and_then(Option::as_ref);
+        whole.into_iter().chain(self.board(i).filter(move |_| whole.is_none()))
+    }
 }
 
 /// A door or a pile of debris to buy.
@@ -488,7 +522,18 @@ fn piece(e: &Entity<'_>, motion: Motion) -> Piece {
 }
 
 fn spawner(e: &Entity<'_>, kind: SpawnKind) -> Spawner {
-    Spawner { origin: at(e, "origin"), yaw: at(e, "angles")[1], kind, zone: None }
+    Spawner { origin: at(e, "origin"), yaw: at(e, "angles")[1], kind, way: SpawnWay::Walks, zone: None }
+}
+
+/// The spots `name`'s spawners send their dead to, when they have any: many
+/// more than there are spawners.
+fn spots(e: &Entity<'_>, of: &[&Entity<'_>], way: SpawnWay) -> Vec<Spawner> {
+    let mut here = spawner(e, SpawnKind::Zombie);
+    here.way = way;
+    if of.is_empty() {
+        return vec![here];
+    }
+    of.iter().map(|spot| Spawner { origin: at(spot, "origin"), yaw: at(spot, "angles")[1], ..here.clone() }).collect()
 }
 
 /// Which doors join Kino der Toten's zones; the map's script knows, its
@@ -743,8 +788,25 @@ impl ZombieMap {
                     homes.push(name.trim_end_matches("_dog"));
                 }
                 _ if text(e, "script_noteworthy") == "zombie_spawner" => {
-                    map.spawners.push(spawner(e, SpawnKind::Zombie));
-                    homes.push(name);
+                    let way = match text(e, "script_string") {
+                        "riser" => SpawnWay::Rises,
+                        "faller" => SpawnWay::Falls,
+                        _ => {
+                            map.spawners.push(spawner(e, SpawnKind::Zombie));
+                            homes.push(name);
+                            continue;
+                        }
+                    };
+                    // Every spot once, however many spawners share them.
+                    let known = map.spawners.iter().zip(&homes).any(|(s, home)| *home == name && s.way == way);
+                    let ending = if way == SpawnWay::Rises { "_rise" } else { "_fall" };
+                    let at = of(&format!("{name}{ending}"));
+                    if !known || at.is_empty() {
+                        for spot in spots(e, at, way) {
+                            map.spawners.push(spot);
+                            homes.push(name);
+                        }
+                    }
                 }
                 _ if text(e, "script_noteworthy") == "quad_zombie_spawner" => {
                     map.spawners.push(spawner(e, SpawnKind::Crawler));
@@ -786,7 +848,7 @@ impl ZombieMap {
             let outside = at(e, "origin");
             let parts = of(text(e, "target"));
             let mut boards: Vec<_> =
-                parts.iter().filter(|p| text(p, "script_parameters") == "board").collect();
+                parts.iter().filter(|p| BOARDS.contains(&text(p, "script_parameters"))).collect();
             boards.sort_by_key(|p| text(p, "script_noteworthy").parse::<u32>().unwrap_or(0));
             let inside = parts
                 .iter()
@@ -799,11 +861,24 @@ impl ZombieMap {
                 .filter(|(from, _)| flat2(*from, outside) < 80.0 * 80.0)
                 .min_by(|a, b| flat2(a.0, outside).total_cmp(&flat2(b.0, outside)))
                 .map_or(inside, |(_, to)| *to);
-            map.windows.push(Window {
-                outside,
-                inside,
-                boards: boards.into_iter().map(|p| piece(p, Motion::Vanish)).collect(),
-            });
+            // A wide window's pieces share their numbers and go together.
+            let mut window = Window { outside, inside, ..Window::default() };
+            let mut last = None;
+            for p in boards {
+                let number = text(p, "script_noteworthy");
+                let part = piece(p, Motion::Vanish);
+                if last.replace(number) == Some(number) && !number.is_empty() {
+                    if let Some(beside) = window.beside.last_mut() {
+                        beside.push(part);
+                    }
+                    continue;
+                }
+                let whole = of(text(p, "target")).iter().find(|w| text(w, "script_parameters") == "unbroken_section");
+                window.whole.push(whole.map(|w| piece(w, Motion::Vanish)));
+                window.boards.push(part);
+                window.beside.push(Vec::new());
+            }
+            map.windows.push(window);
         }
         for (name, debris) in [("zombie_door", false), ("zombie_debris", true)] {
             for e in of(name) {
@@ -1274,7 +1349,10 @@ impl ZombieMap {
     pub fn pieces_mut(&mut self) -> impl Iterator<Item = &mut Piece> {
         self.windows
             .iter_mut()
-            .flat_map(|w| w.boards.iter_mut())
+            .flat_map(|w| {
+                let more = w.beside.iter_mut().flatten().chain(w.whole.iter_mut().flatten());
+                w.boards.iter_mut().chain(more)
+            })
             .chain(self.doors.iter_mut().flat_map(|d| d.pieces.iter_mut()))
             .chain(self.cleared.iter_mut())
             .chain(self.standing.iter_mut())

@@ -514,6 +514,10 @@ struct Host {
     dog_rounds: u16,
     dogs_sent: u32,
     last_kennel: Option<usize>,
+    /// Where the last few came from, the latest last.
+    last_spots: Vec<usize>,
+    /// Which boards of each window have been off once.
+    cracked: Vec<u8>,
     /// Hounds the lightning is about to bring: when, and to which spawner.
     coming: Vec<(i32, usize)>,
     pack: PackState,
@@ -601,6 +605,7 @@ impl Zombies {
         };
         self.host = Host {
             switches: vec![false; map.switches.len()],
+            cracked: vec![0; map.windows.len()],
             chest: map.chests.iter().position(|c| c.start).unwrap_or(0),
             drop_at_points: 2_000,
             drop_step: 2_000.0,
@@ -1125,7 +1130,12 @@ pub(crate) fn at_window(world: &mut FrameWorld, tick: Tick, body: &mut CreatureB
     let clip = black_ops.then(|| crate::zombie_clips::clip(v.kind, v.anim, v.look, v.anim_seq)).flatten();
     let (lands, lasts) = clip.map_or((TEAR_MS / 2, TEAR_MS), |c| (c.hits[0], c.ms));
     let length = (away[0].powi(2) + away[1].powi(2)).sqrt().max(1.0);
-    if let Some(piece) = window.boards.get(board).cloned() {
+    let cracked = z.host.cracked.get(index).is_some_and(|c| c & (1 << board) != 0);
+    let torn: Vec<_> = if cracked { window.board(board).cloned().collect() } else { window.first(board).cloned().collect() };
+    if let Some(bits) = z.host.cracked.get_mut(index) {
+        *bits |= 1 << board;
+    }
+    for piece in torn {
         z.host.moves.push(Move {
             piece,
             start_ms: now + lands,
@@ -1423,7 +1433,7 @@ fn place_all(world: &mut FrameWorld, z: &Zombies) {
     for piece in map
         .windows
         .iter()
-        .flat_map(|w| &w.boards)
+        .flat_map(|w| (0..w.boards.len()).flat_map(|i| w.first(i)))
         .chain(map.doors.iter().flat_map(|d| &d.pieces))
         .chain(map.switches.iter().filter_map(|s| s.lever.as_ref()))
     {
@@ -1432,6 +1442,11 @@ fn place_all(world: &mut FrameWorld, z: &Zombies) {
     }
     for piece in map.guns.iter().filter_map(|g| g.shown.as_ref()).chain(&map.bowie_shown) {
         place(world, piece, sunk(piece), piece.angles);
+    }
+    for window in &map.windows {
+        for piece in (0..window.boards.len()).filter(|&i| window.whole.get(i).is_some_and(Option::is_some)).flat_map(|i| window.board(i)) {
+            place(world, piece, sunk(piece), piece.angles);
+        }
     }
     for piece in &map.cleared {
         place(world, piece, sunk(piece), piece.angles);
@@ -3136,14 +3151,15 @@ fn mend(z: &mut Zombies, window: usize, board: usize, now: i32) {
     let w = &z.map.windows[window];
     let d = [w.inside[0] - w.outside[0], w.inside[1] - w.outside[1]];
     let length = (d[0].powi(2) + d[1].powi(2)).sqrt().max(1.0);
-    let piece = w.boards[board].clone();
-    z.host.moves.retain(|m| m.piece.cmodel != piece.cmodel);
-    z.host.moves.push(Move {
-        piece,
-        start_ms: now,
-        lasts_ms: 450,
-        kind: MoveKind::Mend([d[0] / length, d[1] / length]),
-    });
+    for piece in w.board(board).cloned().collect::<Vec<_>>() {
+        z.host.moves.retain(|m| (m.piece.cmodel, m.piece.origin) != (piece.cmodel, piece.origin));
+        z.host.moves.push(Move {
+            piece,
+            start_ms: now,
+            lasts_ms: 450,
+            kind: MoveKind::Mend([d[0] / length, d[1] / length]),
+        });
+    }
 }
 
 fn advance_use(
@@ -3550,7 +3566,15 @@ fn send_one(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) -> bo
         ways.retain(|w| w.0 <= nearest.saturating_add(1_100 * 8));
         ways.truncate(10);
     }
+    // Not again from where the last ones came, while there is anywhere else.
+    let recent = z.host.last_spots.len().min(ways.len().div_ceil(2));
+    let recent = z.host.last_spots.split_off(z.host.last_spots.len() - recent);
+    if ways.iter().any(|w| !recent.contains(&w.1)) {
+        ways.retain(|w| !recent.contains(&w.1));
+    }
     let (_, index, node) = ways[world.combat_rng_mut().next_index(ways.len())];
+    z.host.last_spots = recent;
+    z.host.last_spots.push(index);
     if black_ops && z.host.dog_round {
         z.host.last_kennel = Some(index);
         z.host.coming.push((now + 1_500, index));
@@ -3630,8 +3654,18 @@ fn bring(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32, index: u
                 body.fall_to(*floor, now);
             }
         }
+        if spawner.way == plan::SpawnWay::Falls
+            && let Some(floor) = nav.nodes.get(usize::from(node))
+        {
+            body.fall_to([spawner.origin[0], spawner.origin[1], floor[2]], now);
+        }
         // Inside the walls there is no way in but up.
-        if !crawls && !nav.climbs_on_way(&nav.field(goal), node) {
+        let rises = match spawner.way {
+            plan::SpawnWay::Rises => true,
+            plan::SpawnWay::Falls => false,
+            plan::SpawnWay::Walks => !crawls && !nav.climbs_on_way(&nav.field(goal), node),
+        };
+        if rises {
             body.play(CreatureAnim::Rise);
             body.busy_until_ms = now + RISE_MS;
         }

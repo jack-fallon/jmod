@@ -1035,6 +1035,7 @@ pub fn encode_snapshot_meta_sections(
         out.put_u8(creature.anim.wire_tag());
         out.put_u8(creature.anim_seq);
         out.put_u8(creature.look);
+        out.put_u8(u8::from(creature.wired));
     }
     out.put_u16(meta.uavs.len() as u16);
     for uav in &meta.uavs {
@@ -1250,6 +1251,7 @@ pub fn decode_snapshot_meta(
             anim: sim::CreatureAnim::from_wire_tag(input.get_u8()?),
             anim_seq: input.get_u8()?,
             look: input.get_u8()?,
+            wired: input.get_u8()? != 0,
         });
     }
     let uav_count = input.get_u16()? as usize;

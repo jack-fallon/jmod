@@ -640,6 +640,16 @@ impl FxSystemHost {
         }
     }
 
+    /// Ends what `play` handed `handle` for, if it is still that effect: no
+    /// more is let out, what is out fades by itself.
+    pub fn stop_played(&mut self, handle: u16, def_name: &str) {
+        if let Some(slot) = self.slot_index_for_handle(handle)
+            && self.effect_at(slot).is_some_and(|e| e.def_name == def_name && e.ring_resident)
+        {
+            crate::spawn::stop_effect_non_recursive(self, slot);
+        }
+    }
+
     pub fn kill_def_newer_than(&mut self, def_name: &str, msec_begin: i32) {
         let slots: Vec<_> = self
             .effects

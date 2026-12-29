@@ -918,7 +918,8 @@ pub(crate) fn apply_option_intents(
                             value.rem_euclid(count) as u8,
                         )
                     }
-                    (SettingKey::BotModelGame(bit), SettingValue::Bool(on)) if *bit < 6 => {
+                    (SettingKey::BotModelGame(bit), SettingValue::Bool(on))
+                        if usize::from(*bit) < outfits::BOT_POOL_GAMES.len() => {
                         let mask = 1u8 << bit;
                         let games = if *on {
                             settings.bot_model_games | mask

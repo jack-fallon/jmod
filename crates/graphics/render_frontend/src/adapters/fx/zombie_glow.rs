@@ -40,7 +40,8 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> &'static [(&'static
     const EYE: &str = "misc/fx_zombie_eye_single";
     match kind {
         _ if anim == CreatureAnim::Death => &[],
-        CreatureKind::Zombie => &[(EYE, Some("j_eyeball_le")), (EYE, Some("j_eyeball_ri"))],
+        // One effect lights both eyes.
+        CreatureKind::Zombie => &[(EYE, Some("j_eyeball_le"))],
         // Swelling up it burns brighter.
         CreatureKind::Burner if anim == CreatureAnim::Reach => &[
             ("maps/zombie_temple/fx_ztem_napalm_zombie_torso_end", Some("j_spinelower")),
@@ -53,7 +54,7 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> &'static [(&'static
             ("maps/zombie_temple/fx_ztem_napalm_zombie_forearm", Some("j_elbow_ri")),
             ("maps/zombie_temple/fx_ztem_napalm_zombie_heat", None),
         ],
-        CreatureKind::Shrieker => &[(EYE, Some("j_eyeball_le")), (EYE, Some("j_eyeball_ri"))],
+        CreatureKind::Shrieker => &[(EYE, Some("j_eyeball_le"))],
         CreatureKind::HellHound => &[
             ("maps/zombie/fx_zombie_dog_eyes", Some("j_eyeball_le")),
             ("maps/zombie/fx_zombie_dog_fire_trail", None),
@@ -124,7 +125,10 @@ pub(crate) fn pin_zombie_glows(
             let Some(creature) = creature else {
                 continue;
             };
-            let effects = worn(creature.kind, creature.anim, creature.look);
+            let mut effects = worn(creature.kind, creature.anim, creature.look).to_vec();
+            if creature.wired && creature.anim != CreatureAnim::Death {
+                effects.push(("maps/zombie/fx_zmb_coast_electrified_torso", Some("j_spinelower")));
+            }
             for (i, (effect, _)) in effects.iter().enumerate().filter(|(_, (_, bone))| bone.is_none()) {
                 pin(effect, 0x7f0 + i as u16, world);
             }

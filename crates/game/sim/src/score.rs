@@ -421,7 +421,11 @@ pub(crate) fn apply_match_end(world: &mut FrameWorld, tick: Tick) {
     if world.phase() != MatchPhase::Playing || crate::voxel::active() {
         return;
     }
-    let score_limit = world.bootstrap_ref().score_limit;
+    // Gun Game is won on its ladder, however long the host made it.
+    let score_limit = match world.mode() {
+        crate::CustomMode::GunGame => 0,
+        _ => world.bootstrap_ref().score_limit,
+    };
     let time_limit_ms = world.bootstrap_ref().time_limit_ms;
     let highest = world
         .clients_scoreboard()

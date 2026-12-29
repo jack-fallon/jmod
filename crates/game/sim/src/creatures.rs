@@ -242,6 +242,21 @@ pub struct Creature {
     pub anim_seq: u8,
     /// Which of the kind's bodies and clips it wears.
     pub look: u8,
+    /// Current runs through it (the director's club).
+    pub wired: bool,
+}
+
+/// How far apart a player and one of the dead stand when they touch.
+const TOUCH: f32 = 30.0;
+
+impl Creature {
+    /// Whether players bump into it.
+    pub(crate) fn solid(&self) -> bool {
+        self.owner == NO_OWNER
+            && self.kind.walks()
+            && !matches!(self.kind, CreatureKind::Small | CreatureKind::Turned)
+            && !matches!(self.anim, CreatureAnim::Rise | CreatureAnim::Drop | CreatureAnim::Death)
+    }
 }
 
 /// The host's side of one.
@@ -799,6 +814,27 @@ fn spread(list: &mut [CreatureBody]) {
             list[i].view.origin[1] += y * push;
             list[j].view.origin[0] -= x * push;
             list[j].view.origin[1] -= y * push;
+        }
+    }
+}
+
+/// The dead do not walk into the living either.
+fn keep_off(world: &FrameWorld, list: &mut [CreatureBody]) {
+    let players = world.players_on_foot();
+    for body in list.iter_mut().filter(|b| b.alive() && b.view.solid() && b.climb.is_none()) {
+        for (_, feet) in &players {
+            let at = body.view.origin;
+            let d = dist2_xy(at, *feet).sqrt();
+            if d >= TOUCH || (feet[2] - at[2]).abs() > 60.0 {
+                continue;
+            }
+            let (x, y) = if d > 0.1 { ((at[0] - feet[0]) / d, (at[1] - feet[1]) / d) } else { (1.0, 0.0) };
+            let by = (TOUCH - d).min(6.0);
+            let to = [at[0] + x * by, at[1] + y * by, at[2]];
+            let chest = |p: [f32; 3]| [p[0], p[1], p[2] + 22.0];
+            if clear_line(world, chest(at), chest(to), 10.0) && clear_of_clip(world, chest(at), chest(to)) {
+                body.view.origin = to;
+            }
         }
     }
 }
@@ -1427,6 +1463,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick) {
     }
     let mut list = std::mem::take(&mut world.creatures.list);
     spread(&mut list);
+    keep_off(world, &mut list);
     for body in &list {
         if let Some(number) = world.gentity_number(model_id(CREATURE_MODEL_KIND, body.view.id)) {
             world.set_script_mover_origin(number, body.view.origin);

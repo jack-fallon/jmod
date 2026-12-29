@@ -313,7 +313,7 @@ pub(crate) fn update(
     };
     if !say.is_empty() {
         // Above the points, whose bars Black Ops stacks higher.
-        let y = if black_ops { -136.0 } else { -116.0 } - 22.0 * (view.players.len().min(4) as f32 - 1.0);
+        let y = -136.0 - 22.0 * (view.players.len().min(4) as f32 - 1.0);
         let lit = [1.0, 1.0, 1.0, bright];
         let color = if suit == sim::Suit::Needed && (now / 400) % 2 == 0 { RED } else { [1.0, 1.0, 1.0, bright.max(0.8)] };
         if draw.has("icon_helmet") {
@@ -373,7 +373,8 @@ pub(crate) fn update(
             y -= tall + 1.0;
         }
     }
-    let mut y = -78.0;
+    // Clear of the compass around the d-pad, letters and all.
+    let mut y = -98.0;
     let others = view.players.iter().filter(|p| p.id != local.0).take(3);
     for (player, mine) in own
         .filter(|_| !black_ops)

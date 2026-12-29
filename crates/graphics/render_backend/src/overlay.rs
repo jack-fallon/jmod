@@ -400,6 +400,24 @@ pub fn apply_shadowable_light(
         lighting_iw4::R_COLOR_SCALE_DEFAULT,
         lighting_iw4::R_COLOR_SCALE_DEFAULT,
     );
+    if t6_local_light
+        && !matches!(
+            packed,
+            lighting_iw4::ShadowableLightPack::Omni { .. } | lighting_iw4::ShadowableLightPack::Spot { .. }
+        )
+    {
+        // Black Ops II's shaders ask for a lamp even where none reaches: one
+        // that gives nothing, or the model would not be drawn at all.
+        for (code, value) in [
+            (render_material::CODE_T6_LIGHT_SPOT_DIR, [0.0, 0.0, 1.0, 1.0]),
+            (render_material::CODE_T6_LIGHT_FALLOFF_A, [0.0; 4]),
+            (render_material::CODE_T6_LIGHT_FALLOFF_B, [0.0; 4]),
+            (render_material::CODE_T6_LIGHT_SPOT_FACTORS, [0.0, 0.0, 0.0, 1.0]),
+            (render_material::CODE_T6_LIGHT_SPOT_COOKIE_SLIDE, [0.0; 4]),
+        ] {
+            sources.set_constant_rows(code, &[float4_bits(value)]);
+        }
+    }
     match packed {
         lighting_iw4::ShadowableLightPack::Unchanged => {}
         lighting_iw4::ShadowableLightPack::Dir {

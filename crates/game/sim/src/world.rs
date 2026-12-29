@@ -3557,7 +3557,13 @@ impl SimState {
                 phase: self.phase,
                 match_elapsed_ms: self.match_elapsed_ms,
                 prematch: self.prematch,
-                score_limit: self.bootstrap.score_limit,
+                // Gun Game's is a kill for every gun on its ladder.
+                score_limit: match self.mode() {
+                    crate::CustomMode::GunGame if !self.gun_game_ladder().is_empty() => {
+                        self.gun_game_ladder().len() as i32 * self.bootstrap.score_kill_points.max(1)
+                    }
+                    _ => self.bootstrap.score_limit,
+                },
                 time_limit_ms: if crate::voxel::active() {
                     0
                 } else {

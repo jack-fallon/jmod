@@ -3044,8 +3044,17 @@ fn alive_body_clips(world: &FrameWorld) -> Vec<PlayerBodyClip> {
                 origin: body.origin,
             }),
     );
+    bodies.extend(creature_clips(world.creatures.list.iter().filter(|c| c.alive()).map(|c| &c.view)));
     bodies
 }
+
+/// The dead stand in the way as players do.
+fn creature_clips<'a>(list: impl Iterator<Item = &'a crate::Creature>) -> impl Iterator<Item = PlayerBodyClip> {
+    list.filter(|c| c.solid()).map(|c| PlayerBodyClip { entnum: CREATURE_BODY, origin: c.origin })
+}
+
+/// Stands for any creature: no entity of its own, so nobody rides on one.
+const CREATURE_BODY: u16 = trace_iw4::ENTITYNUM_WORLD as u16;
 
 #[derive(Clone, Copy)]
 struct ClipBackend<'a> {
@@ -3145,6 +3154,7 @@ impl crate::SimWorld {
                 });
             }
         });
+        bodies.extend(creature_clips(self.creatures.list.iter().filter(|c| c.alive()).map(|c| &c.view)));
         PlayerClip {
             content: self.content(),
             linked_brushes,
@@ -3211,6 +3221,21 @@ fn clip_move_to_players(
             crate::world::CONTENTS_BODY,
             input.tracemask,
         );
+        let mut other = other;
+        if body.entnum == CREATURE_BODY && other.startsolid != 0 {
+            // Already touching one: no closer, but free to back away.
+            let off = [input.start[0] - body.origin[0], input.start[1] - body.origin[1]];
+            let apart = off[0].hypot(off[1]);
+            let toward = (input.end[0] - input.start[0]) * off[0] + (input.end[1] - input.start[1]) * off[1];
+            if apart < 0.1 || toward > -0.01 {
+                continue;
+            }
+            other.startsolid = 0;
+            other.allsolid = 0;
+            other.fraction = 0.0;
+            other.normal = [off[0] / apart, off[1] / apart, 0.0];
+            other.contents = crate::world::CONTENTS_BODY as _;
+        }
         if other.fraction >= hit.fraction && other.startsolid == 0 && other.allsolid == 0 {
             continue;
         }

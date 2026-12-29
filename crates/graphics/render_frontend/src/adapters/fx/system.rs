@@ -110,6 +110,7 @@ pub(crate) fn register_combat_fx_systems(app: &mut App) {
         .add_message::<WeaponFireFx>()
         .init_resource::<render_fx::FxModelStaging>()
         .init_resource::<super::zombie_glow::ZombieGlows>()
+        .init_resource::<BriefFx>()
         .init_resource::<crate::assemble::drawsurf::GfxGlassMeshPlan>()
         .init_resource::<crate::assemble::drawsurf::CgGlassTable>()
         .add_systems(Update, latch_authority_load_hold.in_set(ClientSet::Load))
@@ -118,6 +119,7 @@ pub(crate) fn register_combat_fx_systems(app: &mut App) {
             (
                 boot_createfx_oneshots,
                 crate::assemble::drawsurf::tess::glass::apply_glass_host,
+                end_brief_fx,
                 tick_fx_non_dependent_update,
             )
                 .chain()
@@ -2787,6 +2789,24 @@ fn stop_killcam_explosion_fx(
     }
 }
 
+/// Effects a Black Ops zombies match sets off at a spot. Its own scripts put
+/// out the ones that would burn for ever; here their time is simply up.
+#[derive(Resource, Default)]
+struct BriefFx(Vec<(u16, String, f32)>);
+
+const BRIEF_SECONDS: f32 = 5.0;
+
+fn end_brief_fx(time: Res<Time>, mut host: ResMut<HostFxSystem>, mut brief: ResMut<BriefFx>) {
+    let dt = time.delta_secs();
+    brief.0.retain_mut(|(handle, name, left)| {
+        *left -= dt;
+        if *left <= 0.0 {
+            host.0.stop_played(*handle, name);
+        }
+        *left > 0.0
+    });
+}
+
 fn cg_play_fx(
     play: On<net::EntityPlayFx>,
     catalog: Option<Res<PreparedFxCatalog>>,
@@ -2794,6 +2814,7 @@ fn cg_play_fx(
     adopted: Option<Res<LastAdoptedSnapshot>>,
     mut host: ResMut<HostFxSystem>,
     mut presented: ResMut<PresentedVehicleFx>,
+    mut brief: ResMut<BriefFx>,
     fx_world: FxSceneAccess,
 ) {
     let Some(catalog) = catalog else {
@@ -2823,7 +2844,7 @@ fn cg_play_fx(
         payload.direction
     };
     elem_infos.0.sync(&catalog.0);
-    let spawn = match play_named_oriented_in_world(
+    let played = play_named_oriented_in_world(
         &mut host.0,
         &catalog.0,
         &elem_infos.0,
@@ -2831,7 +2852,15 @@ fn cg_play_fx(
         payload.origin,
         axis_from_hit_normal(normal),
         fx_world.view().as_ref().map(|s| s as &dyn FxScene),
-    ) {
+    );
+    let zombies = adopted.as_ref().and_then(|s| s.snap.as_ref()).is_some_and(|s| s.meta.zombies.as_ref().is_some_and(|z| z.black_ops));
+    if zombies
+        && !def_name.contains("floodlight")
+        && let Some(handle) = played.and_then(PlayResult::handle)
+    {
+        brief.0.push((handle, def_name.clone(), BRIEF_SECONDS));
+    }
+    let spawn = match played {
         Some(PlayResult::PlayedReleased { .. } | PlayResult::Held { .. }) => "spawned",
         Some(PlayResult::Failed(_)) | None => "miss_def",
     };

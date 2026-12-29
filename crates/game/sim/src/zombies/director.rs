@@ -60,8 +60,6 @@ pub(super) struct DirectorHost {
     /// Who made him angry has been paid.
     paid: bool,
     struck: Vec<(ClientId, i32)>,
-    /// The dead with current in them, and when each next crackles.
-    pub live_wires: Vec<(u32, i32)>,
 }
 
 fn find<'a>(world: &'a mut FrameWorld<'_>) -> Option<&'a mut CreatureBody> {
@@ -274,8 +272,8 @@ fn shake(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, at: [f32; 3], now:
         .map(|c| c.view.id)
         .collect();
     for id in wired {
-        if !z.host.director.live_wires.iter().any(|w| w.0 == id) {
-            z.host.director.live_wires.push((id, now));
+        if let Some(body) = world.creatures.list.iter_mut().find(|c| c.view.id == id) {
+            body.view.wired = true;
         }
     }
     for (id, feet) in world.players_on_foot() {
@@ -311,31 +309,6 @@ fn drive(world: &mut FrameWorld, z: &Zombies, at: [f32; 3]) -> usize {
     driven
 }
 
-/// The dead with current in them crackle, and shock whoever knifes them.
-fn wires(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
-    let mut wired = std::mem::take(&mut z.host.director.live_wires);
-    wired.retain_mut(|(id, next)| {
-        let at = world
-            .creatures
-            .list
-            .iter()
-            .find(|c| c.view.id == *id && c.alive())
-            .map(|c| c.view.origin);
-        let Some(at) = at else { return false };
-        if now >= *next {
-            *next = now + 1_500;
-            effect(
-                world,
-                tick,
-                "maps/zombie/fx_zmb_coast_electrified_torso",
-                [at[0], at[1], at[2] + 45.0],
-            );
-        }
-        true
-    });
-    z.host.director.live_wires = wired;
-}
-
 fn beaten(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, at: [f32; 3], now: i32) {
     let [ms, ..] = act(world, CreatureAnim::Stumble, now);
     z.host.director.mood = Mood::Reeling(now + ms);
@@ -365,7 +338,6 @@ pub(super) fn advance(
     coast: &Coast,
     now: i32,
 ) {
-    wires(world, tick, z, now);
     let struck = std::mem::take(&mut z.host.director.struck);
     let Some((view, health, whole)) =
         find(world).map(|b| (b.view, b.health, b.busy_until_ms <= now))

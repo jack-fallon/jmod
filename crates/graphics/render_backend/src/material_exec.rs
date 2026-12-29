@@ -642,6 +642,7 @@ pub struct MaterialRunExecutor {
     scratch: RuntimeCodeSources,
     place_scratch: RuntimeCodeSources,
     last_overlay: Option<OverlayKeepKey>,
+    last_t6_light: bool,
     run: Option<RunState>,
     place_rows: Vec<(u32, u32)>,
     place_lanes: Vec<PackedCodeConstantLane>,
@@ -799,6 +800,11 @@ impl MaterialRunExecutor {
         let shell_key = ShellInternKey::from_share(share);
         let known_need = self.shells.get(&shell_key).map(|entry| entry.need);
         let need = known_need.unwrap_or(OverlayCodeNeed::ALL);
+        // The draw before left out the lamp only Black Ops II's shaders read.
+        let overlay = if need.t6_local_light && !self.last_t6_light { OverlayMode::Full } else { overlay };
+        if matches!(overlay, OverlayMode::Full) {
+            self.last_t6_light = need.t6_local_light;
+        }
         let writes_before = self.scratch.const_writes();
         overlay_draw_execution(
             view,
