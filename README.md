@@ -4,7 +4,7 @@ JMOD is a Sandbox and multiplayer project built on [IW4L](https://github.com/vla
 
 **Public Alpha 2 · `v0.2.0-alpha.2`**
 
-[Get started](docs/players/SETUP.md) · [Supported games](#supported-games) · [Releases](https://github.com/jack-fallon/jmod/releases) · [Known issues](#known-issues)
+[Get started](docs/players/SETUP.md) · [Supported games](#supported-games) · [Releases](https://github.com/playjmod/jmod/releases) · [Known issues](#known-issues)
 
 ## Sandbox
 
@@ -108,7 +108,7 @@ Press **F12** to save a screenshot to the jmod folder's **Screenshots**.
 - Chopper Gunner sounds are incomplete.
 - Player Card, prestige, and controller options changes are still being playtested.
 
-Found something else? [Report a bug](https://github.com/jack-fallon/jmod/issues/new?template=bug_report.yml) with your log attached.
+Found something else? [Report a bug](https://github.com/playjmod/jmod/issues/new?template=bug_report.yml) with your log attached.
 
 ## Credits
 

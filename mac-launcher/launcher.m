@@ -1160,7 +1160,7 @@ static void selectObject(NSPopUpButton *popup, id object) {
     if (dev && !NSProcessInfo.processInfo.environment[@"JMOD_RELEASE_CHECK"]) return;
     NSString *tag = [bundle objectForInfoDictionaryKey:@"JmodReleaseTag"];
     NSString *built = [bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    NSURL *url = [NSURL URLWithString:@"https://api.github.com/repos/jack-fallon/jmod/releases?per_page=1"];
+    NSURL *url = [NSURL URLWithString:@"https://api.github.com/repos/playjmod/jmod/releases?per_page=1"];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
     request.timeoutInterval = 6;
     [request setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];

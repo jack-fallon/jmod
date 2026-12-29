@@ -1,6 +1,6 @@
 # Install and play
 
-Get the macOS ZIP from [JMOD Releases](https://github.com/jack-fallon/jmod/releases). jmod is made for macOS; Linux may build from source but is untested.
+Get the macOS ZIP from [JMOD Releases](https://github.com/playjmod/jmod/releases). jmod is made for macOS; Linux may build from source but is untested.
 
 ## Game files
 
@@ -63,7 +63,7 @@ In JMOD, choose **Minecraft** from the main menu or run `map minecraft:overworld
 
 ## Troubleshooting
 
-- **Logs:** click **Logs…** in the launcher, or open **Logs** in the jmod folder (Future Warfare: **Future Warfare/Logs**). `game-stdout.log` is the one to attach to a [bug report](https://github.com/jack-fallon/jmod/issues/new?template=bug_report.yml).
+- **Logs:** click **Logs…** in the launcher, or open **Logs** in the jmod folder (Future Warfare: **Future Warfare/Logs**). `game-stdout.log` is the one to attach to a [bug report](https://github.com/playjmod/jmod/issues/new?template=bug_report.yml).
 - **The first map load is slow:** shaders compile on the first launch after installing or updating. Later loads are faster. Turning off games you don't need under **Games** in the launcher also shortens loads.
 - **A game isn't found:** use **Game Folders…** and choose the game's own folder, the one containing `zone/`.
 

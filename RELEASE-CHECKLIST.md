@@ -46,7 +46,7 @@ The release bundle:
 
 Release decisions:
 - [x] Version scheme. `build.sh` stamps the date (`2026.11.18`); the git tags are upstream's `v0.1.0-demo.N`.
-- [x] Where it is published: GitHub Releases on jack-fallon/jmod, with the zip, release notes and known issues.
+- [x] Where it is published: GitHub Releases on playjmod/jmod, with the zip, release notes and known issues.
 - [x] Repo `README.md`, "How to play": it still points Mac players at the Tk `jmod-launcher`. Point it at the release apps, and keep the build-from-source steps for developers.
 
 ## P1 Should
