@@ -495,7 +495,10 @@ impl FpvMeshBuild {
         std::sync::Arc::make_mut(&mut self.catalog.entries[index].skel).borrow_tag("tag_weapon1", &hands)
     }
 
-    fn retain(&mut self, key: FpvMeshKey, entry: FpvMeshEntry) {
+    fn retain(&mut self, key: FpvMeshKey, mut entry: FpvMeshEntry) {
+        if entry.skel.hang_torso_on_ads() {
+            diag::info!(Fpv, "fpv: `{}`'s arms aim with the gun now", key.name);
+        }
         if let Some(&pos) = self.catalog.indices.get(&key) {
             self.catalog.zones[pos] = self.capture_zone;
             self.catalog.entries[pos] = entry;

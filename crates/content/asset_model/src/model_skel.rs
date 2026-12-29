@@ -155,6 +155,38 @@ impl ModelSkel {
         true
     }
 
+    /// Hangs view hands' `tag_torso` on their `tag_ads` where it hangs beside
+    /// it, on `tag_view` (some of World at War's arms): most guns come up to
+    /// the eye by moving `tag_ads`, and would stay at the hip. Nothing moves
+    /// at rest, the two tags being in one place.
+    pub fn hang_torso_on_ads(self: &mut std::sync::Arc<Self>) -> bool {
+        let Some((torso, back)) = self.torso_beside_ads() else {
+            return false;
+        };
+        let this = std::sync::Arc::make_mut(self);
+        if let Some(pose) = this.pose.as_mut() {
+            pose.parent_list[torso] = back;
+        }
+        true
+    }
+
+    /// `tag_torso`'s place among the parents, and what puts it on `tag_ads`.
+    fn torso_beside_ads(&self) -> Option<(usize, u8)> {
+        let pose = self.pose.as_ref()?;
+        let find = |name: &str| pose.bone_names.iter().position(|bone| bone == name);
+        let (view, ads, torso) = (find("tag_view")?, find("tag_ads")?, find("tag_torso")?);
+        let ads_child = ads.checked_sub(pose.num_root_bones)?;
+        let torso_child = torso.checked_sub(pose.num_root_bones)?;
+        let parent = |bone: usize, child: usize| {
+            pose.parent_list.get(child).and_then(|back| bone.checked_sub(usize::from(*back)))
+        };
+        let at_rest = pose.trans.get(ads_child).is_some_and(|at| at.iter().all(|v| v.abs() < 1e-3));
+        if ads >= torso || !at_rest || parent(ads, ads_child) != Some(view) || parent(torso, torso_child) != Some(view) {
+            return None;
+        }
+        Some((torso_child, u8::try_from(torso - ads).ok()?))
+    }
+
     /// Give back what the vertex lists grew past their contents. Every gun and
     /// outfit of every game is kept, so the slack came to half a gigabyte.
     fn trimmed(mut self) -> Self {
