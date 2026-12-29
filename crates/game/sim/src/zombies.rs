@@ -19,6 +19,7 @@ mod monkeys;
 mod outpost;
 pub(crate) mod secrets;
 mod shrine;
+mod hazards;
 mod special;
 mod turned;
 mod vacuum;
@@ -344,6 +345,8 @@ pub struct ZombiesView {
     pub lander: Option<LanderView>,
     /// The stairs of Shangri-La are up.
     pub stairs: bool,
+    /// Shangri-La: which gates of its maze are down, and geysers open.
+    pub hazards: u32,
     /// Five's alert, 1 to 5.
     pub alert: u8,
     /// Shangri-La is under its eclipse.
@@ -552,6 +555,7 @@ struct Host {
     lifts: Vec<lifts::LiftHost>,
     lander: lander::LanderHost,
     shrine: shrine::ShrineHost,
+    hazards: hazards::HazardsHost,
     special: special::SpecialHost,
     vacuum: vacuum::VacuumHost,
     astronaut: astronaut::AstronautHost,
@@ -754,7 +758,7 @@ pub(crate) fn lets_hurt(world: &FrameWorld, target: ClientId, source: crate::Dam
 
 /// A fall of `height`: PhD Flopper takes none of it, and passes it on.
 pub(crate) fn flops(world: &mut FrameWorld, tick: Tick, id: ClientId, height: f32) -> bool {
-    if world.zombies.as_ref().is_some_and(|z| vacuum::lands_softly(z, id) || coast::lands_softly(z, id) || minecart::lands_softly(z, id)) {
+    if world.zombies.as_ref().is_some_and(|z| vacuum::lands_softly(z, id) || coast::lands_softly(z, id) || minecart::lands_softly(z, id) || hazards::lands_softly(z, id)) {
         return true;
     }
     if !world.zombies.as_ref().is_some_and(|z| z.has(id, ZombiePerk::PhdFlopper)) {
@@ -1595,6 +1599,7 @@ pub(crate) fn adopt_solids(state: &mut crate::world::SimState) {
     lifts::adopt(state);
     lander::adopt(state);
     shrine::adopt(state);
+    hazards::adopt(state);
     minecart::adopt(state);
     let Some(z) = &state.zombies else {
         return;
@@ -3913,6 +3918,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         lifts::place_all(world, &mut z);
         lander::place_all(world, &mut z);
         shrine::place_all(world, &mut z);
+        hazards::place_all(world, &mut z);
         coast::place_all(world, &mut z);
         minecart::place_all(world, &mut z);
         diggers::place_all(world, &mut z);
@@ -3961,6 +3967,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     lifts::advance(world, tick, &mut z, now);
     lander::advance(world, tick, &mut z, now);
     shrine::advance(world, tick, &mut z, now);
+    hazards::advance(world, tick, &mut z, now);
     special::advance(world, tick, &mut z, now);
     vacuum::advance(world, tick, &mut z, now);
     astronaut::advance(world, tick, &mut z, now);

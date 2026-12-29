@@ -13,6 +13,11 @@ pub struct Volume {
 }
 
 impl Volume {
+    pub fn brush_middle(&self) -> Option<[f32; 3]> {
+        self.bounds
+            .map(|(lo, hi)| std::array::from_fn(|i| (lo[i] + hi[i]) * 0.5))
+    }
+
     pub fn holds(&self, at: [f32; 3]) -> bool {
         self.bounds.is_some_and(|(lo, hi)| {
             at[0] + 15.0 > lo[0]

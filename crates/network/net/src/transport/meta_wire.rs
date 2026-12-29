@@ -3236,7 +3236,10 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
     });
     out.put_u16(view.round);
     out.put_u16(view.left);
-    out.put_u8(u8::from(view.power) | u8::from(view.stairs) << 1);
+    out.put_u8(u8::from(view.power) | u8::from(view.stairs) << 1 | u8::from(view.hazards != 0) << 2);
+    if view.hazards != 0 {
+        out.put_u32(view.hazards);
+    }
     out.put_i32(view.insta_kill_until_ms);
     out.put_i32(view.double_points_until_ms);
     out.put_i32(view.fire_sale_until_ms);
@@ -3281,12 +3284,14 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
         _ => sim::ZombiesPhase::Over,
     };
     let (round, left, power) = (input.get_u16()?, input.get_u16()?, input.get_u8()?);
+    let hazards = if power & 4 != 0 { input.get_u32()? } else { 0 };
     let mut view = sim::ZombiesView {
         phase,
         round,
         left,
         power: power & 1 != 0,
         stairs: power & 2 != 0,
+        hazards,
         insta_kill_until_ms: input.get_i32()?,
         double_points_until_ms: input.get_i32()?,
         fire_sale_until_ms: input.get_i32()?,

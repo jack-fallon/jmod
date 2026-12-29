@@ -15,6 +15,7 @@ mod sundial;
 mod countdown;
 mod secrets;
 mod shrine;
+mod hazards;
 
 pub use gateways::{Gateway, Gateways, PACK_ZONE};
 pub use outpost::{Outpost, Pad, on_earth};
@@ -27,6 +28,7 @@ pub use sundial::Sundial;
 pub use countdown::{Countdown, Push};
 pub use secrets::{Casimir, FlyTrap, Secrets};
 pub use shrine::{Corners, Shrine};
+pub use hazards::{Hazards, Maze, Wall as MazeWall};
 pub use lander::{Lander, LanderPad};
 pub use lifts::{Lift, LiftKind};
 
@@ -398,6 +400,7 @@ pub struct ZombieMap {
     pub lifts: Vec<Lift>,
     pub lander: Option<Lander>,
     pub shrine: Option<Shrine>,
+    pub hazards: Option<Hazards>,
     pub coast: Option<Coast>,
     pub secrets: Secrets,
     pub monkeys: Option<Monkeys>,
@@ -1111,6 +1114,7 @@ impl ZombieMap {
         map.specials =
             of("special_zombie_spawn").iter().map(|e| (at(e, "origin"), at(e, "angles")[1])).collect();
         map.shrine = shrine::read(&|name| of(name).to_vec());
+        map.hazards = hazards::read(&|name| of(name).to_vec());
         map.secrets = secrets::read(&|name| of(name).to_vec());
         let mut doors = std::mem::take(&mut map.doors);
         map.coast = coast::read(
@@ -1165,6 +1169,8 @@ impl ZombieMap {
         for trap in of("spear_trap") {
             map.cleared.extend(of(text(trap, "target")).iter().map(|p| piece(p, Motion::Vanish)));
         }
+        // Nor is its maze shut to begin with.
+        map.cleared.extend(of("maze_path_clip").iter().map(|p| piece(p, Motion::Vanish)));
         map.cleared.extend(of("sq_meteorite").iter().map(|p| piece(p, Motion::Vanish)));
         map.lander = lander::read(&all, &|name| of(name).to_vec(), &mut map.doors);
         map.outpost = outpost::read(&all, &|name| of(name).to_vec(), &map.zones, &map.perks);
@@ -1380,6 +1386,7 @@ impl ZombieMap {
             .chain(self.lifts.iter_mut().flat_map(Lift::pieces_mut))
             .chain(self.lander.iter_mut().flat_map(Lander::pieces_mut))
             .chain(self.shrine.iter_mut().flat_map(Shrine::pieces_mut))
+            .chain(self.hazards.iter_mut().flat_map(Hazards::pieces_mut))
             .chain(self.coast.iter_mut().flat_map(Coast::pieces_mut))
             .chain(self.secrets.pieces_mut())
             .chain(self.minecart.iter_mut().flat_map(Minecart::pieces_mut))

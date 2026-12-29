@@ -149,6 +149,8 @@ rules under `Rules::BlackOps`, with numbers read from the game's files. The rest
   `drawsurf/two_skies.rs` picks sky, fog and sun by where the camera is. Airlocks stay open once bought.
 - Call of the Dead, `zombies/{coast,director,turned}.rs`: Romero, zip lines, flinger, V-R11. Monkeys on Ascension
   and Shangri-La: `monkeys.rs`; the minecart: `minecart.rs`; Moon's excavators and hacker: `diggers.rs`, `hacker.rs`.
+- Shangri-La's spears, geysers and maze: `zombies/hazards.rs`. The big quests: Call of the Dead `lighthouse.rs`,
+  Shangri-La `sundial.rs`, Moon `countdown.rs`; run through with `special 6`, not played by hand.
 - What the wonder guns do to zombies: `wonders.rs`; Gersh device, dolls, QED: `bombs.rs`.
 - `zombies/secrets.rs`: every map's hidden song, radios, Der Riese's fly trap, and Ascension's whole quest. Fewer
   than four players get longer for the buttons; one alone has the whole monkey round, spells LUNA by calling the
@@ -175,9 +177,9 @@ Written, never tried in a match:
   the hacker on doors, perks, box, windows and power-ups, monkeys and buttons with more than one player.
 
 Missing:
-- Side quests of Call of the Dead, Shangri-La (time travel) and Moon. Their songs and radios are there.
 - Five: the thief, bonfire sale, the plate on the lift's button.
 - Ascension: the fly-in, flames under rocket and lander, panel lights, the hand of the quest's clock.
-- Call of the Dead: slides, launcher, freezing water.
-- Shangri-La: spikemores, slide, geysers, spear traps, the Pack-a-Punch's dials.
+- Call of the Dead: the cave slide.
+- Shangri-La: spikemores (`ztem_weapon_spikemore_world` is not loaded, so they can't be bought), the
+  Pack-a-Punch's dials. Zombies walk through the maze's gates.
 - Moon: the visor's overlay, the airlocks' green lamps.
