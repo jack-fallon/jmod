@@ -1342,6 +1342,7 @@ pub(crate) fn melee(
     if !world.publishes_snapshot() {
         return false;
     }
+    crate::zombies::secrets::stabbed(world, attacker, from, forward);
     let near = world
         .creatures
         .list

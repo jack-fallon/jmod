@@ -10,6 +10,8 @@ mod minecart;
 mod monkeys;
 mod lifts;
 mod outpost;
+mod lighthouse;
+mod sundial;
 mod secrets;
 mod shrine;
 
@@ -19,6 +21,8 @@ pub use coast::{Coast, Thrower};
 pub use diggers::{Digger, Diggers};
 pub use minecart::{Minecart, Track};
 pub use monkeys::Monkeys;
+pub use lighthouse::Lighthouse;
+pub use sundial::Sundial;
 pub use secrets::{Casimir, FlyTrap, Secrets};
 pub use shrine::{Corners, Shrine};
 pub use lander::{Lander, LanderPad};
@@ -310,6 +314,13 @@ pub struct Door {
     pub pieces: Vec<Piece>,
     /// How long it takes, where that is not the usual.
     pub lasts_ms: Option<i32>,
+}
+
+impl Door {
+    /// Either end of Shangri-La's water slide.
+    pub fn leads_to_slide(&self) -> bool {
+        matches!(self.flag.as_str(), "cave01_to_cave02" | "pressure_to_cave01")
+    }
 }
 
 /// The door of the cabinet that opens when its gun is bought.

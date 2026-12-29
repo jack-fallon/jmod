@@ -21,6 +21,46 @@ pub(super) enum Heard {
     Shot([f32; 3], [f32; 3]),
     /// Went off here.
     Blast([f32; 3]),
+    /// A knife swung from here, that way, by whom.
+    Stab([f32; 3], [f32; 3], ClientId),
+}
+
+/// A thing a quest puts out: a number of its own, its look, where it is, and
+/// its pitch and yaw.
+pub(super) type Prop = (u16, usize, [f32; 3], [f32; 2]);
+
+/// The things out for a quest now, and the creature each is.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Props(Vec<(u16, usize, u32)>);
+
+impl Props {
+    /// Puts out what is wanted, moves what is out already and takes the
+    /// rest away.
+    pub fn set(&mut self, world: &mut FrameWorld, now: i32, wanted: &[Prop]) {
+        self.0.retain(|(key, look, id)| {
+            let stays = wanted.iter().any(|w| w.0 == *key && w.1 == *look);
+            if !stays {
+                crate::creatures::take_away(world, *id);
+            }
+            stays
+        });
+        for &(key, look, at, angles) in wanted {
+            let id = match self.0.iter().find(|p| p.0 == key) {
+                Some(out) => out.2,
+                None => {
+                    let Some(id) = prop(world, look, at, angles[1], now) else {
+                        continue;
+                    };
+                    self.0.push((key, look, id));
+                    id
+                }
+            };
+            if let Some(body) = world.creatures.list.iter_mut().find(|c| c.view.id == id) {
+                body.view.origin = at;
+                body.view.angles = angles;
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -38,6 +78,8 @@ pub(super) struct SecretsHost {
     seen: Vec<bool>,
     shown: bool,
     casimir: CasimirHost,
+    pub lighthouse: lighthouse::LighthouseHost,
+    pub sundial: sundial::SundialHost,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -78,10 +120,23 @@ pub(crate) fn note(world: &mut FrameWorld, name: &str, (from, dir): ([f32; 3], O
     let Some(z) = world.zombies.as_mut() else {
         return;
     };
-    let listens = !z.map.secrets.songs.is_empty() || z.map.secrets.trap.is_some();
+    let secrets = &z.map.secrets;
+    let listens =
+        !secrets.songs.is_empty() || secrets.trap.is_some() || secrets.has_quest();
     if listens && z.host.secrets.heard.len() < 64 {
         let what = dir.map_or(Heard::Blast(from), |dir| Heard::Shot(from, dir));
         z.host.secrets.heard.push((name.to_owned(), what));
+    }
+}
+
+/// A knife swung at whatever is there.
+pub(crate) fn stabbed(world: &mut FrameWorld, by: ClientId, from: [f32; 3], dir: [f32; 3]) {
+    if let Some(z) = world.zombies.as_mut()
+        && z.map.secrets.has_quest()
+        && z.host.secrets.heard.len() < 64
+    {
+        let what = Heard::Stab(from, dir, by);
+        z.host.secrets.heard.push(("knife".to_owned(), what));
     }
 }
 
@@ -102,12 +157,13 @@ fn enters(from: [f32; 3], dir: [f32; 3], (lo, hi): Corners) -> Option<f32> {
     (near <= far).then_some(near)
 }
 
-fn strikes(world: &FrameWorld, what: &Heard, bounds: Corners) -> bool {
+pub(super) fn strikes(world: &FrameWorld, what: &Heard, bounds: Corners) -> bool {
     match what {
         Heard::Shot(from, dir) => enters(*from, *dir, bounds).is_some_and(|far| {
             let at = std::array::from_fn(|i| from[i] + dir[i] * (far - 6.0).max(0.0));
             crate::creatures::clear_line(world, *from, at, 0.0)
         }),
+        Heard::Stab(from, dir, _) => enters(*from, *dir, bounds).is_some_and(|far| far < 100.0),
         Heard::Blast(at) => {
             (0..3).all(|i| at[i] > bounds.0[i] - BLAST_REACH && at[i] < bounds.1[i] + BLAST_REACH)
         }
@@ -145,12 +201,29 @@ pub(super) fn offers(z: &Zombies) -> Vec<([f32; 3], u16)> {
             _ => {}
         }
     }
+    let quest = lighthouse::offers(z).into_iter().chain(sundial::offers(z));
+    out.extend(quest.map(|(at, which)| (at, QUEST | which)));
     out
 }
 
+const QUEST: u16 = 0xfe00;
+
 pub(super) const REACH: f32 = HIDDEN_REACH;
 
-pub(super) fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, which: u16, now: i32) {
+pub(super) fn use_it(
+    world: &mut FrameWorld,
+    tick: Tick,
+    z: &mut Zombies,
+    id: ClientId,
+    which: u16,
+    now: i32,
+) {
+    if which & 0xff00 == QUEST {
+        if z.map.secrets.sundial.is_some() {
+            return sundial::use_it(world, tick, z, id, which & 0xff, now);
+        }
+        return lighthouse::use_it(world, tick, z, id, which & 0xff, now);
+    }
     let map = Arc::clone(&z.map);
     if which >= 0xff00 {
         let Some(quest) = &map.secrets.casimir else {
@@ -223,6 +296,8 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
         songs,
         trap,
         casimir,
+        lighthouse,
+        sundial,
     } = &map.secrets;
     let host = &mut z.host.secrets;
     host.found = songs.iter().map(|s| vec![false; s.finds.len()]).collect();
@@ -238,6 +313,12 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
             solid(world, letter, false);
             place(world, letter, sunk(letter), letter.angles);
         }
+    }
+    if let Some(quest) = lighthouse {
+        lighthouse::place_all(world, z, quest);
+    }
+    if let Some(quest) = sundial {
+        sundial::place_all(world, z, quest);
     }
 }
 
@@ -269,6 +350,18 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
     }
     if let Some(quest) = &map.secrets.casimir {
         casimir(world, tick, z, quest, &heard, now);
+    }
+    if let Some(quest) = &map.secrets.lighthouse {
+        lighthouse::advance(world, tick, z, quest, &heard, now);
+        for i in 0..z.view.players.len() {
+            z.view.players[i].carries = lighthouse::carries(z, z.view.players[i].id);
+        }
+    }
+    if let Some(quest) = &map.secrets.sundial {
+        sundial::advance(world, tick, z, quest, &heard, now);
+        for i in 0..z.view.players.len() {
+            z.view.players[i].carries = sundial::carries(z, z.view.players[i].id);
+        }
     }
 }
 
@@ -413,6 +506,12 @@ pub(super) fn hurry(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i3
     }
     if let Some(quest) = &map.secrets.casimir {
         finish_step(world, tick, z, quest, now);
+    }
+    if let Some(quest) = &map.secrets.lighthouse {
+        lighthouse::hurry(world, tick, z, quest, now);
+    }
+    if let Some(quest) = &map.secrets.sundial {
+        sundial::hurry(world, tick, z, quest, now);
     }
 }
 

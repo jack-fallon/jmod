@@ -940,7 +940,67 @@ pub fn script_model_placements_t5(s: &fastfile_t5::ZoneStream<'_>) -> Vec<Script
     let Some(text) = entity_string_t5(s) else {
         return Vec::new();
     };
-    script_model_placements_from_entity_text(&with_perk_machines(text))
+    script_model_placements_from_entity_text(&with_made_models(text))
+}
+
+/// A map's text with what its match would only make as it goes.
+fn with_made_models(text: &str) -> std::borrow::Cow<'_, str> {
+    let text = with_perk_machines(text);
+    if !text.contains("\"sq_sundial\"") {
+        return text;
+    }
+    let made = quest_models(&text);
+    (text.into_owned() + &made).into()
+}
+
+/// The things of Shangri-La's quest that its text only has spots for: each
+/// as a model of its own, for the match to hide, show and move.
+fn quest_models(text: &str) -> String {
+    let mut out = String::new();
+    let mut glyphs = 0;
+    for block in text.split('}') {
+        let value = |key: &str| {
+            let (_, rest) = block.split_once(&format!("\"{key}\" \""))?;
+            rest.split_once('"').map(|(v, _)| v)
+        };
+        let (Some(name), Some(origin)) = (value("targetname"), value("origin")) else {
+            continue;
+        };
+        let own = value("model").unwrap_or_default().to_owned();
+        let made: Vec<(&str, String)> = match name {
+            "sq_oafc_switch" => vec![("switch", own)],
+            "sq_oafc_tileset1" => vec![("tile1", own), ("blank1", "p_ztem_glyphs_00".to_owned())],
+            "sq_oafc_tileset2" => vec![("tile2", own), ("blank2", "p_ztem_glyphs_00".to_owned())],
+            "sq_dgcwf_sw1" => vec![("lever", own)],
+            "sq_lgs_crystal" => {
+                vec![("fallen", own), ("small", "fxanim_zom_ztem_crystal_small_mod".to_owned())]
+            }
+            "sq_bttp_glyph" => {
+                glyphs += 1;
+                vec![
+                    ("rough", format!("p_ztem_glyphs_{glyphs:02}_unfinished")),
+                    ("cut", format!("p_ztem_glyphs_{glyphs:02}_unlit")),
+                ]
+            }
+            "sq_crystals" if own == "p_ztem_crystal_holder" => {
+                vec![("holder", own), ("crystal", "p_ztem_crystal_and_holder".to_owned())]
+            }
+            "sq_crystals" => vec![("crystal", own)],
+            "dynamite_pos" => vec![("dynamite", own)],
+            "sq_wall" => vec![("broken", "p_ztem_temple_wall_broken".to_owned())],
+            "sq_radios" => vec![("radio", own)],
+            _ => continue,
+        };
+        let angles = value("angles").unwrap_or("0 0 0");
+        let number = value("script_int").unwrap_or("0");
+        for (what, model) in made {
+            out += &format!(
+                "{{\n\"classname\" \"script_model\"\n\"targetname\" \"sq_made_{what}\"\n\"model\" \"{model}\"\n\
+                 \"origin\" \"{origin}\"\n\"angles\" \"{angles}\"\n\"script_int\" \"{number}\"\n}}\n"
+            );
+        }
+    }
+    out
 }
 
 /// Shangri-La draws lots for which perk stands where: every machine is the
@@ -1053,7 +1113,7 @@ pub fn map_ents_entity_string<'a>(s: &'a ZoneStream<'_>) -> Option<&'a str> {
 }
 
 pub fn map_ents_entity_string_t5<'a>(s: &'a fastfile_t5::ZoneStream<'_>) -> Option<std::borrow::Cow<'a, str>> {
-    entity_string_t5(s).map(with_perk_machines)
+    entity_string_t5(s).map(with_made_models)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

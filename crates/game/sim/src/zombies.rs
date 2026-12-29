@@ -11,6 +11,8 @@ mod lander;
 mod lifts;
 mod diggers;
 mod hacker;
+mod lighthouse;
+mod sundial;
 mod minecart;
 mod monkeys;
 mod outpost;
@@ -294,7 +296,13 @@ pub struct ZombiePlayer {
     pub suit: Suit,
     /// Carries the hacking device.
     pub hacker: bool,
+    /// What they carry for a quest, counted from 1 in `CARRIED_PICTURES`.
+    pub carries: u8,
 }
+
+/// What a player can carry for a quest, as the corner shows it.
+pub const CARRIED_PICTURES: [&str; 4] =
+    ["zom_hud_icon_fuse", "zom_hud_icon_bottle", "zom_hud_icon_vril", "zom_hud_icon_dynamite"];
 
 /// A space suit: none, one that hangs ready, or one that is worn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -329,6 +337,8 @@ pub struct ZombiesView {
     pub stairs: bool,
     /// Five's alert, 1 to 5.
     pub alert: u8,
+    /// Shangri-La is under its eclipse.
+    pub eclipse: bool,
     pub insta_kill_until_ms: i32,
     pub double_points_until_ms: i32,
 }
@@ -781,9 +791,12 @@ pub(crate) fn goes_down(world: &mut FrameWorld, id: ClientId, now: i32) -> Optio
     }
     let lasts = if alone { z.map.rules.self_revive_ms() } else { BLEED_OUT_MS };
     let black_ops = z.map.rules.black_ops();
+    let keeps = z.host.secrets.sundial.keeps;
     if let Some(player) = z.player_mut(id) {
         player.down = true;
-        player.perks = 0;
+        if !keeps {
+            player.perks = 0;
+        }
         if black_ops {
             // Going down costs a twentieth.
             player.points -= player.points / 20 / 10 * 10;
@@ -2257,7 +2270,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
     match what {
         Use::Suit => vacuum::put_on(world, tick, z, id),
         Use::Hacker => hacker::take(world, tick, z, id),
-        Use::Secret(which) => secrets::use_it(world, tick, z, which, now),
+        Use::Secret(which) => secrets::use_it(world, tick, z, id, which, now),
         Use::Minecart => minecart::use_it(world, tick, z, id, now),
         Use::Door(i) => {
             if pay(world, tick, z, id, map.doors[i].cost) {
@@ -3024,6 +3037,26 @@ const BUTTON: usize = TEDDY + 5;
 const CLOCK: usize = TEDDY + 6;
 const SCREEN_ON: usize = TEDDY + 7;
 const SCREEN_LOGO: usize = TEDDY + 8;
+/// Parts of Call of the Dead's.
+const FUSE_LOOK: usize = TEDDY + 9;
+const VRIL: usize = TEDDY + 10;
+const BOTTLE: usize = TEDDY + 11;
+const ICE: usize = TEDDY + 12;
+const SUB: usize = TEDDY + 13;
+const TESLA: usize = TEDDY + 14;
+/// These are only a light.
+const GENERATOR_GLOW: usize = TEDDY + 15;
+const DOOR_GLOW: usize = TEDDY + 16;
+const LIGHT_SHAFT: usize = TEDDY + 17;
+const SUB_BEAM: usize = TEDDY + 18;
+const SIGNAL_FLASH: usize = TEDDY + 19;
+/// Shangri-La's are lights as well.
+const GAS: usize = TEDDY + 20;
+const GAS_FLAME: usize = TEDDY + 21;
+const SPRAY: usize = TEDDY + 22;
+const RAY_WEAK: usize = TEDDY + 23;
+const RAY_STRONG: usize = TEDDY + 24;
+const PRIZE_GLOW: usize = TEDDY + 25;
 
 fn box_shows(world: &mut FrameWorld, z: &mut Zombies, weapon: Option<u32>, rise: f32) {
     if let Some(number) = z.host.box_item.take() {
@@ -3378,6 +3411,7 @@ fn sync_players(world: &mut FrameWorld, z: &mut Zombies) {
         if z.player(id).is_none() {
             z.view.players.push(ZombiePlayer {
                 hacker: false,
+                carries: 0,
                 id,
                 points: crate::rules::zombies_start().1,
                 perks: 0,

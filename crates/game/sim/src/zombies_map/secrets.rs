@@ -1,7 +1,9 @@
 //! What a map hides: its song, voices from radios, Der Riese's fly trap and
 //! Ascension's Casimir mechanism.
 
+use super::lighthouse::{self, Lighthouse};
 use super::shrine::Volume;
+use super::sundial::{self, Sundial};
 use super::{Entity, Motion, Piece, at, piece, text};
 
 /// One thing to find: pressed where it is, or shot at.
@@ -54,9 +56,16 @@ pub struct Secrets {
     pub songs: Vec<Song>,
     pub trap: Option<FlyTrap>,
     pub casimir: Option<Casimir>,
+    pub lighthouse: Option<Lighthouse>,
+    pub sundial: Option<Sundial>,
 }
 
 impl Secrets {
+    /// Whether one of the long ones is here, that wants knives heard.
+    pub fn has_quest(&self) -> bool {
+        self.lighthouse.is_some() || self.sundial.is_some()
+    }
+
     pub fn volumes_mut(&mut self) -> impl Iterator<Item = &mut Volume> {
         self.songs
             .iter_mut()
@@ -64,6 +73,8 @@ impl Secrets {
             .chain(self.trap.iter_mut().flat_map(|t| {
                 std::iter::once(&mut t.panel).chain(t.hiding.iter_mut().map(|h| &mut h.1))
             }))
+            .chain(self.lighthouse.iter_mut().flat_map(|l| l.volumes_mut()))
+            .chain(self.sundial.iter_mut().flat_map(|s| s.volumes_mut()))
     }
 
     pub(super) fn pieces_mut(&mut self) -> impl Iterator<Item = &mut Piece> {
@@ -77,6 +88,8 @@ impl Secrets {
             .chain(self.casimir.iter_mut().flat_map(|c| {
                 std::iter::once(&mut c.monitor).chain(c.letters.iter_mut().map(|l| &mut l.1))
             }))
+            .chain(self.lighthouse.iter_mut().flat_map(|l| l.pieces_mut()))
+            .chain(self.sundial.iter_mut().flat_map(|s| s.pieces_mut()))
     }
 }
 
@@ -167,6 +180,8 @@ pub(super) fn read<'a>(of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>) -> Secrets {
         song(vec![find], "", 0);
     }
 
+    out.lighthouse = lighthouse::read(of);
+    out.sundial = sundial::read(of);
     let first = |name: &str| of(name).first().copied();
     out.trap = first("trig_ee_flytrap").map(|panel| FlyTrap {
         panel: volume(panel),

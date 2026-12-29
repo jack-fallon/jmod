@@ -106,6 +106,8 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         plain("veh_t6_drone_hunterkiller"),
         Look { body: "vehicle_little_bird_armed", head: None, scale: 0.12 },
     ];
+    // Only its light is seen: a model none can see bears it.
+    const LIGHT: Look = Look { body: "zombie_skull", head: None, scale: 0.001 };
     // In `sim::PowerUp`'s order.
     const POWER_UP: &[Look] = &[
         plain("zombie_ammocan"),
@@ -125,6 +127,23 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         plain("p_rus_clock_lrg"),
         plain("p_zom_monitor_csm_screen_on"),
         plain("p_zom_monitor_csm_screen_logo"),
+        plain("p_zom_fuse"),
+        plain("p_zom_vril_device"),
+        plain("p_zom_vodka_bottle"),
+        plain("p_zom_ice_chunk_03"),
+        plain("p_zom_minisub"),
+        plain("weapon_usa_tesla"),
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
     ];
     const CRAWLER: &[Look] =
         &[Look { body: "c_zom_quad_body", head: Some("c_zom_quad_head"), scale: 1.0 }];

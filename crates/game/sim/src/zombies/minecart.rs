@@ -43,6 +43,11 @@ pub(super) struct MinecartHost {
     hums_ms: i32,
 }
 
+/// It has just come to the end of its track.
+pub(super) fn landed(z: &Zombies, now: i32) -> bool {
+    matches!(z.host.minecart.stage, Stage::Rests(until) if now < until)
+}
+
 /// `far` along `track`: where that is, which way it runs, and how fast.
 fn along(track: &plan::Track, far: f32) -> Option<([f32; 3], [f32; 2], f32)> {
     let mut left = far;

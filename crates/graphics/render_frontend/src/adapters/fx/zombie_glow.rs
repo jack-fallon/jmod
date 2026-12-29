@@ -30,13 +30,20 @@ pub(crate) struct ZombieGlows {
 impl ZombieGlows {
     pub(crate) fn resolve(&self, dobj: u32, bone: u16) -> Option<FxResolvedBoltPose> {
         let pose = self.pins.get(&(dobj, bone))?;
-        Some(FxResolvedBoltPose { centity_teleport: false, orientation: Some(*pose) })
+        Some(FxResolvedBoltPose {
+            centity_teleport: false,
+            orientation: Some(*pose),
+        })
     }
 }
 
 /// The effects a creature or fixture wears, and on which bone; none is its
 /// origin.
-fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> &'static [(&'static str, Option<&'static str>)] {
+fn worn(
+    kind: CreatureKind,
+    anim: CreatureAnim,
+    look: u8,
+) -> &'static [(&'static str, Option<&'static str>)] {
     const EYE: &str = "misc/fx_zombie_eye_single";
     match kind {
         _ if anim == CreatureAnim::Death => &[],
@@ -44,14 +51,32 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> &'static [(&'static
         CreatureKind::Zombie => &[(EYE, Some("j_eyeball_le"))],
         // Swelling up it burns brighter.
         CreatureKind::Burner if anim == CreatureAnim::Reach => &[
-            ("maps/zombie_temple/fx_ztem_napalm_zombie_torso_end", Some("j_spinelower")),
-            ("maps/zombie_temple/fx_ztem_napalm_zombie_forearm_end", Some("j_elbow_le")),
-            ("maps/zombie_temple/fx_ztem_napalm_zombie_forearm_end", Some("j_elbow_ri")),
+            (
+                "maps/zombie_temple/fx_ztem_napalm_zombie_torso_end",
+                Some("j_spinelower"),
+            ),
+            (
+                "maps/zombie_temple/fx_ztem_napalm_zombie_forearm_end",
+                Some("j_elbow_le"),
+            ),
+            (
+                "maps/zombie_temple/fx_ztem_napalm_zombie_forearm_end",
+                Some("j_elbow_ri"),
+            ),
         ],
         CreatureKind::Burner => &[
-            ("maps/zombie_temple/fx_ztem_napalm_zombie_torso", Some("j_spinelower")),
-            ("maps/zombie_temple/fx_ztem_napalm_zombie_forearm", Some("j_elbow_le")),
-            ("maps/zombie_temple/fx_ztem_napalm_zombie_forearm", Some("j_elbow_ri")),
+            (
+                "maps/zombie_temple/fx_ztem_napalm_zombie_torso",
+                Some("j_spinelower"),
+            ),
+            (
+                "maps/zombie_temple/fx_ztem_napalm_zombie_forearm",
+                Some("j_elbow_le"),
+            ),
+            (
+                "maps/zombie_temple/fx_ztem_napalm_zombie_forearm",
+                Some("j_elbow_ri"),
+            ),
             ("maps/zombie_temple/fx_ztem_napalm_zombie_heat", None),
         ],
         CreatureKind::Shrieker => &[(EYE, Some("j_eyeball_le"))],
@@ -63,6 +88,32 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> &'static [(&'static
         // What only lies there like one: a hole in the air, and things that
         // do not glow.
         CreatureKind::PowerUp if look == 11 => &[("maps/zombie/fx_zmb_blackhole_looping", None)],
+        CreatureKind::PowerUp if look == 22 => &[("misc/fx_zombie_powerup_on", None)],
+        CreatureKind::PowerUp if look == 23 => &[("maps/zombie/fx_zmb_coast_rtg_gen_glow", None)],
+        CreatureKind::PowerUp if look == 24 => {
+            &[("maps/zombie/fx_zmb_coast_vault_door_glow", None)]
+        }
+        CreatureKind::PowerUp if look == 25 => {
+            &[("maps/zombie/fx_zmb_coast_beam_vert_shaft", None)]
+        }
+        CreatureKind::PowerUp if look == 26 => &[("maps/zombie/fx_zmb_coast_beam_submarine", None)],
+        CreatureKind::PowerUp if look == 27 => &[("maps/zombie/fx_zmb_coast_morse_code", None)],
+        CreatureKind::PowerUp if look == 28 => &[("maps/zombie_temple/fx_ztem_leak_gas_jet", None)],
+        CreatureKind::PowerUp if look == 29 => {
+            &[("maps/zombie_temple/fx_ztem_leak_flame_jet_runner", None)]
+        }
+        CreatureKind::PowerUp if look == 30 => {
+            &[("maps/zombie_temple/fx_ztem_leak_water_jet_runner", None)]
+        }
+        CreatureKind::PowerUp if look == 31 => {
+            &[("maps/zombie_temple/fx_ztem_weak_sauce_trail", None)]
+        }
+        CreatureKind::PowerUp if look == 32 => {
+            &[("maps/zombie_temple/fx_ztem_hot_sauce_trail", None)]
+        }
+        CreatureKind::PowerUp if look == 33 => {
+            &[("maps/zombie_temple/fx_ztem_meteorite_small_shimmer", None)]
+        }
         CreatureKind::PowerUp if look > 7 => &[],
         CreatureKind::PowerUp => &[("misc/fx_zombie_powerup_on", None)],
         _ => &[],
@@ -95,64 +146,95 @@ pub(crate) fn pin_zombie_glows(
     let glows = &mut *glows;
     glows.pins.clear();
     let mut wanted: Vec<Key> = Vec::new();
-    let snapshot = presented.snapshot().filter(|s| s.meta.zombies.as_ref().is_some_and(|z| z.black_ops));
+    let snapshot = presented
+        .snapshot()
+        .filter(|s| s.meta.zombies.as_ref().is_some_and(|z| z.black_ops));
     if let (Some(snapshot), Some(models)) = (snapshot, models.as_deref()) {
         let eye = camera.iter().next().map_or(Vec3::ZERO, |t| t.translation);
         for (owner, transform, visibility) in &owners {
             let Some(entnum) = owner.gentity_number.map(u32::from) else {
                 continue;
             };
-            if *visibility == Visibility::Hidden || transform.translation.distance(eye) > NEAR {
+            let far = transform.translation.distance(eye) > NEAR;
+            if *visibility == Visibility::Hidden {
                 continue;
             }
-            let world = transform.to_matrix();
+            // What only bears a light is as good as no size at all.
+            let world = transform.with_scale(transform.scale.max(Vec3::ONE)).to_matrix();
             let mut pin = |effect: &'static str, bone: u16, matrix: Mat4| {
                 if let Ok(at) = dobj_bone_orientation(&[matrix], 0) {
-                    glows.pins.insert((entnum, bone), FxBoltOrientation { origin: at.origin, axis: at.axis });
+                    glows.pins.insert(
+                        (entnum, bone),
+                        FxBoltOrientation {
+                            origin: at.origin,
+                            axis: at.axis,
+                        },
+                    );
                     wanted.push((entnum, bone, effect));
                 }
             };
-            if let Some(light) = machine_light(&owner.current_model.0) {
+            if let Some(light) = machine_light(&owner.current_model.0).filter(|_| !far) {
                 pin(light, 0, world);
                 continue;
             }
             let source = owner.id.source_ordinal();
-            let creature = snapshot
-                .meta
-                .creatures
-                .iter()
-                .find(|c| sim::killstreak_model_source(sim::CREATURE_MODEL_KIND, c.id) == source);
+            let creature =
+                snapshot.meta.creatures.iter().find(|c| {
+                    sim::killstreak_model_source(sim::CREATURE_MODEL_KIND, c.id) == source
+                });
             let Some(creature) = creature else {
                 continue;
             };
+            // The great lights are seen across the map.
+            if far && !(creature.kind == CreatureKind::PowerUp && (23..28).contains(&creature.look)) {
+                continue;
+            }
             let mut effects = worn(creature.kind, creature.anim, creature.look).to_vec();
             if creature.wired && creature.anim != CreatureAnim::Death {
-                effects.push(("maps/zombie/fx_zmb_coast_electrified_torso", Some("j_spinelower")));
+                effects.push((
+                    "maps/zombie/fx_zmb_coast_electrified_torso",
+                    Some("j_spinelower"),
+                ));
             }
-            for (i, (effect, _)) in effects.iter().enumerate().filter(|(_, (_, bone))| bone.is_none()) {
+            for (i, (effect, _)) in effects
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, bone))| bone.is_none())
+            {
                 pin(effect, 0x7f0 + i as u16, world);
             }
             if !effects.iter().any(|(_, bone)| bone.is_some()) {
                 continue;
             }
             let Some((specs, skels)) =
-                crate::adapters::anim::script_model::collect_presented_models(models, &owner.dobj_state)
+                crate::adapters::anim::script_model::collect_presented_models(
+                    models,
+                    &owner.dobj_state,
+                )
             else {
                 continue;
             };
             let Ok(dobj) = DObj::build(&specs) else {
                 continue;
             };
-            let clip = |name: &str| render_anim::occupancy::script_model::scene_clip(&xanims.as_ref()?.0, name);
+            let clip = |name: &str| {
+                render_anim::occupancy::script_model::scene_clip(&xanims.as_ref()?.0, name)
+            };
             let Ok(request) = owner.dobj_state.resolve_request(clip) else {
                 continue;
             };
             let Ok(pose) = pose_dobj(&dobj, &request, world) else {
                 continue;
             };
-            for (effect, bone) in effects.iter().filter_map(|(effect, bone)| Some((*effect, (*bone)?))) {
+            for (effect, bone) in effects
+                .iter()
+                .filter_map(|(effect, bone)| Some((*effect, (*bone)?)))
+            {
                 let found = skels.iter().zip(&dobj.models).find_map(|(skel, slot)| {
-                    let at = skel.bone_names.iter().position(|name| name.eq_ignore_ascii_case(bone))?;
+                    let at = skel
+                        .bone_names
+                        .iter()
+                        .position(|name| name.eq_ignore_ascii_case(bone))?;
                     Some(slot.base + at)
                 });
                 if let Some(matrix) = found.and_then(|at| pose.get(at)) {
@@ -186,7 +268,12 @@ pub(crate) fn pin_zombie_glows(
             &catalog.0,
             &elem_infos.0,
             FxName::new(assets::AssetNamespace::T5, effect),
-            FxBoltTarget { dobj, bone, centity_teleport: false, orientation },
+            FxBoltTarget {
+                dobj,
+                bone,
+                centity_teleport: false,
+                orientation,
+            },
             fx_world.view().as_ref().map(|scene| scene as &dyn FxScene),
         )
         .and_then(PlayResult::handle);

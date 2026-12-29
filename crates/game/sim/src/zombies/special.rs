@@ -179,6 +179,7 @@ fn blow_up(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, at: [f32; 3], no
         at,
     );
     play(world, tick, "evt_napalm_zombie_explo", 2046, at);
+    z.host.secrets.sundial.burned.push(at);
     for (id, feet) in world.players_on_foot() {
         let away = flat(feet, at).hypot(feet[2] - at[2]);
         let chest = |p: [f32; 3]| [p[0], p[1], p[2] + 40.0];

@@ -3247,6 +3247,7 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
         out.put_i32(player.points);
         out.put_u8(player.perks);
         out.put_u8(u8::from(player.down) | u8::from(player.bowie) << 1 | u8::from(player.gassed) << 2 | u8::from(player.riding) << 3 | (player.suit as u8) << 4 | u8::from(player.hacker) << 6);
+        out.put_u8(player.carries);
         out.put_u8(player.reviving);
         let (tag, cost, about) = player.hint.map_or((0, 0, 0), sim::ZombieHint::to_wire);
         out.put_u8(tag);
@@ -3260,6 +3261,7 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
         out.put_u8(u8::from(*open));
     }
     out.put_u8(view.alert);
+    out.put_u8(u8::from(view.eclipse));
     out.put_u8(view.lifts.len() as u8);
     for lift in &view.lifts {
         out.put_u8(lift.end | u8::from(lift.moving) << 1);
@@ -3294,6 +3296,7 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
     for _ in 0..input.get_u8()? {
         let (id, points) = (ClientId(input.get_u32()?), input.get_i32()?);
         let (perks, state) = (input.get_u8()?, input.get_u8()?);
+        let carries = input.get_u8()?;
         let reviving = input.get_u8()?;
         let hint = match input.get_u8()? {
             0 => None,
@@ -3316,12 +3319,14 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
                 _ => sim::Suit::None,
             },
             hacker: state & 64 != 0,
+            carries,
         });
     }
     for _ in 0..input.get_u8()? {
         view.open.push(input.get_u8()? != 0);
     }
     view.alert = input.get_u8()?;
+    view.eclipse = input.get_u8()? != 0;
     for _ in 0..input.get_u8()? {
         let state = input.get_u8()?;
         view.lifts.push(sim::LiftView { end: state & 1, moving: state & 2 != 0 });

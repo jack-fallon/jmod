@@ -115,10 +115,16 @@ pub(super) fn shrink(
     play(world, tick, "evt_shrink", 2046, at);
 }
 
+/// Somebody else has him now.
+pub(super) fn let_go(z: &mut Zombies, id: u32) {
+    z.host.turned.men.retain(|m| m.id != id);
+}
+
 /// Where the nearest man runs, for the dead to go after.
 fn run(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
     let map = Arc::clone(&z.map);
     let havens = map.coast.as_ref().map_or(&[][..], |c| &c.havens);
+    let called = lighthouse::calls_men(z);
     let mut men = std::mem::take(&mut z.host.turned.men);
     men.retain(|man| {
         let Some(body) = world
@@ -138,7 +144,7 @@ fn run(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
                 .filter(|h| map.zone_at(*h).is_none_or(|zone| open[zone]))
                 .filter(|h| flat(*h, at) > 200.0)
                 .min_by(|a, b| flat(*a, at).total_cmp(&flat(*b, at)));
-            body.heads_for = to;
+            body.heads_for = called.or(to);
             body.node = None;
             let view = body.view;
             crate::creatures::sound(world, tick, &view, "zmb_humangun_effect_scream");

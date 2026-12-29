@@ -321,6 +321,11 @@ pub(crate) fn update(
         }
         draw.text(say, [-36.0, y + 15.0], side, 0.26, 1.0, color);
     }
+    // What a quest has them carry.
+    let carried = own.and_then(|p| sim::CARRIED_PICTURES.get(usize::from(p.carries).checked_sub(1)?));
+    if let Some(name) = carried.filter(|name| draw.has(name)) {
+        draw.picture(name, [-257.0, -32.0, 32.0, 32.0], side, WHITE);
+    }
     if black_ops {
         pass.weaponbar = TessJob::Hide;
         let clock = time.elapsed_secs();
