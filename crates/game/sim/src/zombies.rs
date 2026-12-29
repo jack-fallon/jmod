@@ -13,6 +13,7 @@ mod diggers;
 mod hacker;
 mod lighthouse;
 mod sundial;
+mod countdown;
 mod minecart;
 mod monkeys;
 mod outpost;
@@ -301,8 +302,16 @@ pub struct ZombiePlayer {
 }
 
 /// What a player can carry for a quest, as the corner shows it.
-pub const CARRIED_PICTURES: [&str; 4] =
-    ["zom_hud_icon_fuse", "zom_hud_icon_bottle", "zom_hud_icon_vril", "zom_hud_icon_dynamite"];
+pub const CARRIED_PICTURES: [&str; 8] = [
+    "zom_hud_icon_fuse",
+    "zom_hud_icon_bottle",
+    "zom_hud_icon_vril",
+    "zom_hud_icon_dynamite",
+    "zom_hud_icon_vril_combo",
+    "zom_hud_icon_vril_combo_select",
+    "hud_wire",
+    "zom_icon_theater_reel",
+];
 
 /// A space suit: none, one that hangs ready, or one that is worn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -339,6 +348,8 @@ pub struct ZombiesView {
     pub alert: u8,
     /// Shangri-La is under its eclipse.
     pub eclipse: bool,
+    /// On the Moon somebody else has come to command the dead.
+    pub blue_eyes: bool,
     pub insta_kill_until_ms: i32,
     pub double_points_until_ms: i32,
 }
@@ -791,7 +802,7 @@ pub(crate) fn goes_down(world: &mut FrameWorld, id: ClientId, now: i32) -> Optio
     }
     let lasts = if alone { z.map.rules.self_revive_ms() } else { BLEED_OUT_MS };
     let black_ops = z.map.rules.black_ops();
-    let keeps = z.host.secrets.sundial.keeps;
+    let keeps = secrets::keeps_perks(z, id);
     if let Some(player) = z.player_mut(id) {
         player.down = true;
         if !keeps {
@@ -917,6 +928,9 @@ pub(crate) fn on_hurt(
     let Some(z) = world.zombies.as_mut() else {
         return;
     };
+    if matches!(victim.kind, CreatureKind::Zombie | CreatureKind::Crawler) {
+        secrets::fell(z, victim.origin);
+    }
     let last_dog = z.host.dog_round && z.view.left <= 1;
     // Nothing falls where nobody can get to it.
     let reachable = victim.kind != CreatureKind::Monkey && (z.map.zones.is_empty() || z.map.zone_at(victim.origin).is_some());
@@ -3057,6 +3071,12 @@ const SPRAY: usize = TEDDY + 22;
 const RAY_WEAK: usize = TEDDY + 23;
 const RAY_STRONG: usize = TEDDY + 24;
 const PRIZE_GLOW: usize = TEDDY + 25;
+/// And Moon's.
+const LAMP_GREEN: usize = TEDDY + 26;
+const CONSOLE_GLOW: usize = TEDDY + 27;
+const VRIL_GLOW: usize = TEDDY + 28;
+const SOUL_TRAIL: usize = TEDDY + 29;
+const BOOSTER: usize = TEDDY + 30;
 
 fn box_shows(world: &mut FrameWorld, z: &mut Zombies, weapon: Option<u32>, rise: f32) {
     if let Some(number) = z.host.box_item.take() {
@@ -3233,6 +3253,7 @@ fn advance_use(
         if hacker::has(z, id) && !(fresh && matches!(what, Some(Use::Hack(_)))) {
             hacker::let_go(z);
         }
+        let typed = matches!(what, Some(Use::Secret(which)) if secrets::is_typed(z, which));
         let Some(host) = z.host_mut(id) else {
             continue;
         };
@@ -3267,6 +3288,13 @@ fn advance_use(
                             host.board_points += BOARD_POINTS;
                         }
                     }
+                }
+            }
+            Some(Use::Secret(which)) if held && typed => {
+                host.use_spent = true;
+                if now >= host.next_board_ms {
+                    host.next_board_ms = now + 150;
+                    secrets::use_it(world, tick, z, id, which, now);
                 }
             }
             Some(Use::Hack(hack)) if fresh => hacker::hold(world, tick, z, id, hack, now),

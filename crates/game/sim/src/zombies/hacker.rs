@@ -19,6 +19,9 @@ pub(super) enum Hack {
     Wall(usize),
     /// Calls the box to this empty place.
     Summon(usize),
+    /// The lids over the console, and a terminal that keeps them open.
+    Lids,
+    Panel(usize),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -115,6 +118,8 @@ fn terms(z: &Zombies, hack: Hack) -> (i32, i32) {
         Hack::Sell => (-950, 1_500),
         Hack::Wall(_) => (3_000, 2_000),
         Hack::Summon(_) => (1_200, 5_000),
+        Hack::Lids => (500, 4_000),
+        Hack::Panel(_) => (0, 5_000),
     }
 }
 
@@ -130,6 +135,8 @@ fn name_of(hack: Hack) -> u8 {
         Hack::Sell => 7,
         Hack::Wall(_) => 8,
         Hack::Summon(_) => 9,
+        Hack::Lids => 10,
+        Hack::Panel(_) => 11,
     }
 }
 
@@ -168,6 +175,9 @@ pub(super) fn find(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Hack
     };
     for (i, at) in diggers::panels(z) {
         offer(at, 80.0, Hack::Digger(i));
+    }
+    for (at, hack) in countdown::hacks(z) {
+        offer(at, USE_REACH, hack);
     }
     for (i, door) in z.map.doors.iter().enumerate() {
         for at in door
@@ -294,6 +304,8 @@ fn done(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, hack:
     let map = Arc::clone(&z.map);
     match hack {
         Hack::Digger(i) => diggers::turn_away(z, i, now),
+        Hack::Lids => countdown::hacked(world, tick, z, id, None, now),
+        Hack::Panel(i) => countdown::hacked(world, tick, z, id, Some(i), now),
         Hack::Door(i) => open_door(world, tick, z, i, now),
         Hack::Perk(perk) => {
             if let Some(player) = z.player_mut(id) {

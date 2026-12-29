@@ -80,6 +80,7 @@ pub(super) struct SecretsHost {
     casimir: CasimirHost,
     pub lighthouse: lighthouse::LighthouseHost,
     pub sundial: sundial::SundialHost,
+    pub countdown: countdown::CountdownHost,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -103,6 +104,26 @@ struct CasimirHost {
     doll: bool,
     thunder: bool,
     freed_ms: Option<i32>,
+}
+
+/// Whether `id` keeps every perk, whatever happens.
+pub(super) fn keeps_perks(z: &Zombies, id: ClientId) -> bool {
+    let host = &z.host.secrets;
+    host.sundial.keeps || host.countdown.kept.contains(&id)
+}
+
+/// Somebody shot one of the dead here.
+pub(super) fn fell(z: &mut Zombies, at: [f32; 3]) {
+    if z.map.secrets.countdown.is_some() {
+        z.host.secrets.countdown.fallen.push(at);
+    }
+}
+
+/// Whether `which` goes on for as long as it is held.
+pub(super) fn is_typed(z: &Zombies, which: u16) -> bool {
+    z.map.secrets.countdown.is_some()
+        && which & 0xff00 == QUEST
+        && countdown::is_typed(which & 0xff)
 }
 
 /// A song has the ear: the rounds' music waits.
@@ -201,7 +222,10 @@ pub(super) fn offers(z: &Zombies) -> Vec<([f32; 3], u16)> {
             _ => {}
         }
     }
-    let quest = lighthouse::offers(z).into_iter().chain(sundial::offers(z));
+    let quest = lighthouse::offers(z)
+        .into_iter()
+        .chain(sundial::offers(z))
+        .chain(countdown::offers(z));
     out.extend(quest.map(|(at, which)| (at, QUEST | which)));
     out
 }
@@ -221,6 +245,9 @@ pub(super) fn use_it(
     if which & 0xff00 == QUEST {
         if z.map.secrets.sundial.is_some() {
             return sundial::use_it(world, tick, z, id, which & 0xff, now);
+        }
+        if z.map.secrets.countdown.is_some() {
+            return countdown::use_it(world, tick, z, id, which & 0xff, now);
         }
         return lighthouse::use_it(world, tick, z, id, which & 0xff, now);
     }
@@ -298,6 +325,7 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
         casimir,
         lighthouse,
         sundial,
+        countdown,
     } = &map.secrets;
     let host = &mut z.host.secrets;
     host.found = songs.iter().map(|s| vec![false; s.finds.len()]).collect();
@@ -319,6 +347,9 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
     }
     if let Some(quest) = sundial {
         sundial::place_all(world, z, quest);
+    }
+    if let Some(quest) = countdown {
+        countdown::place_all(world, z, quest);
     }
 }
 
@@ -361,6 +392,12 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         sundial::advance(world, tick, z, quest, &heard, now);
         for i in 0..z.view.players.len() {
             z.view.players[i].carries = sundial::carries(z, z.view.players[i].id);
+        }
+    }
+    if let Some(quest) = &map.secrets.countdown {
+        countdown::advance(world, tick, z, quest, &heard, now);
+        for i in 0..z.view.players.len() {
+            z.view.players[i].carries = countdown::carries(z, z.view.players[i].id);
         }
     }
 }
@@ -512,6 +549,9 @@ pub(super) fn hurry(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i3
     }
     if let Some(quest) = &map.secrets.sundial {
         sundial::hurry(world, tick, z, quest, now);
+    }
+    if let Some(quest) = &map.secrets.countdown {
+        countdown::hurry(world, tick, z, quest, now);
     }
 }
 

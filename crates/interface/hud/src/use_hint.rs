@@ -493,10 +493,13 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
                 6 => "Hold ^3&&1^7 to Spin Again",
                 7 => "Hold ^3&&1^7 to Sell the Weapon",
                 8 => "Hold ^3&&1^7 to Halve the Ammo Price",
+                10 => "Hold ^3&&1^7 to Hack the Console",
+                11 => "Hold ^3&&1^7 to Hack the Terminal",
                 _ => "Hold ^3&&1^7 to Call the Mystery Box",
             });
             match (done, price) {
                 (1.., _) => format!("{}  {done}%", tr("Hacking")),
+                (_, 0) => about.to_owned(),
                 (_, ..0) => format!("{about} [+{}]", -price),
                 _ => cost(about.to_owned(), price),
             }

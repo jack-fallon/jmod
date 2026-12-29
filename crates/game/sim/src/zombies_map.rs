@@ -12,6 +12,7 @@ mod lifts;
 mod outpost;
 mod lighthouse;
 mod sundial;
+mod countdown;
 mod secrets;
 mod shrine;
 
@@ -23,6 +24,7 @@ pub use minecart::{Minecart, Track};
 pub use monkeys::Monkeys;
 pub use lighthouse::Lighthouse;
 pub use sundial::Sundial;
+pub use countdown::{Countdown, Push};
 pub use secrets::{Casimir, FlyTrap, Secrets};
 pub use shrine::{Corners, Shrine};
 pub use lander::{Lander, LanderPad};

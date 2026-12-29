@@ -114,6 +114,17 @@ fn worn(
         CreatureKind::PowerUp if look == 33 => {
             &[("maps/zombie_temple/fx_ztem_meteorite_small_shimmer", None)]
         }
+        CreatureKind::PowerUp if look == 34 => {
+            &[("maps/zombie_moon/fx_moon_trap_switch_light_on_green", None)]
+        }
+        CreatureKind::PowerUp if look == 35 => {
+            &[("maps/zombie_moon/fx_moon_button_console_glow", None)]
+        }
+        CreatureKind::PowerUp if look == 36 => &[("maps/zombie_moon/fx_moon_vril_glow", None)],
+        CreatureKind::PowerUp if look == 37 => &[("maps/zombie_moon/fx_moon_soul_swap", None)],
+        CreatureKind::PowerUp if look == 38 => {
+            &[("maps/zombie_moon/fx_earth_destroy_rocket", None)]
+        }
         CreatureKind::PowerUp if look > 7 => &[],
         CreatureKind::PowerUp => &[("misc/fx_zombie_powerup_on", None)],
         _ => &[],
@@ -151,6 +162,7 @@ pub(crate) fn pin_zombie_glows(
         .filter(|s| s.meta.zombies.as_ref().is_some_and(|z| z.black_ops));
     if let (Some(snapshot), Some(models)) = (snapshot, models.as_deref()) {
         let eye = camera.iter().next().map_or(Vec3::ZERO, |t| t.translation);
+        let blue = snapshot.meta.zombies.as_ref().is_some_and(|z| z.blue_eyes);
         for (owner, transform, visibility) in &owners {
             let Some(entnum) = owner.gentity_number.map(u32::from) else {
                 continue;
@@ -186,10 +198,16 @@ pub(crate) fn pin_zombie_glows(
                 continue;
             };
             // The great lights are seen across the map.
-            if far && !(creature.kind == CreatureKind::PowerUp && (23..28).contains(&creature.look)) {
+            if far && !(creature.kind == CreatureKind::PowerUp && ((23..28).contains(&creature.look) || creature.look == 38)) {
                 continue;
             }
             let mut effects = worn(creature.kind, creature.anim, creature.look).to_vec();
+            // On the Moon they come to burn blue.
+            if blue && creature.kind == CreatureKind::Zombie {
+                for (effect, _) in &mut effects {
+                    *effect = "misc/fx_zombie_eye_single_blue";
+                }
+            }
             if creature.wired && creature.anim != CreatureAnim::Death {
                 effects.push((
                     "maps/zombie/fx_zmb_coast_electrified_torso",

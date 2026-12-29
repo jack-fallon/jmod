@@ -497,6 +497,9 @@ fn skin_scene_ent_and_mark(
     scene.mark_scene_ent_visible(entnum);
 }
 
+/// The radius from which a model belongs to the sky, not to a room.
+const SKY_SIZED: f32 = 16_000.0;
+
 fn exec_cell_scene_ent_cmds(
     bits: Res<SceneEntCellBits>,
     mut gfx: ResMut<HostGfxScene>,
@@ -643,6 +646,18 @@ fn exec_cell_scene_ent_cmds(
             }
         },
     );
+    // Moon's Earth hangs far outside every cell: what is as big as a sky is seen
+    // wherever the camera looks at it.
+    if scene.scene_ent_walked {
+        for i in 0..scene.scene_models.len() {
+            let model = &scene.scene_models[i];
+            let entnum = scene_info_entnum(model.info);
+            let vast = model.radius.is_some_and(|radius| radius > SKY_SIZED);
+            if vast && !dpvs_iw4::scene_ent_sphere_hides(model.origin, model.radius.unwrap_or(0.0), &planes) {
+                scene.mark_scene_ent_visible(entnum);
+            }
+        }
+    }
     for cmd in &pending {
         let _ = worker_cmds.queues.add(WORKER_CMD_DPVS_ENT, &cmd.to_bytes());
     }

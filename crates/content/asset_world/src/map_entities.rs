@@ -946,10 +946,13 @@ pub fn script_model_placements_t5(s: &fastfile_t5::ZoneStream<'_>) -> Vec<Script
 /// A map's text with what its match would only make as it goes.
 fn with_made_models(text: &str) -> std::borrow::Cow<'_, str> {
     let text = with_perk_machines(text);
-    if !text.contains("\"sq_sundial\"") {
+    let made = if text.contains("\"sq_sundial\"") {
+        quest_models(&text)
+    } else if text.contains("\"sq_knife_switch\"") {
+        moon_models(&text)
+    } else {
         return text;
-    }
-    let made = quest_models(&text);
+    };
     (text.into_owned() + &made).into()
 }
 
@@ -998,6 +1001,68 @@ fn quest_models(text: &str) -> String {
                 "{{\n\"classname\" \"script_model\"\n\"targetname\" \"sq_made_{what}\"\n\"model\" \"{model}\"\n\
                  \"origin\" \"{origin}\"\n\"angles\" \"{angles}\"\n\"script_int\" \"{number}\"\n}}\n"
             );
+        }
+    }
+    out
+}
+
+/// The same for Moon's quest, and the Earth above it, which only the clients
+/// of the original would put up.
+fn moon_models(text: &str) -> String {
+    let mut out = String::new();
+    let mut make = |what: &str, model: &str, origin: &str, angles: &str| {
+        out += &format!(
+            "{{\n\"classname\" \"script_model\"\n\"targetname\" \"sq_made_{what}\"\n\"model\" \"{model}\"\n\
+             \"origin\" \"{origin}\"\n\"angles\" \"{angles}\"\n}}\n"
+        );
+    };
+    let mut reels = 0;
+    for block in text.split('}') {
+        let value = |key: &str| {
+            let (_, rest) = block.split_once(&format!("\"{key}\" \""))?;
+            rest.split_once('"').map(|(v, _)| v)
+        };
+        let (Some(model), Some(origin)) = (value("model"), value("origin")) else {
+            continue;
+        };
+        let angles = value("angles").unwrap_or("0 0 0");
+        if value("script_noteworthy") == Some("sq_ss_terminal") {
+            for colour in ["red", "green", "blue", "yellow"] {
+                make(colour, &format!("{model}_{colour}"), origin, angles);
+            }
+            continue;
+        }
+        if value("classname") == Some("script_struct") {
+            match model {
+                "p_zom_moon_button_console_lid" => make("lid", model, origin, angles),
+                "p_zom_moon_py_capacitor" => make("capacitor", model, origin, angles),
+                "p_zom_moon_py_collector_fill" => make("fill", model, origin, angles),
+                _ => {}
+            }
+        }
+        match value("targetname").unwrap_or_default() {
+            "sq_sam" => {
+                make("girl", model, origin, angles);
+                const EARTH: [&str; 2] = ["-22060.8 -121800 34463.4", "18 78 22"];
+                make("earth", "p_zom_moon_earth", EARTH[0], EARTH[1]);
+                make("earth_gone", "p_zom_moon_earth_dest", EARTH[0], EARTH[1]);
+            }
+            "sq_wire_final" => make("wire", model, origin, angles),
+            "sq_cassimir_plates" => make("plate", model, origin, angles),
+            "sq_charge_vg_pos" => make("device", model, origin, angles),
+            "sq_ctvg_terminal" => {
+                make("key_red", &format!("{model}_red"), origin, angles);
+                make("key_green", &format!("{model}_green"), origin, angles);
+            }
+            "vs_stage_1a" => make("egg", model, origin, angles),
+            "struct_cover" => make("cover", model, origin, angles),
+            "sq_datalog" => {
+                reels += 1;
+                if reels == 1 {
+                    make("reel", model, origin, angles);
+                }
+            }
+            _ => {}
         }
     }
     out

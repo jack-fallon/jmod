@@ -205,6 +205,16 @@ fn idle(z: &Zombies) -> Vec<usize> {
         .collect()
 }
 
+/// Whether the one over the way to the teleporter has broken in, and is out of
+/// the way again.
+pub(super) fn has_dug_tunnel(z: &Zombies) -> bool {
+    let all = z.map.diggers.iter().flat_map(|d| &d.all);
+    all.zip(&z.host.diggers.rigs).any(|(digger, rig)| {
+        let dug = digger.zones.iter().any(|zone| z.host.diggers.breached.contains(zone));
+        digger.name == "teleporter" && dug && !rig.broken
+    })
+}
+
 /// The panels that can be hacked: those of diggers under way.
 pub(super) fn panels(z: &Zombies) -> impl Iterator<Item = (usize, [f32; 3])> + '_ {
     let all = z.map.diggers.iter().flat_map(|d| &d.all);

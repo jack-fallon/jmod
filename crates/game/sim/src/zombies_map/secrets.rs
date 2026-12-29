@@ -1,6 +1,7 @@
 //! What a map hides: its song, voices from radios, Der Riese's fly trap and
 //! Ascension's Casimir mechanism.
 
+use super::countdown::{self, Countdown};
 use super::lighthouse::{self, Lighthouse};
 use super::shrine::Volume;
 use super::sundial::{self, Sundial};
@@ -58,12 +59,13 @@ pub struct Secrets {
     pub casimir: Option<Casimir>,
     pub lighthouse: Option<Lighthouse>,
     pub sundial: Option<Sundial>,
+    pub countdown: Option<Countdown>,
 }
 
 impl Secrets {
     /// Whether one of the long ones is here, that wants knives heard.
     pub fn has_quest(&self) -> bool {
-        self.lighthouse.is_some() || self.sundial.is_some()
+        self.lighthouse.is_some() || self.sundial.is_some() || self.countdown.is_some()
     }
 
     pub fn volumes_mut(&mut self) -> impl Iterator<Item = &mut Volume> {
@@ -90,6 +92,7 @@ impl Secrets {
             }))
             .chain(self.lighthouse.iter_mut().flat_map(|l| l.pieces_mut()))
             .chain(self.sundial.iter_mut().flat_map(|s| s.pieces_mut()))
+            .chain(self.countdown.iter_mut().flat_map(|c| c.pieces_mut()))
     }
 }
 
@@ -182,6 +185,7 @@ pub(super) fn read<'a>(of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>) -> Secrets {
 
     out.lighthouse = lighthouse::read(of);
     out.sundial = sundial::read(of);
+    out.countdown = countdown::read(of);
     let first = |name: &str| of(name).first().copied();
     out.trap = first("trig_ee_flytrap").map(|panel| FlyTrap {
         panel: volume(panel),
