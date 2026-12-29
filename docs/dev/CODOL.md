@@ -368,8 +368,10 @@ every CoD Online gun was silent.
 
 - **Edition:** `JMOD_EDITION=codol` (`diag::edition::Edition::CodOnline`):
   CoD Online's maps only (key prefix `codol:`), title "CoD Online", local
-  play (no master browser). jmod lists `codol:` maps too: originals first, then the
-  most changed variants, then the rest.
+  play (no master browser). jmod lists `codol:` maps too: originals first, then
+  those remade (another layout or a whole new setting), modified (light,
+  weather, signs, a few textures) and the plain duplicates, each labelled.
+  Judged side by side with their first games on 2026-12-29 (`map_rank`).
 - **App:** `mac-launcher/build.sh` builds `CoD Online.app` (edition `codol`,
   placeholder icon `icons/cod-online.png`). It finds the install beside MW2's
   folder or asks for it (games list key `codol`), offers Main menu or Map, and

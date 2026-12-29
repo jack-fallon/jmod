@@ -68,8 +68,10 @@ pub enum MapOrigin {
     Own,
     /// Another game's map rebuilt, enlarged or given a new setting.
     Remade,
-    /// Another game's map, close to how it was.
-    Carried,
+    /// Another game's map with other light, weather, signs or a few textures.
+    Modified,
+    /// Another game's map as it was.
+    Duplicate,
 }
 
 const OWN_MAPS: [&str; 7] = [
@@ -82,40 +84,58 @@ const OWN_MAPS: [&str; 7] = [
     "mp_awp_arena",
 ];
 
-/// The furthest from their first games first: under half of a map's geometry
-/// is where the first game has it, or its setting changed.
-const REMADE_MAPS: [&str; 20] = [
+/// The furthest from their first games first: another layout, or a whole new
+/// setting.
+const REMADE_MAPS: [&str; 16] = [
     "mp_killhouse_sh",
     "mp_crash_tropical",
     "mp_estate_tropical",
     "mp_fav_tropical",
     "mp_rust_long",
     "mp_shipment_long",
+    "mp_abandon_sh",
     "mp_abandon_sh_mk",
     "mp_storm_spring",
     "mp_highrise",
     "mp_cargoship_sh",
     "mp_village",
-    "mp_backlot_sh",
     "mp_strike_sh",
-    "mp_bog_sh",
     "mp_wasteland_sh",
     "mp_crash_intro",
-    "mp_cross_fire",
-    "mp_ambush_sh",
     "mp_seatown",
-    "mp_showdown",
+];
+
+/// Side by side these look the same as in their first games, but for a sign
+/// or a flag.
+const DUPLICATE_MAPS: [&str; 13] = [
+    "mp_afghan",
+    "mp_carbon_sh",
+    "mp_derail_sh",
+    "mp_dome",
+    "mp_invasion_sh",
+    "mp_nuked",
+    "mp_overgrown",
+    "mp_overwatch_sh",
+    "mp_qadeem_sh",
+    "mp_resistance_sh",
+    "mp_rust",
+    "mp_terminal_cls",
+    "mp_underpass",
 ];
 
 /// Where a CoD Online map stands in the map list: its kind, then its place
-/// among them (those carried over stay in the list's own order).
+/// among them (the modified ones and the duplicates stay in the list's own
+/// order).
 pub fn map_rank(zone: &str) -> (MapOrigin, usize) {
     let zone = zone.trim_start_matches("codol:");
     let place = |list: &[&str]| list.iter().position(|map| *map == zone);
     place(&OWN_MAPS)
         .map(|at| (MapOrigin::Own, at))
         .or_else(|| place(&REMADE_MAPS).map(|at| (MapOrigin::Remade, at)))
-        .unwrap_or((MapOrigin::Carried, 0))
+        .unwrap_or_else(|| match DUPLICATE_MAPS.contains(&zone) {
+            true => (MapOrigin::Duplicate, 0),
+            false => (MapOrigin::Modified, 0),
+        })
 }
 
 /// A map's title in capitals (`mp_backlot_sh`: BACKLOT).

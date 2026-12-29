@@ -1392,7 +1392,9 @@ pub(super) fn map_picker(
         let tag = match origin {
             Some(assets::MapOrigin::Own) => Some(("ORIGINAL", [0.95, 0.75, 0.2, 1.0])),
             Some(assets::MapOrigin::Remade) => Some(("REMADE", [0.55, 0.76, 0.83, 1.0])),
-            _ => None,
+            Some(assets::MapOrigin::Modified) => Some(("MODIFIED", [0.62, 0.80, 0.50, 1.0])),
+            Some(assets::MapOrigin::Duplicate) => Some(("DUPLICATE", [0.65, 0.65, 0.65, 1.0])),
+            None => None,
         };
         if let Some((text, color)) = tag {
             let mut tag = label(&format!("{id}/{map}/origin"), x + 5.0, y + 5.0, 60.0, 11.0, 0.17, text);
