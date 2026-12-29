@@ -511,6 +511,15 @@ impl ZoneLane for Iw4Lane {
                         }
                     }
                 }
+                // CoD Online's Seatown has its sky twice: as a sky, and as a
+                // prop around the map that only shows the colours of nothing.
+                if image.game == crate::ZoneGame::Codol && draw.stats.sky_surfaces > 0 {
+                    for mesh in &mut map_models.static_draw.meshes {
+                        if mesh.name.starts_with("skybox_") {
+                            mesh.lod_surfaces = Default::default();
+                        }
+                    }
+                }
                 {
                     let n = draw.primary_lights.len();
                     let dir = draw
