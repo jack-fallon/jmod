@@ -92,6 +92,19 @@ impl HudFace {
     }
 }
 
+/// CoD Online's fonts in the font picker: the key a setting stores and what
+/// the player reads, in `HudFace::ALL` order.
+pub const CHOICES: [(&str, &str); 3] = [
+    ("codol:text", "CoD Online - Text"),
+    ("codol:title", "CoD Online - Titles"),
+    ("codol:digits", "CoD Online - Numbers"),
+];
+
+/// Which of [`CHOICES`] a font setting names.
+pub fn choice(key: &str) -> Option<usize> {
+    CHOICES.iter().position(|(own, _)| *own == key)
+}
+
 /// "Chinese", as the English menus' language button writes it.
 pub const CHINESE_LABEL: &str = "中文";
 
@@ -99,10 +112,16 @@ pub const CHINESE_LABEL: &str = "中文";
 /// call starts reading them on a worker; `None` until they are ready, or for
 /// good when CoD Online's font movie cannot be read.
 pub fn hud_fonts_ready() -> Option<&'static [Vec<u8>; 3]> {
+    hud_fonts().flatten()
+}
+
+/// [`hud_fonts_ready`], telling "still being read" (`None`) from "not to be
+/// had" (`Some(None)`).
+pub fn hud_fonts() -> Option<Option<&'static [Vec<u8>; 3]>> {
     static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     static READY: OnceLock<Option<[Vec<u8>; 3]>> = OnceLock::new();
     if let Some(ready) = READY.get() {
-        return ready.as_ref();
+        return Some(ready.as_ref());
     }
     if !STARTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
         std::thread::Builder::new()

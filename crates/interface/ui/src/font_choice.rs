@@ -132,10 +132,16 @@ impl FontLibrary {
 
 /// The other games' fonts a picker slot lists ahead of its TTF/OTF fonts,
 /// as (label, key); `None` while they are still loading. The menu slot
-/// (0) draws through Bevy text, which takes TTF/OTF only.
+/// (0) draws through Bevy text, which takes outlines only.
 pub fn game_font_choices(slot: usize) -> Option<Vec<(String, String)>> {
+    // CoD Online's are outlines, so every slot takes them.
+    let online = assets::codol_font::hud_fonts()?.map(|_| {
+        assets::codol_font::CHOICES
+            .iter()
+            .map(|(key, label)| ((*label).to_owned(), (*key).to_owned()))
+    });
     if slot == 0 {
-        return Some(Vec::new());
+        return Some(online.into_iter().flatten().collect());
     }
     assets::game_fonts::ensure_game_fonts_loading();
     let fonts = assets::game_fonts::game_fonts()?;
@@ -143,6 +149,7 @@ pub fn game_font_choices(slot: usize) -> Option<Vec<(String, String)>> {
         "Determined by map".to_owned(),
         assets::game_fonts::MAP_FONT_KEY.to_owned(),
     )];
+    choices.extend(online.into_iter().flatten());
     choices.extend(fonts.iter().map(|font| (font.label.clone(), font.key.clone())));
     Some(choices)
 }
@@ -151,6 +158,9 @@ pub fn game_font_choices(slot: usize) -> Option<Vec<(String, String)>> {
 pub fn font_label(path: &str) -> String {
     if path.is_empty() {
         return "Retail".to_owned();
+    }
+    if let Some(face) = assets::codol_font::choice(path) {
+        return assets::codol_font::CHOICES[face].1.to_owned();
     }
     if let Some(label) = assets::game_fonts::game_font_label(path) {
         return label;
@@ -306,7 +316,23 @@ pub(crate) fn apply_font_choice(
         }
         return;
     }
+    let online = match assets::codol_font::choice(&settings.ui_font) {
+        // The menus keep their font until CoD Online's is read.
+        Some(face) => match assets::codol_font::hud_fonts() {
+            None => return,
+            Some(fonts) => Some(fonts.map(|fonts| fonts[face].clone())),
+        },
+        None => None,
+    };
     *applied = Some(settings.ui_font.clone());
+    if let Some(bytes) = online {
+        CUSTOM_FONT.store(bytes.is_some(), Ordering::Relaxed);
+        game_font.0 = bytes.map_or(fallback, |bytes| fonts.add(Font::from_bytes(bytes)));
+        if let Some(revision) = revision.as_deref_mut() {
+            revision.0 = revision.0.wrapping_add(1);
+        }
+        return;
+    }
     if settings.ui_font.is_empty() || assets::game_fonts::is_game_font_key(&settings.ui_font) {
         game_font.0 = fallback;
         CUSTOM_FONT.store(false, Ordering::Relaxed);

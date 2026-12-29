@@ -740,6 +740,8 @@ Ambience was far too loud on every map in every edition: see `game/audio/src/amb
 - CoD Online's own string zones (GBK) answer for MW2's string names (`LocalizeCatalog::set_language`).
 - `OWN_TEXTS` holds the Chinese of text jmod writes itself: add a line there for a new English text,
   and draw it through `tr` or `shown`. `OWN_STRINGS` overrides a string by name.
+- Its three fonts are also in the font picker of every edition ("CoD Online - Text/Titles/Numbers", keys
+  `codol:text`, `codol:title`, `codol:digits`), for the menus too; "Determined by map" uses them on its maps.
 - Fonts: MW2's have no Chinese, so `hud/src/font_swap.rs` adds the letters a frame needs from CoD
   Online's Hei font.
 - Still English: gun names, bot names, console and Sandbox tools, and maps CoD Online never named

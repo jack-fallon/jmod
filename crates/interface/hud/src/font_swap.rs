@@ -221,12 +221,7 @@ const CODOL_TEXT: &str = "codol:text";
 const CODOL_TITLE: &str = "codol:title";
 
 fn load(path: &str) -> Option<FontVec> {
-    let codol = match path {
-        CODOL_TEXT => Some(0),
-        CODOL_TITLE => Some(1),
-        _ => None,
-    };
-    if let Some(face) = codol {
+    if let Some(face) = assets::codol_font::choice(path) {
         let bytes = assets::codol_font::hud_fonts_ready()?[face].clone();
         return FontVec::try_from_vec(bytes).ok();
     }
@@ -294,6 +289,21 @@ pub(crate) fn sync_hud_fonts(
             }
         }
     }
+    let map_prefix = hud_images.map_namespace().as_str();
+    // On CoD Online's maps "determined by map" means its own fonts too.
+    if map_prefix == assets::AssetNamespace::Codol.as_str() {
+        for (font, own) in fonts.iter_mut().zip([CODOL_TEXT, CODOL_TEXT, CODOL_TITLE]) {
+            if font == assets::game_fonts::MAP_FONT_KEY {
+                *font = own.to_owned();
+            }
+        }
+    }
+    // They are read on a worker; until then the text keeps its font.
+    let online = fonts.iter().any(|font| assets::codol_font::choice(font).is_some());
+    let online_read = online && assets::codol_font::hud_fonts().is_some();
+    if online && !online_read {
+        return;
+    }
     let [hud, scoreboard, popups] = fonts;
     let wants_game_font = [&hud, &scoreboard, &popups]
         .iter()
@@ -303,7 +313,6 @@ pub(crate) fn sync_hud_fonts(
     }
     // Game fonts load in the background; re-sync once they arrive.
     let game_fonts_loaded = assets::game_fonts::game_fonts().map_or(0, |f| f.len() + 1);
-    let map_prefix = hud_images.map_namespace().as_str();
     let key = (
         hud.clone(),
         scoreboard.clone(),
