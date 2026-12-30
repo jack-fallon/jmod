@@ -3504,6 +3504,11 @@ impl<'a> CacTables<'a> {
         if let Some((name, _)) = crate::class_setup::codol_offhand_name(weapon) {
             return name.to_owned();
         }
+        if let Some(key) = assets::FamilyKey::parse(weapon)
+            && let Some((_, name)) = assets::SPECIAL_BOMBS.iter().find(|(bomb, _)| *bomb == key.base)
+        {
+            return (*name).to_owned();
+        }
         self.weapon(weapon)
             .and_then(|row| self.text(&row.name_key))
             .unwrap_or_else(|| pretty_weapon_name(weapon))

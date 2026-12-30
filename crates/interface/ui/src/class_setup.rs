@@ -494,6 +494,11 @@ pub const OFFHAND_EXTRAS: &[&str] = &[
     "codol:weapon/tabun_gas_mp",
     "codol:weapon/emp_grenade_mp",
     "codol:weapon/scrambler_mp",
+    // `sim::strange_bombs`
+    "t5:weapon/zombie_cymbal_monkey_mp",
+    "t5:weapon/zombie_black_hole_bomb_mp",
+    "t5:weapon/zombie_nesting_dolls_mp",
+    "t5:weapon/zombie_quantum_bomb_mp",
 ];
 
 /// Whether a lethal or tactical item is offered: MW2's own or an extra.

@@ -563,6 +563,7 @@ pub struct SimState {
     pub(crate) placed_equipment: Vec<crate::equipment::PlacedEquipment>,
     /// Gas clouds and EMP Grenade victims (host only).
     pub(crate) tacticals: crate::tacticals::Tacticals,
+    pub(crate) strange_bombs: crate::strange_bombs::StrangeBombs,
     /// Killstreak rounds that borrow another weapon's projectile but blow up
     /// with their own numbers: (id, radius, [inner, outer] damage).
     pub(crate) blast_overrides: Vec<(crate::ProjectileId, f32, [f32; 2])>,
@@ -760,6 +761,7 @@ impl Default for SimState {
             bomb_runs: Vec::new(),
             placed_equipment: Vec::new(),
             tacticals: Default::default(),
+            strange_bombs: Default::default(),
             blast_overrides: Vec::new(),
             ride_cameras: Vec::new(),
             homing_missiles: Vec::new(),
@@ -903,6 +905,7 @@ impl SimState {
         self.nuke = None;
         self.bomb_runs.clear();
         self.tacticals = Default::default();
+        self.strange_bombs = Default::default();
         self.outcome_hud_latched = false;
         self.next_shot = ShotId(1);
         self.collision_history.clear();

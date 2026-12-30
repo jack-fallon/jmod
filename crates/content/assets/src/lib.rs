@@ -439,7 +439,7 @@ pub use asset_game::{
     ConfigurationRefusal, FamilyKey, FamilySlot, LoadoutRules, codol_part_caption,
     is_codol_item_table, is_codol_part_built,
     ResolvedConfiguration, WeaponFamilies, WeaponFamily, WeaponSelection, attachment_withheld,
-    codol_gun_caption, codol_needs_lock_on, extra_weapon_caption, extra_weapon_group, is_t5_extra_weapon, not_a_loadout_choice,
+    MONKEY_BOMB, SPECIAL_BOMBS, codol_gun_caption, codol_needs_lock_on, extra_weapon_caption, extra_weapon_group, is_t5_extra_weapon, not_a_loadout_choice,
 };
 pub use map_load_process::MapLoadProcess;
 pub use prepared::{

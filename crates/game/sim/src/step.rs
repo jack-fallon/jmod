@@ -944,6 +944,7 @@ fn run_entity_types_system(ecs: &mut World) {
             crate::modes::advance(&mut world, tick);
             crate::equipment::advance_placed(&mut world, tick);
             crate::tacticals::advance(&mut world, tick);
+            crate::strange_bombs::advance(&mut world, tick);
             phase_finalstand_timer(&mut world, tick);
             emit_vehicle_fx_events(&mut world, tick);
             publish_destructible_loop_sounds(&mut world);

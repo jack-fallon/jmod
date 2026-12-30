@@ -802,7 +802,10 @@ pub fn apply_prepared_match(
         }));
         content.set_weapon_script_names(weapons.0.script_names_table());
         install_team_voice_prefixes(&mut content, catalog.as_deref(), identity.as_deref(), &zone);
-        let equipment = combat_table::equipment_from_registry(&weapons.0);
+        let mut equipment = combat_table::equipment_from_registry(&weapons.0);
+        if zombies.is_none() {
+            combat_table::arm_special_bombs(&weapons.0, &mut equipment);
+        }
         content.set_equipment_runtime_table(equipment.clone());
         let mut primary = Vec::new();
         let mut secondary = Vec::new();

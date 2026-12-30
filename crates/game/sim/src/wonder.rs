@@ -63,7 +63,7 @@ fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn hit(
+pub(crate) fn hit(
     world: &mut FrameWorld,
     tick: Tick,
     source: DamageSource,

@@ -179,6 +179,25 @@ pub fn pen_from_registry(weapons: &WeaponRegistry) -> Vec<sim::BulletPenFacts> {
         .collect()
 }
 
+/// Zombies' special bombs as multiplayer carries them: the Monkey Bomb is a
+/// lethal, and nobody gets three of anything.
+pub fn arm_special_bombs(weapons: &WeaponRegistry, equipment: &mut [sim::EquipmentRuntimeFacts]) {
+    for (index, row) in equipment.iter_mut().enumerate() {
+        let name = weapons.script_name_of(index as u32);
+        let count = match name.strip_suffix("_mp").unwrap_or(&name) {
+            assets::MONKEY_BOMB => {
+                row.offhand_class = 1;
+                1
+            }
+            "zombie_black_hole_bomb" | "zombie_nesting_dolls" => 1,
+            "zombie_quantum_bomb" => 2,
+            _ => continue,
+        };
+        row.start_ammo = count;
+        row.clip_size = count;
+    }
+}
+
 pub fn equipment_from_registry(weapons: &WeaponRegistry) -> Vec<sim::EquipmentRuntimeFacts> {
     (0..=weapons.len())
         .map(|index| {

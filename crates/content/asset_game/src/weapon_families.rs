@@ -460,6 +460,9 @@ const T4_ATTACHMENTS: [(&str, &str); 10] = [
 /// slot's default when it loads.
 pub fn not_a_loadout_choice(base: &str) -> Option<&'static str> {
     let base = base.strip_suffix("_mp").unwrap_or(base).to_ascii_lowercase();
+    if SPECIAL_BOMBS.iter().any(|(name, _)| *name == base) {
+        return None;
+    }
     let has = |word: &str| base.split('_').any(|part| part == word);
     Some(if base.contains("jugg") {
         "Juggernaut killstreak weapon"
@@ -685,6 +688,13 @@ impl WeaponFamilies {
         for (id, name) in names {
             self.push_extra(AssetNamespace::T5, id, &name, content);
         }
+        // Zombies' special bombs, which `sim::strange_bombs` gives their
+        // work in multiplayer.
+        for (name, _) in SPECIAL_BOMBS {
+            if let Some(id) = content.lookup(AssetNamespace::T5, name) {
+                self.push_extra(AssetNamespace::T5, id, name, content);
+            }
+        }
     }
 
     /// The campaign, zombies and Special Ops guns jmod borrows from COD4,
@@ -881,6 +891,7 @@ impl WeaponFamilies {
             _ => Some(C::Special),
         };
         let slot = match (inventory, category) {
+            _ if name == MONKEY_BOMB => FamilySlot::Lethal,
             (1, _) => offhand_slot(crate::cac_offhand_bucket(content.offhand_class(id))),
             (_, Some(C::Pistol | C::Projectile)) => FamilySlot::Secondary,
             _ => FamilySlot::Primary,
@@ -1511,6 +1522,7 @@ pub fn extra_weapon_caption(namespace: AssetNamespace, name: &str) -> Option<&'s
     Some(match (namespace, name) {
         (N::Iw3, "at4_sp") => "AT4",
         (N::T5, "kar98k_scoped_zombie") => "Scoped Kar98k",
+        (N::T5, _) if let Some((_, caption)) = SPECIAL_BOMBS.iter().find(|b| b.0 == name) => caption,
         (N::T5, "mine_bouncing_betty") => "Bouncing Betty",
         (N::T5, "stielhandgranate") => "Stielhandgranate",
         (N::T5, "spikemore_zm") => "Spikemore",
@@ -1604,6 +1616,17 @@ pub fn extra_weapon_caption(namespace: AssetNamespace, name: &str) -> Option<&'s
 /// A BO1 zombies or campaign gun a player can hold: not the perk bottles,
 /// the knife and syrette flourishes, the hellhound's bite, equipment, or a
 /// dual-wield gun's left half.
+/// A lethal in multiplayer, whatever its own class says.
+pub const MONKEY_BOMB: &str = "zombie_cymbal_monkey";
+
+/// Black Ops Zombies' four special bombs, and their names.
+pub const SPECIAL_BOMBS: [(&str, &str); 4] = [
+    (MONKEY_BOMB, "Monkey Bomb"),
+    ("zombie_black_hole_bomb", "Gersh Device"),
+    ("zombie_nesting_dolls", "Matryoshka Dolls"),
+    ("zombie_quantum_bomb", "Quantum Entanglement Device"),
+];
+
 pub fn is_t5_extra_weapon(name: &str) -> bool {
     let name = name.strip_suffix("_mp").unwrap_or(name);
     let zombies = name.ends_with("_zm") || name.starts_with("zombie_");

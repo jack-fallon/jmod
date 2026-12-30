@@ -1705,6 +1705,7 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
     }
     for info in detonated {
         crate::tacticals::on_detonate(world, tick, &info.projectile, info.origin);
+        crate::strange_bombs::on_detonate(world, tick, &info.projectile, info.origin);
         crate::wonder::on_detonate(
             world,
             tick,

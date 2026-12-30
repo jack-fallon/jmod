@@ -124,6 +124,17 @@ pub(crate) fn weaponbar_ammo(
     })
 }
 
+/// The offhand class `index` is carried under. Multiplayer carries the
+/// Monkey Bomb as its lethal; Zombies beside the frags.
+fn class_held_as(ps: &PlayerState, weapons: &PreparedWeapons, index: u32, own: i32) -> i32 {
+    let monkey = |i: u32| {
+        let name = weapons.0.script_name_of(i);
+        name.strip_suffix("_mp").unwrap_or(&name) == assets::MONKEY_BOMB
+    };
+    let frags = || ps.weapons.iter().any(|&w| w > 0 && weapons.0.facts_of(w as u32).is_some_and(|f| f.offhand_class == 1));
+    if own == 2 && monkey(index) && !frags() { 1 } else { own }
+}
+
 pub(crate) fn offhand_ammo(ps: &PlayerState, weapons: &PreparedWeapons, class: i32) -> i32 {
     if class == 0 {
         return 0;
@@ -137,7 +148,7 @@ pub(crate) fn offhand_ammo(ps: &PlayerState, weapons: &PreparedWeapons, class: i
         let Some(facts) = weapons.0.facts_of(index) else {
             continue;
         };
-        if facts.offhand_class != class {
+        if class_held_as(ps, weapons, index, facts.offhand_class) != class {
             continue;
         }
         let ammo_key = bg_ammo_table_key(facts.ammo_index, index);
@@ -168,7 +179,7 @@ pub(crate) fn offhand_weapon_index(
         weapons
             .0
             .facts_of(index)
-            .filter(|facts| facts.offhand_class == class)
+            .filter(|facts| class_held_as(ps, weapons, index, facts.offhand_class) == class)
             .map(|_| index)
     })
 }

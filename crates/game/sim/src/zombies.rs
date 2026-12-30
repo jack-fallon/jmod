@@ -1940,7 +1940,7 @@ fn advance_nuke(world: &mut FrameWorld, tick: Tick, now: i32) {
 }
 
 /// Fills one gun, or everything carried.
-fn fill_ammo(world: &mut FrameWorld, id: ClientId, only: Option<u32>) {
+pub(crate) fn fill_ammo(world: &mut FrameWorld, id: ClientId, only: Option<u32>) {
     let carried: Vec<u32> = world.player(id).map_or_else(Vec::new, |ps| {
         ps.weapons.iter().filter_map(|&w| (w > 0).then_some(w as u32)).collect()
     });
@@ -2644,7 +2644,7 @@ pub(crate) fn speared(world: &mut FrameWorld, tick: Tick, at: [f32; 3], by: Clie
     }
 }
 
-fn effect(world: &mut FrameWorld, tick: Tick, name: &str, at: [f32; 3]) {
+pub(crate) fn effect(world: &mut FrameWorld, tick: Tick, name: &str, at: [f32; 3]) {
     effect_facing(world, tick, name, at, [0.0, 0.0, 1.0]);
 }
 
@@ -3092,7 +3092,7 @@ const CAPSULE: usize = TEDDY + 1;
 /// Shangri-La's minecart.
 const CART: usize = TEDDY + 2;
 /// A Gersh device gone off.
-const HOLE: usize = TEDDY + 3;
+pub(crate) const HOLE: usize = TEDDY + 3;
 /// Parts of Ascension's secret.
 const MACHINE: usize = TEDDY + 4;
 const BUTTON: usize = TEDDY + 5;

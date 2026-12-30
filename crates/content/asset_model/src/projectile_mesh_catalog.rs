@@ -46,6 +46,8 @@ pub const STREAK_MODELS: &[&str] = &[
     "zombie_carpenter",
     "zombie_firesale",
     "zombie_teddybear",
+    // A Gersh Device gone off.
+    "t5_bh_bomb_world",
     // Black Ops' perk machines with the power on.
     "zombie_vending_jugg_on",
     "zombie_vending_revive_on",

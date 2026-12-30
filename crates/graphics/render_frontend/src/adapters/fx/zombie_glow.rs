@@ -195,7 +195,11 @@ pub(crate) fn pin_zombie_glows(
     let mut wanted: Vec<Key> = Vec::new();
     let snapshot = presented
         .snapshot()
-        .filter(|s| s.meta.zombies.as_ref().is_some_and(|z| z.black_ops));
+        .filter(|s| match &s.meta.zombies {
+            Some(z) => z.black_ops,
+            // In multiplayer only a special bomb leaves one of these.
+            None => s.meta.creatures.iter().any(|c| c.kind == CreatureKind::PowerUp),
+        });
     if let (Some(snapshot), Some(models)) = (snapshot, models.as_deref()) {
         let eye = camera.iter().next().map_or(Vec3::ZERO, |t| t.translation);
         let blue = snapshot.meta.zombies.as_ref().is_some_and(|z| z.blue_eyes);
