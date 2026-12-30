@@ -373,8 +373,10 @@ pub(crate) fn update(
         for (player, mine) in own.into_iter().map(|p| (p, true)).chain(others.map(|p| (p, false))) {
             let seat = view.players.iter().position(|p| p.id == player.id).unwrap_or(0) % 4;
             let (wide, tall, size) = if mine { (112.0, 28.0, 0.44) } else { (84.0, 21.0, 0.34) };
+            // Black Ops 2 has one for all.
             let bar = format!("scorebar_zom_{}", seat + 1);
-            draw.picture(&bar, [-wide, y, wide, tall], side, [0.42, 0.0, 0.0, 1.0]);
+            let bar = if draw.has(&bar) { bar.as_str() } else { "scorebar_zom_1" };
+            draw.picture(bar, [-wide, y, wide, tall], side, [0.42, 0.0, 0.0, 1.0]);
             let color = if player.down { RED } else { SCORE_COLORS[seat] };
             draw.text(&player.points.to_string(), [-16.0, y + tall * 0.5 + size * 14.0], side, size, 1.0, color);
             if mine {

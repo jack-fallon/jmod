@@ -1148,6 +1148,42 @@ fn map_compass(
     compass
 }
 
+/// What Black Ops 2 calls a picture of the Zombies HUD that Black Ops has
+/// under another name.
+const HUD_NAMES: [(&str, &str); 7] = [
+    ("specialty_doublepoints_zombies", "specialty_2x_zombies"),
+    ("specialty_additionalprimaryweapon_zombies", "specialty_extraprimaryweapon_zombies"),
+    ("hud_chalk_1", "chalkmarks_1"),
+    ("hud_chalk_2", "chalkmarks_2"),
+    ("hud_chalk_3", "chalkmarks_3"),
+    ("hud_chalk_4", "chalkmarks_4"),
+    ("hud_chalk_5", "chalkmarks_5"),
+];
+
+/// The pictures the HUD of a Zombies match draws.
+fn capture_zombies_hud(zones: &[&fastfile_t6::ZoneLoad], ipaks: &[asset_transport::IPak], report: &mut Vec<String>) {
+    let mut icons: Vec<(String, asset_material::ZoneUiRgba)> = Vec::new();
+    for zone in zones {
+        for asset in zone.assets.iter().filter(|a| a.ty == fastfile_t6::AssetType::Material) {
+            let Some(name) = header_str(zone, &asset.header, 0) else {
+                continue;
+            };
+            let shown = name.starts_with("specialty_") && name.ends_with("_zombies")
+                || ["hud_chalk_", "hud_dpad_blood", "scorebar_zom_", "zm_hud_icon_"].iter().any(|start| name.starts_with(start));
+            let name = HUD_NAMES.iter().find(|(own, _)| *own == name).map_or(name, |(_, known)| known);
+            if !shown || icons.iter().any(|(had, _)| had == name) {
+                continue;
+            }
+            match capture_icon(zone, asset, zones, ipaks) {
+                Ok((width, height, rgba)) => icons.push((name.to_owned(), (width, height, Arc::new(rgba)))),
+                Err(error) => report.push(format!("BO2 zombies HUD: {name}: {error}")),
+            }
+        }
+    }
+    report.push(format!("BO2 zombies HUD: {} pictures", icons.len()));
+    asset_material::store_zone_ui_images(asset_core::AssetNamespace::T6, icons);
+}
+
 fn capture_icon(
     load: &fastfile_t6::ZoneLoad,
     material: &fastfile_t6::LoadedAsset,
@@ -3002,6 +3038,7 @@ impl ZoneLane for T6Lane {
                 report.push(format!("T6 zombies: {} animations", xanims.len()));
             }
             let bo2_effects = if zombies_text.is_some() {
+                capture_zombies_hud(&image_loads, &ipaks, &mut report);
                 Bo2Effects::capture(&image_loads, &ipaks)
             } else {
                 Bo2Effects::default()
