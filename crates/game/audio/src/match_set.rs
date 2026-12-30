@@ -69,7 +69,8 @@ const ZOMBIES_ALIASES: [&str; 35] = [
 ];
 
 /// How the names of what a BO1 Zombies map plays begin.
-const BO1_ZOMBIES_SOUNDS: [&str; 28] = [
+const BO1_ZOMBIES_SOUNDS: [&str; 29] = [
+    "vox_zmba",
     "amb_sparks_l_b",
     "belt_loop",
     "blade_right",
@@ -307,20 +308,21 @@ fn queue_match_clips(
     }
     // BO1's Zombies maps play nearly all of theirs by name, and only such a
     // map loads its announcer.
-    if bank.0.index_in(AssetNamespace::T5, "zmb_vox_ann_maxammo").is_some() {
+    let games = [(AssetNamespace::T5, "zmb_vox_ann_maxammo"), (AssetNamespace::T6, "zmb_vocals_zombie_ambience")];
+    for (game, _) in games.into_iter().filter(|(game, one)| bank.0.index_in(*game, one).is_some()) {
         let own: Vec<String> = bank
             .0
             .sounds
             .iter()
             .enumerate()
-            .filter(|(i, _)| bank.0.namespace_of_alias(*i) == AssetNamespace::T5)
+            .filter(|(i, _)| bank.0.namespace_of_alias(*i) == game)
             .map(|(_, sound)| sound.name.to_ascii_lowercase())
             .filter(|name| BO1_ZOMBIES_SOUNDS.iter().any(|start| name.starts_with(start)))
             .collect();
-        diag::info!(Audio, "audio: {} of BO1 Zombies' own sounds asked for", own.len());
+        diag::info!(Audio, "audio: {} of Black Ops Zombies' own sounds asked for", own.len());
         for alias in own {
             aliases += 1;
-            request_named(clips, &bank.0, AssetNamespace::T5, &alias, &mut set);
+            request_named(clips, &bank.0, game, &alias, &mut set);
         }
     }
     if let Some(identity) = identity.as_deref() {
@@ -471,7 +473,7 @@ fn request_named(
 /// Online's, whose mines and gas MW2 has no sounds for, else BO1's, whose
 /// Zombies maps play their own.
 pub(crate) fn alias_home(bank: &SoundCatalog, alias: &str) -> AssetNamespace {
-    [AssetNamespace::Iw4, AssetNamespace::Codol, AssetNamespace::T5]
+    [AssetNamespace::Iw4, AssetNamespace::Codol, AssetNamespace::T5, AssetNamespace::T6]
         .into_iter()
         .find(|&ns| bank.index_in(ns, alias).is_some())
         .unwrap_or(AssetNamespace::Iw4)

@@ -45,6 +45,8 @@ pub struct LoadedWorld {
     /// themselves die with the walk; only their size travels.
     pub arena_bytes: usize,
     pub sound: Option<Result<asset_audio::SoundCatalog, String>>,
+    /// A Black Ops 2 Zombies map's effects.
+    pub bo2_effects: t6::Bo2Effects,
     pub report: Vec<String>,
     pub gaps: Vec<LaneGap>,
 }

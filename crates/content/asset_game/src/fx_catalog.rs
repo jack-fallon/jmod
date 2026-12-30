@@ -2277,3 +2277,54 @@ fn leftover_resolve_material_t5(
         authored: AuthoredRef::from_ptrs(Some(slot_iw4), alias),
     }
 }
+
+/// One particle of a Black Ops 2 effect, laid out as Black Ops' are.
+/// `velocity` and `looks` are its sample tables, `children` the effects it
+/// plays on impact, on death and as it goes. Its pictures are for the caller.
+pub fn t6_fx_elem(
+    raw: &[u8],
+    velocity: Vec<u8>,
+    looks: Vec<u8>,
+    children: [Option<String>; 3],
+) -> Option<OwnedFxElemDef> {
+    let (view, atlas) = leftover_t5_elem_view(raw)?;
+    let count = view.vel_interval_count as usize + 1;
+    let [impact, death, emitted] = children.map(|name| capture_named_child(name.unwrap_or_default()));
+    Some(OwnedFxElemDef {
+        view,
+        raw: leftover_pack_iw4_elem_raw(&view, atlas),
+        vel_graph_local: parse_vel_graph_channel(&velocity, count, false),
+        vel_graph_world: parse_vel_graph_channel(&velocity, count, true),
+        vel_samples: velocity,
+        vis_samples: looks,
+        visuals: Vec::new(),
+        effect_on_impact: impact.0,
+        effect_on_impact_hint: impact.1,
+        effect_on_death: death.0,
+        effect_on_death_hint: death.1,
+        effect_emitted: emitted.0,
+        effect_emitted_hint: emitted.1,
+        has_extended: false,
+        trail_def: None,
+        spark_fountain_def: None,
+    })
+}
+
+/// A Black Ops 2 effect of `elems`, `counts` of them looping, once only and
+/// emitted along the way.
+pub fn t6_fx_effect(name: String, looping_ms: i32, counts: [i32; 3], elems: Vec<OwnedFxElemDef>) -> OwnedFxEffectDef {
+    let view = FxEffectDefView {
+        flags: 0,
+        msec_looping_life: looping_ms,
+        looping_count: counts[0],
+        one_shot_count: counts[1],
+        emission_count: counts[2],
+    };
+    OwnedFxEffectDef {
+        namespace: crate::AssetNamespace::T6,
+        name,
+        view,
+        header_raw: leftover_pack_iw4_effect_header(&view),
+        elems,
+    }
+}

@@ -1179,9 +1179,35 @@ const BO1_SOUNDS: [(&str, &str); 15] = [
     ("zmb_turn_on", "evt_flip_switch_laugh_left"),
 ];
 
+/// And Black Ops 2's, where it differs from both.
+const BO2_SOUNDS: [(&str, &str); 17] = [
+    ("mus_perks_phd_sting", "mus_perks_phdflopper_sting"),
+    ("zmb_debris_clear", "zmb_small_wood_door"),
+    ("zmb_deny", "evt_perk_deny"),
+    ("zmb_door_slide_open", "zmb_door_fence_open"),
+    ("zmb_insta_kill", ""),
+    ("zmb_turn_on", "zmb_turn_on"),
+    ("zmb_vox_ann_bonfiresale", ""),
+    ("zmb_vox_ann_carpenter", "vox_zmba_powerup_carpenter_0"),
+    ("zmb_vox_ann_death_machine", ""),
+    ("zmb_vox_ann_dogstart", "vox_zmba_event_dogstart_0"),
+    ("zmb_vox_ann_doublepoints", "vox_zmba_powerup_doublepoints_0"),
+    ("zmb_vox_ann_firesale_short", "vox_zmba_powerup_firesale_0"),
+    ("zmb_vox_ann_instakill", "vox_zmba_powerup_instakill_0"),
+    ("zmb_vox_ann_magicbox", "vox_zmba_event_magicbox_0"),
+    ("zmb_vox_ann_maxammo", "vox_zmba_powerup_maxammo_0"),
+    ("zmb_vox_ann_nuke", "vox_zmba_powerup_nuke_0"),
+    ("zmb_wooden_door_fall", "zmb_door_fence_open"),
+];
+
 pub(crate) fn own_sound<'a>(world: &FrameWorld, alias: &'a str) -> &'a str {
     if !world.creatures.black_ops {
         return alias;
+    }
+    if world.creatures.black_ops_2
+        && let Some((_, own)) = BO2_SOUNDS.iter().find(|(name, _)| *name == alias)
+    {
+        return own;
     }
     BO1_SOUNDS.iter().find(|(name, _)| *name == alias).map_or(alias, |(_, own)| own)
 }
@@ -3936,6 +3962,10 @@ fn bring(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32, index: u
         play(world, tick, "zmb_hellhound_spawn", 2046, view.origin);
     } else if view.kind == CreatureKind::Crawler {
         play(world, tick, "zmb_quad_spawn", 2046, view.origin);
+    } else if view.anim == CreatureAnim::Rise && world.creatures.black_ops_2 {
+        play(world, tick, "zmb_zombie_spawn", 2046, view.origin);
+        effect(world, tick, "maps/zombie/fx_mp_zombie_hand_dirt_burst", view.origin);
+        effect(world, tick, "maps/zombie/fx_mp_zombie_body_dirt_billowing", view.origin);
     }
     true
 }

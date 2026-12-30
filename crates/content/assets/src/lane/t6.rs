@@ -1582,6 +1582,10 @@ fn zombies_solids(text: &str, models: &[(String, Arc<asset_model::ModelSkel>)]) 
         .collect()
 }
 
+#[path = "bo2_effects.rs"]
+mod bo2_effects;
+pub use bo2_effects::Bo2Effects;
+
 #[path = "bo2_chalk.rs"]
 mod bo2_chalk;
 
@@ -2997,9 +3001,15 @@ impl ZoneLane for T6Lane {
                 }
                 report.push(format!("T6 zombies: {} animations", xanims.len()));
             }
+            let bo2_effects = if zombies_text.is_some() {
+                Bo2Effects::capture(&image_loads, &ipaks)
+            } else {
+                Bo2Effects::default()
+            };
             Ok(LoadedWorld {
                 world,
                 xanims,
+                bo2_effects,
                 materials,
                 sound,
                 collision: Some(collision),

@@ -169,7 +169,7 @@ fn machine_light(model: &str) -> Option<&'static str> {
         "zombie_vending_jugg_on" => "misc/fx_zombie_cola_jugg_on",
         "zombie_vending_revive_on" => "misc/fx_zombie_cola_revive_on",
         "zombie_vending_sleight_on" => "misc/fx_zombie_cola_on",
-        "zombie_vending_doubletap_on" => "misc/fx_zombie_cola_dtap_on",
+        "zombie_vending_doubletap_on" | "zombie_vending_doubletap2_on" => "misc/fx_zombie_cola_dtap_on",
         "zombie_trap_switch_light_on_green" => "misc/fx_zombie_zapper_light_green",
         "zombie_trap_switch_light_on_red" => "misc/fx_zombie_zapper_light_red",
         _ => return None,
@@ -266,7 +266,11 @@ pub(crate) fn pin_zombie_glows(
             // On the Moon they come to burn blue.
             if blue && creature.is_some_and(|c| c.kind == CreatureKind::Zombie) {
                 for (effect, _) in &mut effects {
-                    *effect = "misc/fx_zombie_eye_single_blue";
+                    *effect = if snapshot.meta.zombies.as_ref().is_some_and(|z| z.black_ops_2) {
+                        "maps/zombie/fx_zombie_eye_single_blue"
+                    } else {
+                        "misc/fx_zombie_eye_single_blue"
+                    };
                 }
             }
             if creature.is_some_and(|c| c.wired && c.anim != CreatureAnim::Death) {
@@ -349,6 +353,8 @@ pub(crate) fn pin_zombie_glows(
         return;
     }
     elem_infos.0.sync(&catalog.0);
+    let second = presented.snapshot().and_then(|s| s.meta.zombies.as_ref()).is_some_and(|z| z.black_ops_2);
+    let game = if second { assets::AssetNamespace::T6 } else { assets::AssetNamespace::T5 };
     for (dobj, bone, effect) in wanted {
         let Some(orientation) = glows.pins.get(&(dobj, bone)).copied() else {
             continue;
@@ -357,7 +363,7 @@ pub(crate) fn pin_zombie_glows(
             &mut host.0,
             &catalog.0,
             &elem_infos.0,
-            FxName::new(assets::AssetNamespace::T5, effect),
+            FxName::new(game, effect),
             FxBoltTarget {
                 dobj,
                 bone,

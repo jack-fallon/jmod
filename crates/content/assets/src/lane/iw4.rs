@@ -434,6 +434,7 @@ impl ZoneLane for Iw4Lane {
                 arena_bytes as f64 / (1024.0 * 1024.0),
             ));
             return LoadedWorld {
+                bo2_effects: Default::default(),
                 sound: map_sound,
                 materials,
                 world: PreparedWorld {
@@ -844,6 +845,7 @@ impl ZoneLane for Iw4Lane {
                 let world_bounds = draw.stats.bounds;
                 handoff.done();
                 LoadedWorld {
+                    bo2_effects: Default::default(),
                     sound: map_sound,
                     materials: map_materials,
                     world: PreparedWorld {
@@ -907,6 +909,7 @@ impl ZoneLane for Iw4Lane {
                 let arena_bytes = memory.total_bytes();
                 drop(memory);
                 LoadedWorld {
+                    bo2_effects: Default::default(),
                     sound: map_sound,
                     materials: crate::MaterialCatalog::default(),
                     world: PreparedWorld {

@@ -189,6 +189,7 @@ pub(super) async fn walk_prepared_match(
         mut facts,
         arena_bytes: s1_map_bytes,
         mut sound,
+        bo2_effects,
         mut report,
         gaps,
     } = loaded;
@@ -1227,7 +1228,7 @@ pub(super) async fn walk_prepared_match(
             row.husk.edge_kind()
         ));
     }
-    let prepared = PreparedMatch {
+    let mut prepared = PreparedMatch {
         fx,
         world,
         materials: crate::MatchMaterials {
@@ -1257,6 +1258,7 @@ pub(super) async fn walk_prepared_match(
         sound,
         common_light_defs,
     };
+    bo2_effects.install(&mut prepared);
     (MatchLoadOutcome::Ready(prepared), Some(common))
 }
 

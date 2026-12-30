@@ -262,7 +262,7 @@ fn play_cs_sound_alias(
         _ => alias,
     };
     // Music and the announcer come from nowhere.
-    let everywhere = ["mus_zombie", "mus_fire_sale", "zmb_vox_ann", "evt_teleport_2d", "zmb_laugh_child"]
+    let everywhere = ["mus_zombie", "mus_fire_sale", "zmb_vox_ann", "vox_zmba", "evt_teleport_2d", "zmb_laugh_child"]
         .iter()
         .any(|start| alias.starts_with(start));
     play.write(crate::AliasCommand::Play(PlayAlias {
@@ -279,7 +279,10 @@ fn play_cs_sound_alias(
 /// `line` as recorded: `line_0`, `line_1`, … are its takes.
 fn one_take(bank: &assets::SoundCatalog, line: String) -> String {
     let takes = (0..32)
-        .take_while(|n| bank.index_in(assets::AssetNamespace::T5, &format!("{line}_{n}")).is_some())
+        .take_while(|n| {
+            let take = format!("{line}_{n}");
+            [assets::AssetNamespace::T5, assets::AssetNamespace::T6].iter().any(|ns| bank.index_in(*ns, &take).is_some())
+        })
         .count();
     if takes == 0 {
         return line;
