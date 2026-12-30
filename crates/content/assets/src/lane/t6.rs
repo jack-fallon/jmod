@@ -1618,6 +1618,9 @@ fn zombies_solids(text: &str, models: &[(String, Arc<asset_model::ModelSkel>)]) 
         .collect()
 }
 
+#[path = "bo2_fences.rs"]
+mod bo2_fences;
+
 #[path = "bo2_effects.rs"]
 mod bo2_effects;
 pub use bo2_effects::Bo2Effects;
@@ -2133,7 +2136,8 @@ fn model_named<'a>(
 /// TranZit keeps the props of each area in a zone of its own
 /// (`zm_transit_gump_diner`), which the game swaps in as the bus gets there.
 /// Sandbox has them all.
-fn area_zones(path: &Path, report: &mut Vec<String>) -> Vec<fastfile_t6::ZoneLoad> {
+/// A match of Zombies has its cast in one more, `mode`.
+fn area_zones(path: &Path, mode: Option<&str>, report: &mut Vec<String>) -> Vec<fastfile_t6::ZoneLoad> {
     let (Some(stem), Some(dir)) = (path.file_stem().and_then(|s| s.to_str()), path.parent()) else {
         return Vec::new();
     };
@@ -2146,6 +2150,7 @@ fn area_zones(path: &Path, report: &mut Vec<String>) -> Vec<fastfile_t6::ZoneLoa
         .filter(|name| name.starts_with(&prefix) && name.ends_with(".ff"))
         .collect();
     names.sort();
+    names.extend(mode.map(|mode| format!("{mode}.ff")));
     let mut loads = Vec::new();
     for name in names {
         let Ok(image) = asset_transport::open_t6_zone(dir.join(&name)) else {
@@ -2331,7 +2336,10 @@ impl ZoneLane for T6Lane {
                     Ok(load)
                 })
                 .collect::<Result<Vec<_>, String>>()?;
-            let gump_loads = area_zones(path, &mut report);
+            let place = path
+                .file_stem()
+                .and_then(|stem| asset_world::bo2_zombies_place(&crate::match_load::bo2_level(stem.to_str()?)));
+            let gump_loads = area_zones(path, place.and_then(|place| place.zone), &mut report);
             let image_loads: Vec<_> =
                 std::iter::once(&load).chain(&shared_loads).chain(&gump_loads).collect();
             // A model the map only names (`,ap_table01`) is defined in the zone
@@ -2398,10 +2406,7 @@ impl ZoneLane for T6Lane {
                 }
             }
             let entities = entity_string(&load)?;
-            let zombies_text = path
-                .file_stem()
-                .and_then(|stem| asset_world::bo2_zombies_place(stem.to_str()?))
-                .map(|place| asset_world::bo2_zombies_text(entities, place));
+            let zombies_text = place.map(|place| asset_world::bo2_zombies_text(entities, place));
             let entities = zombies_text.as_deref().unwrap_or(entities);
             let xmodel_named = |name: &str| {
                 load.assets.iter().find(|asset| {
@@ -2437,6 +2442,19 @@ impl ZoneLane for T6Lane {
                     && let Some((zone, model)) = define(asset)
                 {
                     smodels.push((asset, zone, model));
+                }
+            }
+            // The cast may be in the mode's own zone.
+            for zone in gump_loads.iter().filter(|_| place.is_some_and(|place| place.zone.is_some())) {
+                for asset in zone.assets.iter().filter(|a| a.ty == fastfile_t6::AssetType::XModel) {
+                    let Some(name) = header_str(zone, &asset.header, 0) else {
+                        continue;
+                    };
+                    let placed = script_missing.contains(name);
+                    if !(placed || zombies_model(name)) || smodels.iter().any(|(.., model)| model.name() == Some(name)) {
+                        continue;
+                    }
+                    smodels.extend(asset_model::T6Model::new(zone, asset).map(|model| (asset, zone, model)));
                 }
             }
             if zombies_text.is_some() {
@@ -2857,7 +2875,7 @@ impl ZoneLane for T6Lane {
                 report.push(format!("T6 faction bodies: {error}; MW2 soldiers stand in"));
                 asset_model::BodyMeshBuild::default()
             });
-            let mut sound_loads: Vec<_> = std::iter::once(&load).chain(&faction_loads).collect();
+            let mut sound_loads: Vec<_> = std::iter::once(&load).chain(&faction_loads).chain(&gump_loads).collect();
             let mut sound_names = asset_audio::t6_sound_names(&sound_loads);
             sound_names.sort();
             sound_names.dedup();
@@ -2890,6 +2908,11 @@ impl ZoneLane for T6Lane {
                 let solid = zombies_solids(text, &scene_models);
                 report.push(format!("T6 zombies: {} machines and boxes stand solid", solid.len()));
                 crate::sandbox::in_place::add_brushes(&mut collision, solid);
+                if let Some((model, at)) = place.and_then(|place| place.fence) {
+                    let fence = bo2_fences::brushes(&image_loads, model, at);
+                    report.push(format!("T6 zombies: {} brushes of {model} keep the match in", fence.len()));
+                    crate::sandbox::in_place::add_brushes(&mut collision, fence);
+                }
             }
             report.push(format!(
                 "T6 collision: {} brushes, {} BSP leaves, {} triangles",
@@ -3019,7 +3042,17 @@ impl ZoneLane for T6Lane {
                     .map_xmodel_scene_assets
                     .insert(crate::MapXModelAssetKey(name), crate::MapXModelSceneAsset::T5(skel));
             }
-            for placement in moving_models {
+            for mut placement in moving_models {
+                // Lit at the middle of the thing, not at its foot, which may
+                // stand in lava.
+                if placement.lighting_origin.is_none()
+                    && let Some(crate::MapXModelSceneAsset::T5(skel)) =
+                        world.map_xmodel_scene_assets.get(&crate::MapXModelAssetKey(placement.model.clone()))
+                {
+                    let top = skel.positions.iter().map(|p| p[2]).fold(0.0_f32, f32::max);
+                    let [x, y, z] = placement.origin;
+                    placement.lighting_origin = Some([x, y, z + top * 0.5]);
+                }
                 crate::nx1_map::place_script_model(&mut world, placement, "not in the map's zone");
             }
             for (i, (chalk, origin, angles)) in chalks.iter().enumerate() {
@@ -3028,11 +3061,13 @@ impl ZoneLane for T6Lane {
             }
             let mut xanims = asset_anim::XAnimBuild::default();
             if zombies_text.is_some() {
-                for asset in &load.assets {
-                    if header_str(&load, &asset.header, 0).is_some_and(|name| {
-                        ["ai_zombie_", "zombie_dog_", "o_zombie_", "ch_dazed"].iter().any(|kind| name.starts_with(kind))
-                    }) {
-                        xanims.capture_xanim_t6(AssetNamespace::T6, "", &load, asset);
+                for zone in std::iter::once(&load).chain(&gump_loads) {
+                    for asset in &zone.assets {
+                        if header_str(zone, &asset.header, 0).is_some_and(|name| {
+                            ["ai_zombie_", "zombie_dog_", "o_zombie_", "ch_dazed"].iter().any(|kind| name.starts_with(kind))
+                        }) {
+                            xanims.capture_xanim_t6(AssetNamespace::T6, "", zone, asset);
+                        }
                     }
                 }
                 report.push(format!("T6 zombies: {} animations", xanims.len()));

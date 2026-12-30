@@ -573,7 +573,7 @@ fn spots(e: &Entity<'_>, of: &[&Entity<'_>], way: SpawnWay) -> Vec<Spawner> {
 
 /// Which doors join Kino der Toten's zones; the map's script knows, its
 /// entities do not.
-const LINKS: [(&str, &str, &str); 165] = [
+const LINKS: [(&str, &str, &str); 183] = [
     // Kino der Toten.
     ("foyer_zone", "foyer2_zone", ""),
     ("foyer_zone", "vip_zone", "magic_box_foyer1"),
@@ -751,6 +751,26 @@ const LINKS: [(&str, &str, &str); 165] = [
     ("culdesac_green_zone", "truck_zone", "culdesac_2_truck"),
     ("culdesac_yellow_zone", "truck_zone", "culdesac_2_truck"),
     ("openhouse2_backyard_zone", "ammo_door_zone", "openhouse2_backyard_2_ammo_door"),
+    // Town.
+    ("zone_tow", "zone_town_north", ""),
+    ("zone_tow", "zone_town_south", ""),
+    ("zone_tow", "zone_town_east", ""),
+    ("zone_tow", "zone_town_west", ""),
+    ("zone_town_west", "zone_town_west2", ""),
+    ("zone_tow", "zone_bar", "OnTowDoorBar"),
+    ("zone_town_north", "zone_bar", "OnTowDoorBar"),
+    ("zone_tow", "zone_ban", "OnTowDoorBan"),
+    ("zone_town_north", "zone_ban", "OnTowDoorBan"),
+    ("zone_ban", "zone_ban_vault", "OnTowDoorBan"),
+    ("zone_tow", "zone_town_barber", "OnTowDoorBarber"),
+    ("zone_town_west", "zone_town_barber", "OnTowDoorBarber"),
+    ("zone_town_west2", "zone_town_barber", "OnTowDoorBarber"),
+    ("zone_town_south", "zone_town_barber", "OnTowDoorBarber"),
+    // Farm and Bus Depot.
+    ("zone_far_ext", "zone_brn", ""),
+    ("zone_far_ext", "zone_farm_house", "open_farmhouse"),
+    ("zone_pri", "zone_station_ext", "OnPriDoorYar2"),
+    ("zone_pri", "zone_pri2", ""),
 ];
 
 /// A door that opens more ways than its own: its flag, and what that stands for

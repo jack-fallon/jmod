@@ -6,24 +6,59 @@
 use std::collections::HashMap;
 
 /// Which part of a map is played, by the names its text sorts things with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Bo2ZombiesPlace {
     pub mode: &'static str,
     pub place: &'static str,
+    /// The zone with the mode's own cast.
+    pub zone: Option<&'static str>,
+    /// Middle and reach of what is played, where that is not all of it.
+    pub within: Option<([f32; 2], f32)>,
+    /// Its mystery boxes; none named is all of them.
+    pub chests: &'static [&'static str],
+    /// Doors nobody can open here, by flag or kind.
+    pub shut: &'static [&'static str],
+    /// A model of unseen walls around it, and where that stands.
+    pub fence: Option<(&'static str, [f32; 3])>,
 }
 
-/// The place a Zombies zone plays by default.
-pub fn bo2_zombies_place(zone: &str) -> Option<Bo2ZombiesPlace> {
-    let (mode, place) = match zone {
-        "zm_nuked" => ("zstandard", "nuked"),
-        "zm_transit" => ("zstandard", "town"),
-        "zm_highrise" => ("zclassic", "rooftop"),
-        "zm_prison" => ("zclassic", "prison"),
-        "zm_buried" => ("zclassic", "processing"),
-        "zm_tomb" => ("zclassic", "tomb"),
-        _ => return None,
+/// What a Zombies level plays, by its map key.
+pub fn bo2_zombies_place(level: &str) -> Option<Bo2ZombiesPlace> {
+    let of = |mode, place| Bo2ZombiesPlace {
+        mode,
+        place,
+        ..Bo2ZombiesPlace::default()
     };
-    Some(Bo2ZombiesPlace { mode, place })
+    let survival = Some("so_zsurvival_zm_transit");
+    Some(match level.strip_prefix("t6:")? {
+        "zm_nuked" => of("zstandard", "nuked"),
+        "zm_transit_town" => Bo2ZombiesPlace {
+            zone: survival,
+            within: Some(([1_400.0, -400.0], 2_600.0)),
+            chests: &["town_chest", "town_chest_2"],
+            fence: Some(("zm_collision_transit_town_survival", [1_363.0, 471.0, 0.0])),
+            ..of("zstandard", "town")
+        },
+        "zm_transit_farm" => Bo2ZombiesPlace {
+            zone: survival,
+            within: Some(([8_000.0, -5_700.0], 2_600.0)),
+            chests: &["farm_chest"],
+            shut: &["OnFarm_enter"],
+            ..of("zstandard", "farm")
+        },
+        "zm_transit_depot" => Bo2ZombiesPlace {
+            zone: survival,
+            within: Some(([-6_900.0, 4_800.0], 2_000.0)),
+            chests: &["depot_chest"],
+            shut: &["local_electric_door"],
+            fence: Some((
+                "zm_collision_transit_busdepot_survival",
+                [-6_896.0, 4_744.0, 0.0],
+            )),
+            ..of("zstandard", "transit")
+        },
+        _ => return None,
+    })
 }
 
 type Fields<'a> = Vec<(&'a str, &'a str)>;
@@ -98,12 +133,67 @@ pub fn bo2_zombies_fixtures(text: &str) -> Vec<(String, [f32; 3], f32)> {
         .collect()
 }
 
+/// Machines whose drink jmod does not have.
+const UNKNOWN_PERKS: [&str; 5] = [
+    "specialty_scavenger",
+    "specialty_finalstand",
+    "specialty_nomotionsensor",
+    "specialty_grenadepulldeath",
+    "specialty_grenadepulldeath_upgrade",
+];
+
+/// Whether `e` is there at all when `at` is played.
+fn belongs(e: &Fields<'_>, at: Bo2ZombiesPlace) -> bool {
+    let (class, name) = (get(e, "classname"), get(e, "targetname"));
+    let start = format!("{}_{}", at.mode, at.place);
+    let ours = |list: &str| {
+        list.split([' ', ','])
+            .any(|word| word == at.mode || word == start)
+    };
+    let sorted = get(e, "script_gameobjectname");
+    if !sorted.is_empty() && sorted.starts_with('z') && !ours(sorted) {
+        return false;
+    }
+    if get(e, "script_parameters") == "classic_only" && at.mode != "zclassic" {
+        return false;
+    }
+    let noted = get(e, "script_noteworthy");
+    if !get(e, "zombie_weapon_upgrade").is_empty() && noted.starts_with('z') && !ours(noted) {
+        return false;
+    }
+    let chest = name == "treasure_chest_use" || class.contains("MagicBox");
+    if chest && !at.chests.is_empty() && !at.chests.contains(&noted.trim_end_matches("_zbarrier")) {
+        return false;
+    }
+    if name == "zombie_door"
+        && at
+            .shut
+            .iter()
+            .any(|shut| *shut == noted || *shut == get(e, "script_flag"))
+    {
+        return false;
+    }
+    // What is only seen may stay, however far.
+    if let Some((middle, reach)) = at.within
+        && class != "script_model"
+        && class != "script_brushmodel"
+        && class != "worldspawn"
+    {
+        let mut spot = get(e, "origin")
+            .split(' ')
+            .map(|n| n.parse().unwrap_or(0.0));
+        let (x, y): (f32, f32) = (spot.next().unwrap_or(0.0), spot.next().unwrap_or(0.0));
+        return (x - middle[0]).hypot(y - middle[1]) < reach;
+    }
+    true
+}
+
 /// The map's text with everything `at` calls for standing in it.
 pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
     let all: Vec<Fields<'_>> = text
         .split('}')
         .map(fields)
-        .filter(|e| !e.is_empty())
+        .filter(|e| !e.is_empty() && belongs(e, at))
         .collect();
     let mut named: HashMap<&str, Vec<&Fields<'_>>> = HashMap::new();
     for e in &all {
@@ -119,17 +209,31 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
     let perks = format!("{}_perks_{}", at.mode, at.place);
     let start = format!("{}_{}", at.mode, at.place);
     let mut out = String::with_capacity(text.len() + text.len() / 4);
+    // The mode brings its zombies along, by whom a map is known for one.
+    if at.zone.is_some() {
+        write(&mut out, &[("classname", "actor_zm_basic")]);
+    }
     for e in &all {
         let (class, name) = (get(e, "classname"), get(e, "targetname"));
         let sorted = get(e, "script_string");
-        if name == "initial_spawn_points"
-            && !sorted.is_empty()
-            && !sorted.split(' ').any(|s| s == start)
-        {
+        if get(e, "script_noteworthy") == "initial_spawn" {
+            if sorted.is_empty() && name != "initial_spawn_points"
+                || !sorted.is_empty() && !sorted.split(' ').any(|s| s == start)
+            {
+                continue;
+            }
+            let mut spot = e.clone();
+            for field in &mut spot {
+                if field.0 == "targetname" {
+                    field.1 = "initial_spawn_points";
+                }
+            }
+            write(&mut out, &spot);
             continue;
         }
         if name == "zm_perk_machine" {
-            if sorted.is_empty() || sorted.split(' ').any(|s| s == perks) {
+            let known = !UNKNOWN_PERKS.contains(&get(e, "script_noteworthy"));
+            if known && (sorted.is_empty() || sorted.split(' ').any(|s| s == perks)) {
                 machine(
                     &mut out,
                     get(e, "script_noteworthy"),
@@ -152,7 +256,7 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
         }
         write(&mut out, e);
         match class {
-            "zbarrier_zmcore_MagicBox" => {
+            class if class.contains("MagicBox") => {
                 let spot = get(e, "script_noteworthy");
                 for model in ["p6_anim_zm_magic_box", "p6_anim_zm_magic_box_fake"] {
                     let model = if get(e, "zbarrierboardmodel2").contains("p6_anim")
@@ -274,6 +378,11 @@ mod tests {
     const NUKED: Bo2ZombiesPlace = Bo2ZombiesPlace {
         mode: "zstandard",
         place: "nuked",
+        zone: None,
+        within: None,
+        chests: &[],
+        shut: &[],
+        fence: None,
     };
 
     #[test]

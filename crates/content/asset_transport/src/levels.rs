@@ -148,6 +148,9 @@ const LEVELS: &[(&str, &str, LevelKind, &str)] = &[
     ("t6", "la_2", Campaign, "CORDIS DIE: PART 3"),
     ("t6", "haiti", Campaign, "JUDGMENT DAY"),
     ("t6", "zm_transit", Zombies, "TRANZIT"),
+    ("t6", "zm_transit_town", Zombies, "TOWN"),
+    ("t6", "zm_transit_farm", Zombies, "FARM"),
+    ("t6", "zm_transit_depot", Zombies, "BUS DEPOT"),
     ("t6", "zm_nuked", Zombies, "NUKETOWN ZOMBIES"),
     ("t6", "zm_highrise", Zombies, "DIE RISE"),
     ("t6", "zm_transit_dr", Zombies, "DINER"),
@@ -209,6 +212,9 @@ pub fn plays_zombies(key: &str) -> bool {
             | "t5:zombie_temple"
             | "t5:zombie_moon"
             | "t6:zm_nuked"
+            | "t6:zm_transit_town"
+            | "t6:zm_transit_farm"
+            | "t6:zm_transit_depot"
     )
 }
 
@@ -347,6 +353,9 @@ const LEVEL_MOVIES: &[(&str, &str, &str, u16)] = &[
 /// BO2 names a zombies map's loading picture after its mode and place too.
 const T6_PICTURES: &[(&str, &str)] = &[
     ("zm_transit", "loadscreen_zm_transit_zclassic_transit"),
+    ("zm_transit_town", "loadscreen_zm_transit_zstandard_town"),
+    ("zm_transit_farm", "loadscreen_zm_transit_zstandard_farm"),
+    ("zm_transit_depot", "loadscreen_zm_transit_zstandard_transit"),
     ("zm_nuked", "loadscreen_zm_nuked_zstandard_nuked"),
     ("zm_highrise", "loadscreen_zm_highrise_zclassic_rooftop"),
     ("zm_transit_dr", "loadscreen_zm_transit_dr_zcleansed_diner"),
@@ -458,7 +467,16 @@ fn mission(root: &GamesRoot, key: &str) -> Option<Mission> {
 pub fn level_and_mission(root: &GamesRoot, key: &str) -> (String, Option<PathBuf>) {
     match mission(root, key) {
         Some(mission) => (mission.base, Some(mission.zone_ff)),
-        None => (key.to_owned(), None),
+        None => (home_of(key).to_owned(), None),
+    }
+}
+
+/// The level whose zone holds `key`: Black Ops 2's Town, Farm and Bus Depot
+/// are parts of TranZit.
+fn home_of(key: &str) -> &str {
+    match key {
+        "t6:zm_transit_town" | "t6:zm_transit_farm" | "t6:zm_transit_depot" => "t6:zm_transit",
+        _ => key,
     }
 }
 
@@ -486,7 +504,10 @@ pub fn list_levels(root: &GamesRoot) -> Vec<String> {
     let has = |game: &str, stem: &str| installed.get(game).is_some_and(|zones| zones.contains(stem));
     let mut levels: Vec<String> = LEVELS
         .iter()
-        .filter(|(game, stem, _, _)| has(game, stem))
+        .filter(|(game, stem, _, _)| {
+            let key = format!("{game}:{stem}");
+            has(game, home_of(&key).split_once(':').map_or(stem, |(_, home)| home))
+        })
         .map(|(game, stem, _, _)| format!("{game}:{stem}"))
         .collect();
     for game in ["iw4", "iw5"] {

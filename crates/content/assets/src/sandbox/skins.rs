@@ -602,7 +602,7 @@ pub(crate) fn is_bo2_zombies(path: &std::path::Path) -> bool {
         && path
             .file_stem()
             .and_then(|stem| stem.to_str())
-            .is_some_and(|zone| zone.starts_with("zm_") && asset_transport::plays_zombies(&format!("t6:{zone}")))
+            .is_some_and(|zone| zone.starts_with("zm_") && asset_transport::plays_zombies(&crate::match_load::bo2_level(zone)))
 }
 
 pub fn zombies_character() -> u8 {

@@ -394,6 +394,13 @@ pub fn requested_zone_name(zone: &str) -> String {
         .map_or_else(|| zone.to_owned(), |(_, requested)| requested.clone())
 }
 
+/// The Black Ops 2 level asked for when `zone` loads, `t6:zm_transit_farm` for
+/// `zm_transit` maybe.
+pub(crate) fn bo2_level(zone: &str) -> String {
+    let asked = requested_zone_name(zone).trim().to_ascii_lowercase();
+    if asked.starts_with("t6:") { asked } else { format!("t6:{zone}") }
+}
+
 fn poll_match_load(
     mut commands: Commands,
     mut failed: MessageWriter<MapLoadFailed>,

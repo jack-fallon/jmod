@@ -4148,6 +4148,13 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         if !rooms.is_empty() {
             z.host.chest = rooms[world.combat_rng_mut().next_index(rooms.len())];
         }
+        if z.view.power {
+            for i in 0..z.map.doors.len() {
+                if z.map.doors[i].electric {
+                    open_door(world, tick, &mut z, i, now);
+                }
+            }
+        }
         place_all(world, &z);
         lifts::place_all(world, &mut z);
         lander::place_all(world, &mut z);
