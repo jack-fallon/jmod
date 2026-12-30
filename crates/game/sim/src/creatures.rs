@@ -672,6 +672,22 @@ fn field_to(world: &mut FrameWorld, target: ClientId, now: i32) -> Option<Arc<Ve
     Some(next)
 }
 
+/// The nearest node with nothing shut before it.
+fn nearest_open(world: &FrameWorld, nav: &CreatureNav, at: [f32; 3]) -> Option<u16> {
+    let nearest = nav.nearest(at)?;
+    if !crate::zombies::shut_between(world, at, nav.nodes[usize::from(nearest)]) {
+        return Some(nearest);
+    }
+    let near = |n: &[f32; 3]| dist2_xy(*n, at) + (n[2] - at[2]).powi(2) * 4.0;
+    nav.nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| near(n) < 300.0 * 300.0 && !crate::zombies::shut_between(world, at, **n))
+        .min_by(|a, b| near(a.1).total_cmp(&near(b.1)))
+        .map(|(i, _)| i as u16)
+        .or(Some(nearest))
+}
+
 /// Moves a walker one tick toward `target`.
 fn walk(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, target: ClientId, now: i32, dt: f32) {
     let Some(goal) = feet_of(world, target) else {
@@ -695,7 +711,7 @@ fn walk(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, target: Cli
         let nav = Arc::clone(&world.creatures.nav);
         let node = match body.node {
             Some(node) if usize::from(node) < nav.nodes.len() => node,
-            _ => match nav.nearest(at) {
+            _ => match nearest_open(world, &nav, at) {
                 Some(node) => node,
                 None => return,
             },
@@ -751,7 +767,9 @@ fn walk(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, target: Cli
     if length > 1.0 {
         let step = (body.speed * dt).min(length);
         let to = [at[0] + away[0] / length * step, at[1] + away[1] / length * step, at[2]];
-        let free = body.node.is_some() || clear_line(world, chest(at), chest(to), 10.0);
+        let ahead = [to[0] + away[0] / length * 14.0, to[1] + away[1] / length * 14.0, to[2]];
+        let free = (body.node.is_some() || clear_line(world, chest(at), chest(to), 10.0))
+            && !crate::zombies::shut_between(world, at, ahead);
         if free {
             body.view.origin = to;
         } else {
@@ -1368,10 +1386,43 @@ pub(crate) fn melee(
     true
 }
 
+/// Shangri-La's spikemore: spears into every zombie in front of it.
+fn spear(world: &mut FrameWorld, tick: Tick, blast: &ExplosionBlast, facing: [f32; 2]) {
+    const REACH: f32 = 200.0;
+    /// Seventy degrees to either side.
+    const WIDE: f32 = 0.342;
+    const SPEAR: i32 = 1_500;
+    let struck: Vec<u32> = world
+        .creatures
+        .list
+        .iter()
+        .filter(|c| c.alive() && c.view.owner == NO_OWNER && c.view.kind.walks())
+        .filter(|c| {
+            let d = sub(c.view.origin, blast.origin);
+            let flat = d[0].hypot(d[1]).max(1.0);
+            math_iw4::vec3_length(d) < REACH
+                && (d[0] * facing[0] + d[1] * facing[1]) / flat >= WIDE
+        })
+        .map(|c| c.view.id)
+        .collect();
+    for id in &struck {
+        let spears = 2 + i32::from(world.combat_rng_mut().next_index(10) == 0);
+        hurt(world, tick, *id, blast.attacker, SPEAR * spears, Hit::Torso);
+    }
+    crate::zombies::speared(world, tick, blast.origin, blast.attacker, struck.len());
+}
+
 /// An explosion's share for the creatures around it.
 pub(crate) fn blast(world: &mut FrameWorld, tick: Tick, blast: &ExplosionBlast) {
     if world.zombies.is_some() && world.publishes_snapshot() {
         crate::zombies::secrets::heard(world, blast.weapon, (blast.origin, None));
+    }
+    if let Some(facing) = blast.facing
+        && world.zombies.is_some()
+        && world.weapon_script_name(blast.weapon).starts_with("spikemore")
+    {
+        spear(world, tick, blast, facing);
+        return;
     }
     if world.creatures.list.is_empty() || blast.radius <= 0.0 {
         return;

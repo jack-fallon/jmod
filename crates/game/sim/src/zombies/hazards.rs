@@ -24,6 +24,9 @@ const SPOUTS_MS: i32 = 10_000;
 const SPOUT_RESTS_MS: i32 = 5_000;
 /// What it gives on the way out, towards firm ground.
 const ASIDE: f32 = 175.0;
+const GRAVITY: f32 = 800.0;
+/// How far over its rim it carries, whatever ledge they stood on.
+const CLEARS_BY: f32 = 100.0;
 
 const FLOOR_RISES: f32 = 16.0;
 const GATE_FALLS: f32 = -128.0;
@@ -343,9 +346,11 @@ fn geysers(
             if !geyser.over.holds(*at) || host.flung.iter().any(|f| f.0 == *id) {
                 continue;
             }
-            // Less the higher up they get into it.
-            let deep = (geyser.top[2] - at[2]) / (geyser.top[2] - geyser.foot[2]).max(1.0);
-            let share = deep.clamp(0.4, 1.0);
+            // Less the higher up they get into it, but always out of it.
+            let up = geyser.top[2] - at[2];
+            let deep = up / (geyser.top[2] - geyser.foot[2]).max(1.0);
+            let clears = (2.0 * GRAVITY * (up + CLEARS_BY).max(0.0)).sqrt() / geyser.push[2];
+            let share = deep.max(clears).clamp(0.4, 1.0);
             let Some(ps) = world.player_mut(*id) else {
                 continue;
             };
@@ -357,9 +362,6 @@ fn geysers(
                 .push((*id, leaves, ASIDE * geyser.push[1].signum()));
             play(world, tick, "zmb_player_flinger_airrush", 2046, *at);
         }
-        let jet = |at: [f32; 3]| geyser.over.holds(at);
-        let fell = crate::creatures::kill_where(world, tick, now, |c| jet(c.origin));
-        z.host.to_spawn += fell as u32;
     }
     host.flung.retain_mut(|(id, leaves, aside)| {
         let Some(ps) = world.player_mut(*id) else {
@@ -543,6 +545,10 @@ fn maze(
     if bits != z.view.hazards {
         z.view.hazards = bits;
         solids(world, hazards, bits);
+        // The dead look for another way round.
+        if z.host.nav_ready {
+            publish_paths(world, z);
+        }
     }
     let mud = |at: [f32; 3]| {
         let mut under = maze.cells.iter().zip(&host.floors);
@@ -584,6 +590,41 @@ fn maze(
             ps.move_speed_scale_multiplier = own * pace;
         }
     }
+}
+
+/// Whether the straight way from `a` to `b` goes into `box_` from outside it.
+fn enters((lo, hi): ([f32; 3], [f32; 3]), a: [f32; 3], b: [f32; 3]) -> bool {
+    if (0..2).all(|i| (lo[i]..=hi[i]).contains(&a[i])) {
+        return false;
+    }
+    let (mut from, mut to) = (0.0f32, 1.0f32);
+    for i in 0..2 {
+        let way = b[i] - a[i];
+        if way.abs() < 0.001 {
+            if !(lo[i]..=hi[i]).contains(&a[i]) {
+                return false;
+            }
+            continue;
+        }
+        let (t0, t1) = ((lo[i] - a[i]) / way, (hi[i] - a[i]) / way);
+        from = from.max(t0.min(t1));
+        to = to.min(t0.max(t1));
+    }
+    from <= to && a[2].max(b[2]) + 60.0 > lo[2] && a[2].min(b[2]) < hi[2]
+}
+
+/// Whether a gate that is down stands between `a` and `b`.
+pub(super) fn shut_between(z: &Zombies, a: [f32; 3], b: [f32; 3]) -> bool {
+    let bits = z.view.hazards & ((1 << COVERS) - 1);
+    if bits == 0 {
+        return false;
+    }
+    z.map.hazards.as_ref().is_some_and(|hazards| {
+        let walls = hazards.maze.walls.iter().enumerate();
+        walls
+            .filter(|(i, _)| bits & 1 << i != 0)
+            .any(|(_, wall)| wall.clip.bounds.is_some_and(|bounds| enters(bounds, a, b)))
+    })
 }
 
 pub(super) fn lands_softly(z: &Zombies, id: ClientId) -> bool {
@@ -629,6 +670,16 @@ mod tests {
         };
         let shut = shut_gates(&maze, &[0, 1, 2], &[1]);
         assert_eq!(shut, 1 << 3 | 1 << 5);
+    }
+
+    #[test]
+    fn a_gate_is_only_in_the_way_of_what_goes_through_it() {
+        let gate = ([0.0, -40.0, 0.0], [8.0, 40.0, 100.0]);
+        assert!(enters(gate, [-50.0, 0.0, 0.0], [50.0, 0.0, 0.0]));
+        assert!(!enters(gate, [-50.0, 0.0, 0.0], [-10.0, 0.0, 0.0]));
+        assert!(!enters(gate, [-50.0, 60.0, 0.0], [50.0, 60.0, 0.0]));
+        assert!(!enters(gate, [4.0, 0.0, 0.0], [50.0, 0.0, 0.0]));
+        assert!(!enters(gate, [-50.0, 0.0, 200.0], [50.0, 0.0, 200.0]));
     }
 
     #[test]

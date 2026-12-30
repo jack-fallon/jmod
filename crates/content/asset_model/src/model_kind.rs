@@ -15,6 +15,14 @@ fn t5_weapon_rest(name: &str) -> Option<&str> {
     name.strip_prefix("t5_weapon_").or_else(|| name.strip_prefix("t5_weapn_"))
 }
 
+/// What Black Ops' zombies maps hold in the world under names of their own.
+const T5_ZOMBIES_WORLD: [&str; 4] = [
+    "ztem_weapon_spikemore_world",
+    "t5_sickle_world",
+    "p_zom_moon_hacker_box_open",
+    "world_knife_bowie",
+];
+
 fn is_t5_world_weapon(name: &str) -> bool {
     let Some(rest) = t5_weapon_rest(name) else {
         return false;
@@ -81,7 +89,7 @@ pub fn model_kind(name: &str) -> Option<ModelKind> {
     } else if name.starts_with("weapon_") || name.starts_with("wea_")
         || is_t5_world_weapon(name)
         || name.starts_with("zombie_3rd_perk_bottle")
-        || name == "world_knife_bowie"
+        || T5_ZOMBIES_WORLD.contains(&name)
         || is_codol_world_part(name)
         || is_codol_zombies_world(name)
     {
@@ -115,6 +123,8 @@ mod tests {
         ] {
             assert_eq!(model_kind(name), Some(ModelKind::WorldWeapon), "{name}");
         }
+        assert_eq!(model_kind("ztem_weapon_spikemore_world"), Some(ModelKind::WorldWeapon));
+        assert_eq!(model_kind("ztem_weapon_spikemore"), None);
         assert_eq!(model_kind("t5_weapon_g11_viewmodel"), Some(ModelKind::Fpv));
         assert_eq!(model_kind("wea_usp_usp_blk_vmgun"), Some(ModelKind::Fpv));
         assert_eq!(model_kind("mag_default_rpgncm_blk_vmgun"), Some(ModelKind::Fpv));

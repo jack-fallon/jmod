@@ -1028,7 +1028,7 @@ fn gun_line(name: &str, who: u8) -> &'static str {
         _ if is(&["ak74u", "mp5k", "mp40", "mpl", "pm63", "spectre"]) => "wpck_smg",
         _ if is(&["ithaca", "spas", "rottweil", "hs10"]) => "wpck_shotgun",
         _ if is(&["dragunov", "l96a1"]) => "wpck_sniper",
-        _ if is(&["m72", "china_lake", "crossbow", "frag", "sticky", "claymore"]) => "wpck_launcher",
+        _ if is(&["m72", "china_lake", "crossbow", "frag", "sticky", "claymore", "spikemore"]) => "wpck_launcher",
         _ if is(&["zombie_cymbal"]) => "wpck_monkey",
         _ if is(&["ray_gun"]) => "wpck_raygun",
         _ if is(&["thundergun"]) => "wpck_thunder",
@@ -1313,9 +1313,17 @@ fn build_paths(world: &mut FrameWorld, z: &mut Zombies) {
     );
 }
 
+/// Whether something of the map's own is shut between `a` and `b`, which the
+/// paths do not know of.
+pub(crate) fn shut_between(world: &FrameWorld, a: [f32; 3], b: [f32; 3]) -> bool {
+    world.zombies.as_ref().is_some_and(|z| hazards::shut_between(z, a, b))
+}
+
 fn publish_paths(world: &mut FrameWorld, z: &Zombies) {
-    let edges = z.host.edges.iter().map(|e| (e.from, e.to, e.cost));
-    let digest = 0x5a4d_0000_0000_0000 | z.host.edges.len() as u64;
+    let spot = |n: u16| z.host.nodes[usize::from(n)];
+    let edges = z.host.edges.iter().filter(|e| !hazards::shut_between(z, spot(e.from), spot(e.to)));
+    let edges = edges.map(|e| (e.from, e.to, e.cost));
+    let digest = 0x5a4d_0000_0000_0000 | u64::from(z.view.hazards) << 16 ^ z.host.edges.len() as u64;
     let nav = CreatureNav::new(digest, z.host.nodes.clone(), edges).with_climbs(z.host.climbs.clone());
     world.creatures.set_nav(Arc::new(nav));
 }
@@ -2601,6 +2609,17 @@ fn advance_busy(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
 }
 
 /// Plays one of the map's effects at `at` for everyone.
+/// A spikemore has gone off.
+pub(crate) fn speared(world: &mut FrameWorld, tick: Tick, at: [f32; 3], by: ClientId, struck: usize) {
+    diag::info!(Sim, "zombies: a spikemore strikes {struck}");
+    effect(world, tick, "maps/zombie_temple/fx_ztem_spikemore", at);
+    play(world, tick, "wpn_spikemore_exp", 2046, at);
+    play(world, tick, "wpn_spikemore_impact", 2046, at);
+    if struck > 0 {
+        say(world, tick, by, "kill_spikemore", 75);
+    }
+}
+
 fn effect(world: &mut FrameWorld, tick: Tick, name: &str, at: [f32; 3]) {
     effect_facing(world, tick, name, at, [0.0, 0.0, 1.0]);
 }

@@ -74,7 +74,7 @@ pub enum PlacedKind {
 impl PlacedKind {
     pub fn of_script_name(name: &str) -> Option<Self> {
         match name {
-            "claymore_mp" | "claymore_zm" | "claymore_zm_mp" | "spikemore_zm" => Some(Self::Claymore),
+            "claymore_mp" | "claymore_zm" | "claymore_zm_mp" | "spikemore_zm" | "spikemore_zm_mp" => Some(Self::Claymore),
             "c4_mp" => Some(Self::C4),
             "flare_mp" => Some(Self::TacticalInsertion),
             "bouncingbetty_mp" | "mine_bouncing_betty" => Some(Self::BouncingBetty),
@@ -1843,6 +1843,11 @@ pub(crate) fn think_projectile(world: &mut FrameWorld, tick: Tick, entnum: i32) 
             let (_, r, d) = world.blast_overrides.remove(at);
             radius = r;
             damage = d;
+        }
+        // Its spears do the damage, whatever its own row says.
+        let spears = world.weapon_script_name(info.projectile.weapon).starts_with("spikemore");
+        if spears {
+            (radius, damage) = (1.0, [1.0, 0.0]);
         }
         if radius <= 0.0 || (damage[0] <= 0.0 && damage[1] <= 0.0) {
             continue;
