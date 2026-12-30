@@ -394,6 +394,7 @@ impl MasterLaunchIntent {
                     target,
                     name,
                     map: map.to_owned(),
+                    max_players: lobby_size(&std::env::var("JMOD_GAMETYPE").unwrap_or_default())?,
                     mode: std::env::var("JMOD_GAMETYPE").unwrap_or_else(|_| {
                         if map == "sandbox" || map.starts_with("sandbox_") {
                             "sandbox".into()
@@ -401,7 +402,6 @@ impl MasterLaunchIntent {
                             "dm".into()
                         }
                     }),
-                    max_players: parse_max_players()?,
                     requires,
                     have,
                 })))
@@ -591,6 +591,12 @@ pub struct PendingMasterMenuAction(pub Option<MasterMenuAction>);
 /// observation offers the live match even though it was offered before.
 #[derive(Resource, Default)]
 struct MasterMatchRetry(bool);
+
+/// How many a hosted lobby takes: Zombies is for four.
+fn lobby_size(mode: &str) -> Result<u8> {
+    let most = parse_max_players()?;
+    Ok(if mode == "zombies" { most.min(4) } else { most })
+}
 
 fn parse_max_players() -> Result<u8> {
     match std::env::var("JMOD_MASTER_MAX_PLAYERS") {
@@ -1144,14 +1150,14 @@ fn apply_master_menu_action(
                 // Empty: named after the player when the lobby opens.
                 name: std::env::var("JMOD_MASTER_HOST_NAME").unwrap_or_default(),
                 map,
-                mode,
-                max_players: match parse_max_players() {
+                max_players: match lobby_size(&mode) {
                     Ok(value) => value,
                     Err(error) => {
                         diag::warn!(Net, "master host settings: {error}");
                         return;
                     }
                 },
+                mode,
                 requires,
                 have: browser.have,
             });

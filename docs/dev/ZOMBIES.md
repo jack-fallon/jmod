@@ -173,8 +173,9 @@ rules under `Rules::BlackOps`, with numbers read from the game's files. The rest
 ### Open
 
 Written, never tried in a match:
-- Public and LAN co-op between two computers. With a bot on Kino: down, revive, bleeding out, watching, coming
-  back next round and Game Over all work.
+- Co-op between two computers. Two copies on one Mac, over a relay on that Mac, play a whole Kino match: public
+  lobby, Find Lobbies, down, revive, watching, next round, Game Over, the host quitting. Only Kino was tried.
+- Watching a teammate shows their gun in your own arms: only the local player's arms are loaded for each gun.
 - Moon's gate lamps turning green (seen red only).
 - The four later perks (PhD Flopper, Stamin-Up, Deadshot, Mule Kick): effect, bottle and sound names are guesses.
 - Shi No Numa: two of the four hut traps. Der Riese: the traps at the two bridge buildings.

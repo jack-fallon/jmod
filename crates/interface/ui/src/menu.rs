@@ -254,7 +254,9 @@ impl Plugin for MenuPlugin {
                         tear_down_menu_when_disabled,
                         ensure_main_open,
                         sync_source_menu_art,
-                        follow_public_join.run_if(resource_exists::<net::PendingMasterMenuAction>),
+                        (follow_public_join, settle_lost_lobby)
+                            .chain()
+                            .run_if(resource_exists::<net::PendingMasterMenuAction>),
                         drive_game_map_pages,
                         (leave_sandbox_mode_in_create_game, keep_zombies_lobby).chain(),
                         sync_display_resolutions,
@@ -466,6 +468,51 @@ fn drive_game_map_pages(
     if page_count > 0 {
         setup.map_page = (setup.map_page as isize + step).rem_euclid(page_count as isize) as usize;
     }
+}
+
+/// Back in the menus with the public lobby gone (the host quit, or this
+/// player did): a member goes back to the list, a host's lobby is private
+/// again. A moment's grace, as a lobby being opened has no bridge yet either.
+fn settle_lost_lobby(
+    time: Res<Time<Real>>,
+    screen: Res<frame::AppScreen>,
+    bridge: Option<Res<net::MasterBridge>>,
+    mut stack: ResMut<RetailMenuStack>,
+    mut action: ResMut<net::PendingMasterMenuAction>,
+    mut setup: ResMut<GameSetupDraft>,
+    mut gone_for: Local<f32>,
+) {
+    let ended = bridge.as_ref().is_none_or(|bridge| {
+        matches!(
+            bridge.state(),
+            net::MasterBridgeState::Closed { .. } | net::MasterBridgeState::Left { .. }
+        )
+    });
+    if !ended || setup.privacy != GamePrivacy::Public || *screen != frame::AppScreen::MainMenu {
+        *gone_for = 0.0;
+        return;
+    }
+    *gone_for += time.delta_secs();
+    if *gone_for < 1.0 || action.0.is_some() {
+        return;
+    }
+    *gone_for = 0.0;
+    if bridge.is_some() {
+        action.0 = Some(net::MasterMenuAction::LeaveLobby);
+    }
+    if setup.role == GameLobbyRole::Member
+        && let Some(at) = stack.names.iter().position(|name| name == "game_lobby")
+    {
+        stack.names.truncate(at);
+    }
+    // The host's Zombies was never this player's own Create Game choice.
+    if setup.role == GameLobbyRole::Member && setup.selected_mode.is_zombies() {
+        setup.selected_mode = GameSetupDraft::default().selected_mode;
+        setup.selected_map = None;
+        setup.previewed_map = None;
+    }
+    setup.role = GameLobbyRole::Host;
+    setup.privacy = GamePrivacy::Private;
 }
 
 fn follow_public_join(

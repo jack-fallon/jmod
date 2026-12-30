@@ -1238,7 +1238,7 @@ fn lobby_row(index: usize, advert: &net::MasterAdvert, joining: bool) -> Widget 
     let caption = format!(
         "{} | {} {} | {}/{} | {}",
         advert.name,
-        advert.map,
+        game_map_label(&advert.map),
         advert.mode.to_ascii_uppercase(),
         advert.players,
         advert.max_players,

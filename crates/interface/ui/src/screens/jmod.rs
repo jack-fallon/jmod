@@ -787,7 +787,9 @@ pub(super) fn game_lobby(
     bridge: Option<&net::MasterBridgeState>,
     settings: Option<&frame::GameSettings>,
 ) -> Screen {
-    let zombies = id == super::modes::ZOMBIES_LOBBY;
+    // A member's lobby is the same screen whatever the host plays.
+    let zombies = id == super::modes::ZOMBIES_LOBBY
+        || matches!(bridge, Some(net::MasterBridgeState::Joined { mode, .. }) if mode == "zombies");
     let zombies_map = zombies.then(|| super::modes::zombies_map(maps, setup)).flatten();
     let selected = match bridge {
         Some(net::MasterBridgeState::Hosting { map, .. })
@@ -999,7 +1001,7 @@ pub(super) fn game_lobby(
         ));
     }
     // Host: Start Game, Choose Map, Game Setup, Create a Class, Appearance.
-    // Member: Create a Class, (Vote to Skip,) Appearance.
+    // Member: Create a Class, (Vote to Skip,) Appearance. No classes in Zombies.
     let classes_y = if is_host { 146.0 } else { 86.0 };
     if !zombies {
         widgets.push(retail_button(
@@ -1013,7 +1015,7 @@ pub(super) fn game_lobby(
         ],
         ));
     }
-    let appearance_y = if zombies && is_host { classes_y } else if is_host || privacy != GamePrivacy::Public { classes_y + 20.0 } else { 126.0 };
+    let appearance_y = if zombies && is_host { classes_y } else if is_host || privacy != GamePrivacy::Public { classes_y + 20.0 } else if zombies { 106.0 } else { 126.0 };
     widgets.push(retail_button(
         "game_lobby/appearance",
         -107.0,
@@ -1062,7 +1064,7 @@ pub(super) fn game_lobby(
         widgets.push(retail_button(
             "game_lobby/vote",
             -107.0,
-            106.0,
+            if zombies { 86.0 } else { 106.0 },
             "@MENU_VOTE_TO_SKIP_CAPS",
             vec![
                 ScreenCmd::PlaySound("mouse_click".into()),
