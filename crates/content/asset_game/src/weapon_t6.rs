@@ -148,6 +148,11 @@ pub fn base_name(name: &str) -> &str {
 /// (`fiveseven_lh_mp`) belongs to; `None` for any other weapon.
 pub fn right_half_of(left: &str) -> Option<String> {
     let left = left.to_ascii_lowercase();
+    if left.ends_with("_zm") && let Some((stem, rest)) = left.split_once("lh_").filter(|(stem, _)| !stem.ends_with('_')) {
+        // The Mustang's right half goes by the plain gun's name.
+        let two = if stem == "m1911" { "" } else { "dw" };
+        return Some(format!("{stem}{two}_{rest}"));
+    }
     let (stem, mode) = ["_mp", "_zm", ""]
         .iter()
         .find_map(|mode| Some((left.strip_suffix(mode)?, *mode)))?;
@@ -203,9 +208,70 @@ const ZM_STAND_INS: &[(&str, &str)] = &[
     ("tomb_shield_zm", "riotshield_mp"),
 ];
 
+/// What a Zombies match has besides: what is drunk, cracked, worn or
+/// thrown there.
+const ZM_MATCH_STAND_INS: &[(&str, &str)] = &[
+    ("knife_ballistic_bowie_zm", "throwingknife_mp"),
+    ("knife_ballistic_no_melee_zm", "throwingknife_mp"),
+    ("raygun_mark2_zm", "usp_mp"),
+    ("jetgun_zm", "m79_mp"),
+    ("cymbal_monkey_zm", "semtex_mp"),
+    ("minigun_alcatraz_zm", "m240_mp"),
+    ("ak74u_extclip_zm", "mp5k_mp"),
+    ("beretta93r_extclip_zm", "beretta393_mp"),
+    ("mp40_stalker_zm", "ump45_mp"),
+    ("scar_zm", "scar_mp"),
+    ("evoskorpion_zm", "tmp_mp"),
+    ("ballista_zm", "cheytac_mp"),
+    ("ksg_zm", "m1014_mp"),
+];
+
+thread_local! {
+    static ALL_ZOMBIES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `walk` taking every Zombies gun it meets, not only those that
+/// multiplayer has no other of.
+pub fn taking_all_zombies<T>(all: bool, walk: impl FnOnce() -> T) -> T {
+    let before = ALL_ZOMBIES.replace(all);
+    let out = walk();
+    ALL_ZOMBIES.set(before);
+    out
+}
+
+/// Whether the zone being read gives up the weapon `name`.
+pub fn is_taken(name: &str) -> bool {
+    let zombies = name.ends_with("_zm") || name.starts_with("zombie_");
+    stand_in_for(name).is_some()
+        && (!zombies || ALL_ZOMBIES.get() || ZM_STAND_INS.iter().any(|(t6, _)| *t6 == name))
+}
+
+#[test]
+fn zombies_guns_are_taken_when_asked() {
+    assert!(is_taken("ray_gun_zm") && !is_taken("an94_zm") && !is_taken("zombie_perk_bottle_jugg"));
+    taking_all_zombies(true, || {
+        for name in ["an94_zm", "an94_upgraded_zm", "zombie_perk_bottle_jugg", "fivesevenlh_upgraded_zm", "m1911lh_upgraded_zm"] {
+            assert!(is_taken(name), "{name}");
+        }
+        assert!(!is_taken("death_throe_zm"));
+    });
+    assert!(!is_taken("an94_upgraded_zm"));
+    assert_eq!(right_half_of("m1911lh_upgraded_zm").as_deref(), Some("m1911_upgraded_zm"));
+    assert_eq!(right_half_of("fivesevenlh_zm").as_deref(), Some("fivesevendw_zm"));
+}
+
 pub fn stand_in_for(name: &str) -> Option<&'static str> {
+    if name.starts_with("zombie_perk_bottle") || name.ends_with("_flourish") || name == "zombie_knuckle_crack" {
+        return Some("usp_mp");
+    }
     if name.ends_with("_zm") {
-        return ZM_STAND_INS.iter().find(|(t6, _)| *t6 == name).map(|(_, iw4)| *iw4);
+        let plain = name.replace("_upgraded_zm", "_zm").replace("_gl_zm", "_zm");
+        let plain = plain.replace("dw_zm", "_zm").replace("lh_zm", "_zm");
+        let own = ZM_STAND_INS.iter().chain(ZM_MATCH_STAND_INS).find(|(t6, _)| *t6 == plain);
+        let base = plain.trim_end_matches("_zm");
+        return own
+            .or_else(|| STAND_INS.iter().find(|(t6, _)| *t6 == base))
+            .map(|(_, iw4)| *iw4);
     }
     let base = base_name(name);
     STAND_INS

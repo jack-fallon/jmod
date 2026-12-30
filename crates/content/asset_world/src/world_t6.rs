@@ -213,6 +213,7 @@ pub fn build_world_draw(
         &surface_reflection_probes,
     );
     let dpvs = read_dpvs(load, asset)?;
+    let (brush_models, brush_model_bounds) = read_brush_models(load, asset, n)?;
     let stats = WorldMeshStats {
         vertices: positions.len(),
         triangles: packed_indices.len() / 3,
@@ -251,8 +252,8 @@ pub fn build_world_draw(
         surface_primary_lights,
         sort_key_distortion: None,
         capture: world_capture_from_casters(caster),
-        brush_models: Vec::new(),
-        brush_model_bounds: Vec::new(),
+        brush_models,
+        brush_model_bounds,
         surface_materials,
         primary_lights: primary_lights(load, &asset.header, Reader::word(&asset.header, 260)?)?,
         light_defs: Vec::new(),
@@ -300,6 +301,41 @@ fn layer_extras(world_vert_format: u8) -> Result<(usize, usize), String> {
         }
         _ => Err(format!("T6 world vertex format {world_vert_format}")),
     }
+}
+
+/// The pieces of the world its entities move: doors and the like.
+fn read_brush_models(
+    load: &ZoneLoad,
+    asset: &LoadedAsset,
+    surfaces: usize,
+) -> Result<(Vec<crate::GfxBrushModelSurfs>, Vec<crate::GfxBrushModelBounds>), String> {
+    let r = Reader(load);
+    let count = Reader::word(&asset.header, 536)?;
+    let (mut surfs, mut bounds) = (Vec::new(), Vec::new());
+    if count == 0 {
+        return Ok((surfs, bounds));
+    }
+    let table = Reader::ptr(&asset.header, 540)?;
+    for i in 0..count {
+        let row = table.at(i * 64);
+        // A piece that is only clip names no first surface.
+        let (many, start) = (r.u32(row.at(56))?, r.u32(row.at(60))?);
+        let drawn = u16::try_from(start).ok().zip(u16::try_from(many).ok());
+        let (start_surf, surface_count) = drawn
+            .filter(|(start, many)| usize::from(*start) + usize::from(*many) <= surfaces)
+            .unwrap_or_default();
+        surfs.push(crate::GfxBrushModelSurfs {
+            start_surf,
+            surface_count,
+            surface_count_no_decal: surface_count,
+        });
+        let (low, high) = (r.xyz(row.at(32))?, r.xyz(row.at(44))?);
+        bounds.push(crate::GfxBrushModelBounds {
+            mid: std::array::from_fn(|a| (low[a] + high[a]) * 0.5),
+            half: std::array::from_fn(|a| (high[a] - low[a]) * 0.5),
+        });
+    }
+    Ok((surfs, bounds))
 }
 
 pub fn read_dpvs(load: &ZoneLoad, asset: &LoadedAsset) -> Result<DpvsWorldData, String> {

@@ -35,6 +35,74 @@ struct Look {
 
 /// The dead of each map that has its own, before those any map may have.
 const ZOMBIES: &[&[Look]] = &[
+    // TranZit.
+    &[
+        Look { body: "c_zom_zombie1_body01", head: Some("c_zom_zombie_head_a"), scale: 1.0 },
+        Look { body: "c_zom_zombie2_body01", head: Some("c_zom_zombie_head_k"), scale: 1.0 },
+        Look { body: "c_zom_zombie3_body01", head: Some("c_zom_zombie_head_l"), scale: 1.0 },
+        Look { body: "c_zom_zombie9_body01", head: Some("c_zom_zombie_head_d"), scale: 1.0 },
+        Look { body: "c_zom_zombie1_body02", head: Some("c_zom_zombie_head_n"), scale: 1.0 },
+        Look { body: "c_zom_zombie2_body02", head: Some("c_zom_zombie_head_a"), scale: 1.0 },
+        Look { body: "c_zom_zombie3_body02", head: Some("c_zom_zombie_head_k"), scale: 1.0 },
+        Look { body: "c_zom_zombie8_body01", head: Some("c_zom_zombie_head_f"), scale: 1.0 },
+        Look { body: "c_zom_zombie5_body01", head: Some("c_zom_zombie_head_l"), scale: 1.0 },
+        Look { body: "c_zom_zombie3_body04", head: Some("c_zom_zombie_head_n"), scale: 1.0 },
+        Look { body: "c_zom_zombie5_body02", head: Some("c_zom_zombie_head_a"), scale: 1.0 },
+        Look { body: "c_zom_zombie8_body02", head: Some("c_zom_zombie_head_d2"), scale: 1.0 },
+        Look { body: "c_zom_zombie2_body03", head: Some("c_zom_zombie_head_k"), scale: 1.0 },
+    ],
+    // Die Rise.
+    &[
+        Look { body: "c_zom_zombie_scientist_body", head: Some("c_zom_zombie_chinese_head1"), scale: 1.0 },
+        Look { body: "c_zom_zombie_soldier_body", head: Some("c_zom_zombie_chinese_head3_helmet"), scale: 1.0 },
+        Look { body: "c_zom_zombie_civ_shorts_body", head: Some("c_zom_zombie_chinese_head2"), scale: 1.0 },
+        Look { body: "c_zom_zombie_civ_shorts_body2", head: Some("c_zom_zombie_chinese_head4"), scale: 1.0 },
+        Look { body: "c_zom_zombie_scientist_body", head: Some("c_zom_zombie_chinese_head3"), scale: 1.0 },
+        Look { body: "c_zom_zombie_soldier_body", head: Some("c_zom_zombie_chinese_head1"), scale: 1.0 },
+        Look { body: "c_zom_zombie_civ_shorts_body3", head: Some("c_zom_zombie_chinese_head1"), scale: 1.0 },
+        Look { body: "c_zom_zombie_civ_shorts_body4", head: Some("c_zom_zombie_chinese_head2"), scale: 1.0 },
+    ],
+    // Mob of the Dead.
+    &[
+        Look { body: "c_zom_guard_body", head: Some("c_zom_zombie_barbwire_head"), scale: 1.0 },
+        Look { body: "c_zom_inmate_body1", head: Some("c_zom_zombie_hellcatraz_head"), scale: 1.0 },
+        Look { body: "c_zom_inmate_body2", head: Some("c_zom_zombie_slackjaw_head"), scale: 1.0 },
+        Look { body: "c_zom_guard_body", head: Some("c_zom_zombie_mask_head"), scale: 1.0 },
+        Look { body: "c_zom_inmate_body1", head: Some("c_zom_zombie_barbwire_head"), scale: 1.0 },
+        Look { body: "c_zom_guard_body", head: Some("c_zom_zombie_slackjaw_head"), scale: 1.0 },
+        Look { body: "c_zom_inmate_body2", head: Some("c_zom_zombie_hellcatraz_head"), scale: 1.0 },
+    ],
+    // Buried.
+    &[
+        Look { body: "c_zom_zombie_buried_civilian_body1", head: Some("c_zom_zombie_buried_male_head1"), scale: 1.0 },
+        Look { body: "c_zom_zombie_buried_miner_body1", head: Some("c_zom_zombie_buried_male_head2"), scale: 1.0 },
+        Look { body: "c_zom_zombie_buried_civilian_body2", head: Some("c_zom_zombie_buried_male_head3"), scale: 1.0 },
+        Look { body: "c_zom_zombie_buried_sgirl_body1", head: Some("c_zom_zombie_buried_sgirl_head1"), scale: 1.0 },
+        Look { body: "c_zom_zombie_buried_civilian_body3", head: Some("c_zom_zombie_buried_male_head2"), scale: 1.0 },
+        Look { body: "c_zom_zombie_buried_miner_body2", head: Some("c_zom_zombie_buried_male_head1"), scale: 1.0 },
+        Look { body: "c_zom_zombie_buried_civilian_body4", head: Some("c_zom_zombie_buried_male_head1"), scale: 1.0 },
+        Look { body: "c_zom_zombie_buried_sgirl_body2", head: Some("c_zom_zombie_buried_sgirl_head2"), scale: 1.0 },
+        Look { body: "c_zom_zombie_buried_civilian_body5", head: Some("c_zom_zombie_buried_male_head3"), scale: 1.0 },
+        Look { body: "c_zom_zombie_buried_miner_body3", head: Some("c_zom_zombie_buried_male_head2"), scale: 1.0 },
+    ],
+    // Origins.
+    &[
+        Look { body: "c_zom_tomb_german_body_1a_nohat", head: Some("c_zom_tomb_german_head1"), scale: 1.0 },
+        Look { body: "c_zom_tomb_crusader_body_1a_nohat", head: Some("c_zom_tomb_crusader_head1"), scale: 1.0 },
+        Look { body: "c_zom_tomb_german_body_1b_nohat", head: Some("c_zom_tomb_german_head2"), scale: 1.0 },
+        Look { body: "c_zom_tomb_crusader_body_2b_nohat", head: Some("c_zom_tomb_crusader_head2"), scale: 1.0 },
+        Look { body: "c_zom_tomb_german_body_3c_nohat", head: Some("c_zom_tomb_german_head3"), scale: 1.0 },
+        Look { body: "c_zom_tomb_crusader_body_1c", head: Some("c_zom_tomb_crusader_head1"), scale: 1.0 },
+    ],
+    // Nuketown.
+    &[
+        Look { body: "c_zom_dlc0_zom_haz_body1", head: Some("c_zom_dlc0_zom_head4"), scale: 1.0 },
+        Look { body: "c_zom_dlc0_zom_sol_body1", head: Some("c_zom_dlc0_zom_head1"), scale: 1.0 },
+        Look { body: "c_zom_dlc0_zom_solciv_body1", head: Some("c_zom_dlc0_zom_head2"), scale: 1.0 },
+        Look { body: "c_zom_dlc0_zom_haz_body2", head: Some("c_zom_dlc0_zom_haz_head_mask"), scale: 1.0 },
+        Look { body: "c_zom_dlc0_zom_sol_body1", head: Some("c_zom_dlc0_zom_head3"), scale: 1.0 },
+        Look { body: "c_zom_dlc0_zom_solciv_body1", head: Some("c_zom_dlc0_zom_head4"), scale: 1.0 },
+    ],
     // Five.
     &[
         Look { body: "c_usa_pent_zombie_militarypolice_body", head: Some("c_ger_zombie_head1"), scale: 1.0 },
@@ -328,6 +396,60 @@ pub(crate) fn power_fixtures(
     }
 }
 
+/// Black Ops 2's mystery box: its lid swings up for whoever pays and falls
+/// shut after.
+pub(crate) fn box_lids(
+    presented: Option<Res<net::PresentedSnapshot>>,
+    xanims: Option<Res<assets::PreparedXAnims>>,
+    time: Res<Time>,
+    mut swung: Local<Vec<([f32; 2], bool, f32)>>,
+    mut fixtures: Query<&mut WorldScriptModelInstance, Without<CreatureModel>>,
+) {
+    const BOXES: [&str; 3] = ["p6_anim_zm_magic_box", "p6_anim_zm_al_magic_box", "p6_anim_zm_tm_magic_box"];
+    let zombies = presented.as_ref().and_then(|p| p.snapshot()).and_then(|s| s.meta.zombies.as_ref());
+    let (Some(xanims), Some(view)) = (xanims, zombies.filter(|z| z.black_ops_2)) else {
+        swung.clear();
+        return;
+    };
+    let now = time.elapsed_secs();
+    let near = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]) < 24.0;
+    if let Some([x, y, _]) = view.box_open {
+        match swung.iter_mut().find(|(at, ..)| near(*at, [x, y])) {
+            Some(lid) if !lid.1 => (lid.1, lid.2) = (true, now),
+            Some(_) => {}
+            None => swung.push(([x, y], true, now)),
+        }
+    }
+    for lid in swung.iter_mut().filter(|lid| lid.1) {
+        if !view.box_open.is_some_and(|[x, y, _]| near(lid.0, [x, y])) {
+            (lid.1, lid.2) = (false, now);
+        }
+    }
+    if swung.is_empty() {
+        return;
+    }
+    for mut fixture in &mut fixtures {
+        if !BOXES.contains(&fixture.current_model.0.as_str()) {
+            continue;
+        }
+        let here = [fixture.transform.translation.x, fixture.transform.translation.y];
+        let Some((_, open, since)) = swung.iter().find(|(lid, ..)| near(*lid, here)) else {
+            continue;
+        };
+        let name = if *open { "o_zombie_magic_box_open" } else { "o_zombie_magic_box_close" };
+        if let Some(clip) = scene_clip(&xanims.0, name) {
+            let share = ((now - since) / clip.duration().max(0.01)).min(0.999);
+            fixture.dobj_state = assets::dobj::DObjSemanticState::one_leaf(
+                fixture.current_model.0.clone(),
+                name.to_owned(),
+                2,
+                1,
+                share,
+            );
+        }
+    }
+}
+
 /// The body for `creature` among those this match has.
 fn look_of(assets: &assets::MapXModelSceneCatalog, creature: &Creature) -> Option<(&'static Look, bool)> {
     if creature.kind == CreatureKind::PowerUp {
@@ -400,7 +522,7 @@ pub(crate) fn sync_creatures(
         return;
     };
     let creatures = &snapshot.meta.creatures;
-    let black_ops = snapshot.meta.zombies.as_ref().is_some_and(|z| z.black_ops);
+    let zombies = snapshot.meta.zombies.as_ref().filter(|z| z.black_ops);
     let source_of = |c: &Creature| sim::killstreak_model_source(sim::CREATURE_MODEL_KIND, c.id);
     for (entity, model, ..) in &existing {
         if !creatures.iter().any(|c| source_of(c) == model.source) {
@@ -425,11 +547,10 @@ pub(crate) fn sync_creatures(
             });
             continue;
         };
-        let own = if black_ops {
-            sim::zombie_clips::clip(creature.kind, creature.anim, creature.look, creature.anim_seq)
-        } else {
-            None
-        };
+        let own = zombies.and_then(|z| {
+            let pick = if z.black_ops_2 { sim::zombie_clips::clip_2 } else { sim::zombie_clips::clip };
+            pick(creature.kind, creature.anim, creature.look, creature.anim_seq)
+        });
         let options = clips(creature.kind, creature.anim);
         let clip = own.map_or_else(
             || options.get(usize::from(creature.look) % options.len().max(1)).copied().unwrap_or(""),

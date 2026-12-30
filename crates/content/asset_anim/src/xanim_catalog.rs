@@ -548,6 +548,9 @@ impl XAnimBuild {
                 time: f32::from_le_bytes([c[4], c[5], c[6], c[7]]),
             })
             .collect();
+        let delta_trans = ptr(100)
+            .and_then(|part| delta_ptr_t6(load, part))
+            .and_then(|trans| copy_delta_trans_t6(load, trans, numframes < 256));
         let index_count = u32_at(44) as usize;
         let indices = if numframes < 256 {
             bytes(92, index_count).into_iter().map(u16::from).collect()
@@ -571,7 +574,7 @@ impl XAnimBuild {
             names,
             notifies,
             indices,
-            delta_trans: None,
+            delta_trans,
         };
         self.insert_in(
             ns,
@@ -865,6 +868,38 @@ fn copy_delta_trans_t5(
     };
     let packed = copy_u8_t5(s, Some(frames), if small { 3 * n } else { 6 * n });
     Some(RawDeltaTrans { size, small, mins, step: vec3(16)?, indices, packed })
+}
+
+fn delta_ptr_t6(load: &fastfile_t6::ZoneLoad, at: fastfile_t6::Ptr) -> Option<fastfile_t6::Ptr> {
+    load.blocks.ptr_at(at).ok().flatten()
+}
+
+/// The same track as T5's, in a T6 load.
+fn copy_delta_trans_t6(
+    load: &fastfile_t6::ZoneLoad,
+    p: fastfile_t6::Ptr,
+    indices_are_bytes: bool,
+) -> Option<RawDeltaTrans> {
+    let bytes = |at: fastfile_t6::Ptr, len: usize| load.blocks.bytes(at, len).ok();
+    let head = bytes(p, 16)?;
+    let vec3 = |b: &[u8]| -> [f32; 3] {
+        std::array::from_fn(|i| f32::from_le_bytes([b[4 * i], b[4 * i + 1], b[4 * i + 2], b[4 * i + 3]]))
+    };
+    let size = u16::from_le_bytes([head[0], head[1]]);
+    let small = head[2] != 0;
+    let mins = vec3(&head[4..16]);
+    if size == 0 {
+        return Some(RawDeltaTrans { size, small, mins, step: [0.0; 3], indices: Vec::new(), packed: Vec::new() });
+    }
+    let n = usize::from(size) + 1;
+    let step = vec3(bytes(p.at(16), 12)?);
+    let indices = if indices_are_bytes {
+        bytes(p.at(32), n)?.iter().copied().map(u16::from).collect()
+    } else {
+        bytes(p.at(32), 2 * n)?.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect()
+    };
+    let packed = bytes(delta_ptr_t6(load, p.at(28))?, if small { 3 * n } else { 6 * n })?.to_vec();
+    Some(RawDeltaTrans { size, small, mins, step, indices, packed })
 }
 
 fn copy_u8_t5(

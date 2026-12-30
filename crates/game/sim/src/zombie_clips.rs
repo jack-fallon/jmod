@@ -308,6 +308,59 @@ const TURNED_RUN: [Clip; 2] = [
 ];
 const TURNED_DEATH: [Clip; 1] = [act("ch_dazed_a_death", 2_133, [0, 0])];
 
+// Where Black Ops 2's dead move otherwise.
+const WALK_2: [Clip; 7] = [
+    go("ai_zombie_walk_v1", 4_133, 37.6),
+    go("ai_zombie_walk_v2", 3_133, 39.0),
+    go("ai_zombie_walk_v3", 3_567, 37.5),
+    go("ai_zombie_walk_v4", 2_867, 47.7),
+    go("ai_zombie_walk_v6", 4_200, 22.9),
+    go("ai_zombie_walk_v7", 3_433, 23.0),
+    go("ai_zombie_walk_v9", 4_400, 26.1),
+];
+const RUN_2: [Clip; 3] = [
+    go("ai_zombie_run_v2", 2_233, 108.3),
+    go("ai_zombie_run_v3", 2_167, 103.2),
+    go("ai_zombie_run_v4", 2_467, 94.4),
+];
+const TEAR_2: [Clip; 9] = [
+    act("ai_zombie_boardtear_aligned_m_1_pull", 1_167, [100, 0]),
+    act("ai_zombie_boardtear_aligned_l_2_pull", 1_433, [67, 0]),
+    act("ai_zombie_boardtear_aligned_r_3_pull", 1_700, [100, 0]),
+    act("ai_zombie_boardtear_aligned_m_3_pull", 1_700, [100, 0]),
+    act("ai_zombie_boardtear_aligned_l_5_pull", 1_667, [133, 0]),
+    act("ai_zombie_boardtear_aligned_r_2_pull", 1_433, [67, 0]),
+    act("ai_zombie_boardtear_aligned_m_5_pull", 1_667, [133, 0]),
+    act("ai_zombie_boardtear_aligned_l_6_pull", 1_467, [33, 0]),
+    act("ai_zombie_boardtear_aligned_r_6_pull", 1_467, [33, 0]),
+];
+const DROP_2: [Clip; 1] = [act("ai_zombie_jump_down_127", 1_300, [0, 0])];
+const DEATH_2: [Clip; 3] = [
+    act("ch_dazed_a_death", 2_133, [0, 0]),
+    act("ch_dazed_b_death", 2_667, [0, 0]),
+    act("ch_dazed_d_death", 4_500, [0, 0]),
+];
+const RISE_2: [Clip; 2] = [
+    act("ai_zombie_traverse_ground_v2_walk_alta", 3_033, [0, 0]),
+    act("ai_zombie_traverse_ground_climbout_fast", 4_667, [0, 0]),
+];
+
+fn list_2(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
+    use CreatureAnim as A;
+    if kind != CreatureKind::Zombie {
+        return list(kind, anim);
+    }
+    match anim {
+        A::Walk => &WALK_2,
+        A::Run => &RUN_2,
+        A::Tear => &TEAR_2,
+        A::Drop => &DROP_2,
+        A::Death => &DEATH_2,
+        A::Rise => &RISE_2,
+        _ => list(kind, anim),
+    }
+}
+
 fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
     use CreatureAnim as A;
     match kind {
@@ -412,7 +465,15 @@ fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
 /// The clip a creature looking like `look` plays for `anim` the `seq`th time.
 /// Its way of walking stays its own; what it does once varies.
 pub fn clip(kind: CreatureKind, anim: CreatureAnim, look: u8, seq: u8) -> Option<&'static Clip> {
-    let clips = list(kind, anim);
+    pick(list(kind, anim), anim, look, seq)
+}
+
+/// The same of Black Ops 2's.
+pub fn clip_2(kind: CreatureKind, anim: CreatureAnim, look: u8, seq: u8) -> Option<&'static Clip> {
+    pick(list_2(kind, anim), anim, look, seq)
+}
+
+fn pick(clips: &'static [Clip], anim: CreatureAnim, look: u8, seq: u8) -> Option<&'static Clip> {
     let turn = if anim.goes_on() { 0 } else { usize::from(seq) };
     clips.get((usize::from(look) / 4 + turn) % clips.len().max(1))
 }
@@ -426,6 +487,8 @@ mod tests {
         let of = |anim, seq| clip(CreatureKind::Zombie, anim, 40, seq).unwrap().name;
         assert_eq!(of(CreatureAnim::Walk, 1), of(CreatureAnim::Walk, 9));
         assert_ne!(of(CreatureAnim::Attack, 1), of(CreatureAnim::Attack, 2));
+        assert_eq!(clip_2(CreatureKind::Zombie, CreatureAnim::Sprint, 0, 0), clip(CreatureKind::Zombie, CreatureAnim::Sprint, 0, 0));
+        assert_ne!(clip_2(CreatureKind::Zombie, CreatureAnim::Death, 0, 0), clip(CreatureKind::Zombie, CreatureAnim::Death, 0, 0));
         assert!(clip(CreatureKind::PowerUp, CreatureAnim::Idle, 0, 0).is_none());
     }
 }

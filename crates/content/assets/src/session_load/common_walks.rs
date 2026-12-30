@@ -887,6 +887,7 @@ fn t6_class_tables(
 }
 
 pub(super) fn walk_t6_weapon_bundle(
+    zombies: bool,
     progress: &LoadProgress,
 ) -> (
     WeaponBuild,
@@ -944,13 +945,15 @@ pub(super) fn walk_t6_weapon_bundle(
         let opened = open_zone_shared(&found.path).map_err(|error| error.to_string());
         stage.finish_from(&opened);
         let image = opened.map_err(|error| format!("t6 zm weapons: open {zone}: {error}"))?;
-        Ok(lane(image.game).load_common_mp(
-            &found.path,
-            &image,
-            progress,
-            false,
-            MaterialCatalog::default(),
-        ))
+        Ok(asset_game::taking_all_t6_zombies(zombies, || {
+            lane(image.game).load_common_mp(
+                &found.path,
+                &image,
+                progress,
+                false,
+                MaterialCatalog::default(),
+            )
+        }))
     };
     let (census, more) = std::thread::scope(|scope| {
         let walks: Vec<_> = zones

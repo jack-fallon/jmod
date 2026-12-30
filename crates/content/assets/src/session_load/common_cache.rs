@@ -8,6 +8,8 @@ pub struct CommonKey {
     pub(super) foreign: Option<PathBuf>,
     /// With CoD Online's Zombies content (its guns, animations, sounds).
     pub(super) zombies: bool,
+    /// With all of Black Ops 2's Zombies guns.
+    pub(super) bo2_zombies: bool,
 }
 
 impl CommonKey {
@@ -21,6 +23,7 @@ impl CommonKey {
             foreign: resolve_foreign_material_donor(zone_ff, runtime, report)
                 .or_else(|| games_root_from_env().ok().and_then(|games| mw3_common(&games, runtime))),
             zombies: zone_ff.is_some_and(asset_transport::codol::is_zombies_map),
+            bo2_zombies: zone_ff.is_some_and(crate::sandbox::skins::is_bo2_zombies),
         }
     }
 
@@ -37,6 +40,7 @@ impl CommonKey {
             runtime,
             foreign,
             zombies: false,
+            bo2_zombies: false,
         }
     }
 }
@@ -62,6 +66,9 @@ impl std::fmt::Display for CommonKey {
         }
         if self.zombies {
             f.write_str(" + zombies")?;
+        }
+        if self.bo2_zombies {
+            f.write_str(" + BO2 zombies")?;
         }
         Ok(())
     }
@@ -420,7 +427,8 @@ async fn prepare_common(key: CommonKey) -> Arc<CommonSet> {
     };
     let t6_weapon_walk = {
         let progress = progress.clone();
-        pool.spawn(async move { walk_t6_weapon_bundle(&progress) })
+        let zombies = key.bo2_zombies;
+        pool.spawn(async move { walk_t6_weapon_bundle(zombies, &progress) })
     };
     let localize_walk = {
         let anchor = anchor.clone();

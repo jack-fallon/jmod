@@ -6,6 +6,7 @@ mod createart;
 mod draw_policy;
 mod dyn_ents;
 mod glass_catalog;
+mod bo2_zombies;
 mod map_entities;
 pub mod model_mesh;
 mod nx1_clip_collision;
@@ -36,6 +37,7 @@ pub use createart::*;
 pub use draw_policy::WorldDrawPolicy;
 pub use dyn_ents::*;
 pub use glass_catalog::*;
+pub use bo2_zombies::*;
 pub use map_entities::*;
 pub use model_mesh::*;
 pub use nx1_clip_collision::{

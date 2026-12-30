@@ -245,6 +245,7 @@ pub fn register_script_model_systems(app: &mut App) {
                 crate::occupancy::creatures::sync_creatures,
                 apply_presented_script_model_dobjs,
                 crate::occupancy::creatures::power_fixtures,
+                crate::occupancy::creatures::box_lids,
                 apply_script_mover_centity_pose,
                 crate::occupancy::map_signs::map_signs,
                 occupy_script_model_scene_ents,
@@ -274,8 +275,8 @@ pub fn scene_clip(
     xanims: &assets::XAnimCatalog,
     name: &str,
 ) -> Option<std::sync::Arc<assets::dobj::AnimClip>> {
-    use assets::AssetNamespace::{Codol, Iw4, T5};
-    [Iw4, Codol, T5].into_iter().find_map(|ns| xanims.clip(ns, name))
+    use assets::AssetNamespace::{Codol, Iw4, T5, T6};
+    [Iw4, Codol, T5, T6].into_iter().find_map(|ns| xanims.clip(ns, name))
 }
 
 const CRATE_FALLBACK_MODELS: [&str; 3] = [

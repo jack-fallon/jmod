@@ -3245,7 +3245,7 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
     out.put_i32(view.fire_sale_until_ms);
     out.put_i32(view.bonfire_until_ms);
     out.put_u8(view.signs);
-    out.put_u8(u8::from(view.black_ops));
+    out.put_u8(u8::from(view.black_ops) | u8::from(view.black_ops_2) << 1);
     out.put_u8(view.players.len() as u8);
     for player in &view.players {
         out.put_u32(player.id.0);
@@ -3276,6 +3276,10 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
     for boards in &view.boards {
         out.put_u8(*boards);
     }
+    out.put_u8(u8::from(view.box_open.is_some()));
+    for at in view.box_open.iter().flatten() {
+        out.put_i32(at.round() as i32);
+    }
 }
 
 fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>, WireError> {
@@ -3299,9 +3303,10 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
         fire_sale_until_ms: input.get_i32()?,
         bonfire_until_ms: input.get_i32()?,
         signs: input.get_u8()?,
-        black_ops: input.get_u8()? != 0,
         ..Default::default()
     };
+    let game = input.get_u8()?;
+    (view.black_ops, view.black_ops_2) = (game & 1 != 0, game & 2 != 0);
     for _ in 0..input.get_u8()? {
         let (id, points) = (ClientId(input.get_u32()?), input.get_i32()?);
         let (perks, state) = (input.get_u8()?, input.get_u8()?);
@@ -3346,6 +3351,13 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
     view.lander = (lander & 1 != 0).then_some(sim::LanderView { pad: lander >> 2 & 3, to: lander >> 4 & 3, moving: lander & 2 != 0 });
     for _ in 0..input.get_u8()? {
         view.boards.push(input.get_u8()?);
+    }
+    if input.get_u8()? != 0 {
+        let mut at = [0.0; 3];
+        for axis in &mut at {
+            *axis = input.get_i32()? as f32;
+        }
+        view.box_open = Some(at);
     }
     Ok(Some(view))
 }

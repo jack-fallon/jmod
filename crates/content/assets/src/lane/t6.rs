@@ -111,7 +111,10 @@ impl T6Content {
         self.models
             .extend(other.models.into_iter().filter(|model| !have.contains(&model.skel.name)));
         for (name, material) in other.materials {
-            self.materials.entry(name).or_insert(material);
+            // Mob of the Dead's glowing copies draw by techniques not read here.
+            if self.materials.get(&name).is_none_or(|kept| kept.native.is_none() && material.native.is_some()) {
+                self.materials.insert(name, material);
+            }
         }
         for (name, techset) in other.techsets {
             self.techsets.entry(name).or_insert(techset);
@@ -212,7 +215,7 @@ fn capture_xanims(
             continue;
         };
         if weapon.name().is_some_and(|name| {
-            asset_game::t6_stand_in_for(name).is_some() || name == asset_game::T6_MELEE_WEAPON
+            asset_game::t6_is_taken(name) || name == asset_game::T6_MELEE_WEAPON
         }) {
             wanted.extend(asset_game::t6_weapon_xanim_names(weapon));
             wanted.extend(asset_game::t6_attachment_xanim_names(weapon));
@@ -265,8 +268,7 @@ fn capture_sounds(
         };
         if weapon
             .name()
-            .and_then(asset_game::t6_stand_in_for)
-            .is_some()
+            .is_some_and(asset_game::t6_is_taken)
         {
             names.extend(asset_game::t6_weapon_sound_names(weapon));
             names.extend(asset_game::t6_attachment_sound_names(weapon));
@@ -1229,7 +1231,7 @@ fn capture_content(
         let Some(weapon) = WeaponView::new(load, asset) else {
             continue;
         };
-        let Some(stand_in) = weapon.name().and_then(asset_game::t6_stand_in_for) else {
+        let Some(stand_in) = weapon.name().filter(|name| asset_game::t6_is_taken(name)).and_then(asset_game::t6_stand_in_for) else {
             continue;
         };
 
@@ -1549,6 +1551,9 @@ fn capture_camos(
         materials.len()
     ));
 }
+
+#[path = "bo2_chalk.rs"]
+mod bo2_chalk;
 
 const FX_ELEM_DEF: u32 = 292;
 const FX_ELEM_TYPE: usize = 184;
@@ -2323,6 +2328,11 @@ impl ZoneLane for T6Lane {
                 }
             }
             let entities = entity_string(&load)?;
+            let zombies_text = path
+                .file_stem()
+                .and_then(|stem| asset_world::bo2_zombies_place(stem.to_str()?))
+                .map(|place| asset_world::bo2_zombies_text(entities, place));
+            let entities = zombies_text.as_deref().unwrap_or(entities);
             let xmodel_named = |name: &str| {
                 load.assets.iter().find(|asset| {
                     asset.ty == fastfile_t6::AssetType::XModel
@@ -2343,6 +2353,44 @@ impl ZoneLane for T6Lane {
                     smodels.push((asset, zone, model));
                 }
             }
+            // What a match of Zombies puts there itself.
+            let zombies_model = |name: &str| {
+                zombies_text.is_some()
+                    && ["c_zom", "zombie_", "p6_anim_zm_", "t6_wpn_", "p6_zm_vending", "p6_zm_tm_vending"]
+                        .iter()
+                        .any(|kind| name.starts_with(kind))
+                    && !name.ends_with("_view")
+            };
+            for asset in load.assets.iter().filter(|a| a.ty == fastfile_t6::AssetType::XModel) {
+                if header_str(&load, &asset.header, 0).is_some_and(zombies_model)
+                    && !smodels.iter().any(|(seen, ..)| std::ptr::eq(*seen, asset))
+                    && let Some((zone, model)) = define(asset)
+                {
+                    smodels.push((asset, zone, model));
+                }
+            }
+            if zombies_text.is_some() {
+                // Power-ups lie in the zone every map shares.
+                for name in ["zombie_ammocan", "zombie_skull", "zombie_x2_icon", "zombie_bomb", "zombie_carpenter", "zombie_firesale", "zombie_pickup_minigun", "zombie_pickup_perk_bottle", "zombie_teddybear"] {
+                    if smodels.iter().any(|(.., model)| model.name() == Some(name)) {
+                        continue;
+                    }
+                    let found = shared_loads.iter().find_map(|zone| {
+                        let asset = zone.assets.iter().find(|a| {
+                            a.ty == fastfile_t6::AssetType::XModel && header_str(zone, &a.header, 0) == Some(name)
+                        })?;
+                        Some((asset, zone, asset_model::T6Model::new(zone, asset)?))
+                    });
+                    smodels.extend(found);
+                }
+            }
+            let chalks: Vec<_> = zombies_text
+                .as_deref()
+                .map(asset_world::bo2_wall_guns)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|(gun, origin, angles)| Some((bo2_chalk::find(&image_loads, &gun)?, origin, angles)))
+                .collect();
             let smodel_materials: Vec<_> = smodels
                 .iter()
                 .flat_map(|(_, zone, model)| {
@@ -2350,6 +2398,7 @@ impl ZoneLane for T6Lane {
                         Some((*zone, zone.asset_at(model.material_slot(surface)?)?))
                     })
                 })
+                .chain(chalks.iter().map(|(chalk, ..)| (chalk.zone, chalk.material)))
                 .collect();
             let mut surface_materials = Vec::with_capacity(world_materials.len());
             let mut surface_layer_formats = Vec::with_capacity(world_materials.len());
@@ -2472,11 +2521,18 @@ impl ZoneLane for T6Lane {
             };
             let mut static_model_meshes = Vec::new();
             let mut smodel_mesh = Vec::with_capacity(smodels.len());
+            let mut scene_models = Vec::new();
             for (asset, zone, model) in &smodels {
-                let mesh = asset_model::capture_model_skel_t6(*model, |surface| {
+                let skel = asset_model::capture_model_skel_t6(*model, |surface| {
                     model_material(zone, *model, surface)
-                })
-                .map(asset_world::world_t6::model_mesh);
+                });
+                if zombies_text.is_some()
+                    && let Some(skel) = &skel
+                    && (zombies_model(&skel.name) || script_models.iter().any(|m| m.model == skel.name))
+                {
+                    scene_models.push((skel.name.clone(), Arc::new(skel.clone())));
+                }
+                let mesh = skel.map(asset_world::world_t6::model_mesh);
                 match mesh {
                     Some(Ok(mesh)) => {
                         smodel_mesh.push((*asset, static_model_meshes.len()));
@@ -2517,7 +2573,10 @@ impl ZoneLane for T6Lane {
             let mut static_script_models = Vec::new();
             let mut script_lighting = Vec::new();
             let mut script_slots = Vec::new();
-            for mut metadata in script_models {
+            // In Zombies they move, so they stand as things of their own.
+            let moving_models =
+                if zombies_text.is_some() { script_models.clone() } else { Vec::new() };
+            for mut metadata in script_models.into_iter().filter(|_| zombies_text.is_none()) {
                 let Some(mesh) = xmodel_named(&metadata.model).and_then(|asset| {
                     smodel_mesh
                         .iter()
@@ -2847,7 +2906,7 @@ impl ZoneLane for T6Lane {
                 asset_world::parse_t6_film_grade(std::str::from_utf8(data).ok()?)
             });
             report.push(format!("T6 film grade: {}", if t6_film_grade.is_some() { "ready" } else { "none" }));
-            let world = crate::session_load::PreparedWorld {
+            let mut world = crate::session_load::PreparedWorld {
                 min: draw.stats.min,
                 max: draw.stats.max,
                 world_bounds: draw.stats.bounds,
@@ -2857,7 +2916,11 @@ impl ZoneLane for T6Lane {
                 static_model_meshes,
                 static_model_instances,
                 static_script_models,
-                zombies_text: None,
+                zombies_text: zombies_text.as_deref().map(Arc::from),
+                script_brush_models: zombies_text
+                    .as_deref()
+                    .map(asset_world::parse_script_brush_model_placements)
+                    .unwrap_or_default(),
                 moving_brushes: Default::default(),
                 smodel_lighting_samples,
                 policy: WorldDrawPolicy::iw4(),
@@ -2876,8 +2939,32 @@ impl ZoneLane for T6Lane {
                 flag_descriptors: crate::parse_flag_descriptors(entities),
                 ..Default::default()
             };
+            for (name, skel) in scene_models {
+                world
+                    .map_xmodel_scene_assets
+                    .insert(crate::MapXModelAssetKey(name), crate::MapXModelSceneAsset::T5(skel));
+            }
+            for placement in moving_models {
+                crate::nx1_map::place_script_model(&mut world, placement, "not in the map's zone");
+            }
+            for (i, (chalk, origin, angles)) in chalks.iter().enumerate() {
+                let row = header_str(chalk.zone, &chalk.material.header, 0).and_then(|name| material_rows.get(name));
+                bo2_chalk::draw(&mut world, i, chalk, row.copied(), *origin, *angles);
+            }
+            let mut xanims = asset_anim::XAnimBuild::default();
+            if zombies_text.is_some() {
+                for asset in &load.assets {
+                    if header_str(&load, &asset.header, 0).is_some_and(|name| {
+                        ["ai_zombie_", "zombie_dog_", "o_zombie_", "ch_dazed"].iter().any(|kind| name.starts_with(kind))
+                    }) {
+                        xanims.capture_xanim_t6(AssetNamespace::T6, "", &load, asset);
+                    }
+                }
+                report.push(format!("T6 zombies: {} animations", xanims.len()));
+            }
             Ok(LoadedWorld {
                 world,
+                xanims,
                 materials,
                 sound,
                 collision: Some(collision),

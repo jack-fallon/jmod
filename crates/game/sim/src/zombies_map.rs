@@ -144,11 +144,18 @@ pub enum Rules {
     #[default]
     CodOnline,
     BlackOps,
+    BlackOps2,
 }
 
 impl Rules {
+    /// Either Black Ops: the second plays by the first's rules but where it
+    /// says otherwise.
     pub const fn black_ops(self) -> bool {
-        matches!(self, Self::BlackOps)
+        matches!(self, Self::BlackOps | Self::BlackOps2)
+    }
+
+    pub const fn black_ops_2(self) -> bool {
+        matches!(self, Self::BlackOps2)
     }
 
     /// What a zombie's swing takes off.
@@ -187,9 +194,9 @@ impl Rules {
         match (self, hit) {
             (_, Hit::Knife) => 130,
             (_, Hit::Head) => 100,
-            (Self::BlackOps, Hit::Neck) => 70,
+            (Self::BlackOps | Self::BlackOps2, Hit::Neck) => 70,
             (_, Hit::Neck | Hit::Torso) => 60,
-            (Self::BlackOps, Hit::Limb) => 50,
+            (Self::BlackOps | Self::BlackOps2, Hit::Limb) => 50,
             (_, Hit::Limb) => 60,
         }
     }
@@ -197,6 +204,14 @@ impl Rules {
     pub fn wall_price(self, weapon: &str) -> i32 {
         if !self.black_ops() {
             return wall_price(weapon);
+        }
+        if self.black_ops_2() {
+            match weapon.trim_end_matches("_zm") {
+                "870mcs" => return 1_500,
+                "claymore" => return 1_000,
+                "tazer_knuckles" => return 6_000,
+                _ => {}
+            }
         }
         match weapon.trim_end_matches("_zm") {
             "frag_grenade" | "stielhandgranate" | "sticky_grenade" => 250,
@@ -358,6 +373,8 @@ pub struct Chest {
     pub yaw: f32,
     pub lid: Option<Piece>,
     pub body: Option<Piece>,
+    /// What lies there while the box is elsewhere.
+    pub heap: Option<Piece>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -554,7 +571,7 @@ fn spots(e: &Entity<'_>, of: &[&Entity<'_>], way: SpawnWay) -> Vec<Spawner> {
 
 /// Which doors join Kino der Toten's zones; the map's script knows, its
 /// entities do not.
-const LINKS: [(&str, &str, &str); 153] = [
+const LINKS: [(&str, &str, &str); 165] = [
     // Kino der Toten.
     ("foyer_zone", "foyer2_zone", ""),
     ("foyer_zone", "vip_zone", "magic_box_foyer1"),
@@ -719,6 +736,19 @@ const LINKS: [(&str, &str, &str); 153] = [
     ("airlock_labs_2_biodome", "enter_forest_east_zone", "enter_forest_east"),
     ("airlock_labs_2_biodome", "forest_zone", "enter_forest_east"),
     ("enter_forest_east_zone", "generator_exit_east_zone", "dig_enter_east"),
+    // Nuketown Zombies.
+    ("culdesac_yellow_zone", "culdesac_green_zone", ""),
+    ("culdesac_yellow_zone", "openhouse2_f1_zone", "culdesac_2_openhouse2_f1"),
+    ("openhouse2_f1_zone", "openhouse2_backyard_zone", "openhouse2_f1_2_openhouse2_backyard"),
+    ("openhouse2_f1_zone", "openhouse2_f2_zone", "openhouse2_f1_2_openhouse2_f2"),
+    ("openhouse2_f2_zone", "openhouse2_backyard_zone", "openhouse2_backyard_2_openhouse2_f2"),
+    ("culdesac_green_zone", "openhouse1_f1_zone", "culdesac_2_openhouse1_f1"),
+    ("openhouse1_f1_zone", "openhouse1_backyard_zone", "openhouse1_f1_2_openhouse1_backyard"),
+    ("openhouse1_f1_zone", "openhouse1_f2_zone", "openhouse1_f2_openhouse1_f1"),
+    ("openhouse1_f2_zone", "openhouse1_backyard_zone", "openhouse1_backyard_2_openhouse1_f2"),
+    ("culdesac_green_zone", "truck_zone", "culdesac_2_truck"),
+    ("culdesac_yellow_zone", "truck_zone", "culdesac_2_truck"),
+    ("openhouse2_backyard_zone", "ammo_door_zone", "openhouse2_backyard_2_ammo_door"),
 ];
 
 /// A door that opens more ways than its own: its flag, and what that stands for
@@ -799,6 +829,19 @@ impl ZombieMap {
                         map.climbs.push((at(e, "origin"), at(end, "origin")));
                     }
                 }
+                // Black Ops 2 marks a spot with every way it can be used.
+                "script_struct" if text(e, "script_noteworthy").contains("_location") && name.ends_with("_spawners") => {
+                    for way in text(e, "script_noteworthy").split(' ') {
+                        let (kind, way) = match way {
+                            "riser_location" => (SpawnKind::Zombie, SpawnWay::Rises),
+                            "faller_location" => (SpawnKind::Zombie, SpawnWay::Falls),
+                            "spawn_location" => (SpawnKind::Zombie, SpawnWay::Walks),
+                            _ => continue,
+                        };
+                        map.spawners.push(Spawner { way, ..spawner(e, kind) });
+                        homes.push(name);
+                    }
+                }
                 "script_struct" if name.ends_with("_dog") => {
                     map.spawners.push(spawner(e, SpawnKind::Dog));
                     homes.push(name.trim_end_matches("_dog"));
@@ -832,13 +875,15 @@ impl ZombieMap {
             }
             if class.starts_with("actor_zombie") {
                 map.rules = Rules::BlackOps;
+            } else if class.starts_with("actor_zm_") {
+                map.rules = Rules::BlackOps2;
             }
         }
-        if map.rules == Rules::BlackOps {
+        if map.rules.black_ops() {
             let mut fed: Vec<&str> = Vec::new();
             for e in all.iter().filter(|e| text(e, "classname") == "info_volume" && e.contains_key("target")) {
                 let name = text(e, "targetname");
-                if !name.ends_with("_zone") && !LINKS.iter().any(|(a, b, _)| *a == name || *b == name) {
+                if !name.ends_with("_zone") && !text(e, "target").ends_with("_spawners") && !LINKS.iter().any(|(a, b, _)| *a == name || *b == name) {
                     continue;
                 }
                 let at = map.zones.iter().position(|z| z.name == name).unwrap_or_else(|| {
@@ -855,7 +900,7 @@ impl ZombieMap {
         }
         // Verrückt never had its dogs come round.
         // Five has its thief instead.
-        if map.rules == Rules::BlackOps
+        if map.rules.black_ops()
             && map.zones.iter().any(|z| matches!(z.name.as_str(), "west_downstairs_zone" | "conference_level1"))
         {
             map.spawners.retain(|s| s.kind != SpawnKind::Dog);
@@ -917,7 +962,7 @@ impl ZombieMap {
                         } else if let Some(by) = p.get("script_angles").and_then(|v| vec3(v)) {
                             // Black Ops' doors turn to these angles, not by them.
                             let from = at(p, "angles");
-                            Motion::Turn(if map.rules == Rules::BlackOps {
+                            Motion::Turn(if map.rules.black_ops() {
                                 std::array::from_fn(|i| (by[i] - from[i] + 540.0).rem_euclid(360.0) - 180.0)
                             } else {
                                 by
@@ -964,7 +1009,7 @@ impl ZombieMap {
                 ..Door::default()
             });
         }
-        let black_ops = map.rules == Rules::BlackOps;
+        let black_ops = map.rules.black_ops();
         let own_model = |e: &Entity<'_>| {
             of(text(e, "target"))
                 .iter()
@@ -1028,7 +1073,22 @@ impl ZombieMap {
             let lid = of(text(e, "target")).first();
             let spot = lid.and_then(|l| of(text(l, "target")).first());
             let body = spot.and_then(|s| of(text(s, "target")).first());
+            // Black Ops 2's is one model, and a heap where it is not.
+            let made = of(&format!("{}_zbarrier", text(e, "script_noteworthy")));
+            if let [whole, heap] = made {
+                map.chests.push(Chest {
+                    origin: at(e, "origin"),
+                    maybe_start: text(e, "script_noteworthy").starts_with("start_chest"),
+                    start: matches!(text(e, "script_noteworthy"), "start_chest"),
+                    yaw: at(whole, "angles")[1],
+                    lid: None,
+                    body: Some(piece(whole, Motion::Vanish)),
+                    heap: Some(piece(heap, Motion::Vanish)),
+                });
+                continue;
+            }
             map.chests.push(Chest {
+                heap: None,
                 origin: at(e, "origin"),
                 maybe_start: !of("theater_curtains").is_empty() && text(e, "script_noteworthy") != "foyer_chest",
                 start: matches!(text(e, "script_noteworthy"), "start_chest" | "chest"),
@@ -1381,7 +1441,7 @@ impl ZombieMap {
             .chain(self.standing.iter_mut())
             .chain(self.guns.iter_mut().filter_map(|g| g.shown.as_mut()))
             .chain(self.bowie_shown.iter_mut())
-            .chain(self.chests.iter_mut().flat_map(|c| c.lid.iter_mut().chain(c.body.iter_mut())))
+            .chain(self.chests.iter_mut().flat_map(|c| c.lid.iter_mut().chain(c.body.iter_mut()).chain(c.heap.iter_mut())))
             .chain(self.switches.iter_mut().filter_map(|s| s.lever.as_mut()))
             .chain(self.perks.iter_mut().filter_map(|p| p.stand.as_mut()))
             .chain(self.teleporter.iter_mut().flat_map(|t| t.cables.iter_mut().flatten()))

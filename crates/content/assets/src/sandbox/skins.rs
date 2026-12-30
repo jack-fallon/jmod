@@ -596,6 +596,15 @@ pub fn set_zombies_match(on: bool) {
     ZOMBIES_MATCH.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Whether the zone at `path` is about to be played as Black Ops 2 Zombies.
+pub(crate) fn is_bo2_zombies(path: &std::path::Path) -> bool {
+    ZOMBIES_MATCH.load(std::sync::atomic::Ordering::Relaxed)
+        && path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .is_some_and(|zone| zone.starts_with("zm_") && asset_transport::plays_zombies(&format!("t6:{zone}")))
+}
+
 pub fn zombies_character() -> u8 {
     ZOMBIES_CHARACTER.load(std::sync::atomic::Ordering::Relaxed)
 }

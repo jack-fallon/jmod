@@ -119,12 +119,14 @@ pub(crate) fn install(
     let game = match map.rules {
         Rules::CodOnline => assets::AssetNamespace::Codol,
         Rules::BlackOps => assets::AssetNamespace::T5,
+        Rules::BlackOps2 => assets::AssetNamespace::T6,
     };
     let guns: Vec<(String, u32)> = (1..weapons.script_names_table().len() as u32)
-        .filter(|&id| weapons.namespace_of(id) == Some(game))
+        .filter(|&id| weapons.identity_namespace_of(id) == Some(game))
         .map(|id| (weapons.name_of(id).to_owned(), id))
         .filter(|(name, _)| {
             name.ends_with("_zm")
+                || map.rules.black_ops_2()
                 || name.starts_with("zombie_")
                 || matches!(name.as_str(), "stielhandgranate" | "mine_bouncing_betty" | "kar98k_scoped_zombie")
         })
@@ -134,7 +136,7 @@ pub(crate) fn install(
     if map.rules.black_ops() {
         world.set_zombies_character(assets::sandbox::skins::zombies_character());
         for name in ["m1911_zm", "m1911_upgraded_zm", "ray_gun_zm", "mp40_zm", "rottweil72_zm", "l96a1_zm", "zombie_perk_bottle_jugg", "zombie_knuckle_crack", "frag_grenade_zm", "stielhandgranate", "sticky_grenade_zm", "crossbow_explosive_zm", "explosive_bolt_zm", "sniper_explosive_zm", "sniper_explosive_bolt_zm", "humangun_zm", "shrink_ray_zm", "freezegun_zm", "tesla_gun_zm", "minigun_zm"] {
-            let Some(f) = weapons.own_t5_facts(name) else {
+            let Some(f) = weapons.own_zombies_facts(game, name) else {
                 diag::info!(Sim, "zombies: {name} is not loaded");
                 continue;
             };

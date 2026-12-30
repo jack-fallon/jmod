@@ -2599,7 +2599,7 @@ impl WeaponCatalog {
         let Some(name) = weapon.name().filter(|name| !name.is_empty()) else {
             return;
         };
-        if crate::weapon_t6::stand_in_for(name).is_none() {
+        if !crate::weapon_t6::is_taken(name) {
             return;
         }
         self.entries.push(CatalogWeapon {
@@ -6407,6 +6407,7 @@ pub struct WeaponRegistry {
     /// BO1's zombies guns as their own files have them, by name: what a
     /// match by its own rules goes by.
     own_t5_facts: HashMap<String, WeaponBodyFacts>,
+    own_t6_facts: HashMap<String, WeaponBodyFacts>,
 
     world_catalog_identity: u64,
 
@@ -7036,12 +7037,14 @@ impl std::ops::Deref for WeaponBuild {
 }
 
 impl WeaponRegistry {
-    /// Gives BO1's zombies guns back the damage, rate, spread and ammo of
-    /// their own files, for a match by its rules. Returns how many.
-    pub fn restore_t5_zombies(&mut self) -> usize {
+    /// Gives the zombies guns of `game` (BO1 or BO2) back the damage, rate,
+    /// spread and ammo of their own files, for a match by its rules. Returns
+    /// how many.
+    pub fn restore_zombies(&mut self, game: crate::AssetNamespace) -> usize {
         let mut restored = 0;
+        let facts = if game == crate::AssetNamespace::T6 { &self.own_t6_facts } else { &self.own_t5_facts };
         for row in &mut self.rows {
-            let Some(own) = self.own_t5_facts.get(&row.name).filter(|_| row.namespace == crate::AssetNamespace::T5) else {
+            let Some(own) = facts.get(&row.name).filter(|_| row.namespace == game) else {
                 continue;
             };
             let f = &mut row.facts;
@@ -7073,9 +7076,10 @@ impl WeaponRegistry {
         restored
     }
 
-    /// Everything known of the numbers BO1's file gives `name`.
-    pub fn own_t5_facts(&self, name: &str) -> Option<&WeaponBodyFacts> {
-        self.own_t5_facts.get(name)
+    /// Everything known of the numbers the file of `game` (BO1 or BO2) gives
+    /// `name`.
+    pub fn own_zombies_facts(&self, game: crate::AssetNamespace, name: &str) -> Option<&WeaponBodyFacts> {
+        if game == crate::AssetNamespace::T6 { &self.own_t6_facts } else { &self.own_t5_facts }.get(name)
     }
 
     /// Resolves first-person hands and their assemblies again, for a map that
@@ -7881,6 +7885,13 @@ impl WeaponBuild {
 
     pub fn balance_sp_extras(&mut self) -> (usize, usize) {
         use crate::AssetNamespace as N;
+        self.registry.own_t6_facts = self
+            .registry
+            .rows
+            .iter()
+            .filter(|row| row.namespace == N::T6 && (row.name.ends_with("_zm") || row.name.starts_with("zombie_")))
+            .map(|row| (row.name.clone(), row.facts))
+            .collect();
         let rows = &mut self.registry.rows;
         let mut index: HashMap<(crate::AssetNamespace, String), usize> = HashMap::new();
         for (i, row) in rows.iter().enumerate().skip(1) {
@@ -9644,6 +9655,7 @@ impl WeaponBuild {
         }
         let mut registry = WeaponRegistry {
             own_t5_facts: HashMap::new(),
+            own_t6_facts: HashMap::new(),
             camos: Arc::default(),
             rows,
             world_catalog_identity: 0,

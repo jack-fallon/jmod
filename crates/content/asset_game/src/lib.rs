@@ -38,7 +38,8 @@ mod team_t6;
 pub use team_t6::t6_team_properties;
 mod weapon_t6;
 pub use weapon_t6::{
-    MELEE_WEAPON as T6_MELEE_WEAPON, capture_t6_string_table, stand_in_for as t6_stand_in_for,
+    MELEE_WEAPON as T6_MELEE_WEAPON, capture_t6_string_table, is_taken as t6_is_taken, stand_in_for as t6_stand_in_for,
+    taking_all_zombies as taking_all_t6_zombies,
 };
 
 pub use arena::*;

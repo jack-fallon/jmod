@@ -312,6 +312,14 @@ pub(crate) struct Climb {
     drops: bool,
 }
 
+impl Creatures {
+    /// The clip of this match's game for `anim`.
+    pub fn clip(&self, kind: CreatureKind, anim: CreatureAnim, look: u8, seq: u8) -> Option<&'static Clip> {
+        let pick = if self.black_ops_2 { crate::zombie_clips::clip_2 } else { crate::zombie_clips::clip };
+        pick(kind, anim, look, seq)
+    }
+}
+
 impl Climb {
     /// Still in the window.
     pub(crate) fn under_way(&self, now: i32) -> bool {
@@ -326,7 +334,7 @@ impl CreatureBody {
     /// The clip it plays now, where the host goes by its timing.
     pub fn clip(&self, world: &FrameWorld) -> Option<&'static Clip> {
         let v = self.view;
-        world.creatures.black_ops.then(|| crate::zombie_clips::clip(v.kind, v.anim, v.look, v.anim_seq))?
+        world.creatures.black_ops.then(|| world.creatures.clip(v.kind, v.anim, v.look, v.anim_seq))?
     }
 
     /// Lets itself down to `floor` from where it is.
@@ -473,6 +481,8 @@ pub(crate) struct CreatureField {
 pub(crate) struct Creatures {
     /// Zombies move, hit and sound as in Black Ops.
     pub black_ops: bool,
+    /// As in Black Ops 2, where that is otherwise.
+    pub black_ops_2: bool,
     pub list: Vec<CreatureBody>,
     pub nav: Arc<CreatureNav>,
     fields: Vec<CreatureField>,

@@ -1462,8 +1462,9 @@ fn preflight_match_install(
         .then(|| crate::zombies::prepare(zone, &prepared.world, prepared.clip.as_deref()))
         .transpose()
         .map_err(|error| InstallRefusal::new(format!("Zombies refused: {error}")))?;
-    if zombies.as_ref().is_some_and(|map| map.rules.black_ops()) {
-        let restored = Arc::make_mut(&mut weapons.0).restore_t5_zombies();
+    if let Some(map) = zombies.as_ref().filter(|map| map.rules.black_ops()) {
+        let game = if map.rules.black_ops_2() { assets::AssetNamespace::T6 } else { assets::AssetNamespace::T5 };
+        let restored = Arc::make_mut(&mut weapons.0).restore_zombies(game);
         diag::info!(Sim, "zombies: {restored} guns hit as their own files say");
     }
     if let (Some(mut map), Some(draw)) = (zombies.clone(), prepared.world.draw.as_mut()) {

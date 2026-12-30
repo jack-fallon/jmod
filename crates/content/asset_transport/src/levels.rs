@@ -208,6 +208,7 @@ pub fn plays_zombies(key: &str) -> bool {
             | "t5:zombie_coast"
             | "t5:zombie_temple"
             | "t5:zombie_moon"
+            | "t6:zm_nuked"
     )
 }
 

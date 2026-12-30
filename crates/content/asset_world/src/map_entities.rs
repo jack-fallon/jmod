@@ -1415,7 +1415,7 @@ pub fn script_model_placements_from_entity_text(text: &str) -> Vec<ScriptModelPl
     out
 }
 
-fn parse_script_brush_model_placements(text: &str) -> Vec<ScriptBrushModelPlacement> {
+pub fn parse_script_brush_model_placements(text: &str) -> Vec<ScriptBrushModelPlacement> {
     parse_entities(text)
         .enumerate()
         .filter_map(|(ordinal, entity)| {

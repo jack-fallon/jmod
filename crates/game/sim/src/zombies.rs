@@ -160,11 +160,48 @@ const BO1_BOX_GUNS: [&str; 22] = [
     "china_lake_zm",
 ];
 
+/// What Black Ops 2's boxes share.
+const BO2_BOX_GUNS: [&str; 30] = [
+    "ray_gun_zm",
+    "raygun_mark2_zm",
+    "cymbal_monkey_zm",
+    "knife_ballistic_zm",
+    "python_zm",
+    "judge_zm",
+    "kard_zm",
+    "fiveseven_zm",
+    "fivesevendw_zm",
+    "qcw05_zm",
+    "saiga12_zm",
+    "srm1216_zm",
+    "saritch_zm",
+    "xm8_zm",
+    "type95_zm",
+    "tar21_zm",
+    "galil_zm",
+    "fnfal_zm",
+    "dsr50_zm",
+    "barretm82_zm",
+    "rpd_zm",
+    "hamr_zm",
+    "lsat_zm",
+    "hk416_zm",
+    "usrpg_zm",
+    "m32_zm",
+    "an94_zm",
+    "pdw57_zm",
+    "svu_zm",
+    "metalstorm_zm",
+];
+
 /// What the box of `map` hands out. Each Black Ops map has its own wonders
 /// beside what all of them share.
 fn box_guns(map: &ZombieMap) -> Vec<&'static str> {
     if !map.rules.black_ops() {
         return BOX_GUNS.to_vec();
+    }
+    if map.rules.black_ops_2() {
+        return BO2_BOX_GUNS.to_vec();
     }
     let wonders: &[&str] = match map.name.as_str() {
         "zombie_cod5_asylum" | "zombie_pentagon" => &["freezegun_zm"],
@@ -331,6 +368,7 @@ pub enum Suit {
 pub struct ZombiesView {
     /// Played by Black Ops' rules.
     pub black_ops: bool,
+    pub black_ops_2: bool,
     pub fire_sale_until_ms: i32,
     /// Five's: the Pack-a-Punch is cheap and every portal leads there.
     pub bonfire_until_ms: i32,
@@ -342,6 +380,8 @@ pub struct ZombiesView {
     /// Zombies still to come or alive.
     pub left: u16,
     pub players: Vec<ZombiePlayer>,
+    /// Where a mystery box stands open.
+    pub box_open: Option<[f32; 3]>,
     /// Which doors are open.
     pub open: Vec<bool>,
     /// Per window, a bit for each board up.
@@ -632,6 +672,9 @@ impl Zombies {
         self.view = ZombiesView {
             open: vec![false; map.doors.len()],
             black_ops: map.rules.black_ops(),
+            black_ops_2: map.rules.black_ops_2(),
+            // Nuketown has nothing to throw.
+            power: map.rules.black_ops_2() && map.switches.is_empty(),
             boards: map.windows.iter().map(|w| ((1u16 << w.boards.len().min(8)) - 1) as u8).collect(),
             ..ZombiesView::default()
         };
@@ -1115,6 +1158,7 @@ fn play(world: &mut FrameWorld, tick: Tick, alias: &str, number: i32, at: [f32; 
 pub(crate) fn at_window(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, index: u16, now: i32) -> bool {
     let index = usize::from(index);
     let black_ops = world.creatures.black_ops;
+    let second = world.creatures.black_ops_2;
     // Someone on their way over is let through first.
     if black_ops
         && let Some(z) = &world.zombies
@@ -1165,7 +1209,8 @@ pub(crate) fn at_window(world: &mut FrameWorld, tick: Tick, body: &mut CreatureB
     body.play(CreatureAnim::Tear);
     body.view.anim_seq = body.view.anim_seq.wrapping_add(1);
     let v = body.view;
-    let clip = black_ops.then(|| crate::zombie_clips::clip(v.kind, v.anim, v.look, v.anim_seq)).flatten();
+    let pick = if second { crate::zombie_clips::clip_2 } else { crate::zombie_clips::clip };
+    let clip = if black_ops { pick(v.kind, v.anim, v.look, v.anim_seq) } else { None };
     let (lands, lasts) = clip.map_or((TEAR_MS / 2, TEAR_MS), |c| (c.hits[0], c.ms));
     let length = (away[0].powi(2) + away[1].powi(2)).sqrt().max(1.0);
     let cracked = z.host.cracked.get(index).is_some_and(|c| c & (1 << board) != 0);
@@ -1605,6 +1650,10 @@ fn show_chests(world: &mut FrameWorld, z: &Zombies) {
         for piece in chest.lid.iter().chain(&chest.body) {
             let origin = if i == z.host.chest || sale { piece.origin } else { sunk(piece) };
             place(world, piece, origin, piece.angles);
+        }
+        if let Some(heap) = &chest.heap {
+            let origin = if i == z.host.chest || sale { sunk(heap) } else { heap.origin };
+            place(world, heap, origin, heap.angles);
         }
     }
 }
@@ -3154,6 +3203,9 @@ fn shut_box(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
 }
 
 fn advance_box(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    z.view.box_open = (!matches!(z.host.box_state, BoxState::Shut))
+        .then(|| z.map.chests.get(z.host.chest)?.body.as_ref().map(|b| b.origin))
+        .flatten();
     match z.host.box_state {
         BoxState::Shut => {
             if z.view.fire_sale_until_ms != 0 && now >= z.view.fire_sale_until_ms {
@@ -3220,6 +3272,17 @@ fn advance_box(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
                 if z.map.rules.black_ops() {
                     box_shows(world, z, None, 0.0);
                     show_teddy(world, tick, z, now);
+                    if z.map.rules.black_ops_2() {
+                        // The box itself goes up after the bear.
+                        let whole = z.map.chests.get(z.host.chest).and_then(|c| c.body.clone());
+                        let start_ms = now + TEDDY_MS / 2;
+                        z.host.moves.extend(whole.map(|piece| Move {
+                            piece: Piece { motion: Motion::Lift, ..piece },
+                            start_ms,
+                            lasts_ms: TEDDY_MS / 2,
+                            kind: MoveKind::Open,
+                        }));
+                    }
                     z.host.box_state = BoxState::Leaving { until_ms: now + TEDDY_MS };
                     return;
                 }
@@ -3771,7 +3834,7 @@ fn bring(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32, index: u
                 body.health = body.health * 3 / 4;
                 body.damage = 45;
             }
-            set_gait(&mut body);
+            set_gait_in(&mut body, z.map.rules.black_ops_2());
         }
         if crawls {
             if let Some(floor) = nav.nodes.get(usize::from(node)) {
@@ -3811,7 +3874,13 @@ fn bring(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32, index: u
 
 /// As fast as the clip it walks by.
 fn set_gait(body: &mut CreatureBody) {
-    if let Some(clip) = crate::zombie_clips::clip(body.view.kind, body.gait, body.view.look, 0) {
+    set_gait_in(body, false);
+}
+
+/// The same of Black Ops 2's when `second`.
+fn set_gait_in(body: &mut CreatureBody, second: bool) {
+    let pick = if second { crate::zombie_clips::clip_2 } else { crate::zombie_clips::clip };
+    if let Some(clip) = pick(body.view.kind, body.gait, body.view.look, 0) {
         body.speed = clip.speed;
     }
 }
@@ -3837,7 +3906,7 @@ fn hurry_last(world: &mut FrameWorld, z: &Zombies) {
     let last = world.creatures.list.iter_mut().find(|c| c.alive() && c.view.kind == CreatureKind::Zombie);
     if let Some(last) = last.filter(|c| c.gait != CreatureAnim::Sprint) {
         last.gait = CreatureAnim::Sprint;
-        set_gait(last);
+        set_gait_in(last, z.map.rules.black_ops_2());
     }
 }
 
@@ -3973,6 +4042,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     let now = crate::level_time_ms(tick);
     z.host.now_ms = now;
     world.creatures.black_ops = z.map.rules.black_ops();
+    world.creatures.black_ops_2 = z.map.rules.black_ops_2();
     if !z.host.placed {
         z.host.placed = true;
         z.host.phase_until_ms = now + FIRST_BREAK_MS;
@@ -3993,7 +4063,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         gateways::place_all(world, &mut z);
         outpost::place_all(world, &mut z);
         match z.map.name.as_str() {
-            "zombie_cod5_sumpf" => shuffle_perks(world, &mut z, &ZombiePerk::ALL),
+            "zombie_cod5_sumpf" | "zm_nuked" => shuffle_perks(world, &mut z, &ZombiePerk::ALL),
             "zombie_temple" => {
                 use ZombiePerk::*;
                 shuffle_perks(world, &mut z, &[Juggernog, SpeedCola]);
@@ -4201,7 +4271,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             );
             for c in &world.creatures.list {
                 let v = &c.view;
-                let clip = crate::zombie_clips::clip(v.kind, v.anim, v.look, v.anim_seq).map_or("", |c| c.name);
+                let clip = world.creatures.clip(v.kind, v.anim, v.look, v.anim_seq).map_or("", |c| c.name);
                 diag::info!(
                     Sim,
                     "zombies:   {} {:?} at {:.0?} facing {:.0} {:?} {clip} speed {:.0} health {} node {:?}, player at {:.0?}",
