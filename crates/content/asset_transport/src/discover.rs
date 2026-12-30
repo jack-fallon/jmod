@@ -1270,7 +1270,8 @@ pub fn find_t6_localized_zones(
     language: Option<&str>,
 ) -> Result<Vec<ZoneFile>, String> {
     let (dir, prefix) = language_archive(anchor, language, crate::ZoneGame::T6)?;
-    Ok(["patch_mp", "ui_mp", "code_post_gfx_mp"]
+    // The last two name what Zombies packs a gun into.
+    Ok(["patch_mp", "ui_mp", "code_post_gfx_mp", "patch_zm", "code_post_gfx_zm"]
         .into_iter()
         .filter_map(|stem| t5_localized_zone(&dir, &prefix, stem))
         .collect())

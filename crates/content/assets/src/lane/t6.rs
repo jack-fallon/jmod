@@ -1552,6 +1552,36 @@ fn capture_camos(
     ));
 }
 
+/// Machines and boxes as walls: the maps' scripts bring those along.
+fn zombies_solids(text: &str, models: &[(String, Arc<asset_model::ModelSkel>)]) -> Vec<asset_world::ClipBrush> {
+    asset_world::bo2_zombies_fixtures(text)
+        .into_iter()
+        .filter_map(|(model, at, yaw)| {
+            let skel = &models.iter().find(|(name, _)| *name == model)?.1;
+            let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+            for point in &skel.positions {
+                for axis in 0..3 {
+                    lo[axis] = lo[axis].min(point[axis]);
+                    hi[axis] = hi[axis].max(point[axis]);
+                }
+            }
+            let (sin, cos) = yaw.to_radians().sin_cos();
+            let mut planes = vec![[0.0, 0.0, 1.0, at[2] + hi[2]], [0.0, 0.0, -1.0, -(at[2] + lo[2])]];
+            for (n, reach) in [([cos, sin], [lo[0], hi[0]]), ([-sin, cos], [lo[1], hi[1]])] {
+                let d = n[0] * at[0] + n[1] * at[1];
+                planes.push([n[0], n[1], 0.0, d + reach[1]]);
+                planes.push([-n[0], -n[1], 0.0, -(d + reach[0])]);
+            }
+            Some(asset_world::ClipBrush {
+                contents: 1,
+                plane_surface_flags: vec![0; planes.len()],
+                planes,
+                glass_encoded: 0,
+            })
+        })
+        .collect()
+}
+
 #[path = "bo2_chalk.rs"]
 mod bo2_chalk;
 
@@ -2815,7 +2845,12 @@ impl ZoneLane for T6Lane {
             );
             sound_capture.set_t6(sound_catalog);
             let sound = Some(sound_capture.finish(Ok(())));
-            let collision = build_clip_collision(&load)?;
+            let mut collision = build_clip_collision(&load)?;
+            if let Some(text) = &zombies_text {
+                let solid = zombies_solids(text, &scene_models);
+                report.push(format!("T6 zombies: {} machines and boxes stand solid", solid.len()));
+                crate::sandbox::in_place::add_brushes(&mut collision, solid);
+            }
             report.push(format!(
                 "T6 collision: {} brushes, {} BSP leaves, {} triangles",
                 collision.brushes.len(),

@@ -56,10 +56,20 @@ const REVIVE_MS: i32 = 3_000;
 const KNIFE_DAMAGE: i32 = 150;
 const BOWIE_DAMAGE: i32 = 1_000;
 const BOWIE_COST: i32 = 3_000;
+/// Black Ops 2's Galvaknuckles.
+const TAZER_DAMAGE: i32 = 5_000;
+const TAZER_COST: i32 = 6_000;
 
 pub(crate) fn knife_damage(world: &FrameWorld, id: ClientId) -> i32 {
     let bowie = world.zombies.as_ref().is_some_and(|z| z.host.players.iter().any(|p| p.id == id && p.bowie));
-    if bowie { BOWIE_DAMAGE } else { KNIFE_DAMAGE }
+    let tazer = world.zombies.as_ref().is_some_and(|z| z.host.players.iter().any(|p| p.id == id && p.tazer));
+    if tazer {
+        TAZER_DAMAGE
+    } else if bowie {
+        BOWIE_DAMAGE
+    } else {
+        KNIFE_DAMAGE
+    }
 }
 
 /// The Bowie knife's own swing is heard over the plain one.
@@ -72,6 +82,7 @@ pub(crate) fn bowie_swing(world: &mut FrameWorld, tick: Tick, id: ClientId) {
     }
 }
 
+const TAZER: &str = "tazer_knuckles_zm";
 const PACK_COST: i32 = 5_000;
 const BOARD_POINTS: i32 = 10;
 const BOARD_MS: i32 = 900;
@@ -161,38 +172,64 @@ const BO1_BOX_GUNS: [&str; 22] = [
 ];
 
 /// What Black Ops 2's boxes share.
-const BO2_BOX_GUNS: [&str; 30] = [
+const BO2_BOX_GUNS: [&str; 17] = [
     "ray_gun_zm",
     "raygun_mark2_zm",
     "cymbal_monkey_zm",
-    "knife_ballistic_zm",
-    "python_zm",
     "judge_zm",
     "kard_zm",
     "fiveseven_zm",
     "fivesevendw_zm",
-    "qcw05_zm",
     "saiga12_zm",
     "srm1216_zm",
-    "saritch_zm",
-    "xm8_zm",
-    "type95_zm",
     "tar21_zm",
     "galil_zm",
     "fnfal_zm",
     "dsr50_zm",
     "barretm82_zm",
-    "rpd_zm",
     "hamr_zm",
-    "lsat_zm",
-    "hk416_zm",
     "usrpg_zm",
     "m32_zm",
-    "an94_zm",
-    "pdw57_zm",
-    "svu_zm",
-    "metalstorm_zm",
 ];
+
+/// What a Black Ops 2 map's box adds to those, and what it leaves out.
+fn bo2_box(map: &str) -> (&'static [&'static str], &'static [&'static str]) {
+    const EARLY: [&str; 7] =
+        ["knife_ballistic_zm", "python_zm", "qcw05_zm", "saritch_zm", "xm8_zm", "type95_zm", "rpd_zm"];
+    match map {
+        "zm_nuked" => (
+            &["knife_ballistic_zm", "python_zm", "qcw05_zm", "saritch_zm", "xm8_zm", "type95_zm", "rpd_zm", "hk416_zm", "lsat_zm"],
+            &[],
+        ),
+        "zm_prison" => (
+            &["ak47_zm", "lsat_zm", "pdw57_zm", "minigun_alcatraz_zm", "blundergat_zm"],
+            &["cymbal_monkey_zm", "kard_zm", "srm1216_zm", "hamr_zm", "m32_zm"],
+        ),
+        "zm_buried" => (&["knife_ballistic_zm", "rnma_zm", "an94_zm", "pdw57_zm", "saritch_zm", "svu_zm", "slowgun_zm"], &[]),
+        "zm_tomb" => (
+            &[
+                "python_zm",
+                "qcw05_zm",
+                "type95_zm",
+                "ksg_zm",
+                "scar_zm",
+                "evoskorpion_zm",
+                "mg08_zm",
+                "pdw57_zm",
+                "mp40_stalker_zm",
+                "thompson_zm",
+                "ak74u_extclip_zm",
+                "beretta93r_extclip_zm",
+            ],
+            &["judge_zm", "saiga12_zm", "tar21_zm", "barretm82_zm", "usrpg_zm", "fiveseven_zm"],
+        ),
+        "zm_highrise" => (
+            &["knife_ballistic_zm", "python_zm", "qcw05_zm", "saritch_zm", "xm8_zm", "type95_zm", "rpd_zm", "pdw57_zm", "slipgun_zm"],
+            &[],
+        ),
+        _ => (&EARLY, &[]),
+    }
+}
 
 /// What the box of `map` hands out. Each Black Ops map has its own wonders
 /// beside what all of them share.
@@ -201,7 +238,8 @@ fn box_guns(map: &ZombieMap) -> Vec<&'static str> {
         return BOX_GUNS.to_vec();
     }
     if map.rules.black_ops_2() {
-        return BO2_BOX_GUNS.to_vec();
+        let (more, fewer) = bo2_box(&map.name);
+        return BO2_BOX_GUNS.iter().chain(more).copied().filter(|gun| !fewer.contains(gun)).collect();
     }
     let wonders: &[&str] = match map.name.as_str() {
         "zombie_cod5_asylum" | "zombie_pentagon" => &["freezegun_zm"],
@@ -538,6 +576,7 @@ struct PlayerHost {
     /// Handed their points and pistol.
     dealt: bool,
     bowie: bool,
+    tazer: bool,
     /// Both hands are busy until then.
     busy: Option<Busy>,
 }
@@ -899,7 +938,8 @@ pub(crate) fn scaled_damage(world: &FrameWorld, attacker: ClientId, damage: i32,
         return i32::MAX / 2;
     }
     let mut damage = damage;
-    if z.has(attacker, ZombiePerk::DoubleTap) && !z.map.rules.black_ops() {
+    // In Black Ops 2 every shot counts twice, too.
+    if z.has(attacker, ZombiePerk::DoubleTap) && (!z.map.rules.black_ops() || z.map.rules.black_ops_2()) {
         damage *= 2;
     }
     let held = world.player(attacker).map_or(0, |ps| ps.weapon);
@@ -2122,6 +2162,12 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     {
         offer(at, USE_REACH, Use::Bowie(knife));
     }
+    if let Some(at) = z.map.tazer
+        && !z.host.players.iter().any(|p| p.id == id && p.tazer)
+        && let Some(knife) = first_of(world, &[TAZER])
+    {
+        offer(at, USE_REACH, Use::Bowie(knife));
+    }
     let lone = z.view.players.len() == 1;
     for (_, machine) in z.map.perks.iter().enumerate().filter(|(i, _)| outpost::perk_here(z, *i)) {
         let spent = lone
@@ -2228,7 +2274,7 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     best.map(|(_, what)| what).or(hack)
 }
 
-fn hint_of(z: &Zombies, what: Use) -> ZombieHint {
+fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
     match what {
         Use::Door(i) => {
             let door = &z.map.doors[i];
@@ -2243,7 +2289,10 @@ fn hint_of(z: &Zombies, what: Use) -> ZombieHint {
         Use::Perk(perk) => ZombieHint::Perk { perk: perk as u8, cost: perk_cost(z, perk) },
         Use::Box => ZombieHint::Box { cost: box_cost(z) },
         Use::TakeGun(weapon) | Use::TakePacked(weapon) => ZombieHint::TakeGun { weapon },
-        Use::Bowie(weapon) => ZombieHint::Gun { weapon, cost: BOWIE_COST },
+        Use::Bowie(weapon) => {
+            let tazer = tazer == Some(weapon);
+            ZombieHint::Gun { weapon, cost: if tazer { TAZER_COST } else { BOWIE_COST } }
+        }
         Use::Pack => ZombieHint::Pack { cost: pack_cost(z) },
         Use::Switch(_) => ZombieHint::Power,
         Use::NeedsPower => ZombieHint::NeedsPower,
@@ -2476,13 +2525,32 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
             pack_shows(world, z, None);
             z.host.pack = PackState::Idle;
             hand_gun(world, tick, id, weapon, z.room(id));
+            if z.map.rules.black_ops_2() {
+                // As matches number camos: Dead Man's Hand, Afterlife,
+                // Roxann and Pack-a-Punch.
+                let camo = match z.map.name.as_str() {
+                    "zm_prison" => 120,
+                    "zm_buried" => 124,
+                    "zm_tomb" => 125,
+                    _ => 119,
+                };
+                world.client_meta_mut(id).set_camo(weapon, camo);
+            }
         }
         Use::Pack => pack_gun(world, tick, z, id),
-        Use::Bowie(_) => {
-            if pay(world, tick, z, id, BOWIE_COST) {
-                show_sold(world, z, id, None, now);
+        Use::Bowie(knife) => {
+            let tazer = first_of(world, &[TAZER]) == Some(knife);
+            if pay(world, tick, z, id, if tazer { TAZER_COST } else { BOWIE_COST }) {
+                if !tazer {
+                    show_sold(world, z, id, None, now);
+                }
                 if let Some(host) = z.host_mut(id) {
                     host.bowie = true;
+                    host.tazer |= tazer;
+                }
+                if z.map.rules.black_ops_2() {
+                    let flourish = if tazer { "zombie_tazer_flourish" } else { "zombie_bowie_flourish" };
+                    occupy(world, z, id, flourish, None, now);
                 }
                 say(world, tick, id, "wpck_bowie", 100);
                 // Its flourish shows no hands here, so it is simply theirs.
@@ -3342,7 +3410,7 @@ fn advance_use(
         let what = if up { find_use(world, z, id) } else { None };
         let hint = what.filter(|w| !matches!(w, Use::Secret(_))).map(|w| match w {
             Use::Hack(hack) => hacker::hint(z, id, hack, now),
-            w => hint_of(z, w),
+            w => hint_of(z, w, first_of(world, &[TAZER])),
         });
         if let Some(player) = z.player_mut(id) {
             player.hint = hint;

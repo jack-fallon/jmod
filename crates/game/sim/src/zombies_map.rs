@@ -406,6 +406,8 @@ pub struct ZombieMap {
     /// Where the Bowie knife hangs.
     pub bowie: Option<[f32; 3]>,
     pub bowie_shown: Option<Piece>,
+    /// Where the Galvaknuckles are sold.
+    pub tazer: Option<[f32; 3]>,
     /// Before the perk machines, where lying down pays in Der Riese.
     pub tips: Vec<[f32; 3]>,
     pub sickle: bool,
@@ -1061,6 +1063,7 @@ impl ZombieMap {
             });
         }
         map.bowie = of("bowie_upgrade").first().map(|e| at(e, "origin"));
+        map.tazer = of("tazer_upgrade").first().map(|e| at(e, "origin"));
         let bumps = of("audio_bump_trigger").iter();
         map.tips = bumps.filter(|e| text(e, "script_sound") == "fly_bump_bottle").map(|e| at(e, "origin")).collect();
         map.bowie_shown = of("bowie_upgrade").iter().chain(of("sickle_upgrade")).find_map(|e| own_model(e));

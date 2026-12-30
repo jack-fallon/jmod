@@ -211,6 +211,8 @@ const ZM_STAND_INS: &[(&str, &str)] = &[
 /// What a Zombies match has besides: what is drunk, cracked, worn or
 /// thrown there.
 const ZM_MATCH_STAND_INS: &[(&str, &str)] = &[
+    ("bowie_knife_zm", "throwingknife_mp"),
+    ("tazer_knuckles_zm", "throwingknife_mp"),
     ("knife_ballistic_bowie_zm", "throwingknife_mp"),
     ("knife_ballistic_no_melee_zm", "throwingknife_mp"),
     ("raygun_mark2_zm", "usp_mp"),

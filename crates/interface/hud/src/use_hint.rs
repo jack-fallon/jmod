@@ -128,6 +128,9 @@ pub(crate) fn update(
                 if weapons.as_ref().is_some_and(|w| w.0.name_of(weapon).starts_with("bowie_knife")) {
                     return "Bowie Knife".to_owned();
                 }
+                if weapons.as_ref().is_some_and(|w| w.0.name_of(weapon).starts_with("tazer_knuckles")) {
+                    return "Galvaknuckles".to_owned();
+                }
                 if weapons.as_ref().is_some_and(|w| w.0.name_of(weapon).starts_with("sickle_knife")) {
                     return "Sickle".to_owned();
                 }
@@ -141,7 +144,10 @@ pub(crate) fn update(
                     .unwrap_or_default()
                     .to_owned()
             };
-            return Ok(Some((zombie_text(hint, bind, gun), "jmod_zombies".to_owned(), None)));
+            let text = zombie_text(hint, bind, gun);
+            // Black Ops 2's is a stronger drink.
+            let text = if view.black_ops_2 { text.replace("Double Tap", "Double Tap II") } else { text };
+            return Ok(Some((text, "jmod_zombies".to_owned(), None)));
         }
         if ps.cursor_hint <= 4
             && !snapshot

@@ -70,6 +70,34 @@ pub fn bo2_wall_guns(text: &str) -> Vec<(String, [f32; 3], [f32; 3])> {
         .collect()
 }
 
+/// The machines and boxes of a map's finished text: model, place and turn.
+pub fn bo2_zombies_fixtures(text: &str) -> Vec<(String, [f32; 3], f32)> {
+    let number = |s: &str, i: usize| {
+        s.split_whitespace()
+            .nth(i)
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0.0)
+    };
+    text.split('}')
+        .map(fields)
+        .filter(|e| {
+            let (name, model) = (get(e, "targetname"), get(e, "model"));
+            get(e, "classname") == "script_model"
+                && (name.starts_with("made_")
+                    || name.ends_with("_zbarrier") && model.ends_with("magic_box"))
+        })
+        .map(|e| {
+            let at = get(&e, "origin");
+            let place = [number(at, 0), number(at, 1), number(at, 2)];
+            (
+                get(&e, "model").to_owned(),
+                place,
+                number(get(&e, "angles"), 1),
+            )
+        })
+        .collect()
+}
+
 /// The map's text with everything `at` calls for standing in it.
 pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
     let all: Vec<Fields<'_>> = text
