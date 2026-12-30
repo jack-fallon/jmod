@@ -138,7 +138,8 @@ rules under `Rules::BlackOps`, with numbers read from the game's files. The rest
 - Lifts and the zip line: `zombies/lifts.rs`. Five's portals (glow: `render_anim`'s `zombie_glow.rs`), the
   shutters the power lifts, and the DEFCON switches: `zombies/gateways.rs`.
 - Ascension, `zombies/lander.rs`: call the lander from any pad, ride for 250, all three pads flown from, then the
-  rocket's panel, then the blast door to the Pack-a-Punch. It starts docked; nobody spawns while it is up. The
+  rocket's panel, then the blast door to the Pack-a-Punch. The match opens with the ride in on it
+  (`ComesIn`), and round 1 waits for it to land; nobody spawns while it is up. The
   sickle stands in for the Bowie knife there and on Call of the Dead.
 - Shangri-La, `zombies/shrine.rs`: perks dealt out anew each match, two water switches for the power, the raised
   pressure plate (one per player) that lifts the stairs for 60 s, the water that washes you out.
@@ -151,6 +152,11 @@ rules under `Rules::BlackOps`, with numbers read from the game's files. The rest
   and Shangri-La: `monkeys.rs`; the minecart: `minecart.rs`; Moon's excavators and hacker: `diggers.rs`, `hacker.rs`.
 - Shangri-La's spears, geysers and maze: `zombies/hazards.rs`. The big quests: Call of the Dead `lighthouse.rs`,
   Shangri-La `sundial.rs`, Moon `countdown.rs`; run through with `special 6`, not played by hand.
+- Five's thief, and the Bonfire Sale for killing him before he gets away with a gun: `thief.rs`.
+- What the maps' own signs and lamps show (rocket signs, lander screens, Shangri-La's dials, Moon's gate lamps):
+  `render_anim`'s `occupancy/map_signs.rs`, from `ZombiesView.signs`.
+- Co-op: whoever is down wears the revive badge (`hud/src/overhead_names.rs`), can be picked up for 45 s, then
+  watches a teammate until the next round. The match ends when nobody stands.
 - What the wonder guns do to zombies: `wonders.rs`; Gersh device, dolls, QED: `bombs.rs`.
 - `zombies/secrets.rs`: every map's hidden song, radios, Der Riese's fly trap, and Ascension's whole quest. Fewer
   than four players get longer for the buttons; one alone has the whole monkey round, spells LUNA by calling the
@@ -161,13 +167,15 @@ rules under `Rules::BlackOps`, with numbers read from the game's files. The rest
 - "Zombies HUD" (lobby and Options): Black Ops' own, or jmod's.
 - Appearance has a ZOMBIES tab; its default is one of the map's own four.
 - To test: `JMOD_GAMETYPE=zombies` with `t5:zombie_theater`, and `sandbox zombies …`
-  (`points n | round n | open | drop 0-5 | perks | gun n | special 0-6 | status`; special: burning zombie,
-  shrieker, astronaut, Romero, monkeys next, excavator, secret's next step). `JMOD_MENU_START_ZOMBIES=<round step>,<points step>` sets the lobby up.
+  (`points n | round n | open | drop 0-8 | perks | gun n | special 0-7 | status`; special: burning zombie,
+  shrieker, astronaut, Romero, monkeys next, excavator, secret's next step, thief next round; drop 8 is the Bonfire Sale). `JMOD_MENU_START_ZOMBIES=<round step>,<points step>` sets the lobby up.
 
 ### Open
 
 Written, never tried in a match:
-- Public and LAN co-op on any map. Returning from a match to the Zombies lobby.
+- Public and LAN co-op between two computers. With a bot on Kino: down, revive, bleeding out, watching, coming
+  back next round and Game Over all work.
+- Moon's gate lamps turning green (seen red only).
 - The four later perks (PhD Flopper, Stamin-Up, Deadshot, Mule Kick): effect, bottle and sound names are guesses.
 - Shi No Numa: two of the four hut traps. Der Riese: the traps at the two bridge buildings.
 - Nacht's cabinet doors swinging, a betty under a zombie. The sickle on Call of the Dead.
@@ -177,9 +185,4 @@ Written, never tried in a match:
   the hacker on doors, perks, box, windows and power-ups, monkeys and buttons with more than one player.
 
 Missing:
-- Five: the thief, bonfire sale, the plate on the lift's button.
-- Ascension: the fly-in, flames under rocket and lander, panel lights, the hand of the quest's clock.
-- Call of the Dead: the cave slide.
-- Shangri-La: spikemores (`ztem_weapon_spikemore_world` is not loaded, so they can't be bought), the
-  Pack-a-Punch's dials. Zombies walk through the maze's gates.
-- Moon: the visor's overlay, the airlocks' green lamps.
+- Five: the plate on the lift's button; nothing in the map's files says what it does.
