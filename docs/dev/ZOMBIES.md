@@ -170,6 +170,33 @@ rules under `Rules::BlackOps`, with numbers read from the game's files. The rest
   (`points n | round n | open | drop 0-8 | perks | gun n | special 0-7 | status`; special: burning zombie,
   shrieker, astronaut, Romero, monkeys next, excavator, secret's next step, thief next round; drop 8 is the Bonfire Sale). `JMOD_MENU_START_ZOMBIES=<round step>,<points step>` sets the lobby up.
 
+### Black Ops 2's maps
+
+Nuketown, Town, Farm, Bus Depot, Die Rise, Mob of the Dead, Buried and Origins play by `rules.black_ops_2()`: rounds,
+doors, windows, wall guns, boxes, perks and Pack-a-Punch. Their quests, bosses and vehicles are not there.
+
+- These maps leave machines, boxes, wall guns and boards to scripts. `asset_world/src/bo2_zombies.rs` turns the spots in
+  a map's text into the things themselves, worded as BO1's maps word them. `bo2_zombies_place` says which mode and part
+  of a zone a level key plays (Town, Farm and Depot are all `zm_transit`); `arrange` holds what a map's script moves.
+- Unseen walls that are models (the edge of Town, Die Rise's lifts): `lane/bo2_fences.rs`. Chalk: `bo2_chalk.rs`.
+  Effects such as eyes: `bo2_effects.rs`.
+- Fog: a BO2 world has boxes with a fog of their own (`T6FogVolume`, `world_t6.rs`), eased between in
+  `drawsurf/fog.rs`. This goes for every BO2 map, multiplayer too. Only the first of the four fog sets is used.
+- Eyes: blue on Die Rise and Buried, red on Mob, yellow elsewhere (`zombie_glow.rs`).
+- `zombies/strays.rs`: whoever falls out of a map is put back where they last stood; Black Ops 2 kills them.
+
+Different from Black Ops 2 on purpose, until the real thing is built:
+- Die Rise's lifts stand still, each with a set machine aboard. The escape pod does ride down and can be called back.
+- Mob has no afterlife: its doors are bought, the power is on, and the Pack-a-Punch is the one on the roof.
+- Buried has no giant, so the barricades he breaks are gone. Origins has no generators: the power is on.
+- Not there: Tombstone, Who's Who, Electric Cherry, Vulture Aid (perks are 8 bits, all taken), TranZit's whole route.
+- Mule Kick on Origins stands in the closed crypt.
+
+### Special bombs in multiplayer
+
+`sim/src/strange_bombs.rs`: Monkey Bombs, Gersh Device, Matryoshka Dolls and QED as lethal grenades in any match. Bots
+do not run to a Monkey Bomb.
+
 ### Open
 
 Written, never tried in a match:
