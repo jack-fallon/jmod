@@ -138,6 +138,18 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
             }
         }
     }
+    let dial = |k: usize| {
+        k >= needed
+            || host.order.get(k).is_some_and(|&p| {
+                let plate = &shrine.plates[p];
+                players.iter().any(|(_, at)| plate.over.holds(*at))
+            })
+    };
+    z.view.signs = match host.stage {
+        Stage::Shut if ready => (0..4).filter(|k| dial(*k)).map(|k| 1 << k).sum(),
+        Stage::Rising(_) => 15,
+        _ => 0,
+    };
     let raised = match host.stage {
         // One flight for each plate someone stands on.
         Stage::Shut => pressed,

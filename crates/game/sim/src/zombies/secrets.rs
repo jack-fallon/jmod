@@ -95,6 +95,8 @@ struct CasimirHost {
     pressed: Vec<Option<i32>>,
     plate_ms: i32,
     ticked: i32,
+    /// The hand of the clock.
+    hand: Option<u32>,
     spelled: usize,
     /// The letter over the lander's way, and when it is taken.
     letter: Option<(char, i32, bool)>,
@@ -142,8 +144,7 @@ pub(crate) fn note(world: &mut FrameWorld, name: &str, (from, dir): ([f32; 3], O
         return;
     };
     let secrets = &z.map.secrets;
-    let listens =
-        !secrets.songs.is_empty() || secrets.trap.is_some() || secrets.has_quest();
+    let listens = !secrets.songs.is_empty() || secrets.trap.is_some() || secrets.has_quest();
     if listens && z.host.secrets.heard.len() < 64 {
         let what = dir.map_or(Heard::Blast(from), |dir| Heard::Shot(from, dir));
         z.host.secrets.heard.push((name.to_owned(), what));
@@ -659,6 +660,15 @@ fn casimir(
                 host.plate_ms = 0;
                 play(world, tick, "zmb_deny", 2046, quest.clock.0);
             }
+            let round = 360.0 * host.plate_ms as f32 / plate_ms as f32;
+            let hand = world
+                .creatures
+                .list
+                .iter_mut()
+                .find(|c| Some(c.view.id) == host.hand);
+            if let Some(hand) = hand {
+                hand.view.angles[0] = (270.0 + round) % 360.0;
+            }
         }
         4 => done = letters(world, tick, z, quest, lone, now),
         5 => {
@@ -863,5 +873,12 @@ fn dress(world: &mut FrameWorld, z: &mut Zombies, quest: &Casimir, now: i32) {
     }
     for (look, at, yaw) in out {
         host.props.extend(prop(world, look, at, yaw, now));
+    }
+    host.hand = None;
+    if host.step == 3 {
+        let at = quest.clock.0;
+        let middle = [at[0] - 1.0, at[1], at[2] + 12.0];
+        host.hand = prop(world, CLOCK_HAND, middle, 90.0, now);
+        host.props.extend(host.hand);
     }
 }

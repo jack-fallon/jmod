@@ -25,6 +25,8 @@ type Key = (u32, u16, &'static str);
 pub(crate) struct ZombieGlows {
     pins: HashMap<(u32, u16), FxBoltOrientation>,
     playing: Vec<Key>,
+    /// How far the mark on the lander's screens has come.
+    crossed: f32,
 }
 
 impl ZombieGlows {
@@ -37,13 +39,11 @@ impl ZombieGlows {
     }
 }
 
+type Worn = &'static [(&'static str, Option<&'static str>)];
+
 /// The effects a creature or fixture wears, and on which bone; none is its
 /// origin.
-fn worn(
-    kind: CreatureKind,
-    anim: CreatureAnim,
-    look: u8,
-) -> &'static [(&'static str, Option<&'static str>)] {
+fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> Worn {
     const EYE: &str = "misc/fx_zombie_eye_single";
     match kind {
         _ if anim == CreatureAnim::Death => &[],
@@ -87,46 +87,79 @@ fn worn(
         CreatureKind::Crawler => &[("maps/zombie/fx_zombie_quad_trail", None)],
         // What only lies there like one: a hole in the air, and things that
         // do not glow.
-        CreatureKind::PowerUp if look == 11 => &[("maps/zombie/fx_zmb_blackhole_looping", None)],
-        CreatureKind::PowerUp if look == 22 => &[("misc/fx_zombie_powerup_on", None)],
-        CreatureKind::PowerUp if look == 23 => &[("maps/zombie/fx_zmb_coast_rtg_gen_glow", None)],
-        CreatureKind::PowerUp if look == 24 => {
+        CreatureKind::PowerUp if look == 12 => &[("maps/zombie/fx_zmb_blackhole_looping", None)],
+        CreatureKind::PowerUp if look == 23 => &[("misc/fx_zombie_powerup_on", None)],
+        CreatureKind::PowerUp if look == 24 => &[("maps/zombie/fx_zmb_coast_rtg_gen_glow", None)],
+        CreatureKind::PowerUp if look == 25 => {
             &[("maps/zombie/fx_zmb_coast_vault_door_glow", None)]
         }
-        CreatureKind::PowerUp if look == 25 => {
+        CreatureKind::PowerUp if look == 26 => {
             &[("maps/zombie/fx_zmb_coast_beam_vert_shaft", None)]
         }
-        CreatureKind::PowerUp if look == 26 => &[("maps/zombie/fx_zmb_coast_beam_submarine", None)],
-        CreatureKind::PowerUp if look == 27 => &[("maps/zombie/fx_zmb_coast_morse_code", None)],
-        CreatureKind::PowerUp if look == 28 => &[("maps/zombie_temple/fx_ztem_leak_gas_jet", None)],
-        CreatureKind::PowerUp if look == 29 => {
+        CreatureKind::PowerUp if look == 27 => &[("maps/zombie/fx_zmb_coast_beam_submarine", None)],
+        CreatureKind::PowerUp if look == 28 => &[("maps/zombie/fx_zmb_coast_morse_code", None)],
+        CreatureKind::PowerUp if look == 29 => &[("maps/zombie_temple/fx_ztem_leak_gas_jet", None)],
+        CreatureKind::PowerUp if look == 30 => {
             &[("maps/zombie_temple/fx_ztem_leak_flame_jet_runner", None)]
         }
-        CreatureKind::PowerUp if look == 30 => {
+        CreatureKind::PowerUp if look == 31 => {
             &[("maps/zombie_temple/fx_ztem_leak_water_jet_runner", None)]
         }
-        CreatureKind::PowerUp if look == 31 => {
+        CreatureKind::PowerUp if look == 32 => {
             &[("maps/zombie_temple/fx_ztem_weak_sauce_trail", None)]
         }
-        CreatureKind::PowerUp if look == 32 => {
+        CreatureKind::PowerUp if look == 33 => {
             &[("maps/zombie_temple/fx_ztem_hot_sauce_trail", None)]
         }
-        CreatureKind::PowerUp if look == 33 => {
+        CreatureKind::PowerUp if look == 34 => {
             &[("maps/zombie_temple/fx_ztem_meteorite_small_shimmer", None)]
         }
-        CreatureKind::PowerUp if look == 34 => {
+        CreatureKind::PowerUp if look == 35 => {
             &[("maps/zombie_moon/fx_moon_trap_switch_light_on_green", None)]
         }
-        CreatureKind::PowerUp if look == 35 => {
+        CreatureKind::PowerUp if look == 36 => {
             &[("maps/zombie_moon/fx_moon_button_console_glow", None)]
         }
-        CreatureKind::PowerUp if look == 36 => &[("maps/zombie_moon/fx_moon_vril_glow", None)],
-        CreatureKind::PowerUp if look == 37 => &[("maps/zombie_moon/fx_moon_soul_swap", None)],
-        CreatureKind::PowerUp if look == 38 => {
+        CreatureKind::PowerUp if look == 37 => &[("maps/zombie_moon/fx_moon_vril_glow", None)],
+        CreatureKind::PowerUp if look == 38 => &[("maps/zombie_moon/fx_moon_soul_swap", None)],
+        CreatureKind::PowerUp if look == 39 => {
             &[("maps/zombie_moon/fx_earth_destroy_rocket", None)]
         }
-        CreatureKind::PowerUp if look > 7 => &[],
+        CreatureKind::PowerUp if look > 8 => &[],
         CreatureKind::PowerUp => &[("misc/fx_zombie_powerup_on", None)],
+        _ => &[],
+    }
+}
+
+const GREEN_PANEL: &str = "maps/zombie/fx_zmb_csm_lander_panel_green";
+/// Where a lander's screen marks each pad.
+const MARKS: [&str; 4] = [
+    "tag_home",
+    "tag_location_3",
+    "tag_location_2",
+    "tag_location_1",
+];
+/// How long the mark takes from one to the next.
+const CROSSES_SECS: f32 = 10.0;
+
+/// The flames under what flies on Ascension.
+fn flames(model: &str, flies: bool, risen: bool) -> Worn {
+    const LEG: &str = "maps/zombie/fx_zombie_lunar_lander_thruster_leg";
+    match model {
+        "p_zom_cosmo_lunar_lander_base_dlc" if flies => &[
+            (LEG, Some("tag_engine01")),
+            (LEG, Some("tag_engine02")),
+            (LEG, Some("tag_engine03")),
+            (LEG, Some("tag_engine04")),
+            (
+                "maps/zombie/fx_zombie_lunar_lander_thruster_bellow",
+                Some("tag_bellow"),
+            ),
+        ],
+        "anim_zom_cosmo_rocket_bottom" if risen => &[(
+            "maps/zombie/fx_russian_rocket_exhaust_zmb",
+            Some("tag_engine"),
+        )],
         _ => &[],
     }
 }
@@ -137,6 +170,8 @@ fn machine_light(model: &str) -> Option<&'static str> {
         "zombie_vending_revive_on" => "misc/fx_zombie_cola_revive_on",
         "zombie_vending_sleight_on" => "misc/fx_zombie_cola_on",
         "zombie_vending_doubletap_on" => "misc/fx_zombie_cola_dtap_on",
+        "zombie_trap_switch_light_on_green" => "misc/fx_zombie_zapper_light_green",
+        "zombie_trap_switch_light_on_red" => "misc/fx_zombie_zapper_light_red",
         _ => return None,
     })
 }
@@ -153,6 +188,7 @@ pub(crate) fn pin_zombie_glows(
     mut host: ResMut<HostFxSystem>,
     fx_world: FxSceneAccess,
     mut glows: ResMut<ZombieGlows>,
+    time: Res<Time>,
 ) {
     let glows = &mut *glows;
     glows.pins.clear();
@@ -163,6 +199,15 @@ pub(crate) fn pin_zombie_glows(
     if let (Some(snapshot), Some(models)) = (snapshot, models.as_deref()) {
         let eye = camera.iter().next().map_or(Vec3::ZERO, |t| t.translation);
         let blue = snapshot.meta.zombies.as_ref().is_some_and(|z| z.blue_eyes);
+        let view = snapshot.meta.zombies.as_ref();
+        let lander = view.and_then(|z| z.lander);
+        let flies = lander.is_some_and(|l| l.moving);
+        glows.crossed = if flies {
+            (glows.crossed + time.delta_secs() / CROSSES_SECS).min(1.0)
+        } else {
+            0.0
+        };
+        let crossed = glows.crossed;
         for (owner, transform, visibility) in &owners {
             let Some(entnum) = owner.gentity_number.map(u32::from) else {
                 continue;
@@ -172,7 +217,9 @@ pub(crate) fn pin_zombie_glows(
                 continue;
             }
             // What only bears a light is as good as no size at all.
-            let world = transform.with_scale(transform.scale.max(Vec3::ONE)).to_matrix();
+            let world = transform
+                .with_scale(transform.scale.max(Vec3::ONE))
+                .to_matrix();
             let mut pin = |effect: &'static str, bone: u16, matrix: Mat4| {
                 if let Ok(at) = dobj_bone_orientation(&[matrix], 0) {
                     glows.pins.insert(
@@ -190,25 +237,35 @@ pub(crate) fn pin_zombie_glows(
                 continue;
             }
             let source = owner.id.source_ordinal();
+            let model = owner.current_model.0.as_str();
+            let marks = lander.filter(|_| model == "p_zom_cosmo_lunar_control_panel_dlc_on");
+            let risen = transform.translation.z > owner.transform.translation.z + 1.0;
+            let burns = flames(model, flies, risen);
             let creature =
                 snapshot.meta.creatures.iter().find(|c| {
                     sim::killstreak_model_source(sim::CREATURE_MODEL_KIND, c.id) == source
                 });
-            let Some(creature) = creature else {
-                continue;
-            };
-            // The great lights are seen across the map.
-            if far && !(creature.kind == CreatureKind::PowerUp && ((23..28).contains(&creature.look) || creature.look == 38)) {
+            if creature.is_none() && burns.is_empty() && (marks.is_none() || far) {
                 continue;
             }
-            let mut effects = worn(creature.kind, creature.anim, creature.look).to_vec();
+            // The great lights are seen across the map.
+            if let Some(creature) = creature
+                && far
+                && !(creature.kind == CreatureKind::PowerUp
+                    && ((24..29).contains(&creature.look) || creature.look == 39))
+            {
+                continue;
+            }
+            let mut effects = creature
+                .map_or(burns, |c| worn(c.kind, c.anim, c.look))
+                .to_vec();
             // On the Moon they come to burn blue.
-            if blue && creature.kind == CreatureKind::Zombie {
+            if blue && creature.is_some_and(|c| c.kind == CreatureKind::Zombie) {
                 for (effect, _) in &mut effects {
                     *effect = "misc/fx_zombie_eye_single_blue";
                 }
             }
-            if creature.wired && creature.anim != CreatureAnim::Death {
+            if creature.is_some_and(|c| c.wired && c.anim != CreatureAnim::Death) {
                 effects.push((
                     "maps/zombie/fx_zmb_coast_electrified_torso",
                     Some("j_spinelower"),
@@ -221,7 +278,7 @@ pub(crate) fn pin_zombie_glows(
             {
                 pin(effect, 0x7f0 + i as u16, world);
             }
-            if !effects.iter().any(|(_, bone)| bone.is_some()) {
+            if marks.is_none() && !effects.iter().any(|(_, bone)| bone.is_some()) {
                 continue;
             }
             let Some((specs, skels)) =
@@ -244,19 +301,30 @@ pub(crate) fn pin_zombie_glows(
             let Ok(pose) = pose_dobj(&dobj, &request, world) else {
                 continue;
             };
-            for (effect, bone) in effects
-                .iter()
-                .filter_map(|(effect, bone)| Some((*effect, (*bone)?)))
-            {
-                let found = skels.iter().zip(&dobj.models).find_map(|(skel, slot)| {
+            let bone_at = |bone: &str| {
+                skels.iter().zip(&dobj.models).find_map(|(skel, slot)| {
                     let at = skel
                         .bone_names
                         .iter()
                         .position(|name| name.eq_ignore_ascii_case(bone))?;
                     Some(slot.base + at)
-                });
+                })
+            };
+            for (effect, bone) in effects
+                .iter()
+                .filter_map(|(effect, bone)| Some((*effect, (*bone)?)))
+            {
+                let found = bone_at(bone);
                 if let Some(matrix) = found.and_then(|at| pose.get(at)) {
                     pin(effect, found.unwrap_or(0) as u16, *matrix);
+                }
+            }
+            if let Some(lander) = marks {
+                let mark = |pad: u8| pose.get(bone_at(MARKS[usize::from(pad & 3)])?).copied();
+                if let (Some(from), Some(to)) = (mark(lander.pad), mark(lander.to)) {
+                    let mut at = from;
+                    at.w_axis = from.w_axis.lerp(to.w_axis, crossed);
+                    pin(GREEN_PANEL, 0x7e0, at);
                 }
             }
         }

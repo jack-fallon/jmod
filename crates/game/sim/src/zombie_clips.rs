@@ -53,6 +53,7 @@ const SPRINT: [Clip; 2] = [
     go("ai_zombie_sprint_v1", 2_133, 142.1),
     go("ai_zombie_sprint_v2", 1_967, 139.4),
 ];
+const SKID: [Clip; 1] = [go("ai_zombie_caveslide_traverse", 2_967, 299.6)];
 const ATTACK: [Clip; 7] = [
     act("ai_zombie_attack_v1", 1_800, [833, 1_300]),
     act("ai_zombie_attack_forward_v1", 2_333, [967, 1_400]),
@@ -285,6 +286,21 @@ const MONKEY_DEATH: [Clip; 3] = [
     act("ai_zombie_monkey_death_03", 1_267, [0, 0]),
 ];
 
+const THIEF_WALK: [Clip; 1] = [go("ai_zombie_electrician_walk", 2_300, 61.7)];
+const THIEF_RUN: [Clip; 1] = [go("ai_zombie_electrician_run_v2", 2_333, 211.7)];
+const THIEF_SLOWER: [Clip; 1] = [go("ai_zombie_simianaut_run_man", 1_333, 172.4)];
+const THIEF_SPRINT: [Clip; 1] = [go("ai_zombie_electrician_run", 2_333, 298.0)];
+const THIEF_IDLE: [Clip; 1] = [go("ai_zombie_tech_idle_base", 33, 0.0)];
+const THIEF_GRAB: [Clip; 1] = [act("ai_zombie_tech_grab", 1_167, [367, 700])];
+const THIEF_TAUNT: [Clip; 2] = [
+    act("ai_zombie_tech_taunt_a", 1_867, [0, 0]),
+    act("ai_zombie_tech_taunt_b", 2_267, [0, 0]),
+];
+const THIEF_DEATH: [Clip; 2] = [
+    act("ai_zombie_tech_death_fallbackward", 1_500, [0, 0]),
+    act("ai_zombie_tech_death_fallforward", 1_333, [0, 0]),
+];
+
 const TURNED_REACT: [Clip; 1] = [act("ai_zombie_humangun_react", 1_333, [0, 0])];
 const TURNED_RUN: [Clip; 2] = [
     go("ai_zombie_humangun_run_a", 1_767, 176.4),
@@ -313,6 +329,7 @@ fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
             A::LightWalk => &LIGHT_WALK,
             A::LightRun => &LIGHT_RUN,
             A::LightSprint => &LIGHT_SPRINT,
+            A::Skid => &SKID,
             _ => &TAUNT,
         },
         CreatureKind::Small => list(CreatureKind::Zombie, anim),
@@ -336,6 +353,16 @@ fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
             A::Sink => &DIRECTOR_SINK,
             A::Calm => &DIRECTOR_CALM,
             _ => list(CreatureKind::Zombie, anim),
+        },
+        CreatureKind::Thief => match anim {
+            A::Walk => &THIEF_WALK,
+            A::Run => &THIEF_RUN,
+            A::LightRun => &THIEF_SLOWER,
+            A::Sprint => &THIEF_SPRINT,
+            A::Attack | A::RunAttack => &THIEF_GRAB,
+            A::Reach => &THIEF_TAUNT,
+            A::Death => &THIEF_DEATH,
+            _ => &THIEF_IDLE,
         },
         CreatureKind::Monkey => match anim {
             A::Walk | A::Run => &MONKEY_RUN,

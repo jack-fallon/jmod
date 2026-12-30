@@ -41,6 +41,8 @@ pub struct Coast {
     /// Where those the V-R11 has turned back run to.
     pub havens: Vec<[f32; 3]>,
     pub director: Spot,
+    /// The ice of the cave, and where whoever slides down it ends up.
+    pub ice: Vec<(Volume, [f32; 3])>,
 }
 
 impl Coast {
@@ -54,6 +56,7 @@ impl Coast {
                     .flat_map(|t| [&mut t.over, &mut t.edge]),
             )
             .chain(self.water.iter_mut().map(|w| &mut w.0))
+            .chain(self.ice.iter_mut().map(|i| &mut i.0))
     }
 
     pub(super) fn pieces_mut(&mut self) -> impl Iterator<Item = &mut Piece> {
@@ -95,6 +98,10 @@ pub(super) fn read<'a>(
                     .find(|x| text(x, "classname") == "script_struct");
                 (volume(e), exit.map(|x| spot(x)))
             })
+            .collect(),
+        ice: of("zombie_cave_slide")
+            .iter()
+            .filter_map(|e| Some((volume(e), at(of(text(e, "target")).first()?, "origin"))))
             .collect(),
         ..Coast::default()
     };

@@ -2975,7 +2975,7 @@ pub(crate) fn route_sandbox_commands(
                             Some("ignore") => Z::Ignored,
                             Some("round") => Z::Round(number.unwrap_or(5).clamp(1, 255) as u16),
                             Some("open") => Z::OpenAll,
-                            Some("drop") => Z::Drop(number.unwrap_or(0).clamp(0, 7) as u8),
+                            Some("drop") => Z::Drop(number.unwrap_or(0).clamp(0, 8) as u8),
                             Some("perks") => Z::Perks,
                             Some("status") => Z::Status,
                             Some("special") if number == Some(2) => Z::Astronaut,
@@ -2983,10 +2983,11 @@ pub(crate) fn route_sandbox_commands(
                             Some("special") if number == Some(4) => Z::Monkeys,
                             Some("special") if number == Some(5) => Z::Digger,
                             Some("special") if number == Some(6) => Z::Secret,
+                            Some("special") if number == Some(7) => Z::Thief,
                             Some("special") => Z::Special(number == Some(1)),
                             Some("gun") => Z::Gun(number.unwrap_or(0).clamp(0, 255) as u8),
                             _ => {
-                                line.0 = "usage: sandbox zombies points <n> | round <n | +n> | power | open | kill | drop <0-7> | perks | perk <0-7> | gun <n> | pack | ammo | revive | oneshot | ignore | special <0-5> | status".into();
+                                line.0 = "usage: sandbox zombies points <n> | round <n | +n> | power | open | kill | drop <0-8> | perks | perk <0-7> | gun <n> | pack | ammo | revive | oneshot | ignore | special <0-7> | status".into();
                                 continue;
                             }
                         };

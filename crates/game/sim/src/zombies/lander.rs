@@ -9,6 +9,10 @@ const GATES_MS: i32 = 1_000;
 const RISES_MS: i32 = 3_500;
 const ROUND_MS: i32 = 2_000;
 const FLIES_MS: i32 = 7_000;
+/// It hangs there before the match's own way down begins, and how long that
+/// takes.
+const HANGS_MS: i32 = 1_500;
+const DOWN_MS: i32 = 8_000;
 const RESTS_MS: i32 = 30_000;
 /// How near its middle someone rides along.
 const HOLDS: f32 = 96.0;
@@ -36,6 +40,8 @@ const GONE_MS: i32 = 60_000;
 pub struct LanderView {
     /// The pad it stands on, or leaves.
     pub pad: u8,
+    /// Where it is going, while it does.
+    pub to: u8,
     pub moving: bool,
 }
 
@@ -62,6 +68,16 @@ pub(super) struct LanderHost {
     counted: i32,
     opened: bool,
     hums_ms: i32,
+    comes_in: ComesIn,
+}
+
+/// The match begins aboard it, on its way down.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum ComesIn {
+    #[default]
+    Waits,
+    Since(i32),
+    Done,
 }
 
 /// What can be done about it.
@@ -185,6 +201,7 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
     };
     let view = LanderView {
         pad: lander.hub as u8,
+        to: lander.hub as u8,
         moving: false,
     };
     z.view.lander = Some(view);
@@ -342,6 +359,7 @@ fn set_off(
     });
     z.view.lander = Some(LanderView {
         pad: from as u8,
+        to: to as u8,
         moving: true,
     });
     let at = lander.pads[from].at;
@@ -381,6 +399,11 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         {
             z.host.lander.reached[i] = true;
         }
+    }
+    let flown = z.host.lander.ridden.iter().enumerate();
+    z.view.signs = flown.filter(|(i, r)| **r && *i != lander.hub).count() as u8;
+    if comes_in(world, tick, z, lander, now) {
+        return;
     }
     launch(world, tick, z, lander, now);
     let Some(mut flight) = z.host.lander.flight else {
@@ -472,6 +495,7 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
     diag::info!(Sim, "zombies: the lander is at pad {}", flight.to);
     let landed = LanderView {
         pad: flight.to as u8,
+        to: flight.to as u8,
         moving: false,
     };
     pose(world, lander, to.at, 0.0, [0.0; 3]);
@@ -489,6 +513,86 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
     }
     let rests = if z.host.hurried { 1_000 } else { RESTS_MS };
     z.host.lander.ready_ms = now + if flight.aboard { rests } else { 1_000 };
+}
+
+/// The way down at the start; whether it is still under way.
+fn comes_in(
+    world: &mut FrameWorld,
+    tick: Tick,
+    z: &mut Zombies,
+    lander: &Lander,
+    now: i32,
+) -> bool {
+    let pad = &lander.pads[lander.hub];
+    let mut view = LanderView {
+        pad: lander.hub as u8,
+        to: lander.hub as u8,
+        moving: true,
+    };
+    let since = match z.host.lander.comes_in {
+        ComesIn::Done => return false,
+        ComesIn::Since(since) => since,
+        ComesIn::Waits => {
+            let players = world.players_on_foot();
+            if z.view.round > 0 || z.host.hurried {
+                z.host.lander.comes_in = ComesIn::Done;
+                return false;
+            }
+            if players.is_empty() {
+                return false;
+            }
+            let aboard = players.iter().zip(SEATS);
+            z.host.lander.riders = aboard.map(|((id, _), seat)| (*id, seat)).collect();
+            let riders = z.host.lander.riders.iter().map(|r| r.0);
+            world.carried.extend(riders);
+            z.view.lander = Some(view);
+            solids(world, lander, view);
+            z.host.lander.comes_in = ComesIn::Since(now);
+            play(world, tick, "zmb_lander_launch", 2046, pad.hub);
+            diag::info!(Sim, "zombies: down with the lander");
+            now
+        }
+    };
+    let high = lander.cab[0].origin;
+    let way = |ms: i32| -> [f32; 3] {
+        let left = 1.0 - ((ms - HANGS_MS) as f32 / DOWN_MS as f32).clamp(0.0, 1.0);
+        std::array::from_fn(|i| pad.at[i] + (high[i] - pad.at[i]) * left * left)
+    };
+    let step = crate::MATCH_TICK_MS as i32;
+    let ms = now - since;
+    let (at, next) = (way(ms), way(ms + step));
+    let there = ms >= HANGS_MS + DOWN_MS;
+    let speed: [f32; 3] = std::array::from_fn(|a| (next[a] - at[a]) * 1000.0 / step as f32);
+    if now >= z.host.lander.hums_ms {
+        z.host.lander.hums_ms = now + 900;
+        play(world, tick, "zmb_lander_exhaust_loop", 2046, at);
+    }
+    for (id, seat) in &z.host.lander.riders {
+        if let Some(ps) = world.player_mut(*id) {
+            ps.origin = plus(at, *seat);
+            ps.velocity = if there { [0.0; 3] } else { speed };
+        }
+    }
+    if !there {
+        pose(world, lander, at, 1.0, speed);
+        return true;
+    }
+    pose(world, lander, pad.at, 0.0, [0.0; 3]);
+    view.moving = false;
+    solids(world, lander, view);
+    z.view.lander = Some(view);
+    z.host.lander.comes_in = ComesIn::Done;
+    let dust = "maps/zombie/fx_zombie_lunar_lander_dust";
+    effect(world, tick, dust, pad.at);
+    play(world, tick, "zmb_lander_land", 2046, pad.at);
+    play(world, tick, "vox_ann_startup", 2046, pad.at);
+    for (id, seat) in std::mem::take(&mut z.host.lander.riders) {
+        world.carried.retain(|c| *c != id);
+        let stands = standing_room(world, plus(pad.at, seat));
+        world.set_origin(id, stands.unwrap_or(pad.aside));
+    }
+    diag::info!(Sim, "zombies: the lander has set down");
+    false
 }
 
 fn launch(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, lander: &Lander, now: i32) {

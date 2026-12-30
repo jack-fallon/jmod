@@ -8,6 +8,8 @@ const THROW_IN_MS: i32 = 2_000;
 const SWING_MS: i32 = 200;
 const UP_MS: i32 = 2_200;
 const REST_MS: i32 = 1_500;
+/// No slide takes longer.
+const SKID_MS: i32 = 6_000;
 /// How long one lasts in the water, and frozen through at most.
 const COLD_MS: i32 = 30_000;
 const FROZEN_MS: i32 = 10_000;
@@ -52,6 +54,8 @@ pub(super) struct CoastHost {
     cold: Vec<Cold>,
     /// The dead in the water since when, slowed.
     chilled: Vec<(u32, i32)>,
+    /// Who slides down the ice: how it went before, and until when at most.
+    skids: Vec<(u32, CreatureAnim, i32)>,
 }
 
 /// The plate swung `t` of the way up about its hinge.
@@ -330,6 +334,40 @@ fn water(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, coast: &Coast, now
     z.host.coast.cold = cold;
 }
 
+/// The dead slide down the ice and heed nothing until they are at its foot.
+fn ice(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, coast: &Coast, now: i32) {
+    let mut skids = std::mem::take(&mut z.host.coast.skids);
+    let mut heard = Vec::new();
+    for body in &mut world.creatures.list {
+        if !body.alive() || body.view.kind != CreatureKind::Zombie {
+            continue;
+        }
+        let at = body.view.origin;
+        if let Some(i) = skids.iter().position(|s| s.0 == body.view.id) {
+            let there = body.heads_for.is_none_or(|to| flat(to, at) < 60.0);
+            if there || now >= skids[i].2 {
+                body.gait = skids.swap_remove(i).1;
+                body.heads_for = None;
+                set_gait(body);
+            }
+        } else if body.heads_for.is_none()
+            && let Some((_, foot)) = coast.ice.iter().find(|(ice, _)| ice.holds(at))
+        {
+            skids.push((body.view.id, body.gait, now + SKID_MS));
+            body.gait = CreatureAnim::Skid;
+            body.heads_for = Some(*foot);
+            set_gait(body);
+            heard.push(body.view);
+        }
+    }
+    for view in heard {
+        crate::creatures::sound(world, tick, &view, "fly_dtp_slide_loop_npc_snow");
+        diag::info!(Sim, "zombies: {} slides down the ice", view.id);
+    }
+    skids.retain(|s| world.creatures.list.iter().any(|b| b.view.id == s.0));
+    z.host.coast.skids = skids;
+}
+
 /// On a rope nothing reaches them.
 pub(super) fn is_out_of_reach(z: &Zombies, id: ClientId) -> bool {
     z.host.coast.slides.iter().any(|s| s.id == id)
@@ -353,5 +391,6 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         thrower(world, tick, z, plate, now);
     }
     water(world, tick, z, coast, now);
+    ice(world, tick, z, coast, now);
     director::advance(world, tick, z, coast, now);
 }

@@ -17,7 +17,7 @@ mod secrets;
 mod shrine;
 mod hazards;
 
-pub use gateways::{Gateway, Gateways, PACK_ZONE};
+pub use gateways::{ThiefWay, Gateway, Gateways, PACK_ZONE};
 pub use outpost::{Outpost, Pad, on_earth};
 pub use coast::{Coast, Thrower};
 pub use diggers::{Digger, Diggers};
@@ -1172,6 +1172,10 @@ impl ZombieMap {
         // Nor is its maze shut to begin with.
         map.cleared.extend(of("maze_path_clip").iter().map(|p| piece(p, Motion::Vanish)));
         map.cleared.extend(of("sq_meteorite").iter().map(|p| piece(p, Motion::Vanish)));
+        // Five shuts its traps to the thief alone, and only while they run.
+        for name in ["trap_quickrevive_clip", "trap_elevator_clip"] {
+            map.cleared.extend(of(name).iter().map(|p| piece(p, Motion::Vanish)));
+        }
         map.lander = lander::read(&all, &|name| of(name).to_vec(), &mut map.doors);
         map.outpost = outpost::read(&all, &|name| of(name).to_vec(), &map.zones, &map.perks);
         map.gateways = gateways::read(&|name| of(name).to_vec(), &mut map.doors);

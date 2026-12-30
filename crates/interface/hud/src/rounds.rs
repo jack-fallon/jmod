@@ -22,6 +22,7 @@ const GOLD: [f32; 4] = [1.0, 0.85, 0.35, 1.0];
 const FONT: &str = "fonts/hudbigfont";
 
 /// Which edge a part keeps to: `apply_rect`'s numbers.
+const VISOR: &str = "zom_hazmatmask_001";
 const NEAR: i32 = 1;
 const MIDDLE: i32 = 2;
 const FAR: i32 = 3;
@@ -68,6 +69,16 @@ impl Drawing<'_> {
             provenance: Draw2dProvenance::CgDraw { site: "rounds" },
             layer: 1,
         });
+    }
+
+    /// All over the screen, under everything drawn after.
+    fn everywhere(&mut self, name: &str) {
+        let game = self.game;
+        self.push([0.0; 4], [NEAR; 2], WHITE, game, name, Draw2dOp::StretchPic);
+        let (w, h) = (self.surface.width(), self.surface.height());
+        if let Some(cmd) = self.cmds.last_mut() {
+            (cmd.x, cmd.y, cmd.w, cmd.h) = (0.0, 0.0, w, h);
+        }
     }
 
     fn picture(&mut self, name: &str, rect: [f32; 4], align: [i32; 2], color: [f32; 4]) {
@@ -166,7 +177,7 @@ fn ammo_corner(
     // Nothing to count on a bottle.
     let held = weapons.0.script_name_of(ps.weapon);
     let mine = sim::is_mine(&held);
-    if ["perk_bottle", "knuckle_crack"].iter().any(|word| held.contains(word)) {
+    if ["perk_bottle", "knuckle_crack", "gunstolen"].iter().any(|word| held.contains(word)) {
         return;
     }
     if let Some(ammo) = crate::ammo::weaponbar_ammo(ps, weapons, meta)
@@ -300,6 +311,10 @@ pub(crate) fn update(
     // The space suit, bright while there is no air, and what it is doing: it
     // goes on and comes off by itself.
     let suit = own.map_or(sim::Suit::None, |p| p.suit);
+    // Seen from inside its helmet.
+    if suit == sim::Suit::On && draw.has(VISOR) {
+        draw.everywhere(VISOR);
+    }
     let (say, bright): (&str, f32) = match suit {
         sim::Suit::None => ("", 0.0),
         sim::Suit::Off => ("SUIT READY - GOES ON BY ITSELF", 0.45),
@@ -422,6 +437,11 @@ pub(crate) fn update(
             "specialty_firesale_zombies",
             "FIRE SALE",
             view.fire_sale_until_ms - now,
+        ),
+        (
+            "zom_icon_bonfire",
+            "BONFIRE SALE",
+            view.bonfire_until_ms - now,
         ),
     ];
     let running: Vec<_> = running.into_iter().filter(|(.., left)| *left > 0).collect();

@@ -254,9 +254,9 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
     for (id, at) in &players {
         let light = !on_earth(*at)
             && (!z.view.power
-                || map
-                    .zone_at(*at)
-                    .is_some_and(|zone| post.light.contains(&zone) || z.host.diggers.breached.contains(&zone)));
+                || map.zone_at(*at).is_some_and(|zone| {
+                    post.light.contains(&zone) || z.host.diggers.breached.contains(&zone)
+                }));
         if light {
             world.light.push((*id, LIGHT));
         }
@@ -320,6 +320,12 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         z.host.outpost.opens_round = None;
         z.host.outpost.opens_ms[1] = Some(now + if z.host.hurried { 1_000 } else { BASE_GATE_MS });
     }
+    // One lamp for each quarter of the wait.
+    z.view.signs = match z.host.outpost.opens_ms[1] {
+        _ if z.host.outpost.open[1] => 4,
+        Some(at) => (4 - 4 * (at - now).clamp(0, BASE_GATE_MS) / BASE_GATE_MS).min(3) as u8,
+        None => 0,
+    };
     let here = usize::from(!z.host.outpost.on_earth);
     if z.host.outpost.opens_ms[here].is_some_and(|at| now >= at) {
         z.host.outpost.opens_ms[here] = None;

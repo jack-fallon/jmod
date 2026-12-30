@@ -3243,6 +3243,8 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
     out.put_i32(view.insta_kill_until_ms);
     out.put_i32(view.double_points_until_ms);
     out.put_i32(view.fire_sale_until_ms);
+    out.put_i32(view.bonfire_until_ms);
+    out.put_u8(view.signs);
     out.put_u8(u8::from(view.black_ops));
     out.put_u8(view.players.len() as u8);
     for player in &view.players {
@@ -3269,7 +3271,7 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
     for lift in &view.lifts {
         out.put_u8(lift.end | u8::from(lift.moving) << 1);
     }
-    out.put_u8(view.lander.map_or(0, |l| 1 | u8::from(l.moving) << 1 | l.pad << 2));
+    out.put_u8(view.lander.map_or(0, |l| 1 | u8::from(l.moving) << 1 | (l.pad & 3) << 2 | (l.to & 3) << 4));
     out.put_u8(view.boards.len() as u8);
     for boards in &view.boards {
         out.put_u8(*boards);
@@ -3295,6 +3297,8 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
         insta_kill_until_ms: input.get_i32()?,
         double_points_until_ms: input.get_i32()?,
         fire_sale_until_ms: input.get_i32()?,
+        bonfire_until_ms: input.get_i32()?,
+        signs: input.get_u8()?,
         black_ops: input.get_u8()? != 0,
         ..Default::default()
     };
@@ -3339,7 +3343,7 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
         view.lifts.push(sim::LiftView { end: state & 1, moving: state & 2 != 0 });
     }
     let lander = input.get_u8()?;
-    view.lander = (lander & 1 != 0).then_some(sim::LanderView { pad: lander >> 2, moving: lander & 2 != 0 });
+    view.lander = (lander & 1 != 0).then_some(sim::LanderView { pad: lander >> 2 & 3, to: lander >> 4 & 3, moving: lander & 2 != 0 });
     for _ in 0..input.get_u8()? {
         view.boards.push(input.get_u8()?);
     }

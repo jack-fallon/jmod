@@ -7051,9 +7051,13 @@ impl WeaponRegistry {
             f.fire_time_ms = own.fire_time_ms;
             f.fire_delay_ms = own.fire_delay_ms;
             f.clip_size = own.clip_size;
-            if ["perk_bottle", "knuckle_crack", "flourish"].iter().any(|word| row.name.contains(word)) {
+            if ["perk_bottle", "knuckle_crack", "flourish", "gunstolen"].iter().any(|word| row.name.contains(word)) {
                 // Held for the length of its raise only.
                 f.clip_size = 1;
+            }
+            if row.name.contains("gunstolen") {
+                // Nothing but the hands.
+                row.gun_xmodel = None;
             }
             f.max_ammo = own.max_ammo;
             f.start_ammo = own.start_ammo;

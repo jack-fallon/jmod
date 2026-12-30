@@ -6,6 +6,7 @@ pub mod fpv_present;
 pub mod held_sync;
 pub mod item;
 pub mod killcam;
+mod map_signs;
 pub mod match_reset;
 pub mod missile;
 pub mod remote_body;

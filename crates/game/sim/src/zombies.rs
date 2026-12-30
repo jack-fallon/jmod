@@ -13,6 +13,7 @@ mod diggers;
 mod hacker;
 mod lighthouse;
 mod sundial;
+mod thief;
 mod countdown;
 mod minecart;
 mod monkeys;
@@ -331,6 +332,11 @@ pub struct ZombiesView {
     /// Played by Black Ops' rules.
     pub black_ops: bool,
     pub fire_sale_until_ms: i32,
+    /// Five's: the Pack-a-Punch is cheap and every portal leads there.
+    pub bonfire_until_ms: i32,
+    /// What the map's own signs count: pads flown from on Ascension, which of
+    /// Shangri-La's dials are at rest, the green lamps at the Moon's gate.
+    pub signs: u8,
     pub phase: ZombiesPhase,
     pub round: u16,
     /// Zombies still to come or alive.
@@ -562,6 +568,7 @@ struct Host {
     coast: coast::CoastHost,
     director: director::DirectorHost,
     monkey: monkeys::MonkeyHost,
+    thief: thief::ThiefHost,
     minecart: minecart::MinecartHost,
     diggers: diggers::DiggersHost,
     hacker: hacker::HackerHost,
@@ -937,7 +944,7 @@ pub(crate) fn on_hurt(
     }
     let last_dog = z.host.dog_round && z.view.left <= 1;
     // Nothing falls where nobody can get to it.
-    let reachable = victim.kind != CreatureKind::Monkey && (z.map.zones.is_empty() || z.map.zone_at(victim.origin).is_some());
+    let reachable = !matches!(victim.kind, CreatureKind::Monkey | CreatureKind::Thief) && (z.map.zones.is_empty() || z.map.zone_at(victim.origin).is_some());
     if last_dog || (reachable && !(z.host.dog_round && rules.black_ops())) && ((z.host.drop_due || lucky) && z.host.drops_left > 0) {
         z.host.drop_due = false;
         z.host.drops_left = z.host.drops_left.saturating_sub(1);
@@ -1653,10 +1660,12 @@ pub enum PowerUp {
     /// Only from those who carry them.
     DeathMachine,
     FreePerk,
+    /// From Five's thief.
+    BonfireSale,
 }
 
 impl PowerUp {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::MaxAmmo,
         Self::InstaKill,
         Self::DoublePoints,
@@ -1665,6 +1674,7 @@ impl PowerUp {
         Self::FireSale,
         Self::DeathMachine,
         Self::FreePerk,
+        Self::BonfireSale,
     ];
     /// What any zombie may drop.
     pub const COMMON: [Self; 6] =
@@ -1680,6 +1690,7 @@ impl PowerUp {
             Self::FireSale => "Fire Sale",
             Self::DeathMachine => "Death Machine",
             Self::FreePerk => "Random Perk",
+            Self::BonfireSale => "Bonfire Sale",
         }
     }
 }
@@ -1773,6 +1784,7 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
         PowerUp::FireSale => "zmb_vox_ann_firesale_short",
         PowerUp::DeathMachine => "zmb_vox_ann_death_machine",
         PowerUp::FreePerk => "",
+        PowerUp::BonfireSale => "zmb_vox_ann_bonfiresale",
     });
     if let Some(id) = taker {
         let line = match kind {
@@ -1784,6 +1796,7 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
             PowerUp::FireSale => "powerup_firesale",
             PowerUp::DeathMachine => "powerup_minigun",
             PowerUp::FreePerk => "powerup_perk",
+            PowerUp::BonfireSale => "powerup_bonfire",
         };
         say(world, tick, id, line, 100);
     }
@@ -1810,6 +1823,13 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
             if let Some(mut z) = world.zombies.take() {
                 z.view.fire_sale_until_ms = now + EFFECT_MS;
                 show_chests(world, &z);
+                world.zombies = Some(z);
+            }
+        }
+        PowerUp::BonfireSale => {
+            if let Some(mut z) = world.zombies.take() {
+                z.view.bonfire_until_ms = now + EFFECT_MS;
+                gateways::throw_all(world, tick, &mut z, now);
                 world.zombies = Some(z);
             }
         }
@@ -2175,7 +2195,7 @@ fn hint_of(z: &Zombies, what: Use) -> ZombieHint {
         Use::Box => ZombieHint::Box { cost: box_cost(z) },
         Use::TakeGun(weapon) | Use::TakePacked(weapon) => ZombieHint::TakeGun { weapon },
         Use::Bowie(weapon) => ZombieHint::Gun { weapon, cost: BOWIE_COST },
-        Use::Pack => ZombieHint::Pack { cost: PACK_COST },
+        Use::Pack => ZombieHint::Pack { cost: pack_cost(z) },
         Use::Switch(_) => ZombieHint::Power,
         Use::NeedsPower => ZombieHint::NeedsPower,
         Use::Window(_) => ZombieHint::Repair,
@@ -2201,6 +2221,10 @@ fn hint_of(z: &Zombies, what: Use) -> ZombieHint {
             ZombieHint::Lift { cost, what }
         }
     }
+}
+
+fn pack_cost(z: &Zombies) -> i32 {
+    if z.host.now_ms < z.view.bonfire_until_ms { 1_000 } else { PACK_COST }
 }
 
 fn box_cost(z: &Zombies) -> i32 {
@@ -2500,7 +2524,7 @@ fn pack_gun(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId) {
     let Some((held, name)) = packable(world, z, id) else {
         return;
     };
-    if !pay(world, tick, z, id, PACK_COST) {
+    if !pay(world, tick, z, id, pack_cost(z)) {
         return;
     }
     let base = name.trim_end_matches("_zm").trim_end_matches("_mp");
@@ -3101,6 +3125,8 @@ const CONSOLE_GLOW: usize = TEDDY + 27;
 const VRIL_GLOW: usize = TEDDY + 28;
 const SOUL_TRAIL: usize = TEDDY + 29;
 const BOOSTER: usize = TEDDY + 30;
+/// The hand of Ascension's clock.
+const CLOCK_HAND: usize = TEDDY + 31;
 
 fn box_shows(world: &mut FrameWorld, z: &mut Zombies, weapon: Option<u32>, rise: f32) {
     if let Some(number) = z.host.box_item.take() {
@@ -3532,7 +3558,15 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
         z.host.dog_round = false;
         z.host.to_spawn = monkeys;
     }
-    let quiet = if z.host.monkey.round { 7_000 } else { quiet };
+    let robbed = thief::takes_round(world, z);
+    if robbed {
+        z.host.to_spawn = 1;
+    }
+    let quiet = match () {
+        () if robbed => thief::quiet_ms(),
+        () if z.host.monkey.round => 7_000,
+        () => quiet,
+    };
     z.host.next_spawn_ms = now + quiet;
     z.host.drops_left = DROPS_A_ROUND;
     z.view.phase = ZombiesPhase::Fight;
@@ -3551,7 +3585,7 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
     let music = match (first, z.host.dog_round) {
         (true, _) => "mus_zombie_start",
         (_, true) => "mus_zombie_dog_start",
-        _ if z.host.monkey.round => "mus_zombie_dog_start",
+        _ if z.host.monkey.round || robbed => "mus_zombie_dog_start",
         _ => "mus_zombie_round_start",
     };
     if !secrets::sings(z, now) {
@@ -3567,11 +3601,14 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
     {
         say(world, tick, id, "level_start", 100);
     }
+    if robbed {
+        announce(world, tick, "zmb_vox_pentann_thiefstart");
+    }
     diag::info!(
         Sim,
         "zombies: round {round}, {} {}, {} health",
         z.host.to_spawn,
-        if z.host.dog_round { "dogs" } else if z.host.monkey.round { "monkeys" } else { "zombies" },
+        if z.host.dog_round { "dogs" } else if z.host.monkey.round { "monkeys" } else if robbed { "thief" } else { "zombies" },
         plan::zombie_health(round)
     );
 }
@@ -3590,6 +3627,7 @@ fn living_zombies(world: &FrameWorld) -> usize {
                     | CreatureKind::Turned
                     | CreatureKind::Small
                     | CreatureKind::Monkey
+                    | CreatureKind::Thief
             )
         })
         .count()
@@ -3830,7 +3868,9 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
     }
     match z.view.phase {
         ZombiesPhase::Break => {
-            if !someone {
+            // The first waits for whoever is still on the way down.
+            let aloft = z.view.round == 0 && z.view.lander.is_some_and(|l| l.moving);
+            if !someone || aloft {
                 z.host.phase_until_ms = now + FIRST_BREAK_MS;
             } else if now >= z.host.phase_until_ms {
                 start_round(world, tick, z, now);
@@ -3841,7 +3881,13 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
             let most = if black_dogs { z.view.players.len().max(1) * 2 } else { AT_ONCE };
             // None come while the lander is up.
             let aloft = z.view.lander.is_some_and(|l| l.moving);
-            if z.host.monkey.round && z.host.to_spawn > 0 && now >= z.host.next_spawn_ms && living < 12 && !aloft {
+            if z.host.thief.round && z.host.to_spawn > 0 {
+                if now >= z.host.next_spawn_ms {
+                    z.host.to_spawn -= u32::from(thief::send(world, tick, z, now));
+                    z.host.next_spawn_ms = now + 1_000;
+                }
+                return;
+            } else if z.host.monkey.round && z.host.to_spawn > 0 && now >= z.host.next_spawn_ms && living < 12 && !aloft {
                 let gap = monkeys::send(world, tick, z, now);
                 z.host.to_spawn -= u32::from(gap.is_some());
                 z.host.next_spawn_ms = now + gap.unwrap_or(1_000);
@@ -3869,7 +3915,7 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
                 z.host.phase_until_ms = now + if z.map.rules.black_ops() { 12_000 } else { BREAK_MS };
                 refill_claymores(world);
                 let at = z.map.starts.first().map_or([0.0; 3], |s| s.0);
-                let music = if z.host.dog_round || z.host.monkey.round { "mus_zombie_dog_end" } else { "mus_zombie_round_over" };
+                let music = if z.host.dog_round || z.host.monkey.round || z.host.thief.round { "mus_zombie_dog_end" } else { "mus_zombie_round_over" };
                 if !secrets::sings(z, now) {
                     play(world, tick, music, 2046, at);
                 }
@@ -3929,6 +3975,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     world.creatures.black_ops = z.map.rules.black_ops();
     if !z.host.placed {
         z.host.placed = true;
+        z.host.phase_until_ms = now + FIRST_BREAK_MS;
         let rooms: Vec<usize> = (0..z.map.chests.len()).filter(|&i| z.map.chests[i].maybe_start).collect();
         if !rooms.is_empty() {
             z.host.chest = rooms[world.combat_rng_mut().next_index(rooms.len())];
@@ -3998,6 +4045,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     secrets::advance(world, tick, &mut z, now);
     turned::advance(world, tick, &mut z, now);
     gateways::advance(world, tick, &mut z, now);
+    thief::advance(world, tick, &mut z, now);
     outpost::advance(world, tick, &mut z, now);
     advance_coming(world, tick, &mut z, now);
     hurry_last(world, &z);
@@ -4174,6 +4222,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             }
         }
         ZombiesCheat::Monkeys => monkeys::hurry(&mut z),
+        ZombiesCheat::Thief => thief::hurry(&mut z),
         ZombiesCheat::Digger => {
             let now = crate::level_time_ms(tick);
             diggers::hurry(world, &mut z, now);
@@ -4230,6 +4279,8 @@ pub enum ZombiesCheat {
     Director,
     /// The next round is the monkeys'.
     Monkeys,
+    /// The next round is the thief's.
+    Thief,
     /// Sends one of Moon's excavators, or brings the one under way.
     Digger,
     /// Does the next thing the map's secret asks for.
@@ -4263,6 +4314,7 @@ impl ZombiesCheat {
             Self::Monkeys => (19, 0),
             Self::Digger => (20, 0),
             Self::Secret => (21, 0),
+            Self::Thief => (22, 0),
         }
     }
 
@@ -4290,6 +4342,7 @@ impl ZombiesCheat {
             19 => Self::Monkeys,
             20 => Self::Digger,
             21 => Self::Secret,
+            22 => Self::Thief,
             _ => return None,
         })
     }

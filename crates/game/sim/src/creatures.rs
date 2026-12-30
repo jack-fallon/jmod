@@ -51,6 +51,8 @@ pub enum CreatureKind {
     /// One the Baby Maker shrank.
     Small,
     Monkey,
+    /// Five's, who is after everyone's gun.
+    Thief,
 }
 
 impl CreatureKind {
@@ -70,6 +72,7 @@ impl CreatureKind {
             Self::Turned => 11,
             Self::Small => 12,
             Self::Monkey => 13,
+            Self::Thief => 14,
         }
     }
 
@@ -88,6 +91,7 @@ impl CreatureKind {
             11 => Self::Turned,
             12 => Self::Small,
             13 => Self::Monkey,
+            14 => Self::Thief,
             _ => Self::Dog,
         }
     }
@@ -98,7 +102,7 @@ impl CreatureKind {
             Self::Dog | Self::HellHound => (20.0, 40.0),
             Self::RcXd => (14.0, 16.0),
             Self::HunterKiller => (18.0, 18.0),
-            Self::Zombie | Self::Burner | Self::Shrieker | Self::Astronaut | Self::Turned => (15.0, 70.0),
+            Self::Zombie | Self::Burner | Self::Shrieker | Self::Astronaut | Self::Turned | Self::Thief => (15.0, 70.0),
             Self::Director => (18.0, 76.0),
             Self::Small => (12.0, 22.0),
             Self::Monkey => (16.0, 44.0),
@@ -113,7 +117,7 @@ impl CreatureKind {
         match self {
             Self::Zombie | Self::Shrieker => (60.0, 550, 1_300),
             // One only ever blows up; the other holds on.
-            Self::Burner | Self::Astronaut | Self::Turned => (0.0, 0, 0),
+            Self::Burner | Self::Astronaut | Self::Turned | Self::Thief => (0.0, 0, 0),
             Self::Director => (90.0, 550, 1_300),
             Self::Small => (40.0, 550, 1_300),
             _ => (72.0, 300, 900),
@@ -135,6 +139,7 @@ impl CreatureKind {
                 | Self::Director
                 | Self::Turned
                 | Self::Small
+                | Self::Thief
         )
     }
 
@@ -179,6 +184,8 @@ pub enum CreatureAnim {
     Stumble,
     Sink,
     Calm,
+    /// Down the ice of Call of the Dead's cave.
+    Skid,
 }
 
 impl CreatureAnim {
@@ -193,6 +200,7 @@ impl CreatureAnim {
                 | Self::LightWalk
                 | Self::LightRun
                 | Self::LightSprint
+                | Self::Skid
         )
     }
 
@@ -222,6 +230,7 @@ impl CreatureAnim {
             18 => Self::Stumble,
             19 => Self::Sink,
             20 => Self::Calm,
+            21 => Self::Skid,
             _ => Self::Idle,
         }
     }
@@ -978,7 +987,7 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
         body.think_at_ms = now + THINK_MS;
     }
     let lured = body.view.owner == NO_OWNER
-        && !matches!(body.view.kind, CreatureKind::Director | CreatureKind::Turned)
+        && !matches!(body.view.kind, CreatureKind::Director | CreatureKind::Turned | CreatureKind::Thief)
         && world.creatures.lure.is_some_and(|at| dist2_xy(at, body.view.origin) < LURE_REACH * LURE_REACH);
     let sent = match body.heads_for {
         Some(to) if dist2_xy(to, body.view.origin) > 24.0 * 24.0 => Some(goal(world, to)),
@@ -1081,7 +1090,7 @@ pub(crate) fn kill(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, 
         let view = body.view;
         match view.kind {
             CreatureKind::Zombie | CreatureKind::Burner | CreatureKind::Shrieker | CreatureKind::Astronaut => {}
-            CreatureKind::Director | CreatureKind::Small => {}
+            CreatureKind::Director | CreatureKind::Small | CreatureKind::Thief => {}
             CreatureKind::Turned => sound(world, tick, &view, "vox_zmb_human_scream"),
             CreatureKind::Monkey => sound(world, tick, &view, "zmb_vocals_monkey_death"),
             CreatureKind::Crawler => sound(world, tick, &view, "zmb_vocals_quad_death"),
@@ -1494,6 +1503,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick) {
             | CreatureKind::Burner
             | CreatureKind::Shrieker
             | CreatureKind::Astronaut
+            | CreatureKind::Thief
             | CreatureKind::Director
             | CreatureKind::Turned
             | CreatureKind::Small

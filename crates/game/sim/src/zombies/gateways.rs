@@ -25,6 +25,8 @@ pub(super) struct GatewayHost {
     /// The wall is turned from, until.
     wall: Option<(i32, i32)>,
     door_open: bool,
+    /// A sale threw the switches, and they go back with it.
+    sale: bool,
     glowing: bool,
 }
 
@@ -107,6 +109,21 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
         {
             place(world, piece, piece.origin, piece.angles);
         }
+    }
+}
+
+/// Every switch at once, and the way there held open for as long as it takes.
+pub(super) fn throw_all(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    let Some(gates) = Arc::clone(&z.map).gateways.clone() else {
+        return;
+    };
+    if z.host.gateways.alert_until_ms.is_some() {
+        z.host.gateways.alert_until_ms = Some(now + ALERT_MS);
+        return;
+    }
+    z.host.gateways.sale = z.view.alert < FULL_ALERT;
+    for i in 0..gates.switches.len() {
+        throw(world, tick, z, i, now);
     }
 }
 
@@ -216,6 +233,17 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
                     gates.pivot,
                 );
             }
+        }
+    }
+    if host.sale && now >= z.view.bonfire_until_ms {
+        host.sale = false;
+        if host.alert_until_ms.is_none() {
+            for i in 0..gates.switches.len() {
+                if std::mem::take(&mut host.thrown[i]) {
+                    turn(z, i, false, now);
+                }
+            }
+            z.view.alert = 1;
         }
     }
     if let Some(until) = host.alert_until_ms {

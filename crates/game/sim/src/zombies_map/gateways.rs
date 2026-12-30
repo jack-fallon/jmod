@@ -32,6 +32,17 @@ pub struct Gateways {
     pub wall: Vec<Piece>,
     /// The way out of its room.
     pub way_out: Option<usize>,
+    pub thief: Option<ThiefWay>,
+}
+
+/// What the thief needs to know.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ThiefWay {
+    /// Where he comes in, and gets away.
+    pub enters: Spot,
+    /// Where he leaves those he has robbed.
+    pub leaves_them: Spot,
+    pub alarms: Vec<[f32; 3]>,
 }
 
 /// The zone the switches send everyone to.
@@ -55,6 +66,19 @@ pub(super) fn read<'a>(
         return None;
     }
     let mut out = Gateways::default();
+    let spot = |e: &Entity<'a>| (at(e, "origin"), at(e, "angles")[1]);
+    let robbed = mouths
+        .iter()
+        .flat_map(|e| of(text(e, "target")))
+        .find(|s| text(s, "script_string") == "thief_player_pos");
+    out.thief = of("thief_start").first().map(|e| ThiefWay {
+        enters: spot(e),
+        leaves_them: robbed.map_or(spot(e), |s| spot(s)),
+        alarms: of("defcon_alarms")
+            .iter()
+            .map(|e| at(e, "origin"))
+            .collect(),
+    });
     for e in mouths {
         let lands = of(text(e, "target"))
             .into_iter()
