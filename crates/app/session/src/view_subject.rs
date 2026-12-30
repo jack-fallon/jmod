@@ -8,20 +8,21 @@ pub fn publish_view_subject(
     mut subject: ResMut<ViewSubject>,
 ) {
     let ps = presented.player(local.0);
+    // Out of lives: the seat is a living player's, and as live as one's own.
+    let watched = presented
+        .snapshot()
+        .and_then(|snap| snap.meta.for_client(local.0))
+        .filter(|m| m.killcam_hud.is_none() && m.lifecycle == sim::ClientLifecycle::Dead)
+        .and_then(|m| m.spectating);
     *subject = match ps {
         None => ViewSubject::None,
-        Some(p) if !p.is_live_frame() => {
-            let focus = u32::try_from(p.kill_cam_client_num).ok();
-            let spectating = presented
-                .snapshot()
-                .and_then(|snap| snap.meta.for_client(local.0))
-                .is_some_and(|m| m.killcam_hud.is_none() && m.spectating.is_some());
-            ViewSubject::Seat {
-                viewer: local.0.0,
-                focus,
-                spectating,
-            }
-        }
+        Some(p) if watched.is_some() || !p.is_live_frame() => ViewSubject::Seat {
+            viewer: local.0.0,
+            focus: watched
+                .map(|id| id.0)
+                .or_else(|| u32::try_from(p.kill_cam_client_num).ok()),
+            spectating: watched.is_some(),
+        },
         Some(_) => ViewSubject::Own { client: local.0.0 },
     };
 }

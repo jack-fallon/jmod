@@ -191,6 +191,12 @@ fn finish_body_draw_plan(mut plan: ResMut<RemoteBodyDrawPlan>) {
 
 fn begin_remote_body_tess() {}
 
+/// Out of lives and watching through another's eyes: the snapshot has the
+/// watcher stand right there, and that body would fill the view.
+fn is_watcher(subject: Option<&ViewSubject>, identity: &CEntity) -> bool {
+    matches!(subject, Some(ViewSubject::Seat { viewer, spectating: true, .. }) if identity.client().is_some_and(|c| c.0 == *viewer))
+}
+
 fn occupy_remote_scene_ents(
     (skate, faith, vehicle, mut fp_skels): (
         Res<frame::SkateMode>,
@@ -262,7 +268,7 @@ fn occupy_remote_scene_ents(
         },
     };
     for (identity, runtime, transform) in &remotes {
-        if !remote_body_submits(identity.number(), runtime, gate) {
+        if is_watcher(subject.as_deref(), identity) || !remote_body_submits(identity.number(), runtime, gate) {
             continue;
         }
         let Some(client) = identity.client() else {
@@ -473,7 +479,7 @@ fn sync_remote_bodies(
             }
             continue;
         };
-        if !remote_body_submits(identity.number(), runtime, gate) {
+        if is_watcher(subject.as_deref(), identity) || !remote_body_submits(identity.number(), runtime, gate) {
             if remote.is_some() {
                 commands
                     .entity(entity)

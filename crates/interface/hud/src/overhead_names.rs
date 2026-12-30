@@ -3,6 +3,7 @@ use crate::gpu_list::{HudTessPass, TessJob};
 use assets::MenuCatalog;
 use bevy::prelude::*;
 use hud_iw4::*;
+use sim::ClientId;
 use net::{CEntity, CEntityRuntime, CgFrameClock, LocalPresentClient, PresentedSnapshot};
 
 use std::collections::HashMap;
@@ -41,7 +42,13 @@ pub(crate) struct OverheadNamesRaster;
 pub(crate) struct NameMemory {
     last_time: Option<i32>,
     seen: HashMap<u16, (i32, i32, bool)>,
+    /// Those down in Zombies, and since when.
+    down: HashMap<ClientId, i32>,
 }
+
+/// How long someone down has, over which their mark goes from yellow to red.
+const BLEED_OUT_MS: f32 = 45_000.0;
+const REVIVE_MARK: &str = "minimap_icon_revive";
 
 pub(crate) fn register(app: &mut App) {
     app.init_resource::<OverheadPosedPlayerFrame>().add_systems(
@@ -119,6 +126,7 @@ fn update_overhead_names(
     view: Res<frame::ViewSubject>,
     mut pass: ResMut<HudTessPass>,
     mut memory: Local<NameMemory>,
+    (mut hud_images, mut images): (ResMut<crate::images::HudImages>, ResMut<Assets<Image>>),
     mut gaps: ResMut<HudPresentationGaps>,
 ) {
     pass.overhead_names = TessJob::Hide;
@@ -143,6 +151,14 @@ fn update_overhead_names(
     let Some(local_meta) = snapshot.meta.for_client(local.0) else {
         return;
     };
+    // Everyone is on one side in Zombies, whatever team they came in with.
+    let zombies = snapshot.meta.zombies.as_ref();
+    let same_side = |team: i32| {
+        zombies.is_some()
+            || local_meta.client_state_team != 0 && local_meta.client_state_team == team
+    };
+    memory.down.retain(|id, _| zombies.is_some_and(|z| z.players.iter().any(|p| p.id == *id && p.down)));
+    let mut list = Draw2dList::default();
     if cg_is_flashbanged(
         now,
         ps.shellshock_time,
@@ -169,6 +185,7 @@ fn update_overhead_names(
         gaps.raise(GapCause::OverheadFontUnavailable);
         return;
     };
+    let map_game = hud_images.map_namespace();
     let eye = transform.translation();
     let forward = *transform.forward();
     let mut candidates = Vec::new();
@@ -214,6 +231,30 @@ fn update_overhead_names(
         let Some(pixel) = surface.world_to_hud(camera, transform, anchor) else {
             continue;
         };
+        // Whoever is down is marked, through walls and all.
+        if zombies.is_some_and(|z| z.players.iter().any(|p| p.id == client && p.down))
+            && hud_images.get(map_game, REVIVE_MARK, &mut images).is_some()
+        {
+            let since = *memory.down.entry(client).or_insert(now);
+            let left = 1.0 - ((now - since) as f32 / BLEED_OUT_MS).clamp(0.0, 1.0);
+            let size = 28.0 * surface.scale_virtual_to_real()[1];
+            list.cmds.push(Draw2dCmd {
+                x: pixel.x - size * 0.5,
+                y: pixel.y - size * 2.3,
+                w: size,
+                h: size,
+                s0: 0.0,
+                t0: 0.0,
+                s1: 1.0,
+                t1: 1.0,
+                color: [1.0, 0.85 * left, 0.0, 0.9],
+                material: REVIVE_MARK.to_owned(),
+                material_namespace: map_game,
+                op: Draw2dOp::StretchPic,
+                provenance: Draw2dProvenance::CgDraw { site: "zombies revive mark" },
+                layer: 1,
+            });
+        }
         if !pixel.is_finite()
             || pixel.x < 0.0
             || pixel.y < 0.0
@@ -250,9 +291,10 @@ fn update_overhead_names(
     memory
         .seen
         .retain(|ent, _| candidates.iter().any(|c| c.0 == *ent));
-    let mut list = Draw2dList::default();
     for (ent, team, name, anchor, pixel, visible, _, (rank, prestige, client)) in candidates {
-        let friendly = local_meta.client_state_team != 0 && local_meta.client_state_team == team;
+        let friendly = same_side(team);
+        let team = if zombies.is_some() { local_meta.client_state_team.max(1) } else { team };
+        let local_team = if zombies.is_some() { team } else { local_meta.client_state_team };
         // Cold-Blooded Pro hides the name from enemies aiming at the player.
         if !friendly
             && snapshot
@@ -316,13 +358,15 @@ fn update_overhead_names(
         let rank_scale = r_normalized_text_scale(font.pixel_height, rank_size * distance);
         let x = (pixel.x - crate::chrome::r_text_width(font, &name) as f32 * scale * 0.5).round();
         let mut color = if codol {
-            crate::codol_hud::name_color(local_meta.client_state_team, team)
+            crate::codol_hud::name_color(local_team, team)
         } else {
-            name_color(local_meta.client_state_team, team)
+            name_color(local_team, team)
         };
         color[3] = alpha;
         let mut text_runs = vec![(name, x, pixel.y.round(), scale, color)];
-        if let Some((icon, icon_namespace, level)) = catalog
+        if zombies.is_some() {
+            // No multiplayer ranks here.
+        } else if let Some((icon, icon_namespace, level)) = catalog
             .as_ref()
             .and_then(|c| rank_presentation(c, rank, prestige))
         {

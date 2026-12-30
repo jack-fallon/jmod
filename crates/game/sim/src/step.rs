@@ -517,7 +517,9 @@ pub(crate) fn phase_finalstand_timer(world: &mut FrameWorld, tick: Tick) {
         if let Some(ps) = world.player_mut(id) {
             ps.pm_type = 0;
             ps.view_height_target = movement_iw4::view_height::CROUCH;
-            ps.pm_flags &= !playerstate_iw4::pm_flags::LAST_STAND;
+            // Down on the floor counts as prone; up again is a crouch.
+            ps.pm_flags &= !(playerstate_iw4::pm_flags::LAST_STAND | movement_iw4::PMF_PRONE);
+            ps.view_height_lerp_time = 0;
             ps.perks[0] &= !playerstate_iw4::PERK_PISTOLDEATH;
             ps.health = max_health;
         }

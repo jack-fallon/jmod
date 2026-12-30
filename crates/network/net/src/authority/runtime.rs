@@ -939,7 +939,9 @@ fn rescue_stuck_dead(
         snapshot.meta.phase,
         sim::MatchPhase::Warmup | sim::MatchPhase::Playing
     );
-    if !playing || pending.holding_everyone() {
+    // In Zombies the dead wait for the next round.
+    let rounds = snapshot.meta.zombies.is_some();
+    if !playing || rounds || pending.holding_everyone() {
         dead_since.clear();
         return;
     }

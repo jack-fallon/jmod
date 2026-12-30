@@ -61,7 +61,7 @@ pub const ANIM_BODY_PART_NAMES: &[&str] = &["** UNUSED **", "LEGS", "TORSO", "BO
 pub const ANIM_MT_IDLE: u8 = 1;
 pub const ANIM_MT_IDLECR: u8 = 2;
 pub const ANIM_MT_IDLEPRONE: u8 = 3;
-pub const ANIM_MT_IDLELASTSTAND: u8 = 51;
+pub const ANIM_MT_IDLELASTSTAND: u8 = 43;
 
 pub const ANIM_MT_NAMES: &[&str] = &[
     "** UNUSED **",

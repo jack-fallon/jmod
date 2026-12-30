@@ -104,11 +104,12 @@ const ANIM_MT_IDLECR: u8 = 2;
 const ANIM_MT_IDLEPRONE: u8 = 3;
 const ANIM_MT_SPRINT: u8 = 20;
 const ANIM_MT_STUMBLE_SPRINT_FORWARD: u8 = 42;
-const ANIM_MT_IDLELASTSTAND: u8 = 51;
+const ANIM_MT_IDLELASTSTAND: u8 = 43;
 
+/// By place in `anim_iw4::ANIM_MT_NAMES`, which the script is read with.
 const PM_MOVE_ANIM_TABLE: [u8; 32] = [
-    10, 36, 4, 38, 8, 8, 8, 8, 12, 40, 6, 40, 52, 52, 52, 52, 11, 37, 5, 39, 9, 9, 9, 9, 13, 41, 7,
-    41, 53, 53, 53, 53,
+    10, 36, 4, 38, 8, 8, 8, 8, 12, 40, 6, 40, 44, 44, 44, 44, 11, 37, 5, 39, 9, 9, 9, 9, 13, 41, 7,
+    41, 45, 45, 45, 45,
 ];
 
 pub fn pm_get_bob_max_speed(
