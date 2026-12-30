@@ -339,6 +339,19 @@ pub(crate) fn power_fixtures(
     let snapshot = presented.as_ref().and_then(|p| p.snapshot());
     let zombies = snapshot.and_then(|s| s.meta.zombies.as_ref());
     let alert = zombies.map_or(1, |z| z.alert);
+    // Die Rise's lifts wait with their doors open, power or not.
+    const DOORS: &str = "v_zombie_elevator_doors_open";
+    if zombies.is_some() && xanims.as_ref().is_some_and(|x| scene_clip(&x.0, DOORS).is_some()) {
+        for mut lift in fixtures.iter_mut().filter(|f| f.current_model.0 == "p6_anim_zm_hr_elevator_common") {
+            lift.dobj_state = assets::dobj::DObjSemanticState::one_leaf(
+                lift.current_model.0.clone(),
+                DOORS.to_owned(),
+                2,
+                1,
+                0.999,
+            );
+        }
+    }
     let (Some(assets), true) = (assets, zombies.is_some_and(|z| z.black_ops && z.power)) else {
         *since = None;
         return;
@@ -368,7 +381,9 @@ pub(crate) fn power_fixtures(
     let on_for = time.elapsed_secs() - *since.get_or_insert(time.elapsed_secs());
     for mut fixture in &mut fixtures {
         let model = &fixture.current_model.0;
-        if model.starts_with("zombie_vending_") && !model.ends_with("_on") {
+        if ["zombie_vending_", "p6_zm_vending_", "p6_zm_tm_vending_"].iter().any(|kind| model.starts_with(kind))
+            && !model.ends_with("_on")
+        {
             let lit = format!("{model}_on");
             if loaded(&assets, &lit) {
                 fixture.dobj_state = assets::dobj::DObjSemanticState::bind_pose(lit.clone(), 2, 1);

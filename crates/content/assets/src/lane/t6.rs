@@ -2908,10 +2908,10 @@ impl ZoneLane for T6Lane {
                 let solid = zombies_solids(text, &scene_models);
                 report.push(format!("T6 zombies: {} machines and boxes stand solid", solid.len()));
                 crate::sandbox::in_place::add_brushes(&mut collision, solid);
-                if let Some((model, at)) = place.and_then(|place| place.fence) {
-                    let fence = bo2_fences::brushes(&image_loads, model, at);
-                    report.push(format!("T6 zombies: {} brushes of {model} keep the match in", fence.len()));
-                    crate::sandbox::in_place::add_brushes(&mut collision, fence);
+                for (model, at, yaw) in place.map(asset_world::bo2_zombies_walls).unwrap_or_default() {
+                    let walls = bo2_fences::brushes(&image_loads, model, at, yaw);
+                    report.push(format!("T6 zombies: {} brushes of {model} stand at {at:?}", walls.len()));
+                    crate::sandbox::in_place::add_brushes(&mut collision, walls);
                 }
             }
             report.push(format!(
@@ -3064,7 +3064,7 @@ impl ZoneLane for T6Lane {
                 for zone in std::iter::once(&load).chain(&gump_loads) {
                     for asset in &zone.assets {
                         if header_str(zone, &asset.header, 0).is_some_and(|name| {
-                            ["ai_zombie_", "zombie_dog_", "o_zombie_", "ch_dazed"].iter().any(|kind| name.starts_with(kind))
+                            ["ai_zombie_", "zombie_dog_", "o_zombie_", "ch_dazed", "v_zombie_elevator_doors_open"].iter().any(|kind| name.starts_with(kind))
                         }) {
                             xanims.capture_xanim_t6(AssetNamespace::T6, "", zone, asset);
                         }

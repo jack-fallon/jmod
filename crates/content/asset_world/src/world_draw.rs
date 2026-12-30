@@ -2066,6 +2066,24 @@ fn extract_dpvs(s: &ZoneStream<'_>, g: GfxWorldGeometry) -> Result<DpvsWorldData
 pub struct T6Exposure {
     pub stops: f32,
     pub volumes: std::sync::Arc<[T6ExposureVolume]>,
+    /// The map's own fog, and boxes with another.
+    pub fog: Option<crate::ExpFog>,
+    pub fogs: std::sync::Arc<[T6FogVolume]>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct T6FogVolume {
+    pub fog: crate::ExpFog,
+    /// How long walking in takes to show, in seconds.
+    pub seconds: f32,
+    /// As [`T6ExposureVolume::planes`].
+    pub planes: Vec<[f32; 4]>,
+}
+
+fn t6_inside(planes: &[[f32; 4]], point: [f32; 3]) -> bool {
+    planes
+        .iter()
+        .all(|plane| plane[0] * point[0] + plane[1] * point[1] + plane[2] * point[2] + plane[3] <= 0.0)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -2077,13 +2095,17 @@ pub struct T6ExposureVolume {
 
 impl T6Exposure {
     pub fn stops_at(&self, point: [f32; 3]) -> f32 {
-        let inside = |plane: &[f32; 4]| {
-            plane[0] * point[0] + plane[1] * point[1] + plane[2] * point[2] + plane[3] <= 0.0
-        };
         self.volumes
             .iter()
-            .find(|volume| volume.planes.iter().all(inside))
+            .find(|volume| t6_inside(&volume.planes, point))
             .map_or(self.stops, |volume| volume.stops)
+    }
+
+    /// The fog at `point`, and how long it takes to come, in seconds.
+    pub fn fog_at(&self, point: [f32; 3]) -> Option<(crate::ExpFog, f32)> {
+        let own = self.fog?;
+        let volume = self.fogs.iter().find(|volume| t6_inside(&volume.planes, point));
+        Some(volume.map_or((own, 1.0), |volume| (volume.fog, volume.seconds)))
     }
 }
 
@@ -2108,6 +2130,7 @@ mod t6_exposure_tests {
                 ],
             }]
             .into(),
+            ..T6Exposure::default()
         };
         assert_eq!(exposure.stops_at([4200.0, 3000.0, 100.0]), 2.5);
         assert_eq!(exposure.stops_at([4000.0, 3000.0, 100.0]), 3.0);

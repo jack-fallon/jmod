@@ -1057,9 +1057,21 @@ pub(crate) fn update_command_context_code_sources(
     mat_frame.t6_exposure = t6_exposure.map(|stops| (stops, float_time));
     // What the map's final pass reads back (see `produce_t6_frame_consts`).
     let light_exposure = t6_exposure.map(|stops| 0.25 * (-stops).exp2());
+    let room_fog = scene
+        .as_ref()
+        .and_then(|s| s.t6_exposure.as_ref())
+        .filter(|exposure| !exposure.fogs.is_empty())
+        .and_then(|exposure| {
+            let ease = &mut mat_frame.t6_fog;
+            Some((exposure.fog?, super::fog::ease_t6_fog(ease, exposure.fog_at(eye.to_array())?, float_time)))
+        });
     let mut waw_inv_half_height = None;
     let sampled_fog = fog.as_ref().map(|fog| {
         let mut fog = fog.sample(float_time_ms);
+        // Rooms change the map's own fog, not one set by hand.
+        if let Some((_, room)) = room_fog.filter(|(own, _)| *own == fog) {
+            fog = room;
+        }
         // Fog set by hand on a BO2 map (the Environment panel) is a screen
         // colour, so BO2's own materials must not expose it again.
         if let Some(exposure) = light_exposure

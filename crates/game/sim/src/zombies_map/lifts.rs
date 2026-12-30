@@ -95,6 +95,37 @@ pub(super) fn read<'a>(
     if let Some(cage) = of("zipline").first() {
         out.push(zip_line(cage, of, doors));
     }
+    // Die Rise's way down: a cab that falls, and can be sent for again.
+    if let (Some(cab), Some(hold)) = (
+        of("elevator_bldg1a_body").first(),
+        of("escape_pod_trigger").first(),
+    ) {
+        let [x, y, z] = at(cab, "origin");
+        out.push(Lift {
+            cab: vec![piece(cab, Motion::Vanish)],
+            path: vec![[0.0; 3], [0.0, 0.0, 1_448.0 - z]],
+            takes_ms: 3_000,
+            rests_ms: 1_000,
+            buy: [x, y, z + 48.0],
+            calls: [
+                Some([x + 130.0, y, z + 60.0]),
+                of("escape_pod_key_console_trigger")
+                    .first()
+                    .map(|e| at(e, "origin")),
+            ],
+            hold: piece(hold, Motion::Vanish),
+            doors: of("elevator_bldg1a_body_door_clip")
+                .iter()
+                .map(|e| LiftDoor {
+                    piece: piece(e, Motion::Vanish),
+                    by: [0.0; 3],
+                    end: None,
+                    aboard: true,
+                })
+                .collect(),
+            ..Lift::default()
+        });
+    }
     // Five: down to the war room, and from there to the laboratories.
     for (name, drop, flag) in [
         ("elevator2", 320.0, "war_room_start"),

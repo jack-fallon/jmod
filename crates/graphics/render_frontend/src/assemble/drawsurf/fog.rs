@@ -130,3 +130,85 @@ impl MapFrameFog {
         result
     }
 }
+
+/// The way from one room's fog to the next's.
+#[derive(Clone, Copy, Debug)]
+pub struct T6FogEase {
+    from: ExpFog,
+    to: ExpFog,
+    began: f32,
+    seconds: f32,
+}
+
+/// The fog to draw at `now` when `wanted` is the one around the eye, which
+/// takes that long to come.
+pub(super) fn ease_t6_fog(ease: &mut Option<T6FogEase>, wanted: (ExpFog, f32), now: f32) -> ExpFog {
+    let (to, seconds) = wanted;
+    let step = ease.get_or_insert(T6FogEase { from: to, to, began: now, seconds: 0.0 });
+    let at = |step: &T6FogEase| {
+        let t = (now - step.began) / step.seconds;
+        // Also when the clock went back: another match.
+        if !(0.0..1.0).contains(&t) { step.to } else { t6_fog_between(&step.from, &step.to, t) }
+    };
+    if step.to != to {
+        *step = T6FogEase { from: at(step), to, began: now, seconds };
+    }
+    at(step)
+}
+
+fn t6_fog_between(a: &ExpFog, b: &ExpFog, t: f32) -> ExpFog {
+    let (Some(from), Some(to)) = (a.volumetric, b.volumetric) else { return *b };
+    let lerp = |a: f32, b: f32| a + t * (b - a);
+    // Their colours are square roots of light over a scale of their own.
+    let light = |rgb: [f32; 3], scale: f32| rgb.map(|c| c * c * scale);
+    let scale = from.color_scale.max(to.color_scale);
+    let mix = |a: [f32; 3], b: [f32; 3]| {
+        let (a, b) = (light(a, from.color_scale), light(b, to.color_scale));
+        std::array::from_fn(|i| (lerp(a[i], b[i]) / scale).max(0.0).sqrt())
+    };
+    let mut out = *b;
+    out.start_dist = lerp(a.start_dist, b.start_dist);
+    out.halfway_dist = 1.0 / lerp(1.0 / a.halfway_dist, 1.0 / b.halfway_dist);
+    out.max_opacity = lerp(a.max_opacity, b.max_opacity);
+    out.color_rgb = mix(a.color_rgb, b.color_rgb);
+    if let (Some(old), Some(sun)) = (a.sun, &mut out.sun) {
+        sun.color_rgb = mix(old.color_rgb, sun.color_rgb);
+        sun.end_angle_deg = lerp(old.end_angle_deg, sun.end_angle_deg);
+    }
+    if let Some(volume) = &mut out.volumetric {
+        volume.halfway_height = lerp(from.halfway_height, to.halfway_height);
+        volume.base_height = lerp(from.base_height, to.base_height);
+        volume.color_scale = scale;
+    }
+    out
+}
+
+#[cfg(test)]
+mod t6_fog_tests {
+    use super::*;
+
+    fn room(halfway_dist: f32, color_scale: f32) -> ExpFog {
+        ExpFog {
+            start_dist: 0.0,
+            halfway_dist,
+            color_rgb: [1.0; 3],
+            max_opacity: 1.0,
+            transition_time: 0.0,
+            sun: None,
+            volumetric: Some(assets::VolFog { halfway_height: 100.0, base_height: 0.0, color_scale, distance_fog: false }),
+        }
+    }
+
+    #[test]
+    fn walking_into_a_room_eases_to_its_fog() {
+        let (street, hall) = (room(300.0, 4.0), room(100.0, 1.0));
+        let mut ease = None;
+        assert_eq!(ease_t6_fog(&mut ease, (street, 1.0), 5.0), street);
+        assert_eq!(ease_t6_fog(&mut ease, (hall, 2.0), 6.0), street);
+        let half = ease_t6_fog(&mut ease, (hall, 2.0), 7.0);
+        assert!((half.halfway_dist - 150.0).abs() < 0.01);
+        let light = half.color_rgb[0].powi(2) * half.volumetric.unwrap().color_scale;
+        assert!((light - 2.5).abs() < 0.01);
+        assert_eq!(ease_t6_fog(&mut ease, (hall, 2.0), 8.5), hall);
+    }
+}

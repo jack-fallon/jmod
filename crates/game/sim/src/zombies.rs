@@ -22,6 +22,7 @@ pub(crate) mod secrets;
 mod shrine;
 mod hazards;
 mod special;
+mod strays;
 mod turned;
 mod vacuum;
 pub(crate) mod wonders;
@@ -579,6 +580,7 @@ struct PlayerHost {
     tazer: bool,
     /// Both hands are busy until then.
     busy: Option<Busy>,
+    stray: strays::Stray,
 }
 
 /// A perk being drunk, or knuckles cracked over the Pack-a-Punch.
@@ -4155,6 +4157,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
                 }
             }
         }
+        z.view.blue_eyes = matches!(z.map.name.as_str(), "zm_highrise" | "zm_buried");
         place_all(world, &z);
         lifts::place_all(world, &mut z);
         lander::place_all(world, &mut z);
@@ -4193,6 +4196,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         recheck_doors(world, &mut z);
     }
     sync_players(world, &mut z);
+    strays::advance(world, &mut z, now);
     advance_downed(world, tick, &mut z, now);
     advance_rounds(world, tick, &mut z, now);
     advance_use(world, tick, &mut z, cmds, now);

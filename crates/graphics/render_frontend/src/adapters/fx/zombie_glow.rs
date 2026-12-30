@@ -166,10 +166,14 @@ fn flames(model: &str, flies: bool, risen: bool) -> Worn {
 
 fn machine_light(model: &str) -> Option<&'static str> {
     Some(match model {
-        "zombie_vending_jugg_on" => "misc/fx_zombie_cola_jugg_on",
-        "zombie_vending_revive_on" => "misc/fx_zombie_cola_revive_on",
-        "zombie_vending_sleight_on" => "misc/fx_zombie_cola_on",
-        "zombie_vending_doubletap_on" | "zombie_vending_doubletap2_on" => "misc/fx_zombie_cola_dtap_on",
+        "zombie_vending_jugg_on" | "p6_zm_al_vending_jugg_on" => "misc/fx_zombie_cola_jugg_on",
+        "zombie_vending_revive_on" | "p6_zm_tm_vending_revive_on" => {
+            "misc/fx_zombie_cola_revive_on"
+        }
+        "zombie_vending_sleight_on" | "p6_zm_al_vending_sleight_on" => "misc/fx_zombie_cola_on",
+        "zombie_vending_doubletap_on"
+        | "zombie_vending_doubletap2_on"
+        | "p6_zm_al_vending_doubletap2_on" => "misc/fx_zombie_cola_dtap_on",
         "zombie_trap_switch_light_on_green" => "misc/fx_zombie_zapper_light_green",
         "zombie_trap_switch_light_on_red" => "misc/fx_zombie_zapper_light_red",
         _ => return None,
@@ -193,13 +197,15 @@ pub(crate) fn pin_zombie_glows(
     let glows = &mut *glows;
     glows.pins.clear();
     let mut wanted: Vec<Key> = Vec::new();
-    let snapshot = presented
-        .snapshot()
-        .filter(|s| match &s.meta.zombies {
-            Some(z) => z.black_ops,
-            // In multiplayer only a special bomb leaves one of these.
-            None => s.meta.creatures.iter().any(|c| c.kind == CreatureKind::PowerUp),
-        });
+    let snapshot = presented.snapshot().filter(|s| match &s.meta.zombies {
+        Some(z) => z.black_ops,
+        // In multiplayer only a special bomb leaves one of these.
+        None => s
+            .meta
+            .creatures
+            .iter()
+            .any(|c| c.kind == CreatureKind::PowerUp),
+    });
     if let (Some(snapshot), Some(models)) = (snapshot, models.as_deref()) {
         let eye = camera.iter().next().map_or(Vec3::ZERO, |t| t.translation);
         let blue = snapshot.meta.zombies.as_ref().is_some_and(|z| z.blue_eyes);
@@ -266,11 +272,30 @@ pub(crate) fn pin_zombie_glows(
             // On the Moon they come to burn blue.
             if blue && creature.is_some_and(|c| c.kind == CreatureKind::Zombie) {
                 for (effect, _) in &mut effects {
-                    *effect = if snapshot.meta.zombies.as_ref().is_some_and(|z| z.black_ops_2) {
+                    *effect = if snapshot
+                        .meta
+                        .zombies
+                        .as_ref()
+                        .is_some_and(|z| z.black_ops_2)
+                    {
                         "maps/zombie/fx_zombie_eye_single_blue"
                     } else {
                         "misc/fx_zombie_eye_single_blue"
                     };
+                }
+            }
+            // And on Alcatraz red.
+            const RED: &str = "maps/zombie_alcatraz/fx_zombie_eye_single_red";
+            if creature.is_some_and(|c| c.kind == CreatureKind::Zombie)
+                && catalog
+                    .as_ref()
+                    .is_some_and(|c| c.0.index_in(assets::AssetNamespace::T6, RED).is_some())
+            {
+                for (effect, _) in effects
+                    .iter_mut()
+                    .filter(|(effect, _)| effect.contains("eye_single"))
+                {
+                    *effect = RED;
                 }
             }
             if creature.is_some_and(|c| c.wired && c.anim != CreatureAnim::Death) {
@@ -353,8 +378,15 @@ pub(crate) fn pin_zombie_glows(
         return;
     }
     elem_infos.0.sync(&catalog.0);
-    let second = presented.snapshot().and_then(|s| s.meta.zombies.as_ref()).is_some_and(|z| z.black_ops_2);
-    let game = if second { assets::AssetNamespace::T6 } else { assets::AssetNamespace::T5 };
+    let second = presented
+        .snapshot()
+        .and_then(|s| s.meta.zombies.as_ref())
+        .is_some_and(|z| z.black_ops_2);
+    let game = if second {
+        assets::AssetNamespace::T6
+    } else {
+        assets::AssetNamespace::T5
+    };
     for (dobj, bone, effect) in wanted {
         let Some(orientation) = glows.pins.get(&(dobj, bone)).copied() else {
             continue;

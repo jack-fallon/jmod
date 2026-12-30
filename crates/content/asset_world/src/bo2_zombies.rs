@@ -57,8 +57,184 @@ pub fn bo2_zombies_place(level: &str) -> Option<Bo2ZombiesPlace> {
             )),
             ..of("zstandard", "transit")
         },
+        "zm_highrise" => of("zclassic", "rooftop"),
+        "zm_prison" => of("zclassic", "prison"),
+        "zm_buried" => Bo2ZombiesPlace {
+            zone: Some("so_zclassic_zm_buried"),
+            ..of("zclassic", "processing")
+        },
+        "zm_tomb" => of("zclassic", "tomb"),
         _ => return None,
     })
+}
+
+/// Die Rise's lifts: where each stands, which way, and the machine aboard.
+const CABS: [(&str, [f32; 3], f32, Option<(&str, &str)>); 8] = [
+    (
+        "1b",
+        [1_962.0, 1_776.5, 3_384.0],
+        90.0,
+        Some(("specialty_quickrevive", "zombie_vending_revive")),
+    ),
+    ("1c", [1_650.0, 2_268.5, 3_208.0], 90.0, None),
+    (
+        "1d",
+        [1_378.0, 1_220.0, 3_208.0],
+        180.0,
+        Some(("specialty_fastreload", "zombie_vending_sleight")),
+    ),
+    (
+        "3",
+        [2_389.75, -777.751, 2_688.0],
+        240.0,
+        Some(("specialty_armorvest", "zombie_vending_jugg")),
+    ),
+    (
+        "3b",
+        [2_757.29, -679.128, 1_280.0],
+        330.0,
+        Some(("specialty_weapupgrade", "p6_anim_zm_buildable_pap")),
+    ),
+    (
+        "3c",
+        [1_384.5, -654.751, 1_288.0],
+        240.0,
+        Some(("specialty_rof", "zombie_vending_doubletap2")),
+    ),
+    (
+        "3d",
+        [3_130.5, -16.7527, 2_696.0],
+        330.0,
+        Some((
+            "specialty_additionalprimaryweapon",
+            "zombie_vending_three_gun",
+        )),
+    ),
+    // The way down, at both its ends.
+    ("1a", [1_118.0, 1_280.0, 3_384.0], 180.0, None),
+];
+const CAB: &str = "p6_anim_zm_hr_elevator_common";
+const POD: &str = "p6_anim_zm_hr_elevator_freight";
+const POD_LANDS: f32 = 1_448.0;
+
+/// Models whose own walls keep players in or out: which, where, and how
+/// turned. Cabs are open where their door is.
+pub fn bo2_zombies_walls(at: Bo2ZombiesPlace) -> Vec<(&'static str, [f32; 3], f32)> {
+    let mut out: Vec<_> = at
+        .fence
+        .map(|(model, spot)| (model, spot, 0.0))
+        .into_iter()
+        .collect();
+    if at.place == "rooftop" {
+        for (name, spot, yaw, _) in CABS {
+            out.push((if name == "1a" { POD } else { CAB }, spot, yaw));
+            if name == "1a" {
+                out.push((POD, [spot[0], spot[1], POD_LANDS], yaw));
+            }
+        }
+    }
+    out
+}
+
+/// What a map's script moves before anyone sees it.
+fn arrange(out: &mut Vec<Vec<(String, String)>>, at: Bo2ZombiesPlace) {
+    fn set(e: &mut [(String, String)], key: &str, value: String) {
+        if let Some(field) = e.iter_mut().find(|(k, _)| k == key) {
+            field.1 = value;
+        }
+    }
+    let has = |e: &[(String, String)], key: &str, value: &str| {
+        e.iter().any(|(k, v)| k == key && v == value)
+    };
+    let spot = |[x, y, z]: [f32; 3]| format!("{x} {y} {z}");
+    match at.place {
+        "rooftop" => {
+            out.retain(|e| {
+                !has(e, "targetname", "zm_perk_machine")
+                    && !has(e, "script_noteworthy", "zm_random_machine")
+            });
+            for (name, stands, yaw, machine) in CABS {
+                let body = format!("elevator_bldg{name}_body");
+                for e in out.iter_mut().filter(|e| has(e, "targetname", &body)) {
+                    set(e, "origin", spot(stands));
+                }
+                let Some((perk, model)) = machine else {
+                    continue;
+                };
+                // At the back, facing the door.
+                let (sin, cos) = yaw.to_radians().sin_cos();
+                let [x, y, z] = stands;
+                let back = [x + cos * 58.0, y + sin * 58.0, z + 8.0];
+                out.push(
+                    [
+                        ("classname", "script_struct"),
+                        ("targetname", "zm_perk_machine"),
+                        ("script_noteworthy", perk),
+                        ("model", model),
+                        ("origin", &spot(back)),
+                        ("angles", &format!("0 {} 0", (yaw + 270.0) % 360.0)),
+                    ]
+                    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                    .into(),
+                );
+            }
+        }
+        // The machine at the bridge is a flight away; the other modes have
+        // theirs up on the roof.
+        "prison" => {
+            for e in out
+                .iter_mut()
+                .filter(|e| has(e, "script_noteworthy", "specialty_weapupgrade"))
+            {
+                let far = e
+                    .iter()
+                    .any(|(k, v)| k == "script_string" && v.contains("zclassic"));
+                let sorted = if far {
+                    "elsewhere"
+                } else {
+                    "zclassic_perks_prison"
+                };
+                set(e, "script_string", sorted.to_owned());
+            }
+            // The island has machines of its own make.
+            for e in out
+                .iter_mut()
+                .filter(|e| has(e, "targetname", "zm_perk_machine"))
+            {
+                let own = e.iter().find(|(k, _)| k == "model").and_then(|(_, model)| {
+                    Some(match model.strip_prefix("zombie_vending_") {
+                        Some("ads_on") => "p6_zm_al_vending_ads_on".to_owned(),
+                        Some(kind) => format!("p6_zm_al_vending_{kind}_on"),
+                        None if model.contains("buildable_pap") => {
+                            "p6_zm_al_vending_pap_on".to_owned()
+                        }
+                        None => return None,
+                    })
+                });
+                if let Some(own) = own {
+                    set(e, "model", own);
+                }
+            }
+        }
+        // Barricades only the giant can break, who is not here, and the
+        // floors players fall through.
+        "processing" => {
+            let of = |e: &[(String, String)], key: &str| {
+                e.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
+            };
+            let mut gone: Vec<String> = out
+                .iter()
+                .filter(|e| {
+                    has(e, "targetname", "sloth_barricade")
+                        || has(e, "targetname", "hole_breakthrough")
+                })
+                .filter_map(|e| of(e, "target"))
+                .collect();
+            gone.extend(["sloth_barricade", "sloth_fountain_clip"].map(str::to_owned));
+            out.retain(|e| !of(e, "targetname").is_some_and(|name| gone.contains(&name)));
+        }
+        _ => {}
+    }
 }
 
 type Fields<'a> = Vec<(&'a str, &'a str)>;
@@ -142,6 +318,11 @@ const UNKNOWN_PERKS: [&str; 5] = [
     "specialty_grenadepulldeath_upgrade",
 ];
 
+/// A mystery box, by its class.
+fn is_box(class: &str) -> bool {
+    class.starts_with("zbarrier_") && class.to_ascii_lowercase().ends_with("magicbox")
+}
+
 /// Whether `e` is there at all when `at` is played.
 fn belongs(e: &Fields<'_>, at: Bo2ZombiesPlace) -> bool {
     let (class, name) = (get(e, "classname"), get(e, "targetname"));
@@ -158,10 +339,13 @@ fn belongs(e: &Fields<'_>, at: Bo2ZombiesPlace) -> bool {
         return false;
     }
     let noted = get(e, "script_noteworthy");
+    if get(e, "zombie_weapon_upgrade") == CHOSEN {
+        return false;
+    }
     if !get(e, "zombie_weapon_upgrade").is_empty() && noted.starts_with('z') && !ours(noted) {
         return false;
     }
-    let chest = name == "treasure_chest_use" || class.contains("MagicBox");
+    let chest = name == "treasure_chest_use" || is_box(class);
     if chest && !at.chests.is_empty() && !at.chests.contains(&noted.trim_end_matches("_zbarrier")) {
         return false;
     }
@@ -188,12 +372,23 @@ fn belongs(e: &Fields<'_>, at: Bo2ZombiesPlace) -> bool {
     true
 }
 
+/// Whether the wall gun of a chalk mark is for the players to choose.
+const CHOSEN: &str = "dynamic";
+
 /// The map's text with everything `at` calls for standing in it.
 pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
-    let all: Vec<Fields<'_>> = text
+    let own = |(k, v): &(&str, &str)| ((*k).to_owned(), (*v).to_owned());
+    let mut arranged: Vec<Vec<(String, String)>> = text
         .split('}')
         .map(fields)
-        .filter(|e| !e.is_empty() && belongs(e, at))
+        .filter(|e| !e.is_empty())
+        .map(|e| e.iter().map(own).collect())
+        .collect();
+    arrange(&mut arranged, at);
+    let all: Vec<Fields<'_>> = arranged
+        .iter()
+        .map(|e| e.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect())
+        .filter(|e| belongs(e, at))
         .collect();
     let mut named: HashMap<&str, Vec<&Fields<'_>>> = HashMap::new();
     for e in &all {
@@ -256,16 +451,18 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
         }
         write(&mut out, e);
         match class {
-            class if class.contains("MagicBox") => {
+            class if is_box(class) => {
                 let spot = get(e, "script_noteworthy");
                 for model in ["p6_anim_zm_magic_box", "p6_anim_zm_magic_box_fake"] {
-                    let model = if get(e, "zbarrierboardmodel2").contains("p6_anim")
-                        || model.ends_with("fake")
-                    {
-                        model
-                    } else {
-                        get(e, "zbarrierboardmodel2")
-                    };
+                    let own = get(
+                        e,
+                        if model.ends_with("fake") {
+                            "zbarrierboardmodel1"
+                        } else {
+                            "zbarrierboardmodel2"
+                        },
+                    );
+                    let model = if own.is_empty() { model } else { own };
                     write(
                         &mut out,
                         &[

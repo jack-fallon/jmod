@@ -829,42 +829,75 @@ pub fn exposure(load: &ZoneLoad, header: &[u8]) -> Result<crate::T6Exposure, Str
             volumes.push(crate::T6ExposureVolume { stops, planes });
         }
     }
+    // Rooms with fog of their own; the low byte says in which of four sets,
+    // the first being the one maps start in.
+    let mut fogs = Vec::new();
+    let count = Reader::word(header, 308)?;
+    if count != 0 && Reader::word(header, 320)? != 0 {
+        let (rows, planes) = (Reader::ptr(header, 312)?, Reader::ptr(header, 320)?);
+        for i in 0..count {
+            let row = r.bytes(rows.at(i * FOG_ROW), FOG_ROW as usize)?;
+            let packed = Reader::word(row, 12)?;
+            let Some(fog) = fog_of(row, 36).filter(|_| packed & 1 != 0) else {
+                continue;
+            };
+            let (first, sides) = volume_planes(packed);
+            let planes = (first..first + sides)
+                .map(|plane| {
+                    let at = planes.at(plane * 16);
+                    let [x, y, z] = r.xyz(at)?;
+                    Ok([x, y, z, r.f32(at.at(12))?])
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            let per_ms = f32::from_bits(Reader::word(row, 28)?);
+            let seconds = if per_ms > 0.0 { (0.001 / per_ms).min(10.0) } else { 1.0 };
+            fogs.push(crate::T6FogVolume { fog, seconds, planes });
+        }
+    }
     Ok(crate::T6Exposure {
         stops: f32::from_bits(Reader::word(header, 184)?),
         volumes: volumes.into(),
+        fog: world_fog(header),
+        fogs: fogs.into(),
     })
 }
+
+const FOG_ROW: u32 = 100;
 
 /// `sunParse.initWorldFog`: distances, heights, the sun's side of it, and HDR
 /// colours in the same linear light as the map's sun.
 pub fn world_fog(header: &[u8]) -> Option<crate::ExpFog> {
-    let f = |at: usize| Reader::word(header, at).ok().map(f32::from_bits).filter(|v| v.is_finite());
+    fog_of(header, 192)
+}
+
+fn fog_of(bytes: &[u8], base: usize) -> Option<crate::ExpFog> {
+    let f = |at: usize| Reader::word(bytes, base + at).ok().map(f32::from_bits).filter(|v| v.is_finite());
     let rgb = |at: usize| Some([f(at)?, f(at + 4)?, f(at + 8)?]);
-    let (color, sun) = (rgb(224)?, rgb(240)?);
-    let halfway_dist = f(196)?;
+    let (color, sun) = (rgb(32)?, rgb(48)?);
+    let halfway_dist = f(4)?;
     let scale = color.into_iter().chain(sun).fold(0.0, f32::max);
     if halfway_dist <= 0.0 || scale <= 0.0 || color.iter().chain(&sun).any(|c| *c < 0.0) {
         return None;
     }
     // The fog constants square these again (`apply_t6_volumetric_color`).
     let encode = |c: [f32; 3]| c.map(|c| (c / scale).sqrt());
-    let (pitch, yaw) = (f(208)?.to_radians(), f(212)?.to_radians());
+    let (pitch, yaw) = (f(16)?.to_radians(), f(20)?.to_radians());
     Some(crate::ExpFog {
-        start_dist: f(192)?,
+        start_dist: f(0)?,
         halfway_dist,
         color_rgb: encode(color),
-        max_opacity: f(236)?.clamp(0.0, 1.0),
+        max_opacity: f(44)?.clamp(0.0, 1.0),
         transition_time: 0.0,
         sun: Some(crate::SunFog {
             color_rgb: encode(sun),
             sun_dir: [pitch.cos() * yaw.cos(), pitch.cos() * yaw.sin(), -pitch.sin()],
-            begin_angle_deg: f(216)?,
-            end_angle_deg: f(220)?,
+            begin_angle_deg: f(24)?,
+            end_angle_deg: f(28)?,
             scale: 1.0,
         }),
         volumetric: Some(crate::VolFog {
-            halfway_height: f(204)?,
-            base_height: f(200)?,
+            halfway_height: f(12)?,
+            base_height: f(8)?,
             color_scale: scale,
             distance_fog: false,
         }),
