@@ -1260,6 +1260,28 @@ pub(crate) fn find_rounds(world: &mut FrameWorld, id: ClientId, share: f32) {
     meta.mirror_held_ammo(ps.weapon);
 }
 
+/// One more of the grenades they carry, up to what they started with.
+pub(crate) fn find_grenade(world: &mut FrameWorld, id: ClientId) {
+    let Some(mut ps) = world.player(id).copied() else {
+        return;
+    };
+    let carried = ps.weapons.iter().map(|w| *w as u32).find(|w| {
+        let name = world.weapon_script_name(*w);
+        *w > 0 && ["frag_grenade", "sticky_grenade", "stielhandgranate"].iter().any(|of| name.starts_with(of))
+    });
+    let Some(grenade) = carried else {
+        return;
+    };
+    let (right, left, stock) = ammo_from_ps(world, &ps, grenade);
+    let right = (right + 1).min(right.max(4));
+    set_ammo_on_ps(world, &mut ps, grenade, right, left, stock);
+    if let Some(own) = world.player_mut(id) {
+        own.ammo = ps.ammo;
+        own.ammoclip = ps.ammoclip;
+    }
+    world.client_meta_mut(id).set_ammo(grenade, right + left, stock);
+}
+
 /// Lays a map's weapon pickup at `origin`: still, with a full clip and the
 /// weapon's starting stock. Returns its entity number.
 pub(crate) fn place_map_weapon(world: &mut FrameWorld, weapon: u32, origin: [f32; 3], yaw: f32) -> Option<i32> {

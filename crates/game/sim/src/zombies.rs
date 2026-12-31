@@ -33,6 +33,8 @@ pub use generators::{CRUSADER, GeneratorView};
 pub use wolves::stage as wolf_stage;
 pub(crate) mod afterlife;
 pub(crate) mod leapers;
+pub(crate) mod haunt;
+pub(crate) mod panzer;
 pub(crate) mod soda;
 mod jail_traps;
 pub(crate) mod shields;
@@ -751,6 +753,8 @@ struct Host {
     bleeding: Option<ClientId>,
     after: afterlife::AfterlifeHost,
     soda: soda::SodaHost,
+    panzer: panzer::PanzerHost,
+    haunt: haunt::HauntHost,
     leapers: leapers::LeaperHost,
     benches: benches::BenchHost,
     escape: escape::EscapeHost,
@@ -1012,6 +1016,12 @@ pub(crate) fn strike_director(world: &mut FrameWorld, tick: Tick, attacker: Clie
 pub(crate) fn strike_boss(world: &mut FrameWorld, who: &Creature, attacker: ClientId, damage: i32, hit: plan::Hit) {
     if who.kind == CreatureKind::Brutus {
         brutus::struck(world, who.id, attacker, damage, hit);
+    }
+    if who.kind == CreatureKind::Ghost {
+        haunt::struck(world, who.id, attacker, damage);
+    }
+    if who.kind == CreatureKind::Panzer {
+        panzer::struck(world, who.id, attacker, damage, hit);
     }
 }
 
@@ -2917,7 +2927,8 @@ fn wear_perks(world: &mut FrameWorld, z: &Zombies, id: ClientId, heal: bool) {
                     ps.perks[0] &= !bit;
                 }
             }
-            ps.move_speed_scale_multiplier = if z.has(id, ZombiePerk::StaminUp) { 1.07 } else { 1.0 };
+            let quicker = if z.has(id, ZombiePerk::StaminUp) { 1.07 } else { 1.0 };
+            ps.move_speed_scale_multiplier = quicker * haunt::pace(z, id);
         }
         ps.max_health = most;
         ps.health = if heal { most } else { ps.health.min(most) };
@@ -4302,7 +4313,7 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
             let black_dogs = z.host.dog_round && z.map.rules.black_ops();
             let most = if black_dogs { z.view.players.len().max(1) * 2 } else { AT_ONCE };
             // None come while the lander is up.
-            let aloft = z.view.lander.is_some_and(|l| l.moving);
+            let aloft = z.view.lander.is_some_and(|l| l.moving) || z.host.haunt.round;
             if z.host.thief.round && z.host.to_spawn > 0 {
                 if now >= z.host.next_spawn_ms {
                     z.host.to_spawn -= u32::from(thief::send(world, tick, z, now));
@@ -4466,6 +4477,8 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     escape::advance(world, tick, &mut z, now);
     darts::advance(world, tick, &mut z, now);
     brutus::advance(world, tick, &mut z, now);
+    panzer::advance(world, tick, &mut z, now);
+    haunt::advance(world, tick, &mut z, now);
     soda::advance(world, tick, &mut z, now);
     advance_downed(world, tick, &mut z, now);
     advance_rounds(world, tick, &mut z, now);
@@ -4694,6 +4707,10 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
         }
         ZombiesCheat::Secret if !z.view.wolves.is_empty() => wolves::enough(&mut z),
         ZombiesCheat::Secret => secrets::hurry(world, tick, &mut z, now),
+        ZombiesCheat::Special(here) if !z.map.second.panzers.is_empty() => {
+            let at = in_front(world, id).filter(|_| here).map(|spot| spot.0);
+            panzer::send(&mut z, at, now);
+        }
         ZombiesCheat::Special(here) if !z.map.second.wardens.is_empty() => {
             let at = in_front(world, id).filter(|_| here).map(|spot| spot.0);
             brutus::send(world, tick, &mut z, at, now);

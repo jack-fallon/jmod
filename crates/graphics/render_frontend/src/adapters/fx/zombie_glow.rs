@@ -26,6 +26,8 @@ type Key = (u32, u16, &'static str);
 pub(crate) struct ZombieGlows {
     pins: HashMap<(u32, u16), FxBoltOrientation>,
     playing: Vec<Key>,
+    /// When the ones that burst again and again last did.
+    puffed: f32,
     /// How far the mark on the lander's screens has come.
     crossed: f32,
 }
@@ -39,6 +41,13 @@ impl ZombieGlows {
         })
     }
 }
+
+/// These last a moment; a flame is one of them after another.
+const PUFFS: [&str; 2] = [
+    "maps/zombie_tomb/fx_tomb_mech_wpn_flamethrower",
+    "maps/zombie_tomb/fx_tomb_mech_jump_booster",
+];
+const PUFF_SECS: f32 = 0.25;
 
 type Worn = &'static [(&'static str, Option<&'static str>)];
 
@@ -86,6 +95,44 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> Worn {
             ("maps/zombie/fx_zombie_dog_fire_trail", None),
         ],
         CreatureKind::Crawler => &[("maps/zombie/fx_zombie_quad_trail", None)],
+        CreatureKind::Panzer if anim == CreatureAnim::Slam => &[
+            (
+                "maps/zombie_tomb/fx_tomb_mech_wpn_flamethrower",
+                Some("tag_flamethrower_fx"),
+            ),
+            (
+                "maps/zombie_tomb/fx_tomb_mech_head_light",
+                Some("tag_headlamp_fx"),
+            ),
+        ],
+        CreatureKind::Panzer if matches!(anim, CreatureAnim::Rise | CreatureAnim::Sink) => &[
+            (
+                "maps/zombie_tomb/fx_tomb_mech_jump_booster",
+                Some("tag_booster_le_fx"),
+            ),
+            (
+                "maps/zombie_tomb/fx_tomb_mech_jump_booster",
+                Some("tag_booster_ri_fx"),
+            ),
+        ],
+        CreatureKind::Panzer => &[
+            (
+                "maps/zombie_tomb/fx_tomb_mech_head_light",
+                Some("tag_headlamp_fx"),
+            ),
+            (
+                "maps/zombie_tomb/fx_tomb_mech_exhaust_smoke",
+                Some("tag_back_exhaust_fx"),
+            ),
+        ],
+        CreatureKind::Ghost if matches!(anim, CreatureAnim::Attack | CreatureAnim::RunAttack) => &[(
+            "maps/zombie_buried/fx_buried_ghost_drain",
+            Some("j_spine4"),
+        )],
+        CreatureKind::Ghost => &[(
+            "maps/zombie_buried/fx_buried_ghost_trail",
+            Some("j_spine4"),
+        )],
         CreatureKind::Leaper => &[("maps/zombie/fx_zmb_leaper_trail", Some("j_spine4"))],
         // What only lies there like one: a hole in the air, and things that
         // do not glow.
@@ -430,6 +477,10 @@ pub(crate) fn pin_zombie_glows(
         }
         stays
     });
+    if time.elapsed_secs() - glows.puffed >= PUFF_SECS {
+        glows.puffed = time.elapsed_secs();
+        glows.playing.retain(|key| !PUFFS.contains(&key.2));
+    }
     wanted.retain(|key| !glows.playing.contains(key));
     if wanted.is_empty() {
         return;

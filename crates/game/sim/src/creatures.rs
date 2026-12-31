@@ -1227,6 +1227,53 @@ pub(crate) fn faces(world: &mut FrameWorld, id: u32, to: [f32; 3]) {
     }
 }
 
+/// Gets about that way from now on.
+pub(crate) fn goes_by(world: &mut FrameWorld, id: u32, gait: CreatureAnim) {
+    let second = world.creatures.black_ops_2;
+    if let Some(body) = body_of(world, id).filter(|c| c.gait != gait || c.speed <= 0.0) {
+        body.gait = gait;
+        let pick = if second { crate::zombie_clips::clip_2 } else { crate::zombie_clips::clip };
+        if let Some(clip) = pick(body.view.kind, gait, body.view.look, 0) {
+            body.speed = clip.speed;
+        }
+    }
+}
+
+pub(crate) fn is_busy(world: &mut FrameWorld, id: u32, now: i32) -> bool {
+    body_of(world, id).is_some_and(|c| now < c.busy_until_ms || c.climb.is_some())
+}
+
+/// Floats from where it is to there, through whatever is between.
+pub(crate) fn floats(world: &mut FrameWorld, id: u32, to: [f32; 3], now: i32) {
+    if let Some(body) = body_of(world, id).filter(|c| c.climb.is_none()) {
+        let from = body.view.origin;
+        let far = sub(to, from).iter().map(|d| d * d).sum::<f32>().sqrt();
+        body.climb = Some(Climb {
+            from,
+            to,
+            start_ms: now,
+            lasts_ms: (far / body.speed.max(60.0) * 1_000.0) as i32,
+            drops: false,
+        });
+        body.node = None;
+        body.stuck = 0;
+    }
+}
+
+/// Stays at what it does until then.
+pub(crate) fn busy_until(world: &mut FrameWorld, id: u32, until: i32) {
+    if let Some(body) = body_of(world, id) {
+        body.busy_until_ms = body.busy_until_ms.max(until);
+    }
+}
+
+/// Something that only lies or flies there, somewhere else now.
+pub(crate) fn moves_to(world: &mut FrameWorld, id: u32, to: [f32; 3]) {
+    if let Some(body) = body_of(world, id) {
+        body.view.origin = to;
+    }
+}
+
 /// One of Black Ops 2's own has been beaten, and lies there a while.
 pub(crate) fn falls(world: &mut FrameWorld, id: u32, now: i32) {
     if let Some(body) = body_of(world, id) {

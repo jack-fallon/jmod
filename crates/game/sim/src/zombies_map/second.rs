@@ -20,6 +20,10 @@ pub struct Second {
     pub escape: Option<Escape>,
     /// Where Mob of the Dead's warden comes in.
     pub wardens: Vec<[f32; 3]>,
+    /// Where the ghosts of Buried's mansion come out.
+    pub haunts: Vec<[f32; 3]>,
+    /// Where Origins' Panzersoldat lands.
+    pub panzers: Vec<[f32; 3]>,
     /// Die Rise's lifts.
     pub cabs: Vec<Cab>,
 }
@@ -45,6 +49,13 @@ impl Second {
     }
 }
 
+fn spots(all: &[Entity<'_>], noted: &str) -> Vec<[f32; 3]> {
+    let noted = all
+        .iter()
+        .filter(|e| super::text(e, "script_noteworthy") == noted);
+    noted.map(|e| super::at(e, "origin")).collect()
+}
+
 pub(super) fn read<'a>(
     all: &'a [Entity<'a>],
     of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>,
@@ -59,9 +70,17 @@ pub(super) fn read<'a>(
         benches: benches::read(of),
         escape: escape::read(all, of),
         cabs: cabs::read(of),
-        wardens: all
+        wardens: spots(all, "brutus_location"),
+        panzers: spots(all, "mechz_location"),
+        haunts: all
             .iter()
-            .filter(|e| super::text(e, "script_noteworthy") == "brutus_location")
+            .filter(|e| {
+                let name = super::text(e, "targetname");
+                name.ends_with("_spawners")
+                    && ["ghost_to_maze", "ghost_from_maze"]
+                        .iter()
+                        .any(|of| name.starts_with(of))
+            })
             .map(|e| super::at(e, "origin"))
             .collect(),
     }
