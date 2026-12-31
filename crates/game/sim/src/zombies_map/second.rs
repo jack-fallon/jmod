@@ -1,10 +1,12 @@
 //! What only Black Ops 2's maps have.
 
-use super::{Entity, Floor, Piece, floors, shrine::Volume};
+use super::{Chest, Entity, Floor, Generator, Piece, floors, generators, shrine::Volume};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Second {
     pub floors: Vec<Floor>,
+    /// Origins'.
+    pub generators: Vec<Generator>,
 }
 
 impl Second {
@@ -17,8 +19,13 @@ impl Second {
     }
 }
 
-pub(super) fn read<'a>(of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>) -> Second {
+pub(super) fn read<'a>(
+    all: &'a [Entity<'a>],
+    of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>,
+    chests: &[Chest],
+) -> Second {
     Second {
         floors: floors::read(of),
+        generators: generators::read(all, of, chests),
     }
 }

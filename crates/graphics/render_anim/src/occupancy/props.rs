@@ -87,6 +87,87 @@ pub(crate) fn map_props(
                 let share = (now - state.since - grip) / clip.duration().max(0.01);
                 (name, share)
             }
+            MapProp::Generator(which) => {
+                let own = view.generators.get(which).copied().unwrap_or_default();
+                // Which way it runs, and since when.
+                let runs = match own {
+                    _ if own.busy && own.falling => 3,
+                    _ if own.busy => 2,
+                    _ if own.ours => 4,
+                    _ => 1,
+                };
+                let state = playing.entry(entity).or_insert(Playing {
+                    which: 1,
+                    since: f32::NEG_INFINITY,
+                });
+                if state.which != runs {
+                    *state = Playing {
+                        which: runs,
+                        since: now,
+                    };
+                }
+                let pump = ["end", "up_idle", "down_idle", "up_idle"][runs - 1];
+                let pump = format!("fxanim_zom_tomb_generator_{pump}_anim");
+                let Some(clip) = scene_clip(&xanims.0, &pump) else {
+                    continue;
+                };
+                let gone = (now - state.since) / clip.duration().max(0.01);
+                let share = if runs == 1 {
+                    gone.min(0.999)
+                } else {
+                    gone.fract()
+                };
+                let level = f32::from(own.full) / 100.0;
+                fixture.dobj_state = DObjSemanticState::layered(
+                    fixture.current_model.0.clone(),
+                    &[
+                        (&pump, share, 1.0),
+                        ("fxanim_zom_tomb_generator_fluid_up_anim", 0.0, level),
+                        (
+                            "fxanim_zom_tomb_generator_fluid_down_anim",
+                            0.0,
+                            1.0 - level,
+                        ),
+                    ],
+                    2,
+                );
+                continue;
+            }
+            MapProp::Pack => {
+                let held = view.generators.iter().filter(|g| g.ours).count();
+                let state = playing.entry(entity).or_insert(Playing {
+                    which: held,
+                    since: f32::NEG_INFINITY,
+                });
+                if state.which != held {
+                    // The piece on its way: the one that came, or that left.
+                    *state = Playing {
+                        which: held,
+                        since: now,
+                    };
+                }
+                let names: Vec<String> = (1..=6)
+                    .map(|n| format!("fxanim_zom_tomb_packapunch_pc{n}_anim"))
+                    .collect();
+                let clips: Vec<(&str, f32, f32)> = names
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(n, name)| {
+                        let long = scene_clip(&xanims.0, name)?.duration().max(0.01);
+                        let share = match () {
+                            () if n + 1 == held => (now - state.since) / long,
+                            () if n < held => 1.0,
+                            () => 0.0,
+                        };
+                        Some((name.as_str(), share.clamp(0.0, 0.999), 1.0))
+                    })
+                    .collect();
+                if !clips.is_empty() {
+                    fixture.dobj_state =
+                        DObjSemanticState::layered(fixture.current_model.0.clone(), &clips, 2);
+                }
+                continue;
+            }
             MapProp::Scenes(scenes) => {
                 let rocks = scenes[0].cue.starts_with("rocks_fall");
                 let Some(which) = scenes.iter().rposition(|s| rocks || given(s.cue)) else {

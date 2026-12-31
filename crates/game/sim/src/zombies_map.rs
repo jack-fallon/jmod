@@ -10,6 +10,7 @@ mod minecart;
 mod monkeys;
 mod lifts;
 mod floors;
+mod generators;
 mod second;
 mod outpost;
 mod lighthouse;
@@ -34,6 +35,7 @@ pub use hazards::{Hazards, Maze, Wall as MazeWall};
 pub use lander::{Lander, LanderPad};
 pub use lifts::{Lift, LiftKind};
 pub use floors::Floor;
+pub use generators::{Generator, generator_of};
 pub use second::Second;
 
 use std::collections::HashMap;
@@ -1494,7 +1496,7 @@ impl ZombieMap {
         if map.rules.black_ops_2() {
             map.tips = map.perks.iter().map(|p| p.origin).collect();
         }
-        map.second = second::read(&|name| of(name).to_vec());
+        map.second = second::read(&all, &|name| of(name).to_vec(), &map.chests);
         map.shrine = shrine::read(&|name| of(name).to_vec());
         map.hazards = hazards::read(&|name| of(name).to_vec());
         map.secrets = secrets::read(&|name| of(name).to_vec());

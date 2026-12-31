@@ -101,10 +101,22 @@ pub enum MapProp<'a> {
         up: &'a str,
         off: &'a str,
     },
+    /// One of Origins' generators, counted from 0.
+    Generator(usize),
+    /// Its Pack-a-Punch, a piece for each generator held.
+    Pack,
 }
+
+pub(crate) const PACK: &str = "pack|";
 
 /// Reads what `scenes` and `board` wrote.
 pub fn map_prop(text: &str) -> Option<MapProp<'_>> {
+    if let Some(which) = text.strip_prefix("generator|") {
+        return Some(MapProp::Generator(which.parse().ok()?));
+    }
+    if text == PACK {
+        return Some(MapProp::Pack);
+    }
     if let Some(board) = text.strip_prefix("board|") {
         let mut parts = board.split('|');
         return Some(MapProp::Board {
@@ -125,8 +137,23 @@ pub fn map_prop(text: &str) -> Option<MapProp<'_>> {
     scenes.collect::<Option<Vec<_>>>().map(MapProp::Scenes)
 }
 
+/// In the order of `sim`'s own list.
+const GENERATORS: [&str; 6] = [
+    "generator_start_bunker",
+    "generator_tank_trench",
+    "generator_mid_trench",
+    "generator_nml_right",
+    "generator_nml_left",
+    "generator_church",
+];
+
 /// The scenes the map's text gives a piece.
 pub(crate) fn scenes(get: impl Fn(&str) -> String) -> Option<String> {
+    if get("model") == "fxanim_zom_tomb_generator_pump_mod" {
+        let name = get("targetname");
+        let which = GENERATORS.iter().position(|g| *g == name)?;
+        return Some(format!("generator|{which}"));
+    }
     let mut out = String::new();
     for i in 1..=4 {
         let Some(clip) = clip(&get(&format!("fxanim_scene_{i}"))) else {

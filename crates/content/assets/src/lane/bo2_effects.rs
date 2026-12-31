@@ -65,8 +65,82 @@ fn blend_of(zone: &ZoneLoad, material: &LoadedAsset) -> Option<u32> {
         .map(|word| word & BLEND)
 }
 
-fn elem(zone: &ZoneLoad, fx: &LoadedAsset, at: Ptr) -> Option<(OwnedFxElemDef, Vec<Shown>)> {
-    let raw = zone.blocks.bytes(at, FX_ELEM_DEF as usize).ok()?;
+/// A cloud of rain or snow as single drops: this many at a time, near by.
+fn scatter(raw: &mut [u8], drop: &Drops) {
+    raw[FX_ELEM_TYPE] = drop.kind;
+    let mut put = |at: usize, word: [u8; 4]| raw[at..at + 4].copy_from_slice(&word);
+    let (count, life) = (drop.count, drop.life_ms);
+    for (at, value) in [
+        (4, count),
+        (8, count / 2),
+        (0x28, 0),
+        (0x2c, 120),
+        (0x30, life),
+        (0x34, life / 3),
+    ] {
+        put(at, i32::to_le_bytes(value));
+    }
+    let [low, high] = drop.above;
+    let spread = [
+        drop.upwind - AROUND,
+        AROUND * 2.0,
+        -AROUND,
+        AROUND * 2.0,
+        low,
+        high - low,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+    ];
+    for (i, value) in spread.into_iter().enumerate() {
+        put(0x38 + i * 4, f32::to_le_bytes(value));
+    }
+}
+
+struct Drops {
+    kind: u8,
+    count: i32,
+    life_ms: i32,
+    above: [f32; 2],
+    /// How far the wind takes them, half way down.
+    upwind: f32,
+    /// How wide and long, of what the cloud's are.
+    size: [f32; 2],
+}
+
+const AROUND: f32 = 650.0;
+const RAIN: Drops = Drops {
+    kind: TAIL,
+    count: 26,
+    life_ms: 700,
+    above: [200.0, 700.0],
+    upwind: 200.0,
+    size: [0.3, 0.8],
+};
+const SNOW: Drops = Drops {
+    kind: 0,
+    count: 60,
+    life_ms: 2_400,
+    above: [-20.0, 340.0],
+    upwind: 40.0,
+    size: [0.3; 2],
+};
+const CLOUD: u8 = 6;
+
+fn elem(
+    zone: &ZoneLoad,
+    fx: &LoadedAsset,
+    name: &str,
+    at: Ptr,
+) -> Option<(OwnedFxElemDef, Vec<Shown>)> {
+    let mut raw = zone.blocks.bytes(at, FX_ELEM_DEF as usize).ok()?.to_vec();
+    let drops = (raw[FX_ELEM_TYPE] == CLOUD && name.contains("_weather_"))
+        .then_some(if name.ends_with("snow") { &SNOW } else { &RAIN });
+    if let Some(drops) = drops {
+        scatter(&mut raw, drops);
+    }
+    let raw = raw.as_slice();
     let kind = raw[FX_ELEM_TYPE];
     let light = LIGHTS.contains(&kind);
     if kind == TRAIL || kind > FX_ELEM_LAST_SPRITE && kind != FX_ELEM_RUNNER && !light {
@@ -94,6 +168,15 @@ fn elem(zone: &ZoneLoad, fx: &LoadedAsset, at: Ptr) -> Option<(OwnedFxElemDef, V
         raw[FX_ELEM_TYPE + 3],
     )
     .unwrap_or_default();
+    if let Some(drops) = drops {
+        // Half a sample is its colours and turning, then how wide and long.
+        for sample in looks.chunks_exact_mut(FX_ELEM_VIS_SAMPLE / 2) {
+            for (size, share) in sample[12..20].chunks_exact_mut(4).zip(drops.size) {
+                let was = f32::from_le_bytes([size[0], size[1], size[2], size[3]]);
+                size.copy_from_slice(&(was * share).to_le_bytes());
+            }
+        }
+    }
     // Red comes first here, blue in the others' files.
     for colour in looks.chunks_exact_mut(FX_ELEM_VIS_SAMPLE / 2) {
         colour.swap(0, 2);
@@ -163,7 +246,7 @@ impl Bo2Effects {
                                 .blocks
                                 .bytes(at, FX_ELEM_DEF as usize)
                                 .is_ok_and(|raw| raw[FX_ELEM_TYPE] == TAIL);
-                        if let Some((elem, shown)) = elem(zone, fx, at).filter(|_| !streak) {
+                        if let Some((elem, shown)) = elem(zone, fx, name, at).filter(|_| !streak) {
                             elems.push((group, elem, shown));
                         }
                         index += 1;

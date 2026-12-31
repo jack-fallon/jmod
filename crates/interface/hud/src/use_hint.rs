@@ -521,6 +521,7 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
         .to_owned(),
         Z::Lift { cost: price, what: 1 } => cost(tr("Hold ^3&&1^7 to Use the Zip Line").to_owned(), price),
         Z::Lift { cost: price, what: 4 } => cost(tr("Hold ^3&&1^7 to Use Lunar Lander").to_owned(), price),
+        Z::Lift { cost: price, what: 9 } => cost(tr("Hold ^3&&1^7 to Start the Generator").to_owned(), price),
         Z::Lift { cost: price, what: 8 } => cost(tr("Hold ^3&&1^7 to Ride the Minecart").to_owned(), price),
         Z::Lift { cost: price, .. } => cost(tr("Hold ^3&&1^7 to Use the Elevator").to_owned(), price),
         Z::Teleporter { step: 4 } => cost(tr("Hold ^3&&1^7 to Teleport").to_owned(), 1_500),

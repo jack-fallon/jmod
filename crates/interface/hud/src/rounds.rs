@@ -508,6 +508,14 @@ pub(crate) fn update(
         x += 36.0;
     }
 
+    if let Some((i, own)) = view.generators.iter().enumerate().find(|(_, g)| g.busy) {
+        let color = if own.falling { [0.9, 0.2, 0.1, 1.0] } else { [0.35, 0.75, 1.0, 1.0] };
+        let what = if own.raided { "Generator under attack" } else { "Generator" };
+        draw.text(&format!("{what}: {}", i + 1), [0.0, 34.0], [MIDDLE, NEAR], 0.32, 0.5, WHITE);
+        for (width, color) in [(140.0, [0.0, 0.0, 0.0, 0.6]), (1.4 * f32::from(own.full), color)] {
+            draw.push([-70.0, 40.0, width, 6.0], [MIDDLE, NEAR], color, HUD_CHROME_NAMESPACE, "white", Draw2dOp::StretchPic);
+        }
+    }
     let center = [MIDDLE, MIDDLE];
     if view.phase == ZombiesPhase::Over {
         draw.text("GAME OVER", [0.0, -40.0], center, 1.0, 0.5, WHITE);

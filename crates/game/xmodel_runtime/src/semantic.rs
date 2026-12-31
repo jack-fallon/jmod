@@ -109,6 +109,25 @@ impl DObjSemanticState {
         }
     }
 
+    /// Several clips at once, each at its own time and weight, for a model whose parts
+    /// move apart from one another.
+    pub fn layered(model: String, clips: &[(&str, f32, f32)], composition_revision: u32) -> Self {
+        let mut state = Self::one_leaf(model, String::new(), composition_revision, 1, 0.0);
+        if let Some(tree) = &mut state.tree {
+            let root = &mut tree.nodes[0];
+            (root.kind, root.clip) = (XAnimSemanticNodeKind::Blend, None);
+            let one = root.clone();
+            tree.nodes.extend(clips.iter().map(|(clip, time, weight)| XAnimSemanticNode {
+                parent: Some(XAnimNodeId(0)),
+                kind: XAnimSemanticNodeKind::Leaf,
+                clip: Some((*clip).to_owned()),
+                state: XAnimNodeState { time: *time, old_time: *time, weight: *weight, goal_weight: *weight, ..one.state },
+                ..one.clone()
+            }));
+        }
+        state
+    }
+
     pub fn resolve_request(
         &self,
         mut resolve_clip: impl FnMut(&str) -> Option<Arc<AnimClip>>,

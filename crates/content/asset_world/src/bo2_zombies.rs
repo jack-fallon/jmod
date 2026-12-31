@@ -428,6 +428,10 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
             write(&mut out, &spot);
             continue;
         }
+        // Origins has its Pack-a-Punch twice.
+        if name == "pap_cs" {
+            continue;
+        }
         if name == "zm_perk_machine" {
             let known = !UNKNOWN_PERKS.contains(&get(e, "script_noteworthy"));
             if known && (sorted.is_empty() || sorted.split(' ').any(|s| s == perks)) {
@@ -555,6 +559,14 @@ fn machine(out: &mut String, perk: &str, model: &str, origin: &str, angles: &str
         &[
             ("classname", "script_model"),
             ("targetname", &target),
+            (
+                "script_fxid",
+                if model == "p6_zm_tm_packapunch" {
+                    crate::bo2_props::PACK
+                } else {
+                    ""
+                },
+            ),
             ("model", model),
             ("origin", origin),
             ("angles", angles),

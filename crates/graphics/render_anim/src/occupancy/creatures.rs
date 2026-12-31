@@ -465,6 +465,10 @@ pub(crate) fn box_lids(
     }
 }
 
+/// Who comes for Origins' generators.
+const CRUSADER: Look =
+    Look { body: "c_zom_tomb_crusader_body_zc", head: Some("c_zom_tomb_crusader_headz"), scale: 1.0 };
+
 /// The body for `creature` among those this match has.
 fn look_of(assets: &assets::MapXModelSceneCatalog, creature: &Creature) -> Option<(&'static Look, bool)> {
     if creature.kind == CreatureKind::PowerUp {
@@ -472,6 +476,9 @@ fn look_of(assets: &assets::MapXModelSceneCatalog, creature: &Creature) -> Optio
         return loaded(assets, look.body).then_some((look, false));
     }
     let zombie = matches!(creature.kind, CreatureKind::Zombie | CreatureKind::Small);
+    if zombie && creature.look == sim::CRUSADER && loaded(assets, CRUSADER.body) {
+        return Some((&CRUSADER, true));
+    }
     let sets = if zombie { ZOMBIES } else { &[looks(creature.kind)] };
     let have = sets
         .iter()
