@@ -568,7 +568,8 @@ const DRESSED_ARMS: &[(&[&str], &str)] = &[
     (&["cia_combat_masonjr"], "c_usa_cia_masonjr_viewhands"),
     (&["unioninsp"], "c_usa_mp_seal6_longsleeve_viewhands"),
     (&["usa_cia_combat"], "c_usa_mp_seal6_longsleeve_viewhands"),
-    (&["chloe"], "c_zom_farmgirl_viewhands"),
+    // Karma has none of her own: a dark sleeve and bare hands, as she wears.
+    (&["chloe"], "c_zom_suit_viewhands"),
     (&["hudson"], "c_usa_seal80s_mason_viewhands"),
     (&["nicaragua_mason"], "c_usa_seal80s_mason_viewhands"),
     (&["captured_mason"], "c_usa_seal80s_mason_viewhands"),
