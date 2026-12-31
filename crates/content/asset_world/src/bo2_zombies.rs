@@ -25,6 +25,51 @@ pub struct Bo2ZombiesPlace {
 /// Mob of the Dead's trap: at rest, on its way, and at speed.
 const FAN: &str = "plays|fxanim_zom_al_trap_fan_end_anim||0;fxanim_zom_al_trap_fan_start_anim|trap_fan_start|0;fxanim_zom_al_trap_fan_idle_anim|trap_fan_run|0";
 
+/// What open benches show: its name, a part of it, its model, how that moves, and how far
+/// above the bench's own point it stands.
+const BENCHED: [(&str, &str, &str, &str, f32); 3] = [
+    (
+        "bench_shield",
+        "alcatraz_shield_zm_door",
+        "t6_wpn_zmb_shield_dlc2_dmg0_world",
+        "",
+        26.0,
+    ),
+    (
+        "bench_shield",
+        "tomb_shield_zm_door",
+        "t6_wpn_zmb_shield_dlc4_dmg0_world",
+        "",
+        26.0,
+    ),
+    (
+        "bench_packasplat",
+        "packasplat_case",
+        "p6_anim_zm_al_packasplat",
+        "plays|fxanim_zom_al_packasplat_idle_anim||0",
+        0.0,
+    ),
+];
+
+/// Parts players find to build things of.
+fn is_part(name: &str) -> bool {
+    [
+        "alcatraz_shield_zm_",
+        "packasplat_",
+        "tomb_shield_zm_",
+        "riotshield_zm_t6_",
+        "jetgun_zm_p6_",
+        "slipgun_zm_t6_",
+    ]
+    .iter()
+    .any(|start| name.starts_with(start))
+}
+
+fn floats(text: &str) -> [f32; 3] {
+    let mut read = text.split_whitespace().map(|n| n.parse().unwrap_or(0.0));
+    std::array::from_fn(|_| read.next().unwrap_or(0.0))
+}
+
 /// What moves with people on or against it, by name.
 const MOVING: [&str; 5] = [
     "zipline_gondola",
@@ -418,6 +463,8 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
         .collect();
     // So does what is found lying about.
     let hung: Vec<&str> = hung.into_iter().chain(["tomahawk_pickup_pos"]).collect();
+    // Parts to build things of lie at one of a few places: one model for all.
+    let mut lain: Vec<&str> = Vec::new();
     // As they are counted when the match reads them.
     let windows: Vec<&str> = all
         .iter()
@@ -475,6 +522,44 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
             }
             write(&mut out, &shown);
             continue;
+        }
+        if class == "script_struct" && is_part(name) && !get(e, "model").is_empty() {
+            write(&mut out, e);
+            if !lain.contains(&name) {
+                lain.push(name);
+                let mut shown = e.clone();
+                shown.retain(|(key, _)| *key != "classname");
+                shown.push(("classname", "script_model"));
+                write(&mut out, &shown);
+            }
+            continue;
+        }
+        // What can be built on an open bench stands on each, out of sight.
+        if name == "open_craftable_trigger"
+            && let Some(top) = all
+                .iter()
+                .find(|t| get(t, "targetname") == get(e, "target"))
+        {
+            for (what, part, model, scenes, up) in BENCHED {
+                if !all.iter().any(|e| get(e, "targetname") == part) {
+                    continue;
+                }
+                let [x, y, z] = floats(get(top, "origin"));
+                let turned = floats(get(top, "angles"))[1] - 90.0;
+                let at = format!("{x} {y} {}", z + up);
+                let angles = format!("0 {turned} 0");
+                write(
+                    &mut out,
+                    &[
+                        ("classname", "script_model"),
+                        ("targetname", what),
+                        ("model", model),
+                        ("origin", &at),
+                        ("angles", &angles),
+                        ("script_fxid", scenes),
+                    ],
+                );
+            }
         }
         if let Some(scenes) = crate::bo2_props::scenes(|key| get(e, key).to_owned())
             .filter(|_| class == "script_model")

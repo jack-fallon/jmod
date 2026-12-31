@@ -1137,6 +1137,28 @@ pub(crate) fn take_held_weapon(world: &mut FrameWorld, tick: Tick, id: ClientId)
     }
 }
 
+/// Takes `weapon` from `id` for good; if they held it they raise another.
+pub(crate) fn lose_weapon(world: &mut FrameWorld, id: ClientId, weapon: u32) {
+    let next = world.player(id).filter(|ps| ps.weapon == weapon).and_then(|ps| {
+        let others = ps.weapons.iter().filter(|w| **w > 0 && **w as u32 != weapon).map(|w| *w as u32);
+        others.into_iter().find(|w| {
+            world.combat_facts_for(*w).is_some_and(|f| f.inventory_type == WEAP_INVENTORY_PRIMARY && f.clip_size > 0)
+                && !world.equipment_facts_for(*w).is_some_and(|e| e.is_offhand())
+        })
+    });
+    let facts = next.and_then(|w| world.combat_facts_for(w));
+    let Some(ps) = world.player_mut(id) else {
+        return;
+    };
+    for slot in ps.weapons.iter_mut().filter(|w| **w == weapon as i32) {
+        *slot = 0;
+    }
+    if let Some((next, facts)) = next.zip(facts) {
+        ps.weapon = next;
+        let _ = crate::step::arm_held_weapon(ps, next, &facts);
+    }
+}
+
 /// What a player held before something took their hands for a moment.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Before {

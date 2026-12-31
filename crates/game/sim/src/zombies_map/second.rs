@@ -4,6 +4,7 @@ use super::{
     Afterlife, Chest, Door, Entity, Floor, Generator, Piece, Wolves, afterlife, floors, generators,
     shrine::Volume, wolves,
 };
+use super::benches::{self, Benches};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Second {
@@ -13,6 +14,7 @@ pub struct Second {
     /// Mob of the Dead's.
     pub wolves: Wolves,
     pub afterlife: Afterlife,
+    pub benches: Benches,
 }
 
 impl Second {
@@ -29,6 +31,7 @@ impl Second {
             .flat_map(|f| f.pieces.iter_mut())
             .chain(self.wolves.pieces_mut())
             .chain(self.afterlife.pieces_mut())
+            .chain(self.benches.pieces_mut())
     }
 }
 
@@ -43,5 +46,6 @@ pub(super) fn read<'a>(
         generators: generators::read(all, of, chests),
         wolves: wolves::read(of),
         afterlife: afterlife::read(all, of, doors),
+        benches: benches::read(of),
     }
 }

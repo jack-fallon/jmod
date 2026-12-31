@@ -33,6 +33,9 @@ pub use generators::{CRUSADER, GeneratorView};
 pub use wolves::stage as wolf_stage;
 pub(crate) mod afterlife;
 mod jail_traps;
+pub(crate) mod shields;
+mod benches;
+pub use benches::{part_pictures, step as bench_step};
 mod turned;
 mod vacuum;
 pub(crate) mod wonders;
@@ -315,6 +318,9 @@ pub enum ZombieHint {
     /// Held against something: what that costs (or pays, below zero), what it
     /// is, and how far along. 255 is a panel one has no device for.
     Hack { cost: i32, what: u8, done: u8 },
+    /// Building: which of the map's `THINGS`, a `bench_step`, and how far
+    /// along in percent.
+    Bench { thing: u8, step: u8, done: u8 },
 }
 
 impl ZombieHint {
@@ -340,6 +346,7 @@ impl ZombieHint {
             Self::Suit => (17, 0, 0),
             Self::Hacker => (18, 0, 0),
             Self::Hack { cost, what, done } => (19, cost, u32::from(what) | u32::from(done) << 8),
+            Self::Bench { thing, step, done } => (20, i32::from(done), u32::from(thing) | u32::from(step) << 8),
         }
     }
 
@@ -364,6 +371,7 @@ impl ZombieHint {
             17 => Self::Suit,
             18 => Self::Hacker,
             19 => Self::Hack { cost, what: about as u8, done: (about >> 8) as u8 },
+            20 => Self::Bench { thing: about as u8, step: (about >> 8) as u8, done: cost as u8 },
             _ => return None,
         })
     }
@@ -396,6 +404,8 @@ pub struct ZombiePlayer {
     pub hacker: bool,
     /// What they carry for a quest, counted from 1 in `CARRIED_PICTURES`.
     pub carries: u8,
+    /// Parts at hand for the map's benches, as `part_pictures` counts them.
+    pub parts: u32,
 }
 
 /// What a player can carry for a quest, as the corner shows it.
@@ -730,6 +740,8 @@ struct Host {
     next_groan_ms: i32,
     bleeding: Option<ClientId>,
     after: afterlife::AfterlifeHost,
+    benches: benches::BenchHost,
+    shields: Vec<shields::Shield>,
 }
 
 #[derive(Clone, Debug)]
@@ -2164,6 +2176,7 @@ enum Use {
     Minecart,
     Generator(usize),
     Tomahawk,
+    Bench(benches::BenchUse),
     /// Somebody's body, theirs or another's.
     Body(ClientId),
     /// A way out of one's own.
@@ -2368,6 +2381,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     if let Some(at) = wolves::offers(world, z, id) {
         offer(at, 100.0, Use::Tomahawk);
     }
+    for (at, reach, what) in benches::offers(world, z, id) {
+        offer(at, reach, Use::Bench(what));
+    }
     for (at, i) in generators::offers(z) {
         offer(at, 130.0, Use::Generator(i));
     }
@@ -2416,7 +2432,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Alert(_) => ZombieHint::Alert,
         Use::Suit => ZombieHint::Suit,
         Use::Hacker => ZombieHint::Hacker,
-        Use::Hack(_) | Use::Locked => ZombieHint::Hack { cost: 0, what: 255, done: 0 },
+        Use::Hack(_) | Use::Bench(_) | Use::Locked => ZombieHint::Hack { cost: 0, what: 255, done: 0 },
         Use::Secret(_) => ZombieHint::NeedsPower,
         Use::Minecart => ZombieHint::Lift { cost: z.map.minecart.as_ref().map_or(0, |c| c.cost), what: 8 },
         Use::Lander(what) => lander::hint(what),
@@ -2690,6 +2706,8 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                 play(world, tick, "zmb_bowie_flourish_start", 2046, at);
             }
         }
+        // Held, not pressed: `benches::hold`.
+        Use::Bench(_) => {}
         Use::Alert(i) => gateways::throw(world, tick, z, i, now),
         Use::Lift(i, call) => lifts::use_it(world, tick, z, id, i, call, now),
         Use::Lander(what) => lander::use_it(world, tick, z, id, what, now),
@@ -3564,6 +3582,7 @@ fn advance_use(
         let what = if up { find_use(world, z, id) } else { None };
         let hint = what.filter(|w| !matches!(w, Use::Secret(_))).map(|w| match w {
             Use::Hack(hack) => hacker::hint(z, id, hack, now),
+            Use::Bench(what) => benches::hint(z, id, what, now),
             w => hint_of(z, w, first_of(world, &[TAZER])),
         });
         if let Some(player) = z.player_mut(id) {
@@ -3633,6 +3652,7 @@ fn advance_use(
                 }
             }
             Some(Use::Hack(hack)) if fresh => hacker::hold(world, tick, z, id, hack, now),
+            Some(Use::Bench(what)) if held => benches::hold(world, tick, z, id, what, fresh, now),
             Some(Use::Revive(other)) if held => {
                 host.use_spent = true;
                 let quick = z.has(id, ZombiePerk::QuickRevive);
@@ -3793,6 +3813,7 @@ fn sync_players(world: &mut FrameWorld, z: &mut Zombies) {
                 hacker: false,
                 deck: 0,
                 carries: 0,
+                parts: 0,
                 id,
                 points: crate::rules::zombies_start().1,
                 perks: 0,
@@ -4324,6 +4345,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         outpost::place_all(world, &mut z);
         afterlife::place_all(world, &mut z);
         jail_traps::place_all(world, &z);
+        benches::place_all(world, &mut z);
         match z.map.name.as_str() {
             "zombie_cod5_sumpf" | "zm_nuked" => shuffle_perks(world, &mut z, &ZombiePerk::ALL),
             "zombie_temple" => {
@@ -4356,6 +4378,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     weather::advance(world, tick, &mut z, now);
     wolves::advance(world, tick, &mut z, now);
     afterlife::advance(world, tick, &mut z, cmds, now);
+    benches::advance(world, tick, &mut z, now);
     advance_downed(world, tick, &mut z, now);
     advance_rounds(world, tick, &mut z, now);
     advance_use(world, tick, &mut z, cmds, now);
@@ -4520,6 +4543,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             }
         }
         ZombiesCheat::Ammo => fill_ammo(world, id, None),
+        ZombiesCheat::Parts => benches::try_out(world, tick, &mut z),
         ZombiesCheat::Revive => {
             if z.player(id).is_some_and(|p| p.down) {
                 get_up(world, tick, &mut z, id);
@@ -4633,6 +4657,8 @@ pub enum ZombiesCheat {
     Digger,
     /// Does the next thing the map's secret asks for.
     Secret,
+    /// Finds every part there is; again, builds all of it.
+    Parts,
     /// Says in the log where everything is and what it is doing.
     Status,
 }
@@ -4663,6 +4689,7 @@ impl ZombiesCheat {
             Self::Digger => (20, 0),
             Self::Secret => (21, 0),
             Self::Thief => (22, 0),
+            Self::Parts => (23, 0),
         }
     }
 
@@ -4691,6 +4718,7 @@ impl ZombiesCheat {
             20 => Self::Digger,
             21 => Self::Secret,
             22 => Self::Thief,
+            23 => Self::Parts,
             _ => return None,
         })
     }

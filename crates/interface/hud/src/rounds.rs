@@ -479,6 +479,29 @@ pub(crate) fn update(
         afterlife_meter(&mut draw, own.lives, own.spirit);
         draw.game = game;
     }
+    // The parts they have for the map's benches, over the d-pad.
+    let parts = own.map_or(0, |p| p.parts);
+    if parts != 0 {
+        let map = zone.rsplit(':').next().unwrap_or(&zone);
+        draw.game = assets::AssetNamespace::T6;
+        let mut icons: Vec<_> = sim::part_pictures(map, parts).collect();
+        let all = icons.len();
+        icons.retain(|name| draw.has(name));
+        if icons.len() < all {
+            assets::want_bo2_zombies_hud(match map {
+                "zm_prison" => "hell",
+                "zm_tomb" => "tomb",
+                "zm_buried" => "buried",
+                "zm_highrise" => "highrise",
+                _ => "shared",
+            });
+        }
+        for (i, name) in icons.iter().enumerate() {
+            let at = [-150.0 - 26.0 * (i % 8) as f32, -150.0 - 26.0 * (i / 8) as f32, 24.0, 24.0];
+            draw.picture(name, at, side, WHITE);
+        }
+        draw.game = game;
+    }
     // Clear of the compass around the d-pad, letters and all.
     let mut y = -98.0;
     let others = view.players.iter().filter(|p| p.id != local.0).take(3);

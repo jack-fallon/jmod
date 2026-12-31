@@ -513,6 +513,21 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
                 _ => cost(about.to_owned(), price),
             }
         }
+        Z::Bench { thing, step, done } => {
+            use sim::bench_step as s;
+            let title = sim::zombies_map::THINGS.get(usize::from(thing)).map_or("", |t| t.title);
+            let button = "Hold ^3&&1^7";
+            match step {
+                s::PART => tr("Hold ^3&&1^7 to Pick Up Part").to_owned(),
+                s::BUILD if done > 0 => format!("{} {}  {done}%", tr("Building"), tr(title)),
+                s::BUILD => format!("{button} {} {}", tr("to Build"), tr(title)),
+                s::LACKS => tr("Additional Parts Required").to_owned(),
+                s::TAKE => format!("{button} {} {}", tr("to Take"), tr(title)),
+                s::DIP => tr("Hold ^3&&1^7 to Turn the Blundergat into the Acid Gat").to_owned(),
+                s::DIPPING => tr("Working...").to_owned(),
+                _ => tr("Hold ^3&&1^7 to Take the Acid Gat").to_owned(),
+            }
+        }
         Z::Alert => tr("Hold ^3&&1^7 to Activate the DEFCON Switch").to_owned(),
         Z::Lift { cost: 0, what } => tr(match what {
             2 => "Hold ^3&&1^7 to Activate the Zip Line",

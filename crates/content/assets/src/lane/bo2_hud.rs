@@ -13,6 +13,7 @@ fn zone_of(set: &str) -> &'static str {
         "hell" => "t6:zm_prison",
         "buried" => "t6:zm_buried",
         "tomb" => "t6:zm_tomb",
+        "highrise" => "t6:zm_highrise",
         // Any map: the pictures are in the zone beside it.
         _ => "t6:zm_transit",
     }
@@ -29,6 +30,7 @@ pub(super) fn wanted(name: &str) -> bool {
             "hud_dpad_blood",
             "scorebar_zom_",
             "zm_hud_icon_",
+            "zom_hud_",
             "hud_zm_hell_dpad",
             "hud_zm_buried_dpad",
             "hud_zm_tomb_dpad",

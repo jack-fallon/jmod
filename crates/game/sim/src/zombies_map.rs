@@ -12,6 +12,8 @@ mod lifts;
 mod floors;
 mod generators;
 mod wolves;
+mod benches;
+pub use benches::{Gives, THINGS, Thing, Where};
 mod afterlife;
 mod second;
 mod outpost;

@@ -2978,6 +2978,7 @@ pub(crate) fn route_sandbox_commands(
                             Some("drop") => Z::Drop(number.unwrap_or(0).clamp(0, 8) as u8),
                             Some("perks") => Z::Perks,
                             Some("status") => Z::Status,
+                            Some("parts") => Z::Parts,
                             Some("special") if number == Some(2) => Z::Astronaut,
                             Some("special") if number == Some(3) => Z::Director,
                             Some("special") if number == Some(4) => Z::Monkeys,
@@ -2987,7 +2988,7 @@ pub(crate) fn route_sandbox_commands(
                             Some("special") => Z::Special(number == Some(1)),
                             Some("gun") => Z::Gun(number.unwrap_or(0).clamp(0, 255) as u8),
                             _ => {
-                                line.0 = "usage: sandbox zombies points <n> | round <n | +n> | power | open | kill | drop <0-8> | perks | perk <0-7> | gun <n> | pack | ammo | revive | oneshot | ignore | special <0-7> | status".into();
+                                line.0 = "usage: sandbox zombies points <n> | round <n | +n> | power | open | kill | drop <0-8> | perks | perk <0-7> | gun <n> | pack | ammo | revive | oneshot | ignore | parts | special <0-7> | status".into();
                                 continue;
                             }
                         };

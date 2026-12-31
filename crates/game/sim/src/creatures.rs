@@ -880,6 +880,9 @@ fn keep_off(world: &FrameWorld, list: &mut [CreatureBody]) {
 
 /// Hurts `target` in `body`'s owner's name (its own, when nobody's).
 fn hurt_player(world: &mut FrameWorld, tick: Tick, body: &CreatureBody, target: ClientId, weapon: &str) {
+    if crate::zombies::shields::stops(world, tick, target, body.view.origin, body.damage) {
+        return;
+    }
     let Some(target_life) = world.client_meta(target).map(|m| m.life_sequence) else {
         return;
     };
@@ -1412,7 +1415,12 @@ pub(crate) fn melee(
     };
     // One stab for a round 1 zombie, whatever gun the knife goes with.
     let damage = if crate::zombies::on(world) { damage.max(crate::zombies::knife_damage(world, attacker)) } else { damage };
+    let bash = crate::zombies::shields::bashes(world, attacker);
+    let damage = if bash { damage.max(crate::zombies::shields::BASH_DAMAGE) } else { damage };
     hurt(world, tick, id, attacker, damage, Hit::Knife);
+    if bash {
+        crate::zombies::shields::bashed(world, tick, attacker);
+    }
     true
 }
 
