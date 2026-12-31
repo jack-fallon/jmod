@@ -12,6 +12,7 @@ mod lifts;
 mod floors;
 mod generators;
 mod wolves;
+mod afterlife;
 mod second;
 mod outpost;
 mod lighthouse;
@@ -38,6 +39,8 @@ pub use lifts::{Lift, LiftKind};
 pub use floors::Floor;
 pub use generators::{Generator, generator_of};
 pub use wolves::{Wolf, Wolves};
+pub(crate) use afterlife::tell_sides;
+pub use afterlife::{is_shown, Afterlife, Cell, ShockBox, Wakes};
 pub use second::Second;
 
 use std::collections::HashMap;
@@ -53,10 +56,14 @@ pub enum ZombiePerk {
     StaminUp,
     Deadshot,
     MuleKick,
+    Tombstone,
+    WhosWho,
+    ElectricCherry,
+    VultureAid,
 }
 
 impl ZombiePerk {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 12] = [
         Self::Juggernog,
         Self::SpeedCola,
         Self::QuickRevive,
@@ -65,6 +72,10 @@ impl ZombiePerk {
         Self::StaminUp,
         Self::Deadshot,
         Self::MuleKick,
+        Self::Tombstone,
+        Self::WhosWho,
+        Self::ElectricCherry,
+        Self::VultureAid,
     ];
 
     fn of(specialty: &str) -> Option<Self> {
@@ -77,11 +88,15 @@ impl ZombiePerk {
             "specialty_longersprint" => Self::StaminUp,
             "specialty_deadshot" => Self::Deadshot,
             "specialty_additionalprimaryweapon" => Self::MuleKick,
+            "specialty_scavenger" => Self::Tombstone,
+            "specialty_finalstand" => Self::WhosWho,
+            "specialty_grenadepulldeath" => Self::ElectricCherry,
+            "specialty_nomotionsensor" => Self::VultureAid,
             _ => return None,
         })
     }
 
-    pub const fn bit(self) -> u8 {
+    pub const fn bit(self) -> u16 {
         1 << self as u8
     }
 
@@ -95,6 +110,10 @@ impl ZombiePerk {
             Self::StaminUp => "Stamin-Up",
             Self::Deadshot => "Deadshot Daiquiri",
             Self::MuleKick => "Mule Kick",
+            Self::Tombstone => "Tombstone Soda",
+            Self::WhosWho => "Who's Who",
+            Self::ElectricCherry => "Electric Cherry",
+            Self::VultureAid => "Vulture Aid Elixir",
         }
     }
 
@@ -103,7 +122,8 @@ impl ZombiePerk {
             Self::Juggernog => 2_500,
             Self::SpeedCola => 3_000,
             Self::QuickRevive => 1_500,
-            Self::DoubleTap | Self::PhdFlopper | Self::StaminUp => 2_000,
+            Self::DoubleTap | Self::PhdFlopper | Self::StaminUp | Self::Tombstone | Self::WhosWho | Self::ElectricCherry => 2_000,
+            Self::VultureAid => 3_000,
             Self::Deadshot => 1_500,
             Self::MuleKick => 4_000,
         }
@@ -1498,7 +1518,15 @@ impl ZombieMap {
         if map.rules.black_ops_2() {
             map.tips = map.perks.iter().map(|p| p.origin).collect();
         }
-        map.second = second::read(&all, &|name| of(name).to_vec(), &map.chests);
+        map.second = second::read(&all, &|name| of(name).to_vec(), &map.chests, &map.doors);
+        // A door nobody can buy opens to its shock box.
+        for lit in &map.second.afterlife.boxes {
+            if let Wakes::Door(door) = lit.wakes
+                && map.doors[door].cost == 0
+            {
+                map.doors[door].electric = true;
+            }
+        }
         map.shrine = shrine::read(&|name| of(name).to_vec());
         map.hazards = hazards::read(&|name| of(name).to_vec());
         map.secrets = secrets::read(&|name| of(name).to_vec());

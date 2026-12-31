@@ -746,6 +746,9 @@ pub(crate) fn apply_damage_attempt(
     }
 
     if !crate::zombies::lets_hurt(world, intent.target, intent.source) {
+        if !matches!(intent.source, crate::DamageSource::Fall) {
+            crate::zombies::afterlife::drains(world, intent.target);
+        }
         return DamageOutcome::Refused(DamageRefusal::ModeRule);
     }
     let Some(mode_amount) = crate::modes::filter_damage(
@@ -913,6 +916,10 @@ pub(crate) fn apply_damage_attempt(
         .client_meta(intent.target)
         .is_some_and(|m| m.pistoldeath_this_life);
     let knife = gamemode_iw4::cac_weapon_is_throwingknife(world.weapon_script_name(intent.weapon));
+    if !already_down && crate::zombies::afterlife::outlives(world, tick, intent.target) {
+        let health_after = world.player(intent.target).map_or(1, |ps| ps.health);
+        return DamageOutcome::Nonlethal { health_after };
+    }
     let zombies_down = if already_down {
         None
     } else {

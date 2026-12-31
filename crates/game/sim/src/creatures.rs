@@ -300,6 +300,8 @@ pub(crate) struct CreatureBody {
     pub climb: Option<Climb>,
     /// On its way there and after nobody.
     pub heads_for: Option<[f32; 3]>,
+    /// A power-up behind bars.
+    pub shut_in: bool,
 }
 
 /// On its way over a window sill.
@@ -1262,6 +1264,7 @@ pub(crate) fn trace_shots(world: &mut FrameWorld, tick: Tick, shots: &[crate::co
     if world.zombies.is_some() && world.publishes_snapshot() {
         for shot in shots {
             crate::zombies::secrets::heard(world, shot.weapon, (shot.origin, Some(shot.direction)));
+            crate::zombies::afterlife::fires(world, shot.attacker, shot.weapon, shot.origin, shot.direction);
         }
     }
     if world.creatures.list.is_empty() || !world.publishes_snapshot() {

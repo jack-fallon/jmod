@@ -22,6 +22,10 @@ fn perk_look(perk: sim::zombies_map::ZombiePerk) -> (&'static str, Rgba) {
         P::StaminUp => ("specialty_marathon_zombies", [0.95, 0.55, 0.10, 1.0]),
         P::Deadshot => ("specialty_ads_zombies", [0.60, 0.60, 0.60, 1.0]),
         P::MuleKick => ("specialty_extraprimaryweapon_zombies", [0.20, 0.65, 0.35, 1.0]),
+        P::Tombstone => ("specialty_tombstone_zombies", [0.45, 0.35, 0.25, 1.0]),
+        P::WhosWho => ("specialty_chugabud_zombies", [0.25, 0.45, 0.85, 1.0]),
+        P::ElectricCherry => ("specialty_electric_cherry_zombie", [0.30, 0.40, 0.95, 1.0]),
+        P::VultureAid => ("specialty_vulture_zombies", [0.80, 0.25, 0.10, 1.0]),
     }
 }
 

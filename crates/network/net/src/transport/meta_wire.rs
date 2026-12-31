@@ -3250,7 +3250,9 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
     for player in &view.players {
         out.put_u32(player.id.0);
         out.put_i32(player.points);
-        out.put_u8(player.perks);
+        out.put_u16(player.perks);
+        out.put_u8(player.lives);
+        out.put_u8(player.spirit);
         out.put_u8(u8::from(player.down) | u8::from(player.bowie) << 1 | u8::from(player.gassed) << 2 | u8::from(player.riding) << 3 | (player.suit as u8) << 4 | u8::from(player.hacker) << 6);
         out.put_u8(player.carries);
         out.put_u8(player.reviving);
@@ -3276,6 +3278,9 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
     out.put_u8(view.wolves.len() as u8);
     for stage in &view.wolves {
         out.put_u8(*stage);
+    }
+    if !view.wolves.is_empty() {
+        out.put_u16(view.shocked);
     }
     out.put_u8(view.lifts.len() as u8);
     for lift in &view.lifts {
@@ -3319,7 +3324,9 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
     (view.black_ops, view.black_ops_2) = (game & 1 != 0, game & 2 != 0);
     for _ in 0..input.get_u8()? {
         let (id, points) = (ClientId(input.get_u32()?), input.get_i32()?);
-        let (perks, state) = (input.get_u8()?, input.get_u8()?);
+        let perks = input.get_u16()?;
+        let (lives, spirit) = (input.get_u8()?, input.get_u8()?);
+        let state = input.get_u8()?;
         let carries = input.get_u8()?;
         let reviving = input.get_u8()?;
         let hint = match input.get_u8()? {
@@ -3330,6 +3337,8 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
             id,
             points,
             perks,
+            lives,
+            spirit,
             down: state & 1 != 0,
             reviving,
             hint,
@@ -3360,6 +3369,9 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
     }
     for _ in 0..input.get_u8()? {
         view.wolves.push(input.get_u8()?);
+    }
+    if !view.wolves.is_empty() {
+        view.shocked = input.get_u16()?;
     }
     for _ in 0..input.get_u8()? {
         let state = input.get_u8()?;

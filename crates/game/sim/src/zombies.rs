@@ -30,6 +30,7 @@ mod wolves;
 pub use floors::PROP_CUES;
 pub use generators::{CRUSADER, GeneratorView};
 pub use wolves::stage as wolf_stage;
+pub(crate) mod afterlife;
 mod turned;
 mod vacuum;
 pub(crate) mod wonders;
@@ -370,7 +371,11 @@ pub struct ZombiePlayer {
     pub id: ClientId,
     pub points: i32,
     /// `ZombiePerk::bit`s.
-    pub perks: u8,
+    pub perks: u16,
+    /// Mob of the Dead's: times left to step out of their body, and while
+    /// they are out of it what strength they have, from 1 to 101.
+    pub lives: u8,
+    pub spirit: u8,
     pub down: bool,
     /// Percent of a revival under way.
     pub reviving: u8,
@@ -455,6 +460,8 @@ pub struct ZombiesView {
     pub generators: Vec<GeneratorView>,
     /// Mob of the Dead's dogs, each at one of `wolf_stage`.
     pub wolves: Vec<u8>,
+    /// The perks whose machines were given their power there.
+    pub shocked: u16,
 }
 
 /// Something of the map on its way from one pose to another.
@@ -713,6 +720,7 @@ struct Host {
     tipped: Vec<usize>,
     next_groan_ms: i32,
     bleeding: Option<ClientId>,
+    after: afterlife::AfterlifeHost,
 }
 
 #[derive(Clone, Debug)]
@@ -724,6 +732,7 @@ pub struct Zombies {
 
 impl Zombies {
     pub fn new(map: ZombieMap) -> Self {
+        plan::tell_sides(&map.second.afterlife);
         let mut out = Self { map: Arc::new(map), view: ZombiesView::default(), host: Host::default() };
         out.restart();
         out
@@ -868,7 +877,7 @@ pub(crate) fn lets_hurt(world: &FrameWorld, target: ClientId, source: crate::Dam
     }
     z.view.phase != ZombiesPhase::Over
         && matches!(source, crate::DamageSource::Fall)
-        && !z.player(target).is_some_and(|p| p.down)
+        && !z.player(target).is_some_and(|p| p.down || p.spirit > 0)
 }
 
 /// A fall of `height`: PhD Flopper takes none of it, and passes it on.
@@ -965,6 +974,9 @@ pub(crate) fn scaled_damage(world: &FrameWorld, attacker: ClientId, damage: i32,
     let Some(z) = &world.zombies else {
         return damage;
     };
+    if z.player(attacker).is_some_and(|p| p.spirit > 0) {
+        return 0;
+    }
     if now < z.view.insta_kill_until_ms || z.host.one_shot {
         return i32::MAX / 2;
     }
@@ -1888,7 +1900,7 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
         return false;
     }
     // In the thief's hands.
-    if up >= CART || body.heads_for.is_some() {
+    if up >= CART || body.heads_for.is_some() || body.shut_in {
         return false;
     }
     if up == TEDDY {
@@ -1907,6 +1919,7 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
     let taker = world.client_ids_sorted().into_iter().find(|&id| {
         world.client_meta(id).is_some_and(|m| m.lifecycle == ClientLifecycle::Alive)
             && is_prey(world, id)
+            && !afterlife::is_ghost(world, id)
             && world.player(id).is_some_and(|ps| {
                 flat(ps.origin, body.view.origin) < 48.0 && (ps.origin[2] + 40.0 - body.view.origin[2]).abs() < 72.0
             })
@@ -2142,6 +2155,12 @@ enum Use {
     Minecart,
     Generator(usize),
     Tomahawk,
+    /// Somebody's body, theirs or another's.
+    Body(ClientId),
+    /// A way out of one's own.
+    Exit(usize),
+    /// Something a ghost can shock.
+    Shock,
     /// Something hidden: nothing says so.
     Secret(u16),
     Switch(usize),
@@ -2193,6 +2212,13 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
             best = Some((d, what));
         }
     };
+    for (at, what) in afterlife::offers(z, id) {
+        offer(at, if what == Use::Shock { 150.0 } else { USE_REACH }, what);
+    }
+    // Nothing else is for a ghost.
+    if z.player(id).is_some_and(|p| p.spirit > 0) {
+        return best.map(|(_, what)| what);
+    }
     for other in &z.view.players {
         if other.down
             && other.id != id
@@ -2239,7 +2265,7 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
             continue;
         }
         // Quick Revive runs without power for a lone player.
-        let fed = generators::feeds(z, plan::generator_of(machine.perk));
+        let fed = generators::feeds(z, plan::generator_of(machine.perk)) && afterlife::feeds(z, machine.perk);
         let runs = (fed && z.powered(machine.origin)) || (lone && machine.perk == ZombiePerk::QuickRevive);
         offer(machine.origin, USE_REACH, if runs { Use::Perk(machine.perk) } else { Use::NeedsPower });
     }
@@ -2348,6 +2374,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
 
 fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
     match what {
+        Use::Body(player) => ZombieHint::Revive { player },
+        Use::Exit(_) => ZombieHint::Lift { cost: 0, what: 12 },
+        Use::Shock => ZombieHint::Lift { cost: 0, what: 11 },
         Use::Door(i) => {
             let door = &z.map.doors[i];
             if door.debris {
@@ -2495,6 +2524,8 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Hacker => hacker::take(world, tick, z, id),
         Use::Secret(which) => secrets::use_it(world, tick, z, id, which, now),
         Use::Minecart => minecart::use_it(world, tick, z, id, now),
+        Use::Exit(exit) => afterlife::leave_by(world, tick, z, id, exit),
+        Use::Body(_) | Use::Shock => {}
         Use::Door(i) => {
             if pay(world, tick, z, id, map.doors[i].cost) {
                 diag::info!(Sim, "zombies: client {} opens door {i}", id.0);
@@ -2542,6 +2573,10 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                 ZombiePerk::StaminUp => "mus_perks_stamin_sting",
                 ZombiePerk::Deadshot => "mus_perks_deadshot_sting",
                 ZombiePerk::MuleKick => "mus_perks_mulekick_sting",
+                ZombiePerk::Tombstone => "mus_perks_tombstone_sting",
+                ZombiePerk::WhosWho => "mus_perks_whoswho_sting",
+                ZombiePerk::ElectricCherry => "mus_perks_cherry_sting",
+                ZombiePerk::VultureAid => "mus_perks_vulture_sting",
             };
             play(world, tick, "evt_perk_bottle_open", 2046, origin);
             play(world, tick, sting, 2046, origin);
@@ -2554,6 +2589,10 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                 ZombiePerk::StaminUp => "perk_stamine",
                 ZombiePerk::Deadshot => "perk_deadshot",
                 ZombiePerk::MuleKick => "perk_arsenal",
+                ZombiePerk::Tombstone => "perk_tombstone",
+                ZombiePerk::WhosWho => "perk_chugabud",
+                ZombiePerk::ElectricCherry => "perk_cherry",
+                ZombiePerk::VultureAid => "perk_vulture",
             };
             say(world, tick, id, line, 100);
             if black_ops {
@@ -2564,6 +2603,10 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                     ZombiePerk::DoubleTap => "zombie_perk_bottle_doubletap",
                     ZombiePerk::PhdFlopper => "zombie_perk_bottle_nuke",
                     ZombiePerk::StaminUp => "zombie_perk_bottle_marathon",
+                    ZombiePerk::Tombstone => "zombie_perk_bottle_tombstone",
+                    ZombiePerk::WhosWho => "zombie_perk_bottle_whoswho",
+                    ZombiePerk::ElectricCherry => "zombie_perk_bottle_cherry",
+                    ZombiePerk::VultureAid => "zombie_perk_bottle_vulture",
                     ZombiePerk::Deadshot => "zombie_perk_bottle_deadshot",
                     ZombiePerk::MuleKick => "zombie_perk_bottle_additionalprimaryweapon",
                 };
@@ -3573,6 +3616,23 @@ fn advance_use(
                     get_up(world, tick, z, other);
                 }
             }
+            Some(Use::Body(other)) if held => {
+                let lasts = afterlife::takes_ms(z, id);
+                let Some(them) = z.host_mut(other) else {
+                    continue;
+                };
+                let since = *them.revive_since_ms.get_or_insert(now);
+                let share = ((now - since) * 100 / lasts).clamp(0, 100);
+                if let Some(player) = z.player_mut(other) {
+                    player.reviving = share.max(1) as u8;
+                }
+                if share >= 100 {
+                    if let Some(host) = z.host_mut(id) {
+                        host.use_spent = true;
+                    }
+                    afterlife::bring_back(world, tick, z, other);
+                }
+            }
             Some(what) if fresh => {
                 host.use_spent = true;
                 use_it(world, tick, z, id, what, now);
@@ -3702,6 +3762,8 @@ fn sync_players(world: &mut FrameWorld, z: &mut Zombies) {
                 id,
                 points: crate::rules::zombies_start().1,
                 perks: 0,
+                lives: 0,
+                spirit: 0,
                 down: false,
                 reviving: 0,
                 hint: None,
@@ -3736,6 +3798,9 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
     // The lobby may have asked for a later first round.
     let first = z.view.round == 0;
     z.view.round = if first { crate::rules::zombies_start().0.max(1) } else { z.view.round + 1 };
+    if !first {
+        afterlife::new_round(z);
+    }
     let round = u32::from(z.view.round);
     let players = z.view.players.len().max(1) as u32;
     // The later maps still have kennels, but nothing sends hounds from them.
@@ -4089,7 +4154,7 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
     match z.view.phase {
         ZombiesPhase::Break => {
             // The first waits for whoever is still on the way down.
-            let aloft = z.view.round == 0 && z.view.lander.is_some_and(|l| l.moving);
+            let aloft = z.view.round == 0 && (z.view.lander.is_some_and(|l| l.moving) || afterlife::holds_up(z));
             if !someone || aloft {
                 z.host.phase_until_ms = now + FIRST_BREAK_MS;
             } else if now >= z.host.phase_until_ms {
@@ -4223,6 +4288,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         secrets::place_all(world, &mut z);
         gateways::place_all(world, &mut z);
         outpost::place_all(world, &mut z);
+        afterlife::place_all(world, &mut z);
         match z.map.name.as_str() {
             "zombie_cod5_sumpf" | "zm_nuked" => shuffle_perks(world, &mut z, &ZombiePerk::ALL),
             "zombie_temple" => {
@@ -4254,6 +4320,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     generators::advance(world, tick, &mut z, now);
     weather::advance(world, tick, &mut z, now);
     wolves::advance(world, tick, &mut z, now);
+    afterlife::advance(world, tick, &mut z, cmds, now);
     advance_downed(world, tick, &mut z, now);
     advance_rounds(world, tick, &mut z, now);
     advance_use(world, tick, &mut z, cmds, now);
@@ -4422,6 +4489,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             if z.player(id).is_some_and(|p| p.down) {
                 get_up(world, tick, &mut z, id);
             }
+            afterlife::all_back(world, tick, &mut z);
         }
         ZombiesCheat::OneShot => z.host.one_shot = !z.host.one_shot,
         ZombiesCheat::Ignored => {
@@ -4448,6 +4516,8 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
                 );
             }
         }
+        ZombiesCheat::Astronaut if !z.view.wolves.is_empty() => afterlife::try_out(world, tick, &mut z, id),
+        ZombiesCheat::Director if !z.view.wolves.is_empty() => afterlife::light_all(world, tick, &mut z, now),
         ZombiesCheat::Astronaut => {
             let here = in_front(world, id);
             if !astronaut::send(world, tick, &mut z, here, now) {

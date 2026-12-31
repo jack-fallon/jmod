@@ -22,6 +22,8 @@ fn zone_of(set: &str) -> &'static str {
 pub(super) fn wanted(name: &str) -> bool {
     name.starts_with("specialty_") && name.ends_with("_zombies")
         || [
+            "specialty_electric_cherry_zombie",
+            "hud_zombie_afterlife_meter",
             "hud_chalk_",
             "chalkmarks_hellcatraz_",
             "hud_dpad_blood",

@@ -2688,6 +2688,9 @@ impl WeaponCatalog {
             combat_slots: CombatFxSlots::default(),
             facts: capture_t6_body_facts(weapon),
         });
+        if let Some(last) = self.entries.last_mut().filter(|w| w.name == crate::weapon_t6::GHOST_WEAPON) {
+            last.facts.clip_size = GHOST_CLIP;
+        }
     }
 
     pub fn push(&mut self, entry: CatalogWeapon) {
@@ -6991,6 +6994,9 @@ impl WeaponBuild {
     }
 }
 
+/// It has no magazine of its own; one is what says it can be fired.
+const GHOST_CLIP: i32 = 100;
+
 /// What [`WeaponBuild::borrow_t5_knife_melee`] did.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct T5KnifeMelee {
@@ -7057,6 +7063,9 @@ impl WeaponRegistry {
             if ["perk_bottle", "knuckle_crack", "flourish", "gunstolen"].iter().any(|word| row.name.contains(word)) {
                 // Held for the length of its raise only.
                 f.clip_size = 1;
+            }
+            if row.name == crate::weapon_t6::GHOST_WEAPON {
+                f.clip_size = GHOST_CLIP;
             }
             if row.name.contains("gunstolen") {
                 // Nothing but the hands.
@@ -8900,7 +8909,17 @@ impl WeaponBuild {
             let worn_here = |side: usize| {
                 worn[side].clone().filter(|(_, index)| !two || holds_two(*index))
             };
+            let ghost = (row.namespace == crate::AssetNamespace::T6 && row.name == crate::weapon_t6::GHOST_WEAPON)
+                .then(|| fpv.index_by_name(row.namespace, asset_model::GHOST_HANDS))
+                .flatten();
             row.fpv_hands = std::array::from_fn(|side| {
+                if let Some(index) = ghost {
+                    let hands = asset_model::FpvHands::FromKit {
+                        namespace: row.namespace,
+                        name: asset_model::GHOST_HANDS.to_owned(),
+                    };
+                    return Some((hands, crate::FpvMeshIndex::from_order(index)));
+                }
                 if let Some(hands) = worn_here(side).or_else(|| own_hands.clone()) {
                     return Some(hands);
                 }

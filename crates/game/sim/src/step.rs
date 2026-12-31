@@ -703,6 +703,7 @@ fn run_players_system(ecs: &mut World) {
             }
             let commanded_move = cmd.forwardmove != 0 || cmd.rightmove != 0;
             let campaign_map = world.bootstrap_ref().campaign_map;
+            let passes = crate::zombies::afterlife::passes(&world, *id);
             let linked_brushes: Vec<LinkedBrushCollisionBrush> = world
                 .entity_collision_capabilities()
                 .iter()
@@ -711,6 +712,8 @@ fn run_players_system(ecs: &mut World) {
                 .filter(|_| !campaign_map)
                 .filter(|c| world.objectives.collision_active(c.owner))
                 .flat_map(|c| c.linked_brushes.iter().cloned())
+                // A ghost walks through what only shuts out the living.
+                .filter(|b| !passes.contains(&b.cmodel_handle))
                 .chain(world.sandbox_prop_linked_brushes())
                 .chain(world.care_package_linked_brushes(crate::level_time_ms(tick)))
                 .collect();

@@ -135,6 +135,10 @@ fn perk_picture(perk: ZombiePerk) -> &'static str {
         ZombiePerk::StaminUp => "specialty_marathon_zombies",
         ZombiePerk::Deadshot => "specialty_ads_zombies",
         ZombiePerk::MuleKick => "specialty_extraprimaryweapon_zombies",
+        ZombiePerk::Tombstone => "specialty_tombstone_zombies",
+        ZombiePerk::WhosWho => "specialty_chugabud_zombies",
+        ZombiePerk::ElectricCherry => "specialty_electric_cherry_zombie",
+        ZombiePerk::VultureAid => "specialty_vulture_zombies",
     }
 }
 
@@ -275,6 +279,30 @@ fn elsewhere(
         draw.text(&text, [0.0, 60.0], [MIDDLE, MIDDLE], 0.32, 0.5, color);
     }
     true
+}
+
+/// Mob of the Dead's emblem: how many lives are left over, and while out of
+/// the body how much of its strength is.
+fn afterlife_meter(draw: &mut Drawing, lives: u8, spirit: u8) {
+    const EMBLEM: &str = "hud_zombie_afterlife_meter";
+    const RECT: [f32; 4] = [-246.0, -122.0, 72.0, 36.0];
+    let side = [FAR; 2];
+    draw.game = AssetNamespace::T6;
+    if !draw.has(EMBLEM) {
+        return;
+    }
+    let left = match spirit {
+        0 => 1.0,
+        some => f32::from(some - 1) / 100.0,
+    };
+    draw.picture(EMBLEM, RECT, side, [1.0, 1.0, 1.0, 0.25]);
+    draw.picture(EMBLEM, RECT, side, WHITE);
+    if let Some(cmd) = draw.cmds.last_mut() {
+        cmd.w *= left;
+        cmd.s1 = left;
+    }
+    let at = [RECT[0] + RECT[2] * 0.5, RECT[1] + 25.0];
+    draw.text(&lives.to_string(), at, side, 0.36, 0.5, WHITE);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -443,6 +471,12 @@ pub(crate) fn update(
             })
             .collect();
         points_bars(&mut draw, &score, clock, look.points_at(), &shown);
+        draw.game = game;
+    }
+    if let Some(own) = own
+        && (own.lives > 0 || own.spirit > 0)
+    {
+        afterlife_meter(&mut draw, own.lives, own.spirit);
         draw.game = game;
     }
     // Clear of the compass around the d-pad, letters and all.

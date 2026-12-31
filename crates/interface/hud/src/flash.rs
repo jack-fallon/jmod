@@ -50,6 +50,8 @@ fn skip_rewrite(latch: &FlashWhiteoutLatch, alpha: (f32, f32), win_w: f32, win_h
 
 /// The electric blue between a teleporter's two ends.
 const RIDE_TINT: [f32; 3] = [0.42, 0.68, 1.0];
+/// How much of it lies over what a ghost sees.
+const GHOST_HAZE: f32 = 0.13;
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn update_flash_whiteout(
@@ -99,17 +101,23 @@ pub(crate) fn update_flash_whiteout(
         .snapshot()
         .and_then(|s| s.meta.zombies.as_ref())
         .is_some_and(|z| z.players.iter().any(|p| p.id == local.0 && p.riding));
+    let ghost = presented
+        .snapshot()
+        .and_then(|s| s.meta.zombies.as_ref())
+        .is_some_and(|z| z.players.iter().any(|p| p.id == local.0 && p.spirit > 0));
     let blend = if riding {
         let t = cg_clock.time() as f32 / 1_000.0;
         let flicker = (t * 37.0).sin() * (t * 23.0).sin();
         Some((0.88 + 0.1 * flicker, 0.0))
+    } else if ghost && remaining <= 0 {
+        Some((GHOST_HAZE, 0.0))
     } else if gassed {
         (remaining > 0).then(|| (gas_haze(remaining) * GAS_ALPHA, 0.0))
     } else {
         cg_shellshock_flash_blend(remaining, FLASHBANG_WHITE_FADE_MS, FLASHBANG_SHOT_FADE_MS)
     };
     let tint = match () {
-        () if riding => RIDE_TINT,
+        () if riding || ghost => RIDE_TINT,
         () if gassed => GAS_TINT,
         () => [1.0; 3],
     };

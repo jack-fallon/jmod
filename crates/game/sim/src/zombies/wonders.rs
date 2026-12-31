@@ -51,6 +51,11 @@ pub(crate) fn fired(
     if !on(world) {
         return;
     }
+    if name.starts_with("lightning_hands_zm")
+        && let Some(weapon) = first_of(world, &[name])
+    {
+        afterlife::fires(world, by, weapon, from, dir);
+    }
     let upgraded = name.contains("_upgraded");
     secrets::note(world, name, (from, Some(dir)));
     let now = crate::level_time_ms(tick);

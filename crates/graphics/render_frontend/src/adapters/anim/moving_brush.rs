@@ -39,6 +39,7 @@ pub struct MovedBrushes {
     pub(crate) shown: Vec<u16>,
     map: Option<Arc<Vec<assets::MovingBrush>>>,
     drawn: Vec<Option<Drawn>>,
+    ghost: bool,
 }
 
 fn pose(origin: [f32; 3], angles: [f32; 3]) -> Pose {
@@ -102,7 +103,11 @@ pub(crate) fn move_brushes(
         .as_ref()
         .zip(local.as_ref())
         .and_then(|(p, id)| p.carried_ahead(id.0));
-    let mut changed = false;
+    let ghost = local.as_ref().is_some_and(|id| {
+        let zombies = snapshot.meta.zombies.as_ref();
+        zombies.is_some_and(|z| z.players.iter().any(|p| p.id == id.0 && p.spirit > 0))
+    });
+    let mut changed = std::mem::replace(&mut moved.ghost, ghost) != ghost;
     for mover in &snapshot.meta.script_movers {
         let ordinal = mover.id.to_wire();
         for (brush, drawn) in scene
@@ -169,7 +174,8 @@ pub(crate) fn move_brushes(
     let mut patches = Vec::new();
     let mut shown = Vec::new();
     for (brush, drawn) in scene.moving_brushes.iter().zip(&moved.drawn) {
-        let Some(drawn) = drawn.filter(|d| d.now.origin.z > GONE) else {
+        let here = sim::zombies_map::is_shown(brush.ordinal, ghost);
+        let Some(drawn) = drawn.filter(|d| d.now.origin.z > GONE && here) else {
             continue;
         };
         write(brush, drawn.now, &mut patches);

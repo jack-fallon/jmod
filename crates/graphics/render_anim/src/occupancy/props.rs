@@ -333,3 +333,26 @@ pub(crate) fn in_their_jaws(
         }
     }
 }
+
+/// Mob of the Dead has pieces only the living see, and others only a ghost
+/// does: the rest are out of sight.
+pub(crate) fn other_side(
+    presented: Option<Res<net::PresentedSnapshot>>,
+    local: Option<Res<net::LocalPresentClient>>,
+    mut fixtures: Query<(&WorldScriptModelInstance, &mut Transform), Without<CreatureModel>>,
+) {
+    let zombies = presented
+        .as_ref()
+        .and_then(|p| p.snapshot())
+        .and_then(|s| s.meta.zombies.as_ref())
+        .filter(|z| !z.wolves.is_empty());
+    let (Some(view), Some(local)) = (zombies, local) else {
+        return;
+    };
+    let ghost = view.players.iter().any(|p| p.id == local.0 && p.spirit > 0);
+    for (fixture, mut place) in &mut fixtures {
+        if !sim::zombies_map::is_shown(fixture.id.source_ordinal(), ghost) {
+            place.translation.z = -50_000.0;
+        }
+    }
+}

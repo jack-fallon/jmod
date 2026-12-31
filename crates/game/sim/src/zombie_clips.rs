@@ -243,6 +243,14 @@ const DIRECTOR_RISE: [Clip; 1] = [act("ai_zombie_boss_emerge_from_water", 7_133,
 const DIRECTOR_SINK: [Clip; 1] = [act("ai_zombie_boss_return_to_water", 7_133, [0, 0])];
 const DIRECTOR_SLAM: [Clip; 1] = [act("ai_zombie_boss_run_hitground_coast", 767, [400, 0])];
 const DIRECTOR_STUMBLE: [Clip; 1] = [act("ai_zombie_boss_stumble_coast", 7_200, [0, 0])];
+/// Shaken by a current.
+const STUN_2: [Clip; 5] = [
+    act("ai_zombie_afterlife_stun_a", 1_500, [0, 0]),
+    act("ai_zombie_afterlife_stun_b", 1_500, [0, 0]),
+    act("ai_zombie_afterlife_stun_c", 1_500, [0, 0]),
+    act("ai_zombie_afterlife_stun_d", 1_500, [0, 0]),
+    act("ai_zombie_afterlife_stun_e", 1_500, [0, 0]),
+];
 const DIRECTOR_CALM: [Clip; 1] = [act("ai_zombie_boss_sprint_2_walk_coast", 1_733, [0, 0])];
 
 const MONKEY_IDLE: [Clip; 3] = [
@@ -357,6 +365,7 @@ fn list_2(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
         A::Drop => &DROP_2,
         A::Death => &DEATH_2,
         A::Rise => &RISE_2,
+        A::Stumble => &STUN_2,
         _ => list(kind, anim),
     }
 }

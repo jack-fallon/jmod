@@ -327,6 +327,19 @@ pub(crate) fn wear(assets: &assets::MapXModelSceneCatalog, fixture: &mut WorldSc
 
 /// What the power changes of a Black Ops map: the machines light up and the
 /// stage curtain draws back.
+/// Whether a machine of Mob of the Dead is among those with power.
+fn wakes(model: &str, fed: u16) -> bool {
+    use sim::zombies_map::ZombiePerk as P;
+    let sells = [
+        ("jugg", P::Juggernog),
+        ("sleight", P::SpeedCola),
+        ("doubletap", P::DoubleTap),
+        ("ads", P::Deadshot),
+        ("cherry", P::ElectricCherry),
+    ];
+    sells.iter().find(|(name, _)| model.contains(name)).is_none_or(|(_, perk)| fed & perk.bit() != 0)
+}
+
 pub(crate) fn power_fixtures(
     presented: Option<Res<net::PresentedSnapshot>>,
     assets: Option<Res<assets::MapXModelSceneCatalog>>,
@@ -383,8 +396,9 @@ pub(crate) fn power_fixtures(
         let model = &fixture.current_model.0;
         if ["zombie_vending_", "p6_zm_vending_", "p6_zm_tm_vending_"].iter().any(|kind| model.starts_with(kind))
             && !model.ends_with("_on")
+            && zombies.is_some_and(|z| z.wolves.is_empty() || wakes(model, z.shocked))
         {
-            let lit = format!("{model}_on");
+            let lit = format!("{}_on", model.trim_end_matches("_off"));
             if loaded(&assets, &lit) {
                 fixture.dobj_state = assets::dobj::DObjSemanticState::bind_pose(lit.clone(), 2, 1);
                 fixture.current_model = assets::MapXModelAssetKey(lit);

@@ -931,10 +931,12 @@ pub(super) fn walk_t6_weapon_bundle(
     let tables = t6_class_tables(&root, &mut report);
     // BO2 zombies' own guns (Ray Gun Mark II, Blundergat, the Origins
     // staffs): only the ones with a zombies stand-in are captured.
-    let zones: &[&str] = if asset_audio::sp_extra_weapons_enabled() {
-        &asset_audio::T6_EXTRA_ZONES
+    let zones: Vec<&str> = if asset_audio::sp_extra_weapons_enabled() {
+        // A ghost's hands are in Mob of the Dead's mode, not its map.
+        let modes = ["so_zclassic_zm_prison"];
+        asset_audio::T6_EXTRA_ZONES.into_iter().chain(modes).collect()
     } else {
-        &[]
+        Vec::new()
     };
     // Each zone is on its own, so they are read at once, and put together in
     // their order.

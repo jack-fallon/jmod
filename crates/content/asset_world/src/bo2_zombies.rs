@@ -58,7 +58,11 @@ pub fn bo2_zombies_place(level: &str) -> Option<Bo2ZombiesPlace> {
             ..of("zstandard", "transit")
         },
         "zm_highrise" => of("zclassic", "rooftop"),
-        "zm_prison" => of("zclassic", "prison"),
+        // The other side's own things are there.
+        "zm_prison" => Bo2ZombiesPlace {
+            zone: Some("so_zclassic_zm_prison"),
+            ..of("zclassic", "prison")
+        },
         "zm_buried" => Bo2ZombiesPlace {
             zone: Some("so_zclassic_zm_buried"),
             ..of("zclassic", "processing")
@@ -306,11 +310,10 @@ pub fn bo2_zombies_fixtures(text: &str) -> Vec<(String, [f32; 3], f32)> {
 }
 
 /// Machines whose drink jmod does not have.
-const UNKNOWN_PERKS: [&str; 5] = [
+const UNKNOWN_PERKS: [&str; 4] = [
     "specialty_scavenger",
     "specialty_finalstand",
     "specialty_nomotionsensor",
-    "specialty_grenadepulldeath",
     "specialty_grenadepulldeath_upgrade",
 ];
 
@@ -464,6 +467,35 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
             plays.retain(|(key, _)| *key != "script_fxid");
             plays.push(("script_fxid", &scenes));
             write(&mut out, &plays);
+            continue;
+        }
+        // A box a ghost shocks is there twice, dark and lit.
+        if get(e, "model") == "p6_zm_al_shock_box_off" {
+            for (name, model, clip) in [
+                (
+                    name,
+                    "p6_zm_al_shock_box_off",
+                    "fxanim_zom_al_shock_box_off_anim",
+                ),
+                (
+                    "afterlife_lit",
+                    "p6_zm_al_shock_box_on",
+                    "fxanim_zom_al_shock_box_on_anim",
+                ),
+            ] {
+                let plays = format!("plays|{clip}||0");
+                let mut shown = e.clone();
+                shown.retain(|(key, _)| !matches!(*key, "script_fxid" | "targetname" | "model"));
+                if name == "afterlife_lit" {
+                    shown.retain(|(key, _)| *key != "script_noteworthy");
+                }
+                shown.extend([
+                    ("targetname", name),
+                    ("model", model),
+                    ("script_fxid", plays.as_str()),
+                ]);
+                write(&mut out, &shown);
+            }
             continue;
         }
         write(&mut out, e);

@@ -1,7 +1,8 @@
 //! What only Black Ops 2's maps have.
 
 use super::{
-    Chest, Entity, Floor, Generator, Piece, Wolves, floors, generators, shrine::Volume, wolves,
+    Afterlife, Chest, Door, Entity, Floor, Generator, Piece, Wolves, afterlife, floors, generators,
+    shrine::Volume, wolves,
 };
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -11,6 +12,7 @@ pub struct Second {
     pub generators: Vec<Generator>,
     /// Mob of the Dead's.
     pub wolves: Wolves,
+    pub afterlife: Afterlife,
 }
 
 impl Second {
@@ -26,6 +28,7 @@ impl Second {
             .iter_mut()
             .flat_map(|f| f.pieces.iter_mut())
             .chain(self.wolves.pieces_mut())
+            .chain(self.afterlife.pieces_mut())
     }
 }
 
@@ -33,10 +36,12 @@ pub(super) fn read<'a>(
     all: &'a [Entity<'a>],
     of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>,
     chests: &[Chest],
+    doors: &[Door],
 ) -> Second {
     Second {
         floors: floors::read(of),
         generators: generators::read(all, of, chests),
         wolves: wolves::read(of),
+        afterlife: afterlife::read(all, of, doors),
     }
 }

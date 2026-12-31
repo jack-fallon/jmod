@@ -150,7 +150,7 @@ fn gun_label(name: &str) -> String {
 struct ZombiesNow {
     one_shot: bool,
     ignored: bool,
-    perks: u8,
+    perks: u16,
     guns: Vec<String>,
     /// What this map sends besides zombies: (label, command).
     specials: Vec<(&'static str, &'static str)>,

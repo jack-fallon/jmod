@@ -125,6 +125,9 @@ fn is_head_model(name: &str) -> bool {
 
 /// First-person arms: NX1's `viewmodel_*_arms` and the faction sleeves of
 /// MW2, MW3 and Black Ops (`viewhands_tf141`, `viewhands_militia`).
+/// What a player out of their body on Mob of the Dead holds up.
+pub const GHOST_HANDS: &str = "c_zom_ghost_viewhands";
+
 pub fn is_arms_model(name: &str) -> bool {
     (name.starts_with("viewmodel_") && name.ends_with("_arms"))
         || name.starts_with("viewhands_")

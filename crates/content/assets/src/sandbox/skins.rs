@@ -609,6 +609,64 @@ pub fn zombies_character() -> u8 {
     ZOMBIES_CHARACTER.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Another of the four characters than the last match's.
+fn roll_character() -> u8 {
+    use std::sync::atomic::Ordering::Relaxed;
+    let roll = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |t| (t.as_millis() / 7 % 3) as u8 + 1);
+    let who = (ZOMBIES_CHARACTER.load(Relaxed) + roll) % 4;
+    ZOMBIES_CHARACTER.store(who, Relaxed);
+    who
+}
+
+/// The zone with the hands of a Black Ops 2 Zombies map's four characters,
+/// and those hands, when the map at `path` is about to be played.
+fn bo2_cast(path: &std::path::Path) -> Option<(&'static str, [&'static str; 4])> {
+    const FOUR: [&str; 4] = [
+        "c_zom_farmgirl_viewhands",
+        "c_zom_oldman_viewhands",
+        "c_zom_engineer_viewhands",
+        "c_zom_reporter_viewhands",
+    ];
+    if !is_bo2_zombies(path) {
+        return None;
+    }
+    let zone = path.file_stem()?.to_str()?;
+    Some(match zone {
+        "zm_tomb" => (
+            "t6:zm_tomb",
+            [
+                "c_zom_dempsey_viewhands",
+                "c_zom_nikolai_viewhands",
+                "c_zom_richtofen_viewhands",
+                "c_zom_takeo_viewhands",
+            ],
+        ),
+        "zm_prison" => (
+            "t6:so_zclassic_zm_prison",
+            [
+                "c_zom_arlington_coat_viewhands",
+                "c_zom_deluca_longsleeve_viewhands",
+                "c_zom_handsome_sleeveless_viewhands",
+                "c_zom_oleary_shortsleeve_viewhands",
+            ],
+        ),
+        "zm_buried" => ("t6:so_zclassic_zm_buried", FOUR),
+        "zm_highrise" => ("t6:so_zclassic_zm_transit", FOUR),
+        // The CDC's and the CIA's.
+        _ => (
+            "t6:so_zsurvival_zm_transit",
+            [
+                "c_zom_hazmat_viewhands",
+                "c_zom_suit_viewhands",
+                "c_zom_hazmat_viewhands",
+                "c_zom_suit_viewhands",
+            ],
+        ),
+    })
+}
+
 /// The arms of the character picked for a match on Black Ops' Zombies map
 /// `zone`: another one each load.
 pub fn zombies_arms(zone: &str, fpv: &asset_model::FpvMeshCatalog) -> Option<WornBody> {
@@ -625,14 +683,14 @@ pub fn zombies_arms(zone: &str, fpv: &asset_model::FpvMeshCatalog) -> Option<Wor
         "viewmodel_zom_rooker_arms",
         "viewmodel_zom_trejo_arms",
     ];
+    if let Some((_, arms)) = bo2_cast(std::path::Path::new(zone)) {
+        let (game, name) = (crate::AssetNamespace::T6, arms[usize::from(zombies_character())]);
+        return fpv.contains(game, name).then(|| (game, name.to_owned()));
+    }
     if !ZOMBIES_MATCH.load(Relaxed) || !asset_transport::plays_zombies(&format!("t5:{zone}")) {
         return None;
     }
-    let roll = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |t| (t.as_millis() / 7 % 3) as u8 + 1);
-    let who = (ZOMBIES_CHARACTER.load(Relaxed) + roll) % 4;
-    ZOMBIES_CHARACTER.store(who, Relaxed);
+    let who = roll_character();
     let game = crate::AssetNamespace::T5;
     let name = if zone == "zombie_coast" { COAST } else { FOUR }[usize::from(who)];
     // Five gives all four the same pair.
@@ -787,7 +845,14 @@ pub(crate) fn start_donors(
     let mut garage = garage();
     let library = library();
     let worn: Vec<WornBody> = worn().into_iter().flatten().collect();
-    if wanted.is_empty() && garage.is_empty() && library.is_empty() && !no_soldiers && worn.is_empty() {
+    let cast = bo2_cast(zone_ff);
+    if wanted.is_empty()
+        && garage.is_empty()
+        && library.is_empty()
+        && !no_soldiers
+        && worn.is_empty()
+        && cast.is_none()
+    {
         return None;
     }
     let index = index();
@@ -888,6 +953,16 @@ pub(crate) fn start_donors(
         report.push(format!("skin donors: sleeves {name} for {} from {zone}", body.1));
         lend_from(&zone, Vec::new());
         sleeves.push((name, zone));
+    }
+    if let Some((zone, arms)) = cast {
+        roll_character();
+        let own = worn.is_empty().then(|| arms[usize::from(zombies_character())]);
+        // A ghost has others.
+        let ghost = (zone == "t6:so_zclassic_zm_prison").then_some(asset_model::GHOST_HANDS);
+        for name in own.into_iter().chain(ghost) {
+            lend_from(zone, Vec::new());
+            sleeves.push((name.to_owned(), zone.to_owned()));
+        }
     }
     if no_soldiers {
         // Known without the index, which may not be built yet.

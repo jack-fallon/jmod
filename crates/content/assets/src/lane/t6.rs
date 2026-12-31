@@ -1192,6 +1192,9 @@ fn zombies_hud_pictures(
     icons
 }
 
+/// The full picture of a meter's material.
+const FULL_MAP_HASH: u32 = 0xfb8b_2927;
+
 fn capture_icon(
     load: &fastfile_t6::ZoneLoad,
     material: &fastfile_t6::LoadedAsset,
@@ -1209,11 +1212,12 @@ fn capture_icon(
         block: (e >> 29) as u8,
         offset: e & 0x1FFF_FFFF,
     };
-    for index in 0..count {
-        let def = table.at(index * MATERIAL_TEXTURE_DEF);
-        if load.blocks.u32_at(def).ok() != Some(COLOR_MAP_HASH) {
-            continue;
-        }
+    let defs = (0..count).map(|index| table.at(index * MATERIAL_TEXTURE_DEF));
+    let hash = |def: &fastfile_t6::Ptr| load.blocks.u32_at(*def).ok();
+    // A picture that fills up has its full self beside an empty one.
+    let own = defs.clone().find(|def| hash(def) == Some(COLOR_MAP_HASH));
+    let own = own.or_else(|| defs.clone().find(|def| hash(def) == Some(FULL_MAP_HASH)));
+    if let Some(def) = own {
         let image = load
             .asset_in(material, def.at(12))
             .ok_or("colour map without an image")?;

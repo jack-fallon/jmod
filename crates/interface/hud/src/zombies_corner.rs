@@ -260,11 +260,16 @@ pub(crate) fn corner(
     if crate::weaponbar::ammo_hud_hidden(ps) {
         return;
     }
-    // Nothing to count on a bottle.
+    // Nothing to count on a bottle, or in a ghost's hands.
     let held = weapons.0.script_name_of(ps.weapon);
-    if ["perk_bottle", "knuckle_crack", "gunstolen"]
-        .iter()
-        .any(|word| held.contains(word))
+    if [
+        "perk_bottle",
+        "knuckle_crack",
+        "gunstolen",
+        "lightning_hands",
+    ]
+    .iter()
+    .any(|word| held.contains(word))
     {
         return;
     }

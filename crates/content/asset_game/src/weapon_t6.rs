@@ -208,6 +208,9 @@ const ZM_STAND_INS: &[(&str, &str)] = &[
     ("tomb_shield_zm", "riotshield_mp"),
 ];
 
+/// The lightning a player out of their body on Mob of the Dead fires.
+pub(crate) const GHOST_WEAPON: &str = "lightning_hands_zm";
+
 /// What a Zombies match has besides: what is drunk, cracked, worn or
 /// thrown there.
 const ZM_MATCH_STAND_INS: &[(&str, &str)] = &[
@@ -218,6 +221,7 @@ const ZM_MATCH_STAND_INS: &[(&str, &str)] = &[
     ("raygun_mark2_zm", "usp_mp"),
     ("jetgun_zm", "m79_mp"),
     ("cymbal_monkey_zm", "semtex_mp"),
+    ("lightning_hands_zm", "usp_mp"),
     ("bouncing_tomahawk_zm", "throwingknife_mp"),
     ("upgraded_tomahawk_zm", "throwingknife_mp"),
     ("minigun_alcatraz_zm", "m240_mp"),
