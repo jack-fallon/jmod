@@ -35,6 +35,8 @@ pub(crate) mod afterlife;
 mod jail_traps;
 pub(crate) mod shields;
 mod benches;
+pub(crate) mod darts;
+mod escape;
 pub use benches::{part_pictures, step as bench_step};
 mod turned;
 mod vacuum;
@@ -741,6 +743,8 @@ struct Host {
     bleeding: Option<ClientId>,
     after: afterlife::AfterlifeHost,
     benches: benches::BenchHost,
+    escape: escape::EscapeHost,
+    darts: darts::DartHost,
     shields: Vec<shields::Shield>,
 }
 
@@ -2177,6 +2181,7 @@ enum Use {
     Generator(usize),
     Tomahawk,
     Bench(benches::BenchUse),
+    Escape(escape::EscapeUse),
     /// Somebody's body, theirs or another's.
     Body(ClientId),
     /// A way out of one's own.
@@ -2384,6 +2389,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     for (at, reach, what) in benches::offers(world, z, id) {
         offer(at, reach, Use::Bench(what));
     }
+    for (at, what) in escape::offers(z, id) {
+        offer(at, 100.0, Use::Escape(what));
+    }
     for (at, i) in generators::offers(z) {
         offer(at, 130.0, Use::Generator(i));
     }
@@ -2436,6 +2444,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Secret(_) => ZombieHint::NeedsPower,
         Use::Minecart => ZombieHint::Lift { cost: z.map.minecart.as_ref().map_or(0, |c| c.cost), what: 8 },
         Use::Lander(what) => lander::hint(what),
+        Use::Escape(what) => what.hint(),
         Use::Tomahawk => ZombieHint::Lift { cost: 0, what: 10 },
         Use::Generator(_) => ZombieHint::Lift { cost: generators::cost(z), what: 9 },
         Use::Lift(i, call) => {
@@ -2711,6 +2720,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Alert(i) => gateways::throw(world, tick, z, i, now),
         Use::Lift(i, call) => lifts::use_it(world, tick, z, id, i, call, now),
         Use::Lander(what) => lander::use_it(world, tick, z, id, what, now),
+        Use::Escape(what) => escape::use_it(world, tick, z, id, what, now),
         Use::Tomahawk => wolves::take(world, tick, z, id),
         Use::Generator(i) => generators::start(world, tick, z, id, i, now),
         Use::Trap(i) => {
@@ -3073,7 +3083,7 @@ fn advance_monkeys(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32
         .filter(|p| world.weapon_script_name(p.weapon).contains("cymbal_monkey"))
         .map(|p| (p.entnum, p.origin_at(now), p.pos.tr_type == entity_iw4::TR_STATIONARY))
         .collect();
-    world.creatures.lure = thrown.first().map(|(_, at, _)| *at);
+    world.creatures.lure = thrown.first().map(|(_, at, _)| *at).or_else(|| darts::bait(z));
     z.host.monkeys.retain(|n| thrown.iter().any(|(on, ..)| on == n));
     for (entnum, at, still) in thrown {
         if !still || z.host.monkeys.contains(&entnum) {
@@ -4346,6 +4356,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         afterlife::place_all(world, &mut z);
         jail_traps::place_all(world, &z);
         benches::place_all(world, &mut z);
+        escape::place_all(world, &mut z);
         match z.map.name.as_str() {
             "zombie_cod5_sumpf" | "zm_nuked" => shuffle_perks(world, &mut z, &ZombiePerk::ALL),
             "zombie_temple" => {
@@ -4379,6 +4390,8 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     wolves::advance(world, tick, &mut z, now);
     afterlife::advance(world, tick, &mut z, cmds, now);
     benches::advance(world, tick, &mut z, now);
+    escape::advance(world, tick, &mut z, now);
+    darts::advance(world, tick, &mut z, now);
     advance_downed(world, tick, &mut z, now);
     advance_rounds(world, tick, &mut z, now);
     advance_use(world, tick, &mut z, cmds, now);
@@ -4591,6 +4604,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
         }
         ZombiesCheat::Monkeys if z.map.second.generators.is_empty() => monkeys::hurry(&mut z),
         ZombiesCheat::Monkeys => weather::change(&mut z),
+        ZombiesCheat::Thief if z.map.second.escape.is_some() => escape::hurry(world, tick, &mut z, now),
         ZombiesCheat::Thief if z.map.second.generators.is_empty() => thief::hurry(&mut z),
         ZombiesCheat::Thief => generators::hurry(&mut z),
         ZombiesCheat::Digger if !z.view.wolves.is_empty() => wolves::feed(&mut z),

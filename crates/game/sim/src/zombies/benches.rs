@@ -13,6 +13,8 @@ const ACID_WAITS_MS: i32 = 15_000;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Part {
+    /// Out of reach until something is done.
+    Away,
     Lies([f32; 3], [f32; 3]),
     Held(ClientId),
     /// Found, where finds are everyone's.
@@ -119,6 +121,67 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
     }
 }
 
+/// Whether there is any use for `thing` now.
+fn wanted(z: &Zombies, thing: usize) -> bool {
+    match THINGS[thing].gives {
+        Gives::Plane => escape::wants(z, false),
+        Gives::Fuel => escape::wants(z, true),
+        _ => true,
+    }
+}
+
+fn part_named(z: &Zombies, name: &str) -> Option<usize> {
+    let mut parts = z.map.second.benches.parts.iter();
+    parts.position(|p| THINGS[p.thing].parts[p.part].0 == name)
+}
+
+/// Takes the part the map calls `name` out of reach.
+pub(super) fn put_away(world: &mut FrameWorld, z: &mut Zombies, name: &str) {
+    if let Some(i) = part_named(z, name) {
+        let piece = &z.map.second.benches.parts[i].piece;
+        place(world, piece, sunk(piece), piece.angles);
+        z.host.benches.parts[i] = Part::Away;
+    }
+}
+
+/// There it is, where `lies` says from where the map has it.
+pub(super) fn release(
+    world: &mut FrameWorld,
+    z: &mut Zombies,
+    name: &str,
+    lies: impl Fn([f32; 3]) -> [f32; 3],
+) {
+    let Some(i) = part_named(z, name).filter(|i| z.host.benches.parts[*i] == Part::Away) else {
+        return;
+    };
+    let part = &z.map.second.benches.parts[i];
+    let (home, angles) = part.spots[0];
+    let origin = lies(home);
+    place(world, &part.piece, origin, angles);
+    z.host.benches.parts[i] = Part::Lies(origin, angles);
+}
+
+pub(super) fn is_found(z: &Zombies, name: &str) -> bool {
+    part_named(z, name).is_some_and(|i| z.host.benches.parts[i] == Part::Found)
+}
+
+/// `thing` is to be put together once more.
+pub(super) fn again(world: &mut FrameWorld, z: &mut Zombies, thing: usize) {
+    let map = Arc::clone(&z.map);
+    for (i, part) in map.second.benches.parts.iter().enumerate() {
+        if part.thing == thing {
+            let (origin, angles) = part.spots[0];
+            place(world, &part.piece, origin, angles);
+            z.host.benches.parts[i] = Part::Lies(origin, angles);
+        }
+    }
+    for done in &mut z.host.benches.done {
+        if *done == Some(thing) {
+            *done = None;
+        }
+    }
+}
+
 fn has(z: &Zombies, id: ClientId, part: usize) -> bool {
     match z.host.benches.parts[part] {
         Part::Held(who) => who == id,
@@ -184,6 +247,7 @@ pub(super) fn offers(
     for (b, bench) in benches.benches.iter().enumerate() {
         let what = match z.host.benches.done[b] {
             Some(thing) => match THINGS[thing].gives {
+                Gives::Plane | Gives::Fuel | Gives::Nothing => continue,
                 Gives::Gun(name) if carries_gun(world, id, name) => continue,
                 Gives::Gun(_) => BenchUse::Take(b),
                 Gives::AcidGat => match z.host.benches.acid {
@@ -193,6 +257,7 @@ pub(super) fn offers(
                     _ => continue,
                 },
             },
+            None if !wanted(z, bench.things[0].0) => continue,
             None => {
                 // An open bench takes what is complete; another any part.
                 let open = THINGS[bench.things[0].0].place == Where::Open;
@@ -413,6 +478,9 @@ fn finish(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, bench: usize, thi
     if let Some((_, Some(shown))) = place_at.things.iter().find(|(t, _)| *t == thing) {
         place(world, shown, shown.origin, shown.angles);
     }
+    if matches!(THINGS[thing].gives, Gives::Plane | Gives::Fuel) {
+        escape::is_whole(world, z);
+    }
 }
 
 /// Testing: every part is found, or, when they are, everything is built.
@@ -420,7 +488,11 @@ pub(super) fn try_out(world: &mut FrameWorld, tick: Tick, z: &mut Zombies) {
     let map = Arc::clone(&z.map);
     let mut any = false;
     for (i, part) in map.second.benches.parts.iter().enumerate() {
-        if matches!(z.host.benches.parts[i], Part::Lies(..) | Part::Held(_)) {
+        let there = matches!(
+            z.host.benches.parts[i],
+            Part::Away | Part::Lies(..) | Part::Held(_)
+        );
+        if there && wanted(z, part.thing) {
             any = true;
             z.host.benches.parts[i] = Part::Found;
             place(world, &part.piece, sunk(&part.piece), part.piece.angles);
@@ -434,12 +506,16 @@ pub(super) fn try_out(world: &mut FrameWorld, tick: Tick, z: &mut Zombies) {
         let left = bench
             .things
             .iter()
-            .find(|(t, _)| !z.host.benches.done.contains(&Some(*t)));
+            .find(|(t, _)| !z.host.benches.done.contains(&Some(*t)) && wanted(z, *t));
         if let Some((thing, _)) = left.filter(|_| z.host.benches.done[b].is_none()) {
             finish(world, tick, z, b, *thing);
         }
     }
-    z.host.benches.parts.fill(Part::Built);
+    for part in &mut z.host.benches.parts {
+        if *part == Part::Found {
+            *part = Part::Built;
+        }
+    }
 }
 
 pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {

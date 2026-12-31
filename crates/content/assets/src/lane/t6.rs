@@ -2424,6 +2424,7 @@ impl ZoneLane for T6Lane {
             let zombies_text = place.map(|place| asset_world::bo2_zombies_text(entities, place));
             let entities = zombies_text.as_deref().unwrap_or(entities);
             let xmodel_named = |name: &str| {
+                let name = asset_model::variant_of(name);
                 load.assets.iter().find(|asset| {
                     asset.ty == fastfile_t6::AssetType::XModel
                         && header_str(&load, &asset.header, 0) == Some(name)
@@ -2631,8 +2632,16 @@ impl ZoneLane for T6Lane {
                 });
                 if zombies_text.is_some()
                     && let Some(skel) = &skel
-                    && (zombies_model(&skel.name) || script_models.iter().any(|m| m.model == skel.name))
+                    && (zombies_model(&skel.name)
+                        || script_models.iter().any(|m| asset_model::variant_of(&m.model) == skel.name))
                 {
+                    let mut made: Vec<&str> = Vec::new();
+                    for want in script_models.iter().map(|m| m.model.as_str()) {
+                        if want != skel.name && asset_model::variant_of(want) == skel.name && !made.contains(&want) {
+                            made.push(want);
+                            scene_models.push((want.to_owned(), Arc::new(asset_model::variant(skel, want))));
+                        }
+                    }
                     scene_models.push((skel.name.clone(), Arc::new(skel.clone())));
                 }
                 let mesh = skel.map(asset_world::world_t6::model_mesh);

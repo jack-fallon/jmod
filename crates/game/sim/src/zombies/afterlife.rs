@@ -50,7 +50,7 @@ pub(super) struct AfterlifeHost {
     used: Vec<(ClientId, usize)>,
     handed: bool,
     /// Which boxes were shocked.
-    lit: u32,
+    lit: u64,
     /// The cells' power-ups, and whether the first has been filled again.
     waits: Vec<Option<u32>>,
     /// Shots that wait for the state to be back in the world.
@@ -375,6 +375,17 @@ fn step_back(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, 
         id.0,
         if whole { "" } else { ", too late" }
     );
+}
+
+/// `id`, brought back from elsewhere, is out of their body again.
+pub(super) fn sent_back(
+    world: &mut FrameWorld,
+    tick: Tick,
+    z: &mut Zombies,
+    id: ClientId,
+    body: Option<([f32; 3], f32)>,
+) {
+    step_out(world, tick, z, id, body, true);
 }
 
 /// Testing: everybody is themselves again.

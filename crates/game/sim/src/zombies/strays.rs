@@ -37,6 +37,11 @@ pub(super) fn advance(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
             host.stray = Stray::default();
             continue;
         }
+        // In the air on purpose.
+        if world.carried.contains(&host.id) {
+            host.stray = Stray::default();
+            continue;
+        }
         let stray = &mut host.stray;
         if grounded && inside {
             *stray = Stray {

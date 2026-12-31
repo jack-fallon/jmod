@@ -14,6 +14,8 @@ mod packed_vertex;
 mod projectile_mesh_catalog;
 mod soldiers;
 mod world_weapon_catalog;
+mod variants;
+pub use variants::{variant, variant_of};
 
 pub use asset_core::*;
 pub use body_catalog::*;

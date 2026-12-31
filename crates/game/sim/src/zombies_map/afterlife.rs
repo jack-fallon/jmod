@@ -83,6 +83,17 @@ const CELLS: [(&str, &str, &str, f32); 3] = [
         -34.0,
     ),
 ];
+const PANELS: [&str; 9] = [
+    "docks_panel",
+    "generator_panel_1",
+    "generator_panel_2",
+    "generator_panel_3",
+    "master_key_pulley_west",
+    "master_key_pulley_east",
+    "nixie_tube_1",
+    "nixie_tube_2",
+    "nixie_tube_3",
+];
 const PERKS: [(&str, ZombiePerk); 5] = [
     ("sleight_on", ZombiePerk::SpeedCola),
     ("electric_cherry_on", ZombiePerk::ElectricCherry),
@@ -152,6 +163,12 @@ pub(super) fn read<'a>(
             .map_or("", |s| text(s, "targetname"));
         if let Some(door) = doors.iter().position(|d| d.target == leads) {
             boxes.push(made(e, Wakes::Door(door)));
+        }
+    }
+    // The quests' own panels, which look like themselves either way.
+    for name in PANELS {
+        if let Some(e) = of(name).first() {
+            boxes.push(made(e, Wakes::Other(text(e, "script_string").to_owned())));
         }
     }
     let both = |name: &str| {

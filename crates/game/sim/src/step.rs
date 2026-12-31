@@ -837,6 +837,9 @@ fn run_players_system(ecs: &mut World) {
                 if world.publishes_snapshot() {
                     world.record_entity_collision_history(tick);
                 }
+                if world.publishes_snapshot() {
+                    crate::zombies::darts::fires(&mut world, shot.attacker, shot.weapon, shot.origin, shot.angles);
+                }
                 let emissions = phase_emit(&world, core::slice::from_ref(&shot));
                 phase_trace(&mut world, tick, &emissions);
                 crate::killstreaks::trace_pave_low_shots(&mut world, &emissions);

@@ -12,6 +12,7 @@ mod lifts;
 mod floors;
 mod generators;
 mod wolves;
+mod escape;
 mod benches;
 pub use benches::{Gives, THINGS, Thing, Where};
 mod afterlife;
@@ -40,6 +41,7 @@ pub use lander::{Lander, LanderPad};
 pub use lifts::{Lift, LiftKind};
 /// In `ZombiesView::flags`: Mob of the Dead's cable car has power.
 pub const CABLE_CAR_RUNS: u8 = 1;
+pub use escape::Escape;
 pub use floors::Floor;
 pub use generators::{Generator, generator_of};
 pub use wolves::{Wolf, Wolves};

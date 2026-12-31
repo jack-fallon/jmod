@@ -5,6 +5,7 @@ use super::{
     shrine::Volume, wolves,
 };
 use super::benches::{self, Benches};
+use super::escape::{self, Escape};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Second {
@@ -15,6 +16,7 @@ pub struct Second {
     pub wolves: Wolves,
     pub afterlife: Afterlife,
     pub benches: Benches,
+    pub escape: Option<Escape>,
 }
 
 impl Second {
@@ -23,6 +25,7 @@ impl Second {
             .iter_mut()
             .map(|f| &mut f.over)
             .chain(self.wolves.volumes_mut())
+            .chain(self.escape.iter_mut().flat_map(Escape::volumes_mut))
     }
 
     pub(super) fn pieces_mut(&mut self) -> impl Iterator<Item = &mut Piece> {
@@ -32,6 +35,7 @@ impl Second {
             .chain(self.wolves.pieces_mut())
             .chain(self.afterlife.pieces_mut())
             .chain(self.benches.pieces_mut())
+            .chain(self.escape.iter_mut().flat_map(Escape::pieces_mut))
     }
 }
 
@@ -47,5 +51,6 @@ pub(super) fn read<'a>(
         wolves: wolves::read(of),
         afterlife: afterlife::read(all, of, doors),
         benches: benches::read(of),
+        escape: escape::read(all, of),
     }
 }

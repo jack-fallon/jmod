@@ -1128,6 +1128,14 @@ pub(crate) fn take_away(world: &mut FrameWorld, id: u32) {
     world.creatures.list.retain(|c| c.view.id != id);
 }
 
+/// Whoever stands where `pick` says is gone, without a body.
+pub(crate) fn take_all_where(world: &mut FrameWorld, pick: impl Fn([f32; 3]) -> bool) {
+    let all: Vec<u32> = world.creatures.list.iter().filter(|c| pick(c.view.origin)).map(|c| c.view.id).collect();
+    for id in all {
+        take_away(world, id);
+    }
+}
+
 /// Every zombie falls at once.
 pub(crate) fn kill_zombies(world: &mut FrameWorld, tick: Tick, now: i32) {
     let mut list = std::mem::take(&mut world.creatures.list);

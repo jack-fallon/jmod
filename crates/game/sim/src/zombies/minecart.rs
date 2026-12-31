@@ -49,7 +49,7 @@ pub(super) fn landed(z: &Zombies, now: i32) -> bool {
 }
 
 /// `far` along `track`: where that is, which way it runs, and how fast.
-fn along(track: &plan::Track, far: f32) -> Option<([f32; 3], [f32; 2], f32)> {
+pub(super) fn along(track: &plan::Track, far: f32) -> Option<([f32; 3], [f32; 2], f32)> {
     let mut left = far;
     for leg in track.windows(2) {
         let ((a, slow), (b, fast)) = (leg[0], leg[1]);
@@ -73,7 +73,7 @@ fn along(track: &plan::Track, far: f32) -> Option<([f32; 3], [f32; 2], f32)> {
 }
 
 /// The way it points there, turned over some of its own length.
-fn heading(track: &plan::Track, far: f32, last: [f32; 2]) -> [f32; 2] {
+pub(super) fn heading(track: &plan::Track, far: f32, last: [f32; 2]) -> [f32; 2] {
     let ends = [(far - 50.0).max(0.0), far + 50.0].map(|at| along(track, at).map(|p| p.0));
     let [Some(a), Some(b)] = ends else {
         return last;
@@ -86,7 +86,7 @@ fn heading(track: &plan::Track, far: f32, last: [f32; 2]) -> [f32; 2] {
 }
 
 /// `[ahead, left, up]` of a cart at `at` pointing along `angles`.
-fn aboard(at: [f32; 3], angles: [f32; 2], seat: [f32; 3]) -> [f32; 3] {
+pub(super) fn aboard(at: [f32; 3], angles: [f32; 2], seat: [f32; 3]) -> [f32; 3] {
     let axis = math_iw4::angles_to_axis([angles[0], angles[1], 0.0]);
     std::array::from_fn(|i| at[i] + (0..3).map(|k| axis[k][i] * seat[k]).sum::<f32>())
 }

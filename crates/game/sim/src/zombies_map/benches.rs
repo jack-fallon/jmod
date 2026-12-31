@@ -10,6 +10,11 @@ pub enum Gives {
     Gun(&'static str),
     /// Turns the Blundergat into the Acid Gat.
     AcidGat,
+    /// The plane, ready to go, for the first time and again.
+    Plane,
+    Fuel,
+    /// It is only to be had.
+    Nothing,
 }
 
 /// Where a thing is built.
@@ -19,6 +24,7 @@ pub enum Where {
     At(&'static str),
     /// At any open bench.
     Open,
+    Nowhere,
 }
 
 #[derive(Debug)]
@@ -62,6 +68,42 @@ pub const THINGS: &[Thing] = &[
         place: Where::Open,
         shown: "bench_packasplat",
         gives: Gives::AcidGat,
+    },
+    Thing {
+        maps: &["zm_prison"],
+        title: "Warden's Key",
+        parts: &[("quest_key1_p6_zm_al_key", "zom_hud_icon_epod_key")],
+        place: Where::Nowhere,
+        shown: "",
+        gives: Gives::Nothing,
+    },
+    Thing {
+        maps: &["zm_prison"],
+        title: "Plane",
+        parts: &[
+            ("plane_cloth", "zom_hud_craftable_plane_cloth"),
+            ("plane_fueltanks", "zom_hud_craftable_plane_tanks"),
+            ("plane_engine", "zom_hud_craftable_plane_engines"),
+            ("plane_steering", "zom_hud_craftable_plane_valve"),
+            ("plane_rigging", "zom_hud_craftable_plane_rigging"),
+        ],
+        place: Where::At("plane_craftable_trigger"),
+        shown: "plane_craftable",
+        gives: Gives::Plane,
+    },
+    Thing {
+        maps: &["zm_prison"],
+        title: "Fuel",
+        parts: &[
+            ("refuelable_plane_fuel1", "zom_hud_craftable_plane_gascan"),
+            ("refuelable_plane_fuel2", "zom_hud_craftable_plane_gascan"),
+            ("refuelable_plane_fuel3", "zom_hud_craftable_plane_gascan"),
+            ("refuelable_plane_fuel4", "zom_hud_craftable_plane_gascan"),
+            ("refuelable_plane_fuel5", "zom_hud_craftable_plane_gascan"),
+        ],
+        place: Where::At("plane_fuelable_trigger"),
+        shown: "plane_craftable",
+        gives: Gives::Fuel,
     },
     Thing {
         maps: &["zm_tomb"],
@@ -204,6 +246,7 @@ pub(super) fn read<'a>(of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>) -> Benches {
         }
         match thing.place {
             Where::Open => open.push(i),
+            Where::Nowhere => {}
             Where::At(trigger) => out.benches.extend(of(trigger).first().map(|e| Bench {
                 origin: at(e, "origin"),
                 things: vec![(i, model(thing.shown))],

@@ -538,6 +538,11 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
             11 => "Fire at It to Power It",
             12 => "Hold ^3&&1^7 to Enter Afterlife",
             14 => "Hold ^3&&1^7 to Call the Gondola",
+            15 => "Hold ^3&&1^7 to Unlock",
+            16 => "The Warden's Key Is Required",
+            17 => "Hold ^3&&1^7 to Start the Dryer",
+            18 => "Hold ^3&&1^7 to Board the Plane",
+            19 => "Hold ^3&&1^7 to Sit in the Electric Chair",
             _ => "Hold ^3&&1^7 to Call the Elevator",
         })
         .to_owned(),

@@ -51,6 +51,50 @@ const BENCHED: [(&str, &str, &str, &str, f32); 3] = [
     ),
 ];
 
+/// The plane's bones for its parts, and those only seen while it is on the
+/// ground.
+const PLANE_PARTS: &str =
+    "tag_support_upper,tag_wing_skins_up,tag_engines_up,tag_feul_tanks,tag_control_mechanism,";
+const PLANE_GROUNDED: &str = "tag_engine_ground,tag_clothes_ground,tag_fuel_hose";
+const DIGITS: &str = "j_0,j_1,j_2,j_3,j_4,j_5,j_6,j_7,j_8,j_9,j_off";
+
+/// Mob of the Dead's plane with and without its parts, and its number tubes,
+/// whose ten digits are all there at once until told apart.
+fn quest_shows(out: &mut String, e: &Fields<'_>) -> bool {
+    let (name, noted, model) = (
+        get(e, "targetname"),
+        get(e, "script_noteworthy"),
+        get(e, "model"),
+    );
+    let mut as_one = |key: &'static str, named: &str, model: &str| {
+        let mut shown = e.clone();
+        shown.retain(|(k, _)| *k != key && *k != "model");
+        shown.extend([(key, named), ("model", model)]);
+        write(out, &shown);
+    };
+    let (key, named) = match model {
+        "p6_anim_zm_al_nixie_tubes" => ("targetname", name),
+        "p6_anim_zm_al_citadel_numbers" => ("script_noteworthy", noted),
+        "veh_t6_dlc_zombie_plane_whole" if name == "plane_craftable" => {
+            as_one("targetname", name, &format!("{model}%-{PLANE_GROUNDED}"));
+            as_one(
+                "targetname",
+                "plane_bare",
+                &format!("{model}%-{PLANE_PARTS}{PLANE_GROUNDED}"),
+            );
+            return true;
+        }
+        _ => return false,
+    };
+    if key == "targetname" {
+        as_one(key, named, &format!("{model}%-{DIGITS}"));
+    }
+    for d in 0..10 {
+        as_one(key, &format!("{named}_{d}"), &format!("{model}%+j_{d}"));
+    }
+    true
+}
+
 /// Parts players find to build things of.
 fn is_part(name: &str) -> bool {
     [
@@ -60,6 +104,13 @@ fn is_part(name: &str) -> bool {
         "riotshield_zm_t6_",
         "jetgun_zm_p6_",
         "slipgun_zm_t6_",
+        "quest_key1_",
+        "plane_cloth",
+        "plane_fueltanks",
+        "plane_engine",
+        "plane_steering",
+        "plane_rigging",
+        "refuelable_plane_fuel",
     ]
     .iter()
     .any(|start| name.starts_with(start))
@@ -71,7 +122,10 @@ fn floats(text: &str) -> [f32; 3] {
 }
 
 /// What moves with people on or against it, by name.
-const MOVING: [&str; 5] = [
+const MOVING: [&str; 8] = [
+    "shower_key_door",
+    "cable_puzzle_gate_01",
+    "cable_puzzle_gate_02",
     "zipline_gondola",
     "gondola_doors",
     "gondola_gates",
@@ -532,6 +586,9 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
                 shown.push(("classname", "script_model"));
                 write(&mut out, &shown);
             }
+            continue;
+        }
+        if quest_shows(&mut out, e) {
             continue;
         }
         // What can be built on an open bench stands on each, out of sight.
