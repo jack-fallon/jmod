@@ -22,6 +22,8 @@ const FX_LOOPING_LIFE: usize = 20;
 const FX_COUNTS: usize = 8;
 /// A trail's points, which nothing here draws.
 const TRAIL: u8 = 5;
+/// A tail; those of an eye would hang behind the head.
+const TAIL: u8 = 4;
 const LIGHTS: [u8; 2] = [8, 9];
 const PLAIN: [&str; 7] = [
     "effect_add_nofog",
@@ -155,7 +157,13 @@ impl Bo2Effects {
                 for group in 0..3 {
                     let at = FX_COUNTS + group * 2;
                     for _ in 0..u16::from_le_bytes([fx.header[at], fx.header[at + 1]]) {
-                        if let Some((elem, shown)) = elem(zone, fx, first.at(index * FX_ELEM_DEF)) {
+                        let at = first.at(index * FX_ELEM_DEF);
+                        let streak = name.contains("zombie_eye")
+                            && zone
+                                .blocks
+                                .bytes(at, FX_ELEM_DEF as usize)
+                                .is_ok_and(|raw| raw[FX_ELEM_TYPE] == TAIL);
+                        if let Some((elem, shown)) = elem(zone, fx, at).filter(|_| !streak) {
                             elems.push((group, elem, shown));
                         }
                         index += 1;

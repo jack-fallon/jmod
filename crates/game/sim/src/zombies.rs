@@ -23,6 +23,8 @@ mod shrine;
 mod hazards;
 mod special;
 mod strays;
+mod floors;
+pub use floors::PROP_CUES;
 mod turned;
 mod vacuum;
 pub(crate) mod wonders;
@@ -88,6 +90,8 @@ const PACK_COST: i32 = 5_000;
 const BOARD_POINTS: i32 = 10;
 const BOARD_MS: i32 = 900;
 const TEAR_MS: i32 = 1_500;
+/// How long a torn board of the second game is seen after.
+const TORN_MS: i32 = 1_200;
 const RISE_MS: i32 = 2_600;
 const DROP_MS: i32 = 26_500;
 const EFFECT_MS: i32 = 30_000;
@@ -440,6 +444,8 @@ pub struct ZombiesView {
     pub blue_eyes: bool,
     pub insta_kill_until_ms: i32,
     pub double_points_until_ms: i32,
+    /// Which of `PROP_CUES` have been given.
+    pub cues: u32,
 }
 
 /// Something of the map on its way from one pose to another.
@@ -458,6 +464,8 @@ enum MoveKind {
     Shut,
     /// A board torn off, thrown this way.
     Tear([f32; 2]),
+    /// A board that comes off in its own way, and is gone after.
+    Torn,
     /// A board flying back in from there.
     Mend([f32; 2]),
     /// Ever faster into the sky, and gone.
@@ -687,6 +695,8 @@ struct Host {
     placed: bool,
     /// What walls show since somebody bought it there.
     sold: Vec<Option<u32>>,
+    /// Floors that gave way.
+    broken: Vec<bool>,
     /// Perk machines that paid whoever lay down before them.
     tipped: Vec<usize>,
     next_groan_ms: i32,
@@ -849,6 +859,11 @@ pub(crate) fn lets_hurt(world: &FrameWorld, target: ClientId, source: crate::Dam
 
 /// A fall of `height`: PhD Flopper takes none of it, and passes it on.
 pub(crate) fn flops(world: &mut FrameWorld, tick: Tick, id: ClientId, height: f32) -> bool {
+    // The second game's maps drop players a long way on purpose, and no fall
+    // in them is the end of anybody.
+    if height < 700.0 && world.zombies.as_ref().is_some_and(|z| z.map.rules.black_ops_2() && !z.has(id, ZombiePerk::PhdFlopper)) {
+        return true;
+    }
     if world.zombies.as_ref().is_some_and(|z| vacuum::lands_softly(z, id) || coast::lands_softly(z, id) || minecart::lands_softly(z, id) || hazards::lands_softly(z, id)) {
         return true;
     }
@@ -1290,8 +1305,8 @@ pub(crate) fn at_window(world: &mut FrameWorld, tick: Tick, body: &mut CreatureB
         z.host.moves.push(Move {
             piece,
             start_ms: now + lands,
-            lasts_ms: BOARD_MS,
-            kind: MoveKind::Tear([away[0] / length, away[1] / length]),
+            lasts_ms: if second { TORN_MS } else { BOARD_MS },
+            kind: if second { MoveKind::Torn } else { MoveKind::Tear([away[0] / length, away[1] / length]) },
         });
     }
     body.view.angles[1] = yaw;
@@ -1538,7 +1553,8 @@ fn advance_pieces(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
             MoveKind::Launch => ([o[0], o[1], o[2] + 50_000.0 * t * t], a),
             MoveKind::Emerge(from) => ([o[0] + from[0] * (1.0 - t), o[1] + from[1] * (1.0 - t), o[2]], a),
             MoveKind::Shift(from, to) => ([o[0], o[1], o[2] + from + (to - from) * t], a),
-            MoveKind::Tear(_) if done => (sunk(&m.piece), a),
+            MoveKind::Tear(_) | MoveKind::Torn if done => (sunk(&m.piece), a),
+            MoveKind::Torn => (o, a),
             MoveKind::Tear(out) => {
                 let far = 70.0 * t;
                 let fall = 30.0 * t - 110.0 * t * t;
@@ -1618,9 +1634,10 @@ fn place_all(world: &mut FrameWorld, z: &Zombies) {
     show_chests(world, z);
 }
 
-/// Loose change under Der Riese's perk machines, for who lies down there.
+/// Loose change under Der Riese's and the second game's perk machines, for
+/// who lies down there.
 fn advance_tips(world: &mut FrameWorld, tick: Tick, z: &mut Zombies) {
-    if z.map.name != "zombie_cod5_factory" {
+    if z.map.name != "zombie_cod5_factory" && !z.map.rules.black_ops_2() {
         return;
     }
     let map = Arc::clone(&z.map);
@@ -3410,6 +3427,8 @@ fn mend(z: &mut Zombies, window: usize, board: usize, now: i32) {
         return;
     }
     z.view.boards[window] |= bit;
+    // These fly in by themselves.
+    let second = z.map.rules.black_ops_2();
     let w = &z.map.windows[window];
     let d = [w.inside[0] - w.outside[0], w.inside[1] - w.outside[1]];
     let length = (d[0].powi(2) + d[1].powi(2)).sqrt().max(1.0);
@@ -3418,8 +3437,8 @@ fn mend(z: &mut Zombies, window: usize, board: usize, now: i32) {
         z.host.moves.push(Move {
             piece,
             start_ms: now,
-            lasts_ms: 450,
-            kind: MoveKind::Mend([d[0] / length, d[1] / length]),
+            lasts_ms: if second { 0 } else { 450 },
+            kind: MoveKind::Mend(if second { [0.0; 2] } else { [d[0] / length, d[1] / length] }),
         });
     }
 }
@@ -4197,6 +4216,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     }
     sync_players(world, &mut z);
     strays::advance(world, &mut z, now);
+    floors::advance(world, tick, &mut z, now);
     advance_downed(world, tick, &mut z, now);
     advance_rounds(world, tick, &mut z, now);
     advance_use(world, tick, &mut z, cmds, now);

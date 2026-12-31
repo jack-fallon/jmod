@@ -40,7 +40,7 @@ pub(crate) fn prepare(zone: &str, world: &assets::PreparedWorld, clip: Option<&a
         let coast = map.coast.iter_mut().flat_map(|c| c.volumes_mut()).chain(cart);
         let coast = coast.chain(map.diggers.iter_mut().flat_map(|d| d.volumes_mut()));
         let coast = coast.chain(map.hazards.iter_mut().flat_map(|h| h.volumes_mut()));
-        for volume in map.shrine.iter_mut().flat_map(|s| s.volumes_mut()).chain(outpost).chain(coast).chain(map.secrets.volumes_mut()) {
+        for volume in map.shrine.iter_mut().flat_map(|s| s.volumes_mut()).chain(outpost).chain(coast).chain(map.secrets.volumes_mut()).chain(map.second.volumes_mut()) {
             let at = volume.brush.origin;
             volume.bounds = clip.cmodels.get(volume.brush.cmodel as usize).map(|c| {
                 (std::array::from_fn(|i| c.mins[i] + at[i]), std::array::from_fn(|i| c.maxs[i] + at[i]))

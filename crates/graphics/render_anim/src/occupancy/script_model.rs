@@ -246,6 +246,7 @@ pub fn register_script_model_systems(app: &mut App) {
                 apply_presented_script_model_dobjs,
                 crate::occupancy::creatures::power_fixtures,
                 crate::occupancy::creatures::box_lids,
+                crate::occupancy::props::map_props,
                 apply_script_mover_centity_pose,
                 crate::occupancy::map_signs::map_signs,
                 occupy_script_model_scene_ents,

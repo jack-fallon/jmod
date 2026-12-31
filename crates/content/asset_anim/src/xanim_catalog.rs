@@ -153,7 +153,12 @@ impl XAnimCatalog {
                 return Some(Arc::clone(clip));
             }
         }
-        let arc = Arc::new(AnimClip::from_parts(&captured.parts).ok()?);
+        let mut clip = AnimClip::from_parts(&captured.parts).ok()?;
+        // The boards of a Black Ops 2 window fly in and out by their root.
+        if captured.namespace == AssetNamespace::T6 && clip.name.starts_with("o_zombie_board_") {
+            clip.travel_with_bone();
+        }
+        let arc = Arc::new(clip);
         let mut decoded = self
             .decoded
             .lock()

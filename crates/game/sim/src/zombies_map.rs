@@ -9,6 +9,8 @@ mod diggers;
 mod minecart;
 mod monkeys;
 mod lifts;
+mod floors;
+mod second;
 mod outpost;
 mod lighthouse;
 mod sundial;
@@ -31,6 +33,8 @@ pub use shrine::{Corners, Shrine};
 pub use hazards::{Hazards, Maze, Wall as MazeWall};
 pub use lander::{Lander, LanderPad};
 pub use lifts::{Lift, LiftKind};
+pub use floors::Floor;
+pub use second::Second;
 
 use std::collections::HashMap;
 
@@ -431,6 +435,8 @@ pub struct ZombieMap {
     pub specials: Vec<([f32; 3], f32)>,
     pub gateways: Option<Gateways>,
     pub outpost: Option<Outpost>,
+    /// What only the second game's maps have.
+    pub second: Second,
     pub nodes: Vec<[f32; 3]>,
     /// Climbs: from, to.
     pub climbs: Vec<([f32; 3], [f32; 3])>,
@@ -1485,6 +1491,10 @@ impl ZombieMap {
         map.lifts = lifts::read(&all, &|name| of(name).to_vec(), &mut map.doors);
         map.specials =
             of("special_zombie_spawn").iter().map(|e| (at(e, "origin"), at(e, "angles")[1])).collect();
+        if map.rules.black_ops_2() {
+            map.tips = map.perks.iter().map(|p| p.origin).collect();
+        }
+        map.second = second::read(&|name| of(name).to_vec());
         map.shrine = shrine::read(&|name| of(name).to_vec());
         map.hazards = hazards::read(&|name| of(name).to_vec());
         map.secrets = secrets::read(&|name| of(name).to_vec());
@@ -1765,6 +1775,7 @@ impl ZombieMap {
             .chain(self.hazards.iter_mut().flat_map(Hazards::pieces_mut))
             .chain(self.coast.iter_mut().flat_map(Coast::pieces_mut))
             .chain(self.secrets.pieces_mut())
+            .chain(self.second.pieces_mut())
             .chain(self.minecart.iter_mut().flat_map(Minecart::pieces_mut))
             .chain(self.diggers.iter_mut().flat_map(Diggers::pieces_mut))
             .chain(self.outpost.iter_mut().flat_map(|o| {

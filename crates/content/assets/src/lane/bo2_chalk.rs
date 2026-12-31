@@ -86,7 +86,7 @@ pub(super) fn find<'z>(zones: &[&'z ZoneLoad], gun: &str) -> Option<Chalk<'z>> {
     })
 }
 
-/// Hangs `chalk` at `origin`, to be seen from either side.
+/// Hangs `chalk` at `origin`, to be seen from before the wall.
 pub(super) fn draw(
     world: &mut crate::session_load::PreparedWorld,
     index: usize,
@@ -108,30 +108,22 @@ pub(super) fn draw(
     };
     let ([along, off, up], [wide, high]) = (chalk.at, chalk.half);
     let [[left, top], [right, bottom]] = chalk.sheet;
-    for side in [-1.0, 1.0] {
-        let first = surface.positions.len() as u32;
-        for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-            let point = [along + x * wide, off + side * 0.2, up + z * high];
-            // The picture lies along the gun, muzzle and all, from either side.
-            let uv = [
-                if x > 0.0 { right } else { left },
-                if z > 0.0 { top } else { bottom },
-            ];
-            let normal = [0.0, side, 0.0];
-            surface.positions.push(point);
-            surface.normals.push(normal);
-            surface.uvs.push(uv);
-            let mut packed = asset_model::pack_model_vertex(point, normal, uv);
-            packed[16..20].copy_from_slice(&[255, 255, 255, 161]);
-            surface.packed.push(packed);
-        }
-        let turn = if side < 0.0 {
-            [0, 1, 2, 0, 2, 3]
-        } else {
-            [0, 2, 1, 0, 3, 2]
-        };
-        surface.indices.extend(turn.map(|i| first + i));
+    for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+        let point = [along + x * wide, off + 0.2, up + z * high];
+        let uv = [
+            if x > 0.0 { right } else { left },
+            if z > 0.0 { top } else { bottom },
+        ];
+        // Out of the wall.
+        let normal = [0.0, 1.0, 0.0];
+        surface.positions.push(point);
+        surface.normals.push(normal);
+        surface.uvs.push(uv);
+        let mut packed = asset_model::pack_model_vertex(point, normal, uv);
+        packed[16..20].copy_from_slice(&[255, 255, 255, 161]);
+        surface.packed.push(packed);
     }
+    surface.indices.extend([0, 2, 1, 0, 3, 2]);
     let name = format!("zombie_chalk_{index}");
     let Some(skel) = asset_world::rigid_skel_from_surfaces(&name, &[surface]) else {
         return;

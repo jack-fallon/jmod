@@ -234,6 +234,7 @@ pub use asset_iw4::{
     size::{WEAP_ANIM_IDLE, WEAPON_ANIM_COUNT, weap_anim},
     snd_attenuate,
 };
+pub use asset_world::{MapProp, PropScene, map_prop};
 pub use asset_world::{
     FilmVision, FilmVisionParseError, MaterialSortTrigger, SurfaceCastsSunShadow, T6Exposure, T6FilmGrade, T6_FILM_ROWS, WorldCapture,
     parse_film_vision_rawfile, world_capture_from_casters,

@@ -297,6 +297,24 @@ impl AnimClip {
         }
     }
 
+    /// Puts the way the whole thing travels into its first bone, for things
+    /// that stand still while they play it: a board flying into its window.
+    pub fn travel_with_bone(&mut self) {
+        let frames = self.numframes;
+        let travel = std::mem::replace(&mut self.delta_translation, Translation::Default);
+        let Some(track) = self.tracks.first_mut() else {
+            return;
+        };
+        let values = (0..=frames)
+            .map(|frame| {
+                let own = track.translation.sample(f32::from(frame)).unwrap_or_default();
+                let by = travel.sample(f32::from(frame)).unwrap_or_default();
+                std::array::from_fn(|i| own[i] + by[i])
+            })
+            .collect();
+        track.translation = Translation::FullKeyed(Keyed { values, frames: FrameIndices::Dense });
+    }
+
     pub fn frequency(&self) -> f32 {
         let duration = self.duration();
         if duration > 0.0 { 1.0 / duration } else { 0.0 }

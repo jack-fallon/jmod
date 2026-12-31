@@ -216,18 +216,14 @@ fn arrange(out: &mut Vec<Vec<(String, String)>>, at: Bo2ZombiesPlace) {
                 }
             }
         }
-        // Barricades only the giant can break, who is not here, and the
-        // floors players fall through.
+        // Barricades only the giant can break, who is not here.
         "processing" => {
             let of = |e: &[(String, String)], key: &str| {
                 e.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
             };
             let mut gone: Vec<String> = out
                 .iter()
-                .filter(|e| {
-                    has(e, "targetname", "sloth_barricade")
-                        || has(e, "targetname", "hole_breakthrough")
-                })
+                .filter(|e| has(e, "targetname", "sloth_barricade"))
                 .filter_map(|e| of(e, "target"))
                 .collect();
             gone.extend(["sloth_barricade", "sloth_fountain_clip"].map(str::to_owned));
@@ -401,6 +397,12 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
         .map(|e| get(e, "target"))
         .filter(|name| !name.is_empty())
         .collect();
+    // As they are counted when the match reads them.
+    let windows: Vec<&str> = all
+        .iter()
+        .filter(|e| get(e, "targetname") == "exterior_goal")
+        .map(|e| get(e, "target"))
+        .collect();
     let perks = format!("{}_perks_{}", at.mode, at.place);
     let start = format!("{}_{}", at.mode, at.place);
     let mut out = String::with_capacity(text.len() + text.len() / 4);
@@ -449,6 +451,15 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
             write(&mut out, &shown);
             continue;
         }
+        if let Some(scenes) = crate::bo2_props::scenes(|key| get(e, key).to_owned())
+            .filter(|_| class == "script_model")
+        {
+            let mut plays = e.clone();
+            plays.retain(|(key, _)| *key != "script_fxid");
+            plays.push(("script_fxid", &scenes));
+            write(&mut out, &plays);
+            continue;
+        }
         write(&mut out, e);
         match class {
             class if is_box(class) => {
@@ -475,7 +486,10 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
                     );
                 }
             }
-            class if class.starts_with("zbarrier_") => boards(&mut out, e),
+            class if class.starts_with("zbarrier_") => {
+                let window = windows.iter().position(|w| *w == name);
+                boards(&mut out, e, window);
+            }
             _ => {}
         }
     }
@@ -549,16 +563,25 @@ fn machine(out: &mut String, perk: &str, model: &str, origin: &str, angles: &str
 }
 
 /// A window's boards, one by one.
-fn boards(out: &mut String, e: &Fields<'_>) {
+fn boards(out: &mut String, e: &Fields<'_>, window: Option<usize>) {
     let many = get(e, "zbarriernumboards").parse().unwrap_or(0);
     for i in 1..=many {
         let number = format!("{i}");
+        let hangs = window.map_or(String::new(), |window| {
+            crate::bo2_props::board(
+                window,
+                i - 1,
+                get(e, &format!("zbarrierboardanim{i}")),
+                get(e, &format!("zbarriertearanim{i}")),
+            )
+        });
         write(
             out,
             &[
                 ("classname", "script_model"),
                 ("targetname", get(e, "targetname")),
                 ("script_parameters", "board"),
+                ("script_fxid", &hangs),
                 ("script_noteworthy", &number),
                 ("model", get(e, &format!("zbarrierboardmodel{i}"))),
                 ("origin", get(e, "origin")),
