@@ -173,7 +173,11 @@ rules under `Rules::BlackOps`, with numbers read from the game's files. The rest
 ### Black Ops 2's maps
 
 Nuketown, Town, Farm, Bus Depot, Die Rise, Mob of the Dead, Buried and Origins play by `rules.black_ops_2()`: rounds,
-doors, windows, wall guns, boxes, perks and Pack-a-Punch. Their quests, bosses and vehicles are not there.
+doors, windows, wall guns, boxes, all twelve perks and Pack-a-Punch. Beyond that:
+- Die Rise: moving lifts (`cabs.rs`), leaper rounds (`leapers.rs`).
+- Mob of the Dead: dogs, afterlife, gondola, traps, benches, the plane to the bridge, Brutus (`brutus.rs`).
+- Origins: generators, weather, the Panzersoldat (`panzer.rs`; `special 1` lands him in front of you).
+- Buried: the mansion's ghosts (`haunt.rs`).
 
 - These maps leave machines, boxes, wall guns and boards to scripts. `asset_world/src/bo2_zombies.rs` turns the spots in
   a map's text into the things themselves, worded as BO1's maps word them. `bo2_zombies_place` says which mode and part
@@ -186,10 +190,11 @@ doors, windows, wall guns, boxes, perks and Pack-a-Punch. Their quests, bosses a
 - `zombies/strays.rs`: whoever falls out of a map is put back where they last stood; Black Ops 2 kills them.
 
 Different from Black Ops 2 on purpose, until the real thing is built:
-- Die Rise's lifts stand still, each with a set machine aboard. The escape pod does ride down and can be called back.
-- Mob has no afterlife: its doors are bought, the power is on, and the Pack-a-Punch is the one on the roof.
-- Buried has no giant, so the barricades he breaks are gone. Origins has no generators: the power is on.
-- Not there: Tombstone, Who's Who, Electric Cherry, Vulture Aid (perks are 8 bits, all taken), TranZit's whole route.
+- Buried has no giant, so the barricades he breaks are gone. He is half done on the local branch `buried-giant`:
+  he breaks out of the jail but does not walk on from there.
+- Tombstone's machine does nothing for a lone player, as in the real game.
+- Not there: the whole TranZit map with its bus, Avogadro and screechers; Mob's spoon, skulls and finale; most
+  buildables outside Mob; Origins' tank, robots and staffs.
 - Mule Kick on Origins stands in the closed crypt.
 
 ### Special bombs in multiplayer
