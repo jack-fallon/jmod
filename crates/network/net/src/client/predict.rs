@@ -452,7 +452,8 @@ impl ClientPrediction {
         self.metrics.snapshots += 1;
 
         let pre_state = self.predicted_local;
-        let pre_view = pre_state.map(|ps| ps.origin);
+        let mut pre_view = pre_state.map(|ps| ps.origin);
+        let deck = self.deck();
         let pre_e_flags = self.predicted_local.map(|ps| ps.e_flags);
 
         let boundary = CorrectionBoundary::after(snapshot.tick);
@@ -501,6 +502,12 @@ impl ClientPrediction {
             (ps.other_flags & (other_flags::PLAYER | other_flags::DEAD_KILLCAM_TPV)) != 0
         });
         let post_origin = self.predicted_local.map(|ps| ps.origin);
+        // That the floor under them went on is no mistake to smooth out.
+        if let (Some((from, was)), Some((to, is))) = (deck, self.deck())
+            && from == to
+        {
+            pre_view = pre_view.map(|at| was.carry(&is, at));
+        }
         if player_view && in_now && !self.had_local_last_snap {
             if let (Some(pre), Some(post)) = (pre_view, post_origin) {
                 self.predicted_error.note_teleport_delta(pre, post);
@@ -531,6 +538,11 @@ impl ClientPrediction {
         self.had_local_last_snap = in_now;
 
         outcome
+    }
+
+    /// The moving floor the player is on, as the last snapshot had it.
+    pub(crate) fn deck(&self) -> Option<(usize, sim::DeckView)> {
+        self.world.zombies.as_ref()?.view.deck_under(self.local)
     }
 
     fn replay(&mut self) -> usize {

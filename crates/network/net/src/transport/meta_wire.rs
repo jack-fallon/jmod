@@ -3253,6 +3253,7 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
         out.put_u16(player.perks);
         out.put_u8(player.lives);
         out.put_u8(player.spirit);
+        out.put_u8(player.deck);
         out.put_u8(u8::from(player.down) | u8::from(player.bowie) << 1 | u8::from(player.gassed) << 2 | u8::from(player.riding) << 3 | (player.suit as u8) << 4 | u8::from(player.hacker) << 6);
         out.put_u8(player.carries);
         out.put_u8(player.reviving);
@@ -3285,6 +3286,13 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
     out.put_u8(view.lifts.len() as u8);
     for lift in &view.lifts {
         out.put_u8(lift.end | u8::from(lift.moving) << 1);
+    }
+    out.put_u8(view.flags);
+    out.put_u8(view.decks.len() as u8);
+    for deck in &view.decks {
+        for v in deck.at.into_iter().chain([deck.yaw]) {
+            out.put_u32(v.to_bits());
+        }
     }
     out.put_u8(view.lander.map_or(0, |l| 1 | u8::from(l.moving) << 1 | (l.pad & 3) << 2 | (l.to & 3) << 4));
     out.put_u8(view.boards.len() as u8);
@@ -3326,6 +3334,7 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
         let (id, points) = (ClientId(input.get_u32()?), input.get_i32()?);
         let perks = input.get_u16()?;
         let (lives, spirit) = (input.get_u8()?, input.get_u8()?);
+        let deck = input.get_u8()?;
         let state = input.get_u8()?;
         let carries = input.get_u8()?;
         let reviving = input.get_u8()?;
@@ -3339,6 +3348,7 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
             perks,
             lives,
             spirit,
+            deck,
             down: state & 1 != 0,
             reviving,
             hint,
@@ -3376,6 +3386,11 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
     for _ in 0..input.get_u8()? {
         let state = input.get_u8()?;
         view.lifts.push(sim::LiftView { end: state & 1, moving: state & 2 != 0 });
+    }
+    view.flags = input.get_u8()?;
+    for _ in 0..input.get_u8()? {
+        let mut next = || Ok::<f32, WireError>(f32::from_bits(input.get_u32()?));
+        view.decks.push(sim::DeckView { at: [next()?, next()?, next()?], yaw: next()? });
     }
     let lander = input.get_u8()?;
     view.lander = (lander & 1 != 0).then_some(sim::LanderView { pad: lander >> 2 & 3, to: lander >> 4 & 3, moving: lander & 2 != 0 });

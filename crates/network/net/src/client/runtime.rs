@@ -1728,6 +1728,14 @@ pub fn publish_presented(
             .predicted_error()
             .offset_for_pm_type(predicted.pm_type)
     };
+    // On a moving floor they stand as far along as it is drawn.
+    if !archived
+        && let Some((i, now)) = prediction.0.deck()
+        && let Some(drawn) = proxy.0.deck_at(i, body_time_ms)
+    {
+        predicted.origin = now.carry(&drawn, predicted.origin);
+        predicted.viewangles[1] += drawn.yaw - now.yaw;
+    }
     presented.publish_proxied(
         snap_arc,
         local.0,

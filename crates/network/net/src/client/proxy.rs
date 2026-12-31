@@ -220,6 +220,22 @@ impl RemoteProxy {
             .map(|entry| Arc::clone(&entry.snap))
     }
 
+    /// Where the zombies map's moving floor `i` was at `time_ms`.
+    pub(crate) fn deck_at(&self, i: usize, time_ms: i32) -> Option<sim::DeckView> {
+        let deck = |snap: &Snapshot| snap.meta.zombies.as_ref()?.decks.get(i).copied();
+        let next = self.buffer.iter().position(|entry| entry.time_ms > time_ms);
+        let Some(next) = next else {
+            return deck(&self.buffer.back()?.snap);
+        };
+        let after = &self.buffer[next];
+        let Some(before) = next.checked_sub(1).map(|at| &self.buffer[at]) else {
+            return deck(&after.snap);
+        };
+        let span = (after.time_ms - before.time_ms).max(1) as f32;
+        let t = (time_ms - before.time_ms) as f32 / span;
+        Some(deck(&before.snap)?.toward(&deck(&after.snap)?, t))
+    }
+
     pub fn interpolate_at(&self, client: ClientId, render_time_ms: i32) -> ProxySample {
         let sample = self.sample_at(client, render_time_ms);
         self.hold_across_teleport(client, sample)

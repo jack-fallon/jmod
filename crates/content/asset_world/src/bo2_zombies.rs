@@ -22,6 +22,19 @@ pub struct Bo2ZombiesPlace {
     pub fence: Option<(&'static str, [f32; 3])>,
 }
 
+/// What moves with people on or against it, by name.
+const MOVING: [&str; 5] = [
+    "zipline_gondola",
+    "gondola_doors",
+    "gondola_gates",
+    "gondola_landing_doors",
+    "gondola_landing_gates",
+];
+
+/// Before the name of the model whose shape a brush has: whoever builds the
+/// map's collision puts the brush's number there.
+pub const BO2_MOVING_SOLID: &str = "*solid ";
+
 /// What a Zombies level plays, by its map key.
 pub fn bo2_zombies_place(level: &str) -> Option<Bo2ZombiesPlace> {
     let of = |mode, place| Bo2ZombiesPlace {
@@ -499,6 +512,26 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
             continue;
         }
         write(&mut out, e);
+        if name == "gondola_state_light" {
+            let mut green = e.clone();
+            green.retain(|(key, _)| !matches!(*key, "targetname" | "model"));
+            green.extend([
+                ("targetname", "gondola_state_green"),
+                ("model", "p6_zm_al_gondola_frame_light_green"),
+            ]);
+            write(&mut out, &green);
+        }
+        // The game takes a model's own shape to be solid as it moves.
+        if class == "script_model" && MOVING.contains(&name) {
+            let solid = format!("{BO2_MOVING_SOLID}{}", get(e, "model"));
+            let mut twin = e.clone();
+            twin.retain(|(key, _)| !matches!(*key, "classname" | "model"));
+            twin.extend([
+                ("classname", "script_brushmodel"),
+                ("model", solid.as_str()),
+            ]);
+            write(&mut out, &twin);
+        }
         match class {
             class if is_box(class) => {
                 let spot = get(e, "script_noteworthy");

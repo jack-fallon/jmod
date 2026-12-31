@@ -15,6 +15,7 @@ mod lighthouse;
 mod sundial;
 mod thief;
 mod countdown;
+pub(crate) mod decks;
 mod minecart;
 mod monkeys;
 mod outpost;
@@ -36,6 +37,7 @@ mod vacuum;
 pub(crate) mod wonders;
 
 pub use lander::LanderView;
+pub use decks::DeckView;
 pub use lifts::LiftView;
 
 use std::sync::Arc;
@@ -386,6 +388,8 @@ pub struct ZombiePlayer {
     pub gassed: bool,
     /// Between the two ends of a teleporter.
     pub riding: bool,
+    /// The moving floor they are on, counted from 1.
+    pub deck: u8,
     pub suit: Suit,
     /// Carries the hacking device.
     pub hacker: bool,
@@ -441,6 +445,10 @@ pub struct ZombiesView {
     pub boards: Vec<u8>,
     pub power: bool,
     pub lifts: Vec<LiftView>,
+    /// The map's moving floors, where they are.
+    pub decks: Vec<DeckView>,
+    /// `CABLE_CAR_RUNS` and the like.
+    pub flags: u8,
     pub lander: Option<LanderView>,
     /// The stairs of Shangri-La are up.
     pub stairs: bool,
@@ -2320,6 +2328,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         offer(at, USE_REACH, Use::Alert(i));
     }
     for (at, i, call) in lifts::offers(z) {
+        // From anywhere aboard.
+        let rides = matches!(z.map.lifts[i].kind, plan::LiftKind::Deck(d) if z.player(id).is_some_and(|p| p.deck == d + 1));
+        let at = if rides { ps.origin } else { at };
         offer(at, USE_REACH, Use::Lift(i, call));
     }
     for (at, what) in lander::offers(z) {
@@ -2413,6 +2424,9 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Lift(i, call) => {
             let zip = z.map.lifts[i].kind == plan::LiftKind::Zip;
             let cost = lifts::cost(z, i, call);
+            if matches!(z.map.lifts[i].kind, plan::LiftKind::Deck(_)) {
+                return ZombieHint::Lift { cost, what: if call { 14 } else { 13 } };
+            }
             let what = match (zip, call) {
                 (true, true) if cost == 0 => 2,
                 (true, _) => 1,
@@ -3758,6 +3772,7 @@ fn sync_players(world: &mut FrameWorld, z: &mut Zombies) {
         if z.player(id).is_none() {
             z.view.players.push(ZombiePlayer {
                 hacker: false,
+                deck: 0,
                 carries: 0,
                 id,
                 points: crate::rules::zombies_start().1,

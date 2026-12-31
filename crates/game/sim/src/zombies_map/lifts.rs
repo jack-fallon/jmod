@@ -9,6 +9,8 @@ pub enum LiftKind {
     Cab,
     /// An open cage on a rope: riders hang on.
     Zip,
+    /// A cable car to walk about in, one of the map's moving floors.
+    Deck(u8),
 }
 
 /// A door of a lift: open while the cab stands at its end.
@@ -45,6 +47,8 @@ pub struct Lift {
     /// collision is known.
     pub hold: Piece,
     pub bounds: Option<([f32; 3], [f32; 3])>,
+    /// Lit while it cannot be used, and while it can.
+    pub lights: [Vec<Piece>; 2],
     /// The door it opens on first coming to the far end.
     pub opens: Option<usize>,
 }
@@ -82,6 +86,7 @@ impl Lift {
             .iter_mut()
             .chain(self.doors.iter_mut().map(|d| &mut d.piece))
             .chain(self.lever.iter_mut())
+            .chain(self.lights.iter_mut().flatten())
     }
 }
 
@@ -94,6 +99,9 @@ pub(super) fn read<'a>(
     let mut out = Vec::new();
     if let Some(cage) = of("zipline").first() {
         out.push(zip_line(cage, of, doors));
+    }
+    if let Some(car) = of("zipline_gondola").first() {
+        out.push(gondola(car, of));
     }
     // Die Rise's way down: a cab that falls, and can be sent for again.
     if let (Some(cab), Some(hold)) = (
@@ -182,6 +190,60 @@ pub(super) fn read<'a>(
         out.push(lift);
     }
     out
+}
+
+/// Mob of the Dead's cable car between the roof and the docks. It runs once a
+/// ghost has given it power.
+fn gondola<'a>(car: &Entity<'a>, of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>) -> Lift {
+    let start = at(car, "origin");
+    let docks = of("gondola_struct_docks").first().map(|e| at(e, "origin"));
+    let way = docks.map(|to| std::array::from_fn(|a| to[a] - start[a]));
+    let spot = |name: &str, end: &str| {
+        let all = of(name);
+        let here = all.iter().find(|e| text(e, "script_string") == end);
+        here.map(|e| at(e, "origin"))
+    };
+    let mut doors = Vec::new();
+    for (name, far, aboard) in [
+        ("gondola_doors", 24.0, true),
+        ("gondola_gates", 46.5, true),
+        ("gondola_landing_doors", 24.0, false),
+        ("gondola_landing_gates", 46.5, false),
+    ] {
+        for e in of(name) {
+            let place = text(e, "script_noteworthy");
+            let roof = place.starts_with("roof");
+            // Left and right as seen from outside each end.
+            let left = place.ends_with("left") == roof;
+            doors.push(LiftDoor {
+                piece: piece(e, Motion::Vanish),
+                by: [if left { far } else { -far }, 0.0, 0.0],
+                end: Some(u8::from(!roof)),
+                aboard,
+            });
+        }
+    }
+    Lift {
+        kind: LiftKind::Deck(0),
+        cab: of("zipline_gondola")
+            .iter()
+            .map(|e| piece(e, Motion::Vanish))
+            .collect(),
+        doors,
+        path: vec![[0.0; 3], way.unwrap_or_default()],
+        takes_ms: 10_000,
+        rests_ms: 10_000,
+        cost: 750,
+        buy: spot("gondola_move_trigger", "roof").unwrap_or(start),
+        calls: ["roof", "docks"].map(|end| spot("gondola_call_trigger", end)),
+        hold: of("gondola_ride_trigger")
+            .first()
+            .map(|e| piece(e, Motion::Vanish))
+            .unwrap_or_default(),
+        lights: ["gondola_state_light", "gondola_state_green"]
+            .map(|name| of(name).iter().map(|e| piece(e, Motion::Vanish)).collect()),
+        ..Lift::default()
+    }
 }
 
 /// Shi No Numa's zip line. Its lever brings the cage over and opens the

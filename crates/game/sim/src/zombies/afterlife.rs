@@ -280,6 +280,25 @@ pub(crate) fn fires(
     }
 }
 
+/// Bodies left lying on a moving floor go where it goes.
+pub(super) fn carry_bodies(
+    world: &mut FrameWorld,
+    z: &mut Zombies,
+    on: &dyn Fn([f32; 3]) -> bool,
+    to: &dyn Fn([f32; 3]) -> [f32; 3],
+) {
+    for ghost in &mut z.host.after.ghosts {
+        if !on(ghost.body) {
+            continue;
+        }
+        ghost.body = to(ghost.body);
+        let slots = &mut world.corpses_mut().slots;
+        if let Some(lies) = slots.iter_mut().find(|s| s.entnum == ghost.lies) {
+            lies.origin = to(lies.origin);
+        }
+    }
+}
+
 /// Back in the body; `whole` unless their strength ran out.
 fn step_back(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, whole: bool) {
     let Some(i) = z.host.after.ghosts.iter().position(|g| g.id == id) else {
@@ -447,7 +466,8 @@ fn shock(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, i: usize, now: i32
             play(world, tick, "zmb_jail_door", 2046, door.origin);
         }
         // Whichever end it is shocked from, both know.
-        Wakes::Gondola(_) => {
+        Wakes::Gondola(end) => {
+            lifts::power_deck(world, tick, z, *end, now);
             for (j, other) in after.boxes.iter().enumerate() {
                 if matches!(other.wakes, Wakes::Gondola(_)) && !shocked(z, j) {
                     shock(world, tick, z, j, now);

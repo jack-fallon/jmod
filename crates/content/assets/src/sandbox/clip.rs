@@ -182,6 +182,116 @@ pub fn append_box(clip: &mut ClipCollision, lo: [f32; 3], hi: [f32; 3]) -> Optio
     Some(first)
 }
 
+/// Gives every brush of the map's text `text` that has a model's shape
+/// (`BO2_MOVING_SOLID`) a cmodel with it, outside every leaf, and
+/// the text its number. Returns how many.
+pub(crate) fn append_models(
+    clip: &mut ClipCollision,
+    text: &str,
+    models: &[(String, Arc<asset_model::ModelSkel>)],
+) -> (String, usize) {
+    let mut parts = text.split(asset_world::BO2_MOVING_SOLID);
+    let mut out = parts.next().unwrap_or("").to_owned();
+    // Pieces of one model share its brushes, but move each on its own.
+    let mut shapes: HashMap<&str, Option<ClipCmodel>> = HashMap::new();
+    let mut count = 0;
+    for part in parts {
+        let (name, rest) = part.split_once('"').unwrap_or((part, ""));
+        let shape = shapes.entry(name).or_insert_with(|| {
+            let (_, skel) = models.iter().find(|(known, _)| known == name)?;
+            model_shape(clip, skel)
+        });
+        match shape {
+            Some(shape) => {
+                out += &format!("*{}\"", clip.cmodels.len());
+                clip.cmodels.push(shape.clone());
+                count += 1;
+            }
+            None => out += "\"",
+        }
+        out += rest;
+    }
+    (out, count)
+}
+
+/// The triangles that make a model solid, as brushes in its own space.
+fn model_shape(clip: &mut ClipCollision, skel: &asset_model::ModelSkel) -> Option<ClipCmodel> {
+    let first_brush = u32::try_from(clip.leafbrushes.len()).ok()?;
+    let (mut mins, mut maxs) = ([f32::MAX; 3], [f32::MIN; 3]);
+    let mut num_brushes = 0u16;
+    let solid = skel.coll_surfs.iter().filter(|s| s.contents & CONTENTS_SOLID != 0);
+    for tri in solid.flat_map(|s| &s.tris) {
+        let Some(corners) = corners(tri) else {
+            continue;
+        };
+        let Some(brush) = super::piece::triangle_brush(corners, CONTENTS_SOLID, PROP_SURFACE_FLAGS) else {
+            continue;
+        };
+        let index = u16::try_from(clip.brushes.len()).ok()?;
+        for corner in corners {
+            for a in 0..3 {
+                mins[a] = mins[a].min(corner[a] - 2.0);
+                maxs[a] = maxs[a].max(corner[a] + 2.0);
+            }
+        }
+        clip.brushes.push(brush);
+        clip.leafbrushes.push(index);
+        num_brushes += 1;
+    }
+    (num_brushes > 0).then(|| ClipCmodel {
+        mins,
+        maxs,
+        radius: radius(mins, maxs),
+        first_brush,
+        num_brushes,
+    })
+}
+
+/// Where the plane of a triangle meets the ones its two sides are measured
+/// from.
+fn corners(tri: &xmodel_runtime::CollTri) -> Option<[[f32; 3]; 3]> {
+    let cross = |a: [f32; 4], b: [f32; 4]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let (n, s, t) = (tri.plane, tri.svec, tri.tvec);
+    let (st, tn, ns) = (cross(s, t), cross(t, n), cross(n, s));
+    let det = (0..3).map(|a| n[a] * st[a]).sum::<f32>();
+    if det.abs() < 1.0e-9 {
+        return None;
+    }
+    let at = |u: f32, v: f32| -> [f32; 3] {
+        std::array::from_fn(|a| (n[3] * st[a] + (u + s[3]) * tn[a] + (v + t[3]) * ns[a]) / det)
+    };
+    let [a, b, c] = [at(0.0, 0.0), at(1.0, 0.0), at(0.0, 1.0)];
+    let (ab, ac): ([f32; 3], [f32; 3]) = (
+        std::array::from_fn(|i| b[i] - a[i]),
+        std::array::from_fn(|i| c[i] - a[i]),
+    );
+    // Wound so that it faces the way its plane does.
+    let faces = (ab[1] * ac[2] - ab[2] * ac[1]) * n[0]
+        + (ab[2] * ac[0] - ab[0] * ac[2]) * n[1]
+        + (ab[0] * ac[1] - ab[1] * ac[0]) * n[2];
+    Some(if faces > 0.0 { [a, b, c] } else { [a, c, b] })
+}
+
+#[test]
+fn a_model_triangle_comes_back_as_its_corners() {
+    let tri = xmodel_runtime::CollTri {
+        plane: [0.0, 0.0, 1.0, 8.0],
+        svec: [0.1, 0.0, 0.0, 0.2],
+        tvec: [0.0, 0.05, 0.0, 0.0],
+    };
+    let found = corners(&tri).unwrap();
+    let near = |a: [f32; 3], b: [f32; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1.0e-3);
+    for want in [[2.0, 0.0, 8.0], [12.0, 0.0, 8.0], [2.0, 20.0, 8.0]] {
+        assert!(found.iter().any(|c| near(*c, want)), "{want:?} in {found:?}");
+    }
+}
+
 pub(crate) fn box_brush(min: [f32; 3], max: [f32; 3], surface_flags: u32) -> ClipBrush {
     ClipBrush {
         planes: vec![

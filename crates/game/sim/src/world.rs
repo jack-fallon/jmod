@@ -3729,7 +3729,8 @@ impl SimState {
         self.map_doors = snapshot.meta.map_doors.clone();
         self.objectives = snapshot.meta.objectives.clone();
         if let (Some(zombies), Some(view)) = (&mut self.zombies, &snapshot.meta.zombies) {
-            let changed = zombies.view.open != view.open;
+            let now = |v: &crate::ZombiesView| (v.open.clone(), v.lifts.clone(), v.decks.clone(), v.flags);
+            let changed = now(&zombies.view) != now(view);
             zombies.view = view.clone();
             if changed {
                 crate::zombies::adopt_solids(self);
@@ -3881,6 +3882,7 @@ impl SimState {
         self.content = Arc::clone(&other.content);
         self.reset_area_entity_world();
         self.entity_collision_capabilities = other.entity_collision_capabilities.clone();
+        self.zombies = other.zombies.clone();
         self.bootstrap = other.bootstrap.clone();
         self.root_seed = other.root_seed;
         self.world_objects

@@ -2919,10 +2919,14 @@ impl ZoneLane for T6Lane {
             sound_capture.set_t6(sound_catalog);
             let sound = Some(sound_capture.finish(Ok(())));
             let mut collision = build_clip_collision(&load)?;
+            let mut linked_text = None;
             if let Some(text) = &zombies_text {
                 let solid = zombies_solids(text, &scene_models);
                 report.push(format!("T6 zombies: {} machines and boxes stand solid", solid.len()));
                 crate::sandbox::in_place::add_brushes(&mut collision, solid);
+                let (text, moving) = crate::sandbox::clip::append_models(&mut collision, text, &scene_models);
+                report.push(format!("T6 zombies: {moving} solid pieces move"));
+                linked_text = Some(text);
                 for (model, at, yaw) in place.map(asset_world::bo2_zombies_walls).unwrap_or_default() {
                     let walls = bo2_fences::brushes(&image_loads, model, at, yaw);
                     report.push(format!("T6 zombies: {} brushes of {model} stand at {at:?}", walls.len()));
@@ -3029,8 +3033,8 @@ impl ZoneLane for T6Lane {
                 static_model_meshes,
                 static_model_instances,
                 static_script_models,
-                zombies_text: zombies_text.as_deref().map(Arc::from),
-                script_brush_models: zombies_text
+                zombies_text: linked_text.as_deref().map(Arc::from),
+                script_brush_models: linked_text
                     .as_deref()
                     .map(asset_world::parse_script_brush_model_placements)
                     .unwrap_or_default(),

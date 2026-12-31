@@ -3,7 +3,7 @@
 //! its geometry, collision, entities and spawns are then replaced.
 
 mod block_models;
-mod clip;
+pub(crate) mod clip;
 pub mod host_models;
 pub mod gameplay;
 pub mod in_place;

@@ -28,7 +28,7 @@ mod creatures;
 mod zombies;
 pub mod zombie_clips;
 pub mod zombies_map;
-pub use zombies::{is_mine, CRUSADER, GeneratorView, wolf_stage, PROP_CUES, CARRIED_PICTURES, LanderView, LiftView, PowerUp, Suit, ZombieHint, ZombiePlayer, Zombies, ZombiesCheat, ZombiesPhase, ZombiesView};
+pub use zombies::{is_mine, CRUSADER, DeckView, GeneratorView, wolf_stage, PROP_CUES, CARRIED_PICTURES, LanderView, LiftView, PowerUp, Suit, ZombieHint, ZombiePlayer, Zombies, ZombiesCheat, ZombiesPhase, ZombiesView};
 pub use creatures::{
     CREATURE_MODEL_KIND, Creature, CreatureAnim, CreatureKind, CreatureNav, NO_OWNER as CREATURE_NO_OWNER,
 };

@@ -307,8 +307,8 @@ pub(crate) struct CreatureBody {
 /// On its way over a window sill.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Climb {
-    from: [f32; 3],
-    to: [f32; 3],
+    pub(crate) from: [f32; 3],
+    pub(crate) to: [f32; 3],
     start_ms: i32,
     lasts_ms: i32,
     drops: bool,

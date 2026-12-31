@@ -32,6 +32,11 @@ pub(super) fn advance(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
             ps.ground_entity_num != playerstate_iw4::ENTITYNUM_NONE,
         );
         let inside = map.zone_at(at).is_some();
+        let carried = |p: &ZombiePlayer| p.id == host.id && p.deck != 0;
+        if z.view.players.iter().any(carried) {
+            host.stray = Stray::default();
+            continue;
+        }
         let stray = &mut host.stray;
         if grounded && inside {
             *stray = Stray {

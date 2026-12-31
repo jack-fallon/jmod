@@ -28,6 +28,8 @@ enum Stage {
 #[derive(Clone, Debug, Default)]
 pub(super) struct LiftHost {
     stage: Stage,
+    /// As its lights have it.
+    ready: bool,
     ready_ms: i32,
     /// Its lever has been thrown the first time.
     runs: bool,
@@ -40,6 +42,10 @@ pub(super) struct LiftHost {
 
 pub(super) fn plus(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|i| a[i] + b[i])
+}
+
+fn minus(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|i| a[i] - b[i])
 }
 
 /// Slow at both ends.
@@ -61,8 +67,13 @@ pub(super) fn solid_at(state: &mut crate::world::SimState, cmodel: u32, at: [f32
 
 /// Where everything solid of a lift is: in `view`, with its doors open while
 /// it stands.
-fn solids(state: &mut crate::world::SimState, lift: &Lift, view: LiftView) {
-    let off = lift.end(view.end);
+fn solids(
+    state: &mut crate::world::SimState,
+    lift: &Lift,
+    view: LiftView,
+    off: [f32; 3],
+    works: bool,
+) {
     // Riders hang on to a moving cage, and nothing must catch them.
     let hangs = lift.kind == LiftKind::Zip && view.moving;
     for piece in lift.cab.iter().filter(|p| p.cmodel != 0) {
@@ -77,7 +88,7 @@ fn solids(state: &mut crate::world::SimState, lift: &Lift, view: LiftView) {
         );
     }
     for door in lift.doors.iter().filter(|d| d.piece.cmodel != 0) {
-        let open = !view.moving && door.end.is_none_or(|end| end == view.end);
+        let open = works && !view.moving && door.end.is_none_or(|end| end == view.end);
         let shut = if door.aboard {
             plus(door.piece.origin, off)
         } else {
@@ -93,15 +104,24 @@ fn solids(state: &mut crate::world::SimState, lift: &Lift, view: LiftView) {
 
 /// A client's copy, for its own walking.
 pub(super) fn adopt(state: &mut crate::world::SimState) {
-    let Some((map, views)) = state
+    let Some((map, view)) = state
         .zombies
         .as_ref()
-        .map(|z| (Arc::clone(&z.map), z.view.lifts.clone()))
+        .map(|z| (Arc::clone(&z.map), z.view.clone()))
     else {
         return;
     };
-    for (lift, view) in map.lifts.iter().zip(views) {
-        solids(state, lift, view);
+    for (lift, of) in map.lifts.iter().zip(&view.lifts) {
+        let (off, works) = match lift.kind {
+            LiftKind::Deck(i) => (
+                view.decks
+                    .get(usize::from(i))
+                    .map_or([0.0; 3], |d| minus(d.at, lift.cab[0].origin)),
+                view.flags & plan::CABLE_CAR_RUNS != 0,
+            ),
+            _ => (lift.end(of.end), true),
+        };
+        solids(state, lift, *of, off, works);
     }
 }
 
@@ -130,20 +150,28 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
         .lifts
         .iter()
         .map(|lift| LiftHost {
-            runs: lift.lever.is_none(),
+            ready: false,
+            runs: lift.lever.is_none() && !matches!(lift.kind, LiftKind::Deck(_)),
             doors: lift
                 .doors
                 .iter()
-                .map(|d| f32::from(d.end.is_none_or(|end| end == 0)))
+                .map(|d| {
+                    let shut = matches!(lift.kind, LiftKind::Deck(_));
+                    f32::from(!shut && d.end.is_none_or(|end| end == 0))
+                })
                 .collect(),
             ..LiftHost::default()
         })
         .collect();
     z.view.lifts = vec![LiftView::default(); map.lifts.len()];
     world.carried.clear();
+    for lift in &map.lifts {
+        light(world, lift, false);
+    }
+    z.view.decks = map.lifts.iter().filter_map(deck_at_rest).collect();
     for (lift, host) in map.lifts.iter().zip(&z.host.lifts) {
         pose(world, lift, [0.0; 3], &host.doors, [0.0; 3]);
-        solids(world, lift, LiftView::default());
+        solids(world, lift, LiftView::default(), [0.0; 3], host.runs);
         if let Some(lever) = &lift.lever {
             place(world, lever, lever.origin, lever.angles);
         }
@@ -163,7 +191,8 @@ pub(super) fn offers(z: &Zombies) -> Vec<([f32; 3], usize, bool)> {
         if host.runs {
             out.push((plus(lift.buy, lift.end(view.end)), i, false));
         }
-        if let Some(at) = lift.calls[usize::from(1 - view.end)] {
+        let deck = matches!(lift.kind, LiftKind::Deck(_));
+        if let Some(at) = lift.calls[usize::from(1 - view.end)].filter(|_| host.runs || !deck) {
             out.push((at, i, true));
         }
     }
@@ -204,6 +233,7 @@ pub(super) fn use_it(
         .doors
         .iter()
         .filter(|d| d.aboard && d.piece.cmodel != 0)
+        .filter(|d| d.end.is_none_or(|end| end == z.view.lifts[i].end))
         .any(|d| {
             let door = plus(d.piece.origin, off);
             world
@@ -247,6 +277,54 @@ pub(super) fn use_it(
     }
 }
 
+/// Where a moving floor is before it has gone anywhere.
+fn deck_at_rest(lift: &Lift) -> Option<decks::DeckView> {
+    let at = lift.cab.first()?.origin;
+    matches!(lift.kind, LiftKind::Deck(_)).then_some(decks::DeckView { at, yaw: 0.0 })
+}
+
+/// The cable car has power, from `end`: its doors open there, or it comes.
+pub(super) fn power_deck(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, end: u8, now: i32) {
+    let map = Arc::clone(&z.map);
+    let deck = |l: &Lift| matches!(l.kind, LiftKind::Deck(_));
+    let Some(i) = map.lifts.iter().position(deck) else {
+        return;
+    };
+    if z.host.lifts[i].runs {
+        return;
+    }
+    z.host.lifts[i].runs = true;
+    z.view.flags |= plan::CABLE_CAR_RUNS;
+    let lift = &map.lifts[i];
+    let view = z.view.lifts[i];
+    if end == view.end {
+        solids(world, lift, view, lift.end(view.end), true);
+    } else {
+        z.host.lifts[i].stage = Stage::Shutting(now);
+        z.view.lifts[i].moving = true;
+    }
+    play(
+        world,
+        tick,
+        "zmb_gondola_door",
+        2046,
+        plus(lift.cab[0].origin, lift.end(view.end)),
+    );
+}
+
+fn light(world: &mut FrameWorld, lift: &Lift, ready: bool) {
+    for (i, lights) in lift.lights.iter().enumerate() {
+        for lamp in lights {
+            let at = if ready == (i == 1) {
+                lamp.origin
+            } else {
+                sunk(lamp)
+            };
+            place(world, lamp, at, lamp.angles);
+        }
+    }
+}
+
 fn turn_lever(z: &mut Zombies, lever: &Piece, down: bool, now: i32) {
     z.host.moves.retain(|m| m.piece != *lever);
     z.host.moves.push(Move {
@@ -269,6 +347,10 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         let stood = view;
         let from = lift.end(view.end);
         let zip = lift.kind == LiftKind::Zip;
+        let deck = match lift.kind {
+            LiftKind::Deck(i) => Some(usize::from(i)),
+            _ => None,
+        };
         // The way back is the same path the other way.
         let way = |t: f32| {
             lift.along(if view.end == 0 {
@@ -283,12 +365,21 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
             Stage::Still => {}
             Stage::Shutting(until) => {
                 if now >= until {
+                    // They walk about on a floor of their own.
                     host.riders = world
                         .players_on_foot()
                         .into_iter()
-                        .filter(|(_, at)| aboard(lift, from, *at))
+                        .filter(|(_, at)| deck.is_none() && aboard(lift, from, *at))
                         .collect();
-                    if zip {
+                    if deck.is_some() {
+                        play(
+                            world,
+                            tick,
+                            "zmb_gondola_start",
+                            2046,
+                            plus(lift.cab[0].origin, from),
+                        );
+                    } else if zip {
                         world.carried.extend(host.riders.iter().map(|(id, _)| *id));
                         play(
                             world,
@@ -311,6 +402,19 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
             }
             Stage::Under(since) => {
                 let t = ((now - since) as f32 / lift.takes_ms.max(1) as f32).min(1.0);
+                if deck.is_some() {
+                    off = way(t);
+                    if now >= host.hums_ms {
+                        host.hums_ms = now + 3_000;
+                        play(
+                            world,
+                            tick,
+                            "zmb_gondola_loop",
+                            2046,
+                            plus(lift.cab[0].origin, off),
+                        );
+                    }
+                }
                 if zip {
                     off = way(t);
                     let next =
@@ -348,7 +452,7 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
                     view.end = 1 - view.end;
                     off = lift.end(view.end);
                     let by: [f32; 3] = std::array::from_fn(|a| off[a] - from[a]);
-                    if !zip {
+                    if !zip && deck.is_none() {
                         shift(world, lift, from, by);
                     }
                     for (id, _) in host.riders.drain(..) {
@@ -362,7 +466,9 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
                     play(
                         world,
                         tick,
-                        if zip {
+                        if deck.is_some() {
+                            "zmb_gondola_stop"
+                        } else if zip {
                             "platform_bang"
                         } else {
                             "zmb_elevator_door_open"
@@ -380,20 +486,36 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
                 }
             }
         }
+        let ready = host.runs && !view.moving && now >= host.ready_ms;
+        if ready != host.ready {
+            host.ready = ready;
+            light(world, lift, ready);
+        }
         let mut turning = view != stood || (zip && view.moving);
         for (door, open) in lift.doors.iter().zip(&mut host.doors) {
-            let wanted = f32::from(!view.moving && door.end.is_none_or(|end| end == view.end));
+            let works = host.runs || deck.is_none();
+            let wanted =
+                f32::from(works && !view.moving && door.end.is_none_or(|end| end == view.end));
             if *open != wanted {
                 let most = step as f32 / DOORS_MS as f32;
                 *open += (wanted - *open).clamp(-most, most);
                 turning = true;
             }
         }
+        if let Some((deck, rest)) = deck.zip(deck_at_rest(lift)) {
+            let to = decks::DeckView {
+                at: plus(rest.at, off),
+                yaw: 0.0,
+            };
+            turning |= to != z.view.decks[deck];
+            decks::go(world, z, deck, rest, to, &|at| aboard(lift, [0.0; 3], at));
+        }
+        let works = host.runs || deck.is_none();
+        if turning || matches!(host.stage, Stage::Shutting(until) if until == now + DOORS_MS) {
+            solids(world, lift, view, off, works);
+        }
         if turning {
             pose(world, lift, off, &host.doors, going);
-            solids(world, lift, view);
-        } else if matches!(host.stage, Stage::Shutting(until) if until == now + DOORS_MS) {
-            solids(world, lift, view);
         }
         z.host.lifts[i] = host;
         z.view.lifts[i] = view;
