@@ -133,7 +133,7 @@ fn lookup_plain(id: &str, host: Host<'_>) -> Option<Screen> {
         }
         modes::ZOMBIES_MAPS if !fw => Some(modes::zombies_map_select(host.maps, host.game_setup)),
         modes::ZOMBIES_SETUP if !fw => {
-            Some(modes::zombies_setup(host.game_setup, host.settings, host.browser_enabled))
+            Some(modes::zombies_setup(host.maps, host.game_setup, host.settings, host.browser_enabled))
         }
         modes::CAMPAIGN if !fw => Some(modes::campaign(host.maps, host.game_setup)),
         "game_lobby" => Some(game_lobby(
@@ -2427,18 +2427,27 @@ fn extras_rows(settings: &frame::GameSettings) -> Vec<Widget> {
             None,
             "Show or hide the kill feed.",
         ),
-        cycler(
+        index_cycler(
             "options/x_zombies_hud",
-            238.0,
             309.0,
             "Zombies HUD",
-            if settings.zombies_jmod_hud { "jmod" } else { "Black Ops" },
+            settings.zombies_hud,
+            &frame::ZOMBIES_HUDS.map(|(label, _)| label),
+            crate::SettingKey::ZombiesHud,
+            "Whose ammo, points and round marks Zombies has. A game that is not installed gives the map's own instead.",
+        ),
+        cycler(
+            "options/x_zombies_hud_everywhere",
+            238.0,
+            309.0,
+            "Zombies HUD in Multiplayer",
+            if settings.zombies_hud_everywhere { "On" } else { "Off" },
             UiIntent::SetSetting {
-                key: crate::SettingKey::ZombiesJmodHud,
-                value: crate::SettingValue::Bool(!settings.zombies_jmod_hud),
+                key: crate::SettingKey::ZombiesHudEverywhere,
+                value: crate::SettingValue::Bool(!settings.zombies_hud_everywhere),
             },
             None,
-            "Black Ops: its own ammo, points and round marks. jmod: the HUD of every other mode.",
+            "The Zombies HUD's ammo and points in every other mode. Black Ops' while jmod's or the map's own is picked.",
         ),
         font_row(0, 320.0, &settings.ui_font, "Retail"),
         index_cycler(

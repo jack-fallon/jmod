@@ -334,6 +334,10 @@ pub(crate) fn register_debug_move_commands(registry: &mut ConsoleRegistry) {
         ("ps3", "ps3 — PS3 buttons and HUD layout (also `playstation`)"),
         ("x360", "x360 — Xbox 360 buttons and HUD layout (also `xbox`)"),
         ("pchud", "pchud — keyboard keys and the PC HUD layout"),
+        (
+            "zombieshud",
+            "zombieshud map|jmod|waw|t5|bo2|prison|buried|tomb [on|off] — whose Zombies HUD; on: in every mode",
+        ),
         ("autohud", "autohud — the HUD follows whichever you hold, pad or keyboard"),
         ("playstation", "playstation — same as ps3"),
         ("xbox", "xbox — same as x360"),

@@ -85,6 +85,8 @@ pub struct GameSetupDraft {
     /// Zombies' setup: indexes into [`ZOMBIES_ROUNDS`] and [`ZOMBIES_POINTS`].
     pub zombies_round_step: u8,
     pub zombies_points_step: u8,
+    /// The gun picked to start with (`None`: the map's own).
+    pub zombies_pistol: Option<&'static str>,
     /// Create Game's map while Zombies' lobby is open.
     pub(crate) map_aside: Option<Option<String>>,
 }
@@ -116,6 +118,21 @@ impl GameSetupDraft {
 
     pub fn zombies_points(&self) -> i32 {
         ZOMBIES_POINTS[usize::from(self.zombies_points_step) % ZOMBIES_POINTS.len()]
+    }
+
+    /// The gun picked to start with, when `map` has it, and its name.
+    pub fn zombies_pistol(&self, map: &str) -> Option<(&'static str, &'static str)> {
+        sim::rules::start_pistols(map).find(|(gun, _)| Some(*gun) == self.zombies_pistol)
+    }
+
+    pub(crate) fn step_zombies_pistol(&mut self, map: &str, forward: bool) {
+        let all: Vec<_> = std::iter::once(None)
+            .chain(sim::rules::start_pistols(map).map(|(gun, _)| Some(gun)))
+            .collect();
+        let now = self.zombies_pistol(map).map(|(gun, _)| gun);
+        let at = all.iter().position(|gun| *gun == now).unwrap_or(0);
+        let step = if forward { 1 } else { all.len() - 1 };
+        self.zombies_pistol = all[(at + step) % all.len()];
     }
 
     pub fn time_limit_minutes(&self) -> Option<u32> {
@@ -151,6 +168,7 @@ impl Default for GameSetupDraft {
             zombies_map: None,
             zombies_round_step: 0,
             zombies_points_step: 0,
+            zombies_pistol: None,
             map_aside: None,
         }
     }

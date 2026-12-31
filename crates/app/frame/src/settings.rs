@@ -569,6 +569,18 @@ pub const PAD_AIM_ASSIST_STRENGTH_SCALE: [f32; 4] = [0.0, 0.45, 0.75, 1.0];
 /// console styles show that console's buttons in its title-safe layout.
 pub const HUD_STYLES: [&str; 4] = ["Auto", "PC", "Xbox 360", "PS3"];
 
+/// The ammo and points of Zombies, as (label, name in the settings file).
+pub const ZOMBIES_HUDS: [(&str, &str); 8] = [
+    ("Map's Own", "map"),
+    ("jmod", "jmod"),
+    ("World at War", "waw"),
+    ("Black Ops", "t5"),
+    ("Black Ops 2", "bo2"),
+    ("Mob of the Dead", "prison"),
+    ("Buried", "buried"),
+    ("Origins", "tomb"),
+];
+
 /// Menu background looks, as (label, colour the smoke is tinted with).
 /// Index 0 is the game's own look; Future Warfare (NX1) also draws NX1's
 /// menu art over its tint once that art has loaded.
@@ -629,9 +641,10 @@ pub struct GameSettings {
     /// CoD Online's menus in Chinese (its original language) instead of
     /// English.
     pub codol_chinese: bool,
-    /// Black Ops' Zombies with jmod's own ammo and score instead of its
-    /// blood-stained corner.
-    pub zombies_jmod_hud: bool,
+    /// Index into `ZOMBIES_HUDS`.
+    pub zombies_hud: u8,
+    /// The Zombies HUD's corner in every other mode too.
+    pub zombies_hud_everywhere: bool,
     /// Index into `CONTROLLER_PROMPTS`: which console's button names the HUD
     /// shows while you play with a controller.
     pub controller_prompts: u8,
@@ -719,7 +732,8 @@ impl Default for GameSettings {
             show_minimap: true,
             show_killfeed: true,
             codol_chinese: false,
-            zombies_jmod_hud: false,
+            zombies_hud: 0,
+            zombies_hud_everywhere: false,
             controller_prompts: 0,
             hud_style: 0,
             menu_theme: 0,
@@ -825,6 +839,9 @@ impl GameSettings {
         }
         if usize::from(self.hud_style) >= HUD_STYLES.len() {
             self.hud_style = 0;
+        }
+        if usize::from(self.zombies_hud) >= ZOMBIES_HUDS.len() {
+            self.zombies_hud = 0;
         }
         if usize::from(self.menu_theme) >= MENU_THEMES.len() {
             self.menu_theme = 0;

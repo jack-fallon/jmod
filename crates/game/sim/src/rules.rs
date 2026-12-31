@@ -67,6 +67,43 @@ pub fn zombies_start() -> (u16, i32) {
     *ZOMBIES_STARTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// What a Zombies match can start with instead of its map's pistol: the
+/// gun, what it is called, and the maps that have it.
+const START_PISTOLS: [(&str, &str, &[&str]); 11] = [
+    ("m1911_zm", "M1911", &["zombie_", "zm_transit", "zm_nuked", "zm_highrise", "zm_prison", "zm_buried"]),
+    ("c96_zm", "MAUSER C96", &["zm_tomb"]),
+    ("rnma_zm", "REMINGTON", &["zm_buried"]),
+    ("cz75_zm", "CZ75", &["zombie_"]),
+    ("cz75dw_zm", "TWO CZ75S", &["zombie_"]),
+    ("beretta93r_zm", "B23R", &["zm_"]),
+    ("fiveseven_zm", "FIVE-SEVEN", &["zm_"]),
+    ("fivesevendw_zm", "TWO FIVE-SEVENS", &["zm_"]),
+    ("judge_zm", "EXECUTIONER", &["zm_transit", "zm_nuked", "zm_highrise", "zm_prison", "zm_buried"]),
+    ("kard_zm", "KAP-40", &["zm_transit", "zm_nuked", "zm_highrise", "zm_buried", "zm_tomb"]),
+    ("python_zm", "PYTHON", &["zombie_", "zm_transit", "zm_nuked", "zm_highrise", "zm_tomb"]),
+];
+
+/// The guns `map` can start with and their names, the ray gun last.
+pub fn start_pistols(map: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    let zone = map.rsplit(':').next().unwrap_or(map).to_ascii_lowercase();
+    START_PISTOLS
+        .into_iter()
+        .filter(move |(.., maps)| maps.iter().any(|map| zone.starts_with(map)))
+        .map(|(gun, label, _)| (gun, label))
+        .chain([("ray_gun_zm", "RAY GUN")])
+}
+
+static ZOMBIES_PISTOL: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+
+/// Starts Zombies matches with `gun`, or with the map's own pistol.
+pub fn set_zombies_pistol(gun: Option<&'static str>) {
+    *ZOMBIES_PISTOL.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = gun;
+}
+
+pub fn zombies_pistol() -> Option<&'static str> {
+    *ZOMBIES_PISTOL.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// Game Setup's "Bot Models" toggle: bots wear random outfits from the
 /// Appearance catalog instead of the map's soldiers.
 static BOT_CUSTOM_MODELS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

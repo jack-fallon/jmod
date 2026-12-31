@@ -128,6 +128,25 @@ pub(crate) fn route_extras_commands(
             settings.touch();
             continue;
         }
+        // `zombieshud [name] [on|off]`: whose HUD Zombies has, by its name in
+        // the settings file, and whether every other mode has it too.
+        if cmd.name == "zombieshud" {
+            for word in &cmd.args {
+                match word.as_str() {
+                    "on" | "off" => settings.zombies_hud_everywhere = word == "on",
+                    name => match frame::ZOMBIES_HUDS.iter().position(|(_, own)| *own == name) {
+                        Some(index) => settings.zombies_hud = index as u8,
+                        None => diag::warn!(
+                            Ui,
+                            "zombieshud: `{name}` is none of {:?}",
+                            frame::ZOMBIES_HUDS.map(|(_, own)| own)
+                        ),
+                    },
+                }
+            }
+            settings.touch();
+            continue;
+        }
         if cmd.name != "thirdperson" {
             continue;
         }

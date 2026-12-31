@@ -15,9 +15,10 @@ use crate::draw2d::{Draw2dCmd, Draw2dList, Draw2dOp, Draw2dProvenance, tessellat
 use crate::gpu_list::{HudTessPass, TessJob};
 use crate::images::{HUD_CHROME_NAMESPACE, HudImages};
 use crate::surface::Hud2dSurface;
+use crate::zombies_corner::{Look, corner};
 
 const RED: [f32; 4] = [0.62, 0.04, 0.02, 1.0];
-const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
+pub(crate) const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 const GOLD: [f32; 4] = [1.0, 0.85, 0.35, 1.0];
 const FONT: &str = "fonts/hudbigfont";
 
@@ -25,23 +26,28 @@ const FONT: &str = "fonts/hudbigfont";
 const VISOR: &str = "zom_hazmatmask_001";
 const NEAR: i32 = 1;
 const MIDDLE: i32 = 2;
-const FAR: i32 = 3;
+pub(crate) const FAR: i32 = 3;
 
-struct Drawing<'a> {
+pub(crate) struct Drawing<'a> {
     surface: &'a Hud2dSurface,
     font: &'a assets::FontDef,
     pictures: &'a mut HudImages,
     images: &'a mut Assets<Image>,
-    game: AssetNamespace,
+    /// Whose pictures `picture` draws.
+    pub(crate) game: AssetNamespace,
     cmds: Vec<Draw2dCmd>,
 }
 
 impl Drawing<'_> {
     fn has(&mut self, name: &str) -> bool {
-        self.pictures.get(self.game, name, self.images).is_some()
+        self.has_in(self.game, name)
     }
 
-    fn push(
+    pub(crate) fn has_in(&mut self, game: AssetNamespace, name: &str) -> bool {
+        self.pictures.get(game, name, self.images).is_some()
+    }
+
+    pub(crate) fn push(
         &mut self,
         rect: [f32; 4],
         align: [i32; 2],
@@ -81,13 +87,13 @@ impl Drawing<'_> {
         }
     }
 
-    fn picture(&mut self, name: &str, rect: [f32; 4], align: [i32; 2], color: [f32; 4]) {
+    pub(crate) fn picture(&mut self, name: &str, rect: [f32; 4], align: [i32; 2], color: [f32; 4]) {
         let game = self.game;
         self.push(rect, align, color, game, name, Draw2dOp::StretchPic);
     }
 
     /// `at` is where the text's baseline starts, or ends when `share` is 1.
-    fn text(
+    pub(crate) fn text(
         &mut self,
         text: &str,
         at: [f32; 2],
@@ -158,70 +164,117 @@ pub(crate) struct Score {
 
 const FLIES_S: f32 = 0.5;
 
-/// BO1's corner: the ammo on its splash of blood, and what is thrown.
-fn ammo_corner(
+/// Everyone's points on their smears of blood, one's own (the first) biggest
+/// and with what was just earned flying off it.
+fn points_bars(draw: &mut Drawing<'_>, score: &Score, clock: f32, top: f32, shown: &[Points]) {
+    let side = [FAR, FAR];
+    let mut y = top;
+    for (index, points) in shown.iter().enumerate() {
+        let mine = index == 0;
+        let (wide, tall, size) = if mine { (112.0, 28.0, 0.44) } else { (84.0, 21.0, 0.34) };
+        // Black Ops 2 has one for all.
+        let bar = format!("scorebar_zom_{}", points.seat + 1);
+        let bar = if draw.has(&bar) { bar.as_str() } else { "scorebar_zom_1" };
+        draw.picture(bar, [-wide, y, wide, tall], side, [0.42, 0.0, 0.0, 1.0]);
+        let color = if points.down { RED } else { SCORE_COLORS[points.seat] };
+        draw.text(&points.amount.to_string(), [-16.0, y + tall * 0.5 + size * 14.0], side, size, 1.0, color);
+        if mine {
+            for f in &score.flying {
+                let t = (clock - f.since) / FLIES_S;
+                let fade = (2.0 - 2.0 * t).min(1.0);
+                let (text, [r, g, b]) = if f.amount > 0 {
+                    (format!("+{}", f.amount), [0.9, 0.9, 0.0])
+                } else {
+                    (f.amount.to_string(), [0.6, 0.0, 0.0])
+                };
+                let at = [-78.0 + f.to[0] * t, y + tall * 0.5 + 5.0 + f.to[1] * t];
+                draw.text(&text, at, side, 0.32, 1.0, [r, g, b, fade]);
+            }
+        }
+        y -= tall + 1.0;
+    }
+}
+
+struct Points {
+    amount: i32,
+    seat: usize,
+    down: bool,
+}
+
+impl Score {
+    /// Notes what `points` changed by.
+    fn follow(&mut self, points: Option<i32>, clock: f32) {
+        if let (Some(before), Some(now)) = (self.last, points)
+            && before != now
+        {
+            self.turn = self.turn.wrapping_add(1);
+            let turn = self.turn;
+            self.flying.push(Flying {
+                amount: now - before,
+                since: clock,
+                to: [-20.0 - (turn * 17 % 40) as f32, 15.0 - (turn * 11 % 30) as f32],
+            });
+        }
+        self.last = points;
+        self.flying.retain(|f| clock - f.since < FLIES_S);
+    }
+
+    /// Whether `weapon` was just taken in hand, and so is named.
+    fn names(&mut self, weapon: u32, clock: f32) -> bool {
+        if weapon != self.weapon {
+            self.weapon = weapon;
+            self.named_at = clock;
+        }
+        clock - self.named_at < 3.0
+    }
+}
+
+/// A match of any other mode with a Zombies corner: the ammo, the killstreak
+/// ready, and the player's score as points.
+#[allow(clippy::too_many_arguments)]
+fn elsewhere(
     draw: &mut Drawing<'_>,
+    picked: u8,
+    zone: &str,
+    snapshot: &sim::Snapshot,
+    local: sim::ClientId,
     ps: &playerstate_iw4::PlayerState,
     weapons: &PreparedWeapons,
-    meta: Option<&sim::ClientSnapshotMeta>,
     name: Option<&str>,
-) {
-    let side = [FAR, FAR];
-    draw.picture("hud_dpad_blood", [-176.0, -88.0, 176.0, 88.0], side, [0.32, 0.0, 0.0, 0.85]);
-    if let Some(name) = name {
-        draw.text(name, [-22.0, -62.0], side, 0.3, 1.0, WHITE);
-    }
-    if crate::weaponbar::ammo_hud_hidden(ps) {
-        return;
-    }
-    // Nothing to count on a bottle.
-    let held = weapons.0.script_name_of(ps.weapon);
-    let mine = sim::is_mine(&held);
-    if ["perk_bottle", "knuckle_crack", "gunstolen"].iter().any(|word| held.contains(word)) {
-        return;
+    input: &frame::HudInputView,
+    clock: f32,
+    score: &mut Score,
+) -> bool {
+    // What is every other mode's own is not asked for here.
+    let look = Look::pick(if picked == 1 { 0 } else { picked }, zone, draw);
+    let Some(game) = look.game() else {
+        return false;
+    };
+    draw.game = game;
+    let meta = snapshot.meta.for_client(local);
+    let streak = meta.and_then(|meta| meta.owned_streaks.first()).map(|streak| {
+        (streak.icon(), input.action_slot_keys[3].as_deref())
+    });
+    corner(draw, look, ps, weapons, meta, name, streak);
+    // The Sandbox keeps no score.
+    if let Some(meta) = meta.filter(|_| snapshot.meta.kind != gamemode_iw4::GameModeKind::Sandbox) {
+        score.follow(Some(meta.score), clock);
+        let own = Points { amount: meta.score, seat: 0, down: false };
+        points_bars(draw, score, clock, look.points_at(), &[own]);
     }
     if let Some(ammo) = crate::ammo::weaponbar_ammo(ps, weapons, meta)
-        && let (Some(clip), Some(stock)) = (ammo.clip, ammo.stock)
-        && ammo.clip_size > 0
-        // Its pictures count those left.
-        && !mine
+        && let Some(kind) = crate::weaponbar::low_ammo(ps, &ammo)
     {
-        let low = clip * 4 <= ammo.clip_size;
-        let clips = match ammo.clip_alt {
-            Some(other) => format!("{other} | {clip}"),
-            None => clip.to_string(),
+        use hud_iw4::LowAmmoWarningKind as Kind;
+        let (text, color) = match (kind, input.reload_key.as_deref()) {
+            (Kind::Reload, Some(key)) => (format!("Press {key} to reload"), WHITE),
+            (Kind::Reload, None) => ("Reload".to_owned(), WHITE),
+            (Kind::LowAmmo, _) => ("Low ammo".to_owned(), GOLD),
+            (Kind::NoAmmo, _) => ("No ammo".to_owned(), RED),
         };
-        draw.text(&clips, [-62.0, -26.0], side, 0.62, 1.0, if low { [0.95, 0.2, 0.12, 1.0] } else { WHITE });
-        draw.text(&stock.to_string(), [-56.0, -26.0], side, 0.36, 0.0, [0.85, 0.85, 0.85, 1.0]);
+        draw.text(&text, [0.0, 60.0], [MIDDLE, MIDDLE], 0.32, 0.5, color);
     }
-    // Each grenade in hand, side by side, then the claymores.
-    let mut x = -34.0;
-    let mines = ps.weapons.iter().find_map(|&w| {
-        (w > 0 && sim::is_mine(&weapons.0.script_name_of(w as u32))).then_some(w as u32)
-    });
-    let thrown = [1, 2]
-        .into_iter()
-        .filter_map(|class| {
-            let index = crate::ammo::offhand_weapon_index(ps, weapons, class)?;
-            Some((index, crate::ammo::offhand_ammo(ps, weapons, class)))
-        })
-        .chain(mines.map(|index| {
-            let key = weapons.0.facts_of(index).map_or(index as i32, |f| weapon_iw4::bg_clip_table_key(f.clip_index, index));
-            (index, weapon_iw4::bg_get_clip_for_hand(&ps.ammoclip, key, 0))
-        }))
-        .collect::<Vec<_>>();
-    for (index, count) in thrown {
-        let own = weapons.0.hud_icon_image_of(index).zip(weapons.0.hud_icon_namespace_of(index));
-        let claymore = (Some(index) == mines && weapons.0.script_name_of(index).starts_with("claymore")).then_some(("hud_claymore", assets::AssetNamespace::T5));
-        let Some((icon, game)) = claymore.or(own) else {
-            continue;
-        };
-        for _ in 0..count.clamp(0, 4) {
-            draw.push([x, -22.0, 14.0, 14.0], side, WHITE, game, icon, Draw2dOp::StretchPic);
-            x -= 11.0;
-        }
-        x -= 6.0;
-    }
+    true
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -249,7 +302,34 @@ pub(crate) fn update(
     let Some(snapshot) = presented.snapshot() else {
         return;
     };
+    pictures.recheck_missing();
+    let clock = time.elapsed_secs();
+    let game = pictures.map_namespace();
+    let zone = pictures.map_zone().to_owned();
+    let font = catalog.as_ref().and_then(|c| c.font(FONT)).filter(|_| !input.menu_open);
     let Some(view) = &snapshot.meta.zombies else {
+        if settings.zombies_hud_everywhere
+            && matches!(pass.weaponbar, TessJob::Quads(_))
+            && let Some(font) = font
+            && let Some((ps, weapons)) = presented.alive_player(local.0).zip(weapons.as_deref())
+        {
+            let mut draw = Drawing {
+                surface: &surface,
+                font,
+                pictures: &mut pictures,
+                images: &mut images,
+                game,
+                cmds: Vec::new(),
+            };
+            let named = score.names(ps.weapon, clock);
+            let name = crate::weapon_name::localized_weapon_name(ps.weapon, Some(weapons), strings.as_deref(), &mut gaps)
+                .filter(|_| named);
+            if elsewhere(&mut draw, settings.zombies_hud, &zone, snapshot, local.0, ps, weapons, name.as_deref(), &input, clock, &mut score) {
+                let cmds = draw.cmds;
+                let fonts = HashMap::from([(FONT.to_owned(), font)]);
+                pass.weaponbar = TessJob::Quads(tessellate_fonts(&Draw2dList { cmds }, &fonts).0);
+            }
+        }
         return;
     };
     // Teams, their objective and who killed whom say nothing here.
@@ -257,14 +337,9 @@ pub(crate) fn update(
     pass.killfeed = TessJob::Hide;
     pass.match_start = TessJob::Hide;
     pass.playercard = TessJob::Hide;
-    let Some(font) = catalog
-        .as_ref()
-        .and_then(|c| c.font(FONT))
-        .filter(|_| !input.menu_open)
-    else {
+    let Some(font) = font else {
         return;
     };
-    let game = pictures.map_namespace();
     let mut draw = Drawing {
         surface: &surface,
         font,
@@ -274,6 +349,8 @@ pub(crate) fn update(
         cmds: Vec::new(),
     };
     let now = (snapshot.tick.0 as i32).saturating_mul(50);
+    let look = Look::pick(settings.zombies_hud, &zone, &mut draw);
+    let dressed = look.game().unwrap_or(game);
     let own = view.players.iter().find(|p| p.id == local.0);
 
     // Bottom left: the round.
@@ -286,7 +363,9 @@ pub(crate) fn update(
             0.0
         };
         let color: [f32; 4] = std::array::from_fn(|i| RED[i] + (WHITE[i] - RED[i]) * pulse);
-        round_mark(&mut draw, view.round, color, low);
+        draw.game = dressed;
+        round_mark(&mut draw, look, view.round, color, low);
+        draw.game = game;
     }
     if let Some(own) = own {
         let mut x = 6.0;
@@ -295,6 +374,7 @@ pub(crate) fn update(
             .filter(|perk| own.perks & perk.bit() != 0)
         {
             let name = perk_picture(perk);
+            draw.game = if draw.has_in(dressed, name) { dressed } else { game };
             if draw.has(name) {
                 draw.picture(name, [x, -106.0, 24.0, 24.0], low, WHITE);
                 x += 28.0;
@@ -303,11 +383,11 @@ pub(crate) fn update(
                 x += 70.0;
             }
         }
+        draw.game = game;
     }
 
     // Bottom right, over the ammo: everyone's points, one's own lowest.
     let side = [FAR, FAR];
-    let black_ops = view.black_ops && !settings.zombies_jmod_hud && draw.has("hud_dpad_blood") && draw.has("scorebar_zom_1");
     // The space suit, bright while there is no air, and what it is doing: it
     // goes on and comes off by itself.
     let suit = own.map_or(sim::Suit::None, |p| p.suit);
@@ -328,7 +408,7 @@ pub(crate) fn update(
     };
     if !say.is_empty() {
         // Above the points, whose bars Black Ops stacks higher.
-        let y = -136.0 - 22.0 * (view.players.len().min(4) as f32 - 1.0);
+        let y = look.points_at() - 32.0 - 22.0 * (view.players.len().min(4) as f32 - 1.0);
         let lit = [1.0, 1.0, 1.0, bright];
         let color = if suit == sim::Suit::Needed && (now / 400) % 2 == 0 { RED } else { [1.0, 1.0, 1.0, bright.max(0.8)] };
         if draw.has("icon_helmet") {
@@ -341,68 +421,38 @@ pub(crate) fn update(
     if let Some(name) = carried.filter(|name| draw.has(name)) {
         draw.picture(name, [-257.0, -32.0, 32.0, 32.0], side, WHITE);
     }
-    if black_ops {
+    if look != Look::Jmod {
         pass.weaponbar = TessJob::Hide;
-        let clock = time.elapsed_secs();
+        draw.game = dressed;
         if let Some((ps, weapons)) = presented.player(local.0).zip(weapons.as_deref()) {
-            if ps.weapon != score.weapon {
-                score.weapon = ps.weapon;
-                score.named_at = clock;
-            }
+            let named = score.names(ps.weapon, clock);
             let name = crate::weapon_name::localized_weapon_name(ps.weapon, Some(weapons), strings.as_deref(), &mut gaps)
-                .filter(|_| clock - score.named_at < 3.0);
+                .filter(|_| named);
             let meta = snapshot.meta.for_client(local.0);
-            ammo_corner(&mut draw, ps, weapons, meta, name.as_deref());
+            corner(&mut draw, look, ps, weapons, meta, name.as_deref(), None);
         }
-        let points = own.map(|p| p.points);
-        if let (Some(before), Some(now)) = (score.last, points)
-            && before != now
-        {
-            score.turn = score.turn.wrapping_add(1);
-            let turn = score.turn;
-            score.flying.push(Flying {
-                amount: now - before,
-                since: clock,
-                to: [-20.0 - (turn * 17 % 40) as f32, 15.0 - (turn * 11 % 30) as f32],
-            });
-        }
-        score.last = points;
-        score.flying.retain(|f| clock - f.since < FLIES_S);
+        score.follow(own.map(|p| p.points), clock);
         let others = view.players.iter().filter(|p| p.id != local.0).take(3);
-        let mut y = -104.0;
-        for (player, mine) in own.into_iter().map(|p| (p, true)).chain(others.map(|p| (p, false))) {
-            let seat = view.players.iter().position(|p| p.id == player.id).unwrap_or(0) % 4;
-            let (wide, tall, size) = if mine { (112.0, 28.0, 0.44) } else { (84.0, 21.0, 0.34) };
-            // Black Ops 2 has one for all.
-            let bar = format!("scorebar_zom_{}", seat + 1);
-            let bar = if draw.has(&bar) { bar.as_str() } else { "scorebar_zom_1" };
-            draw.picture(bar, [-wide, y, wide, tall], side, [0.42, 0.0, 0.0, 1.0]);
-            let color = if player.down { RED } else { SCORE_COLORS[seat] };
-            draw.text(&player.points.to_string(), [-16.0, y + tall * 0.5 + size * 14.0], side, size, 1.0, color);
-            if mine {
-                for f in &score.flying {
-                    let t = (clock - f.since) / FLIES_S;
-                    let fade = (2.0 - 2.0 * t).min(1.0);
-                    let (text, [r, g, b]) = if f.amount > 0 {
-                        (format!("+{}", f.amount), [0.9, 0.9, 0.0])
-                    } else {
-                        (f.amount.to_string(), [0.6, 0.0, 0.0])
-                    };
-                    let at = [-78.0 + f.to[0] * t, y + tall * 0.5 + 5.0 + f.to[1] * t];
-                    draw.text(&text, at, side, 0.32, 1.0, [r, g, b, fade]);
-                }
-            }
-            y -= tall + 1.0;
-        }
+        let shown: Vec<_> = own
+            .into_iter()
+            .chain(others)
+            .map(|p| Points {
+                amount: p.points,
+                seat: view.players.iter().position(|q| q.id == p.id).unwrap_or(0) % 4,
+                down: p.down,
+            })
+            .collect();
+        points_bars(&mut draw, &score, clock, look.points_at(), &shown);
+        draw.game = game;
     }
     // Clear of the compass around the d-pad, letters and all.
     let mut y = -98.0;
     let others = view.players.iter().filter(|p| p.id != local.0).take(3);
     for (player, mine) in own
-        .filter(|_| !black_ops)
+        .filter(|_| look == Look::Jmod)
         .into_iter()
         .map(|p| (p, true))
-        .chain(others.filter(|_| !black_ops).map(|p| (p, false)))
+        .chain(others.filter(|_| look == Look::Jmod).map(|p| (p, false)))
     {
         let color = if player.down {
             RED
@@ -521,14 +571,14 @@ pub(crate) fn update(
 }
 
 /// Strokes up to ten, as the map's game has them, then a number.
-fn round_mark(draw: &mut Drawing<'_>, round: u16, color: [f32; 4], low: [i32; 2]) {
-    if round <= 10 && draw.has("chalkmarks_1") {
+fn round_mark(draw: &mut Drawing<'_>, look: Look, round: u16, color: [f32; 4], low: [i32; 2]) {
+    if round <= 10 && draw.has(&format!("{}1", look.strokes())) {
         let mut left = round;
         let mut x = 6.0;
         while left > 0 {
             let strokes = left.min(5);
             draw.picture(
-                &format!("chalkmarks_{strokes}"),
+                &format!("{}{strokes}", look.strokes()),
                 [x, -74.0, 64.0, 64.0],
                 low,
                 color,

@@ -266,7 +266,11 @@ fn serialize_settings(settings: &frame::GameSettings, binds: &KeyBinds) -> Strin
         format!("show_minimap={}", settings.show_minimap),
         format!("show_killfeed={}", settings.show_killfeed),
         format!("codol_language={}", if settings.codol_chinese { "zh" } else { "en" }),
-        format!("zombies_hud={}", if settings.zombies_jmod_hud { "jmod" } else { "bo1" }),
+        format!(
+            "zombies_hud={}",
+            frame::ZOMBIES_HUDS.get(usize::from(settings.zombies_hud)).unwrap_or(&frame::ZOMBIES_HUDS[0]).1
+        ),
+        format!("zombies_hud_everywhere={}", settings.zombies_hud_everywhere),
         format!("controller_prompts={}", settings.controller_prompts),
         format!("hud_style={}", settings.hud_style),
         format!("menu_theme={}", settings.menu_theme),
@@ -587,7 +591,11 @@ fn parse_settings(source: &str, settings: &mut frame::GameSettings, binds: &mut 
                     settings.show_killfeed = value;
                 }
             }
-            "zombies_hud" => settings.zombies_jmod_hud = value.trim() == "jmod",
+            // `bo1` once was all that was not jmod's: the map's own.
+            "zombies_hud" => {
+                settings.zombies_hud = frame::ZOMBIES_HUDS.iter().position(|(_, name)| *name == value.trim()).unwrap_or(0) as u8;
+            }
+            "zombies_hud_everywhere" => settings.zombies_hud_everywhere = value.trim() == "true",
             "codol_language" => settings.codol_chinese = value.trim() == "zh",
             "damage_numbers" => {
                 if let Ok(value) = value.parse() {

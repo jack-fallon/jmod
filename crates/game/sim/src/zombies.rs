@@ -821,7 +821,9 @@ pub(crate) fn first_of(world: &FrameWorld, names: &[&str]) -> Option<u32> {
 }
 
 pub(crate) fn spawn_pistol(world: &FrameWorld) -> Option<u32> {
-    first_of(world, &PISTOLS)
+    let own = world.zombies.as_ref().filter(|z| z.map.name.starts_with("zm_tomb")).map(|_| "c96_zm");
+    let named: Vec<&str> = crate::rules::zombies_pistol().into_iter().chain(own).chain(PISTOLS).collect();
+    first_of(world, &named)
 }
 
 pub(crate) fn spawn_frag(world: &FrameWorld) -> u32 {

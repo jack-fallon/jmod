@@ -33,6 +33,7 @@ mod reticle;
 mod ride_overlay;
 mod score_popup;
 mod rounds;
+mod zombies_corner;
 mod scorebar;
 mod scoreboard;
 mod splash;

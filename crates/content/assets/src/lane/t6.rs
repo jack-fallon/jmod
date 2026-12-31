@@ -1162,14 +1162,23 @@ const HUD_NAMES: [(&str, &str); 7] = [
 
 /// The pictures the HUD of a Zombies match draws.
 fn capture_zombies_hud(zones: &[&fastfile_t6::ZoneLoad], ipaks: &[asset_transport::IPak], report: &mut Vec<String>) {
+    let icons = zombies_hud_pictures(zones, ipaks, report);
+    report.push(format!("BO2 zombies HUD: {} pictures", icons.len()));
+    asset_material::store_zone_ui_images(asset_core::AssetNamespace::T6, icons);
+}
+
+fn zombies_hud_pictures(
+    zones: &[&fastfile_t6::ZoneLoad],
+    ipaks: &[asset_transport::IPak],
+    report: &mut Vec<String>,
+) -> Vec<(String, asset_material::ZoneUiRgba)> {
     let mut icons: Vec<(String, asset_material::ZoneUiRgba)> = Vec::new();
     for zone in zones {
         for asset in zone.assets.iter().filter(|a| a.ty == fastfile_t6::AssetType::Material) {
             let Some(name) = header_str(zone, &asset.header, 0) else {
                 continue;
             };
-            let shown = name.starts_with("specialty_") && name.ends_with("_zombies")
-                || ["hud_chalk_", "hud_dpad_blood", "scorebar_zom_", "zm_hud_icon_"].iter().any(|start| name.starts_with(start));
+            let shown = bo2_hud::wanted(name);
             let name = HUD_NAMES.iter().find(|(own, _)| *own == name).map_or(name, |(_, known)| known);
             if !shown || icons.iter().any(|(had, _)| had == name) {
                 continue;
@@ -1180,8 +1189,7 @@ fn capture_zombies_hud(zones: &[&fastfile_t6::ZoneLoad], ipaks: &[asset_transpor
             }
         }
     }
-    report.push(format!("BO2 zombies HUD: {} pictures", icons.len()));
-    asset_material::store_zone_ui_images(asset_core::AssetNamespace::T6, icons);
+    icons
 }
 
 fn capture_icon(
@@ -1625,6 +1633,9 @@ mod bo2_fences;
 mod bo2_effects;
 pub use bo2_effects::Bo2Effects;
 
+#[path = "bo2_hud.rs"]
+mod bo2_hud;
+pub use bo2_hud::want_bo2_zombies_hud;
 #[path = "bo2_chalk.rs"]
 mod bo2_chalk;
 

@@ -153,6 +153,8 @@ pub struct HudImages {
     map_namespace: AssetNamespace,
     by_name: HashMap<IwdKey, Option<Handle<Image>>>,
     rgba_by_name: HashMap<(AssetNamespace, String), CachedRgba>,
+    /// `asset_material::zone_ui_changes` when `by_name` was last looked over.
+    ui_changes: u32,
     zone_rgba: HashMap<String, (u32, u32, Arc<Vec<u8>>)>,
     zone_handles: HashMap<ZoneKey, Handle<Image>>,
     zone_image_name: HashMap<String, String>,
@@ -228,6 +230,23 @@ impl HudImages {
 
     pub fn map_namespace(&self) -> AssetNamespace {
         self.map_namespace
+    }
+
+    /// The map's zone, as its file is called.
+    pub(crate) fn map_zone(&self) -> &str {
+        self.adopted_zone
+            .as_deref()
+            .and_then(|zone| zone.file_stem()?.to_str())
+            .unwrap_or("")
+    }
+
+    /// Looks again for what was missing once a zone brought pictures in.
+    pub(crate) fn recheck_missing(&mut self) {
+        let changes = asset_material::zone_ui_changes();
+        if changes != self.ui_changes {
+            self.ui_changes = changes;
+            self.by_name.retain(|_, image| image.is_some());
+        }
     }
 
     fn log_trees(&self) {

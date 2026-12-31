@@ -115,22 +115,36 @@ pub(super) fn campaign(menu_maps: &[String], setup: Option<&GameSetupDraft>) -> 
 
 /// GAME SETUP in Zombies' lobby.
 pub(super) fn zombies_setup(
+    maps: &[String],
     setup: Option<&GameSetupDraft>,
     settings: Option<&frame::GameSettings>,
     master_available: bool,
 ) -> Screen {
     let cycle = |option: &str| click(ScreenCmd::Emit(UiIntent::CycleGameSetup(option.into())));
     let (round, points) = setup.map_or((1, 500), |setup| (setup.zombies_round(), setup.zombies_points()));
-    let jmod_hud = settings.is_some_and(|settings| settings.zombies_jmod_hud);
+    let hud = settings.map_or(0, |settings| settings.zombies_hud);
+    let huds = frame::ZOMBIES_HUDS.len() as u8;
+    let everywhere = settings.is_some_and(|settings| settings.zombies_hud_everywhere);
+    let map = zombies_map(maps, setup).unwrap_or_default();
+    let pistol = setup.map_or("MAP'S OWN", |setup| setup.zombies_pistol(&map).map_or("MAP'S OWN", |(_, label)| label));
     let mut rows: Vec<(&str, String, Vec<ScreenCmd>)> = vec![
         ("round", format!("FIRST ROUND: {round}"), cycle("zombies_round")),
         ("points", format!("STARTING POINTS: {points}"), cycle("zombies_points")),
+        ("pistol", format!("STARTING PISTOL: {pistol}"), cycle("zombies_pistol")),
         (
             "hud",
-            format!("HUD STYLE: {}", if jmod_hud { "JMOD" } else { "BLACK OPS" }),
+            format!("HUD: {}", frame::ZOMBIES_HUDS[usize::from(hud % huds)].0.to_uppercase()),
             click(ScreenCmd::Emit(UiIntent::SetSetting {
-                key: crate::SettingKey::ZombiesJmodHud,
-                value: crate::SettingValue::Bool(!jmod_hud),
+                key: crate::SettingKey::ZombiesHud,
+                value: crate::SettingValue::Float(f32::from((hud + 1) % huds)),
+            })),
+        ),
+        (
+            "hud_everywhere",
+            format!("HUD IN MULTIPLAYER: {}", if everywhere { "ON" } else { "OFF" }),
+            click(ScreenCmd::Emit(UiIntent::SetSetting {
+                key: crate::SettingKey::ZombiesHudEverywhere,
+                value: crate::SettingValue::Bool(!everywhere),
             })),
         ),
     ];

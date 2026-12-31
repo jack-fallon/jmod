@@ -1418,6 +1418,14 @@ pub type ZoneUiRgba = (u32, u32, Arc<Vec<u8>>);
 static ZONE_UI_IMAGES: RwLock<Vec<((asset_core::AssetNamespace, String), ZoneUiRgba)>> =
     RwLock::new(Vec::new());
 
+static ZONE_UI_CHANGES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// How often [`store_zone_ui_images`] brought pictures in: what was missing
+/// before may be there after.
+pub fn zone_ui_changes() -> u32 {
+    ZONE_UI_CHANGES.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Adds `images` (material name → texels) to the UI images of `namespace`,
 /// each replacing the one stored under its name: BO2's multiplayer and zombies
 /// zones both bring some.
@@ -1432,6 +1440,7 @@ pub fn store_zone_ui_images(
         .into_iter()
         .map(|(name, image)| (name.to_ascii_lowercase(), image))
         .collect();
+    ZONE_UI_CHANGES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     store.retain(|((ns, name), _)| *ns != namespace || !images.contains_key(name));
     store.extend(images.into_iter().map(|(name, image)| ((namespace, name), image)));
 }
