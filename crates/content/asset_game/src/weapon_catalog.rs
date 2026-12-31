@@ -8266,7 +8266,11 @@ impl WeaponBuild {
             // The IW4 scripts give an offhand's stand-in and pick the throw
             // button from its class (`semtex_mp` is "other", T6's
             // `sticky_grenade_mp` "frag").
-            if facts.offhand_class != 0 && stand_in_facts.offhand_class != 0 {
+            // Mob of the Dead's tomahawk goes beside the grenades and comes back.
+            if own.name.ends_with("_tomahawk_zm") {
+                facts.offhand_class = 2;
+                facts.retrievable = true;
+            } else if facts.offhand_class != 0 && stand_in_facts.offhand_class != 0 {
                 facts.offhand_class = stand_in_facts.offhand_class;
             }
             // A T6 riot shield bashes with the fire button.

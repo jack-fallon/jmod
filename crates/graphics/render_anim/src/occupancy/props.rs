@@ -9,13 +9,23 @@ use bevy::prelude::*;
 use render_scene::WorldScriptModelInstance;
 
 use super::creatures::CreatureModel;
-use super::script_model::scene_clip;
+use super::script_model::{collect_presented_models, scene_clip};
 
 /// Farther than this only what is made to be seen from afar still moves.
 const NEAR: f32 = 3_500.0;
 const FAR_SEEN: [&str; 3] = ["dogfights", "rock_crusher", "dragon"];
 /// Rocks come loose this often.
 const ROCKS_SECS: f32 = 45.0;
+/// What a dog does while it waits, each for so long.
+const WAITS: [&str; 6] = [
+    "idle",
+    "idle_twitch_scan",
+    "idle",
+    "idle_twitch_yawn",
+    "idle",
+    "idle_twitch_shake",
+];
+const WAIT_SECS: f32 = 4.0;
 /// A hand is on the board this long before it gives.
 const GRIP_SECS: f32 = 0.35;
 
@@ -86,6 +96,62 @@ pub(crate) fn map_props(
                 let grip = if stands { 0.0 } else { GRIP_SECS };
                 let share = (now - state.since - grip) / clip.duration().max(0.01);
                 (name, share)
+            }
+            MapProp::Wolf(which) => {
+                use sim::wolf_stage as stage;
+                let at = view.wolves.get(which).copied().unwrap_or(stage::HIDDEN);
+                let state = playing.entry(entity).or_default();
+                if state.which != usize::from(at) {
+                    *state = Playing {
+                        which: usize::from(at),
+                        since: now,
+                    };
+                }
+                let gone = now - state.since;
+                let side = |from: u8| ["f", "r", "l"][usize::from(at - from) % 3];
+                let clip = match at {
+                    stage::ARRIVES => "intro".to_owned(),
+                    stage::PULLS..stage::CHEWS => {
+                        format!("wallconsume_pre_eat_{}", side(stage::PULLS))
+                    }
+                    stage::CHEWS..stage::LEAVES => {
+                        format!("wallconsume_align_{}", side(stage::CHEWS))
+                    }
+                    stage::LEAVES => "outtro".to_owned(),
+                    _ => WAITS[(gone / WAIT_SECS) as usize % WAITS.len()].to_owned(),
+                };
+                let name = format!("o_zombie_dreamcatcher_{clip}");
+                let Some(clip) = scene_clip(&xanims.0, &name) else {
+                    continue;
+                };
+                let long = clip.duration().max(0.01);
+                let gone = if at == stage::WAITS {
+                    gone % WAIT_SECS
+                } else {
+                    gone
+                };
+                let share = (gone / long).min(0.999);
+                let model = fixture.current_model.0.clone();
+                fixture.dobj_state = DObjSemanticState::layered(model, &[(&name, share, 1.0)], 2);
+                continue;
+            }
+            MapProp::Eaten(which) => {
+                use sim::wolf_stage as stage;
+                let at = view.wolves.get(which).copied().unwrap_or(stage::HIDDEN);
+                let state = playing.entry(entity).or_default();
+                if state.which != usize::from(at) {
+                    *state = Playing {
+                        which: usize::from(at),
+                        since: now,
+                    };
+                }
+                let gone = now - state.since;
+                let pulled = (stage::PULLS..stage::CHEWS).contains(&at);
+                match () {
+                    () if !pulled => ("ai_zombie_dreamcatch_impact", gone / 0.9),
+                    () if gone < 1.5 => ("ai_zombie_dreamcatch_rise", gone / 2.0),
+                    () => ("ai_zombie_dreamcatch_shrink", (gone - 1.5) / 1.5),
+                }
             }
             MapProp::Generator(which) => {
                 let own = view.generators.get(which).copied().unwrap_or_default();
@@ -204,5 +270,66 @@ pub(crate) fn map_props(
             1,
             share.clamp(0.0, 0.999),
         );
+    }
+}
+
+/// Hangs whoever a dog is eating from its jaws, moving as they shake.
+pub(crate) fn in_their_jaws(
+    presented: Option<Res<net::PresentedSnapshot>>,
+    assets: Option<Res<assets::MapXModelSceneCatalog>>,
+    xanims: Option<Res<assets::PreparedXAnims>>,
+    mut fixtures: Query<(&mut WorldScriptModelInstance, &mut Transform), Without<CreatureModel>>,
+) {
+    use sim::wolf_stage as stage;
+    let wolves = presented
+        .as_ref()
+        .and_then(|p| p.snapshot())
+        .and_then(|s| s.meta.zombies.as_ref())
+        .map(|z| z.wolves.as_slice())
+        .unwrap_or_default();
+    let chews = |which: usize| {
+        wolves
+            .get(which)
+            .is_some_and(|at| (stage::CHEWS..stage::LEAVES).contains(at))
+    };
+    let (Some(assets), Some(xanims), true) =
+        (assets, xanims, (0..wolves.len()).any(|which| chews(which)))
+    else {
+        return;
+    };
+    let mouth = |dog: &WorldScriptModelInstance| {
+        let leaf = &dog.dobj_state.tree.as_ref()?.nodes.get(1)?;
+        let (name, time) = (leaf.clip.as_deref()?, leaf.state.time);
+        let clip = scene_clip(&xanims.0, name)?;
+        let (models, _) = collect_presented_models(&assets, &dog.dobj_state)?;
+        let dobj = assets::DObj::build(&models).ok()?;
+        let plays = assets::AnimInstance {
+            clip: &clip,
+            tracks: &dobj.tracks_for(&clip),
+            time,
+            weight: 1.0,
+            parts: None,
+        };
+        let bones = dobj.pose(&[plays], &dobj.all_parts(), dog.transform.to_matrix());
+        let at = Transform::from_matrix(bones[dobj.find("tag_mouth_fx")?]);
+        Some((at, name.replacen("o_", "ai_", 1), time))
+    };
+    let mut mouths = HashMap::new();
+    for (fixture, _) in &fixtures {
+        if let Some(MapProp::Wolf(which)) = map_prop(&fixture.metadata.script_fxid)
+            && chews(which)
+        {
+            mouths.extend(mouth(fixture).map(|m| (which, m)));
+        }
+    }
+    for (mut fixture, mut place) in &mut fixtures {
+        if let Some(MapProp::Eaten(which)) = map_prop(&fixture.metadata.script_fxid)
+            && let Some((at, clip, time)) = mouths.remove(&which)
+        {
+            let model = fixture.current_model.0.clone();
+            fixture.dobj_state = DObjSemanticState::layered(model, &[(&clip, time, 1.0)], 2);
+            fixture.transform = at;
+            *place = at;
+        }
     }
 }

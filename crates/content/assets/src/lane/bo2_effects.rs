@@ -280,6 +280,10 @@ impl Bo2Effects {
                 ) else {
                     continue;
                 };
+                // Says how far to bend what is behind it, not what to show.
+                if texels.name.contains("distortion") {
+                    continue;
+                }
                 let picture = match pictures.get(&texels.name) {
                     Some(picture) => picture.clone(),
                     None => {

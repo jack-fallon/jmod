@@ -101,6 +101,10 @@ pub enum MapProp<'a> {
         up: &'a str,
         off: &'a str,
     },
+    /// One of Mob of the Dead's dogs, counted from 0.
+    Wolf(usize),
+    /// Whoever that eats.
+    Eaten(usize),
     /// One of Origins' generators, counted from 0.
     Generator(usize),
     /// Its Pack-a-Punch, a piece for each generator held.
@@ -111,6 +115,12 @@ pub(crate) const PACK: &str = "pack|";
 
 /// Reads what `scenes` and `board` wrote.
 pub fn map_prop(text: &str) -> Option<MapProp<'_>> {
+    if let Some(which) = text.strip_prefix("wolf|") {
+        return Some(MapProp::Wolf(which.parse().ok()?));
+    }
+    if let Some(which) = text.strip_prefix("eaten|") {
+        return Some(MapProp::Eaten(which.parse().ok()?));
+    }
     if let Some(which) = text.strip_prefix("generator|") {
         return Some(MapProp::Generator(which.parse().ok()?));
     }
@@ -153,6 +163,15 @@ pub(crate) fn scenes(get: impl Fn(&str) -> String) -> Option<String> {
         let name = get("targetname");
         let which = GENERATORS.iter().position(|g| *g == name)?;
         return Some(format!("generator|{which}"));
+    }
+    for (start, tag) in [("wolfhead_", "wolf"), ("wolfrune_body_", "eaten")] {
+        let name = get("targetname");
+        if let Some(which) = name.strip_prefix(start) {
+            return Some(format!(
+                "{tag}|{}",
+                which.parse::<usize>().ok()?.checked_sub(1)?
+            ));
+        }
     }
     let mut out = String::new();
     for i in 1..=4 {

@@ -3273,6 +3273,10 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
         out.put_u8(g.full);
         out.put_u8(u8::from(g.ours) | u8::from(g.busy) << 1 | u8::from(g.falling) << 2 | u8::from(g.raided) << 3);
     }
+    out.put_u8(view.wolves.len() as u8);
+    for stage in &view.wolves {
+        out.put_u8(*stage);
+    }
     out.put_u8(view.lifts.len() as u8);
     for lift in &view.lifts {
         out.put_u8(lift.end | u8::from(lift.moving) << 1);
@@ -3353,6 +3357,9 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
     for _ in 0..input.get_u8()? {
         let (full, is) = (input.get_u8()?, input.get_u8()?);
         view.generators.push(sim::GeneratorView { full, ours: is & 1 != 0, busy: is & 2 != 0, falling: is & 4 != 0, raided: is & 8 != 0 });
+    }
+    for _ in 0..input.get_u8()? {
+        view.wolves.push(input.get_u8()?);
     }
     for _ in 0..input.get_u8()? {
         let state = input.get_u8()?;

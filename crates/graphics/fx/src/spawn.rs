@@ -354,7 +354,7 @@ fn spawn_elem(
     sequence: u8,
     spawn_msec: i32,
 ) {
-    let (effect_origin, effect_axis, random_seed, parent_name, catalog_index, bolt, mark_entity) = {
+    let (effect_origin, effect_axis, random_seed, started_by, parent_name, catalog_index, bolt, mark_entity) = {
         let e = match host.effect_at(effect_slot) {
             Some(e) if e.ring_resident => e,
             _ => return,
@@ -363,6 +363,7 @@ fn spawn_elem(
             e.origin,
             e.axis,
             e.random_seed,
+            e.first_of(),
             e.def_name.as_str(),
             e.catalog_index,
             e.bolt,
@@ -424,6 +425,7 @@ fn spawn_elem(
             };
             host.pending_runners.push(crate::PendingRunnerSpawn {
                 mark_entity,
+                started_by,
                 parent_name,
                 catalog_index,
                 def_index,

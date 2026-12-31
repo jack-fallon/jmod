@@ -397,6 +397,8 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
         .map(|e| get(e, "target"))
         .filter(|name| !name.is_empty())
         .collect();
+    // So does what is found lying about.
+    let hung: Vec<&str> = hung.into_iter().chain(["tomahawk_pickup_pos"]).collect();
     // As they are counted when the match reads them.
     let windows: Vec<&str> = all
         .iter()

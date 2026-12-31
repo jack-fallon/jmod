@@ -62,6 +62,10 @@ pub struct FxEffectSlot {
 
     pub own_handle: u16,
 
+    /// The effect played first, whose elements led to this one, and what
+    /// that was.
+    pub started_by: Option<(u16, String)>,
+
     pub packed_lighting: [u8; 3],
 
     pub packed_lighting_src: FxPackedLightingSrc,
@@ -111,6 +115,7 @@ impl Default for FxEffectSlot {
             first_trail_handle: FX_ELEM_HANDLE_NONE,
             random_seed: 0,
             own_handle: 0,
+            started_by: None,
             packed_lighting: [0xff; 3],
             packed_lighting_src: FxPackedLightingSrc::White,
             bolt: 0xff,
@@ -136,6 +141,12 @@ impl Default for FxEffectSlot {
 }
 
 impl FxEffectSlot {
+    /// Which effect all this began with: itself, or what led to it.
+    pub(crate) fn first_of(&self) -> (u16, String) {
+        let own = || (self.own_handle, self.def_name.clone());
+        self.started_by.clone().unwrap_or_else(own)
+    }
+
     pub fn has_refs(&self) -> bool {
         (self.status & FX_STATUS_REF_COUNT_MASK_IW4) != 0
     }
@@ -172,6 +183,7 @@ pub enum SpawnFail {
 #[derive(Clone, Debug)]
 pub struct PendingRunnerSpawn {
     pub mark_entity: Option<u16>,
+    pub started_by: (u16, String),
     pub parent_name: String,
     pub catalog_index: u16,
     pub def_index: u8,
@@ -221,6 +233,7 @@ pub struct PendingTrailImpact {
 
 pub struct FxSystemHost {
     pub spawn_mark_entity: Option<u16>,
+    pub spawn_started_by: Option<(u16, String)>,
     pub last_decal_mark_entity: Option<u16>,
     effects: Vec<FxEffectSlot>,
 
@@ -567,6 +580,7 @@ impl FxSystemHost {
             last_decal_axis: None,
             last_decal_bolt: None,
             spawn_mark_entity: None,
+            spawn_started_by: None,
             last_decal_mark_entity: None,
             last_decal_against_world: None,
             last_decal_against_models: None,
@@ -647,6 +661,26 @@ impl FxSystemHost {
             && self.effect_at(slot).is_some_and(|e| e.def_name == def_name && e.ring_resident)
         {
             crate::spawn::stop_effect_non_recursive(self, slot);
+        }
+        // What it started burns on by itself, even when it is over already.
+        let children: Vec<(u16, String)> = self
+            .effects
+            .iter()
+            .filter(|e| e.ring_resident && e.own_handle != handle)
+            .filter(|e| {
+                e.started_by
+                    .as_ref()
+                    .is_some_and(|(by, name)| *by == handle && name == def_name)
+            })
+            .map(|e| (e.own_handle, e.def_name.clone()))
+            .collect();
+        for (child, name) in children {
+            if let Some(slot) = self.slot_index_for_handle(child)
+                && let Some(effect) = self.effect_at_mut(slot)
+            {
+                effect.started_by = None;
+            }
+            self.stop_played(child, &name);
         }
     }
 
@@ -900,6 +934,7 @@ impl FxSystemHost {
 
             random_seed: fx_effect_random_seed_from_msec(msec),
             own_handle: handle,
+            started_by: self.spawn_started_by.clone(),
             packed_lighting: [0xff; 3],
             packed_lighting_src: FxPackedLightingSrc::White,
             bolt: bolt_index,

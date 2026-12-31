@@ -248,6 +248,7 @@ pub fn register_script_model_systems(app: &mut App) {
                 crate::occupancy::creatures::box_lids,
                 crate::occupancy::props::map_props,
                 apply_script_mover_centity_pose,
+                crate::occupancy::props::in_their_jaws,
                 crate::occupancy::map_signs::map_signs,
                 occupy_script_model_scene_ents,
             )

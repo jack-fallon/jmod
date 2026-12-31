@@ -11,6 +11,7 @@ mod monkeys;
 mod lifts;
 mod floors;
 mod generators;
+mod wolves;
 mod second;
 mod outpost;
 mod lighthouse;
@@ -36,6 +37,7 @@ pub use lander::{Lander, LanderPad};
 pub use lifts::{Lift, LiftKind};
 pub use floors::Floor;
 pub use generators::{Generator, generator_of};
+pub use wolves::{Wolf, Wolves};
 pub use second::Second;
 
 use std::collections::HashMap;

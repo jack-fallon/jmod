@@ -217,6 +217,7 @@ pub fn update(
     let collide_cache = collide_parallel(&collide_jobs);
 
     for (slot, prev_msec, msec_now) in pending_apply {
+        host.spawn_started_by = host.effect_at(slot).map(FxEffectSlot::first_of);
         apply_effect_partial(
             host,
             slot,
@@ -234,6 +235,7 @@ pub fn update(
             &mut on_fountain_trace,
         );
     }
+    host.spawn_started_by = None;
 
     host.iterator_count = fx_end_iterating_over_effects(host.iterator_count);
     if fx_end_iterating_runs_gc(host.iterator_count, host.needs_garbage_collection) {

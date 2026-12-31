@@ -516,6 +516,7 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
             5 => "Hold ^3&&1^7 to Call Lunar Lander",
             6 => "Hold ^3&&1^7 to Launch Rocket",
             7 => "Rocket Launch Is Waiting for Authorization",
+            10 => "Hold ^3&&1^7 to Take Hell's Retriever",
             _ => "Hold ^3&&1^7 to Call the Elevator",
         })
         .to_owned(),

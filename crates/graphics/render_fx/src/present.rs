@@ -389,6 +389,7 @@ pub fn drain_spawn_runners(
             let child_name = child.name.clone();
             let previous_mark_entity = host.spawn_mark_entity;
             host.spawn_mark_entity = req.mark_entity;
+            host.spawn_started_by = Some(req.started_by.clone());
             let played = play_def_at(
                 host,
                 catalog,
@@ -401,6 +402,7 @@ pub fn drain_spawn_runners(
             )
             .is_some();
             host.spawn_mark_entity = previous_mark_entity;
+            host.spawn_started_by = None;
             if !played {
                 skip_runner(host, &req);
                 continue;
