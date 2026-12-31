@@ -22,6 +22,9 @@ pub struct Bo2ZombiesPlace {
     pub fence: Option<(&'static str, [f32; 3])>,
 }
 
+/// Mob of the Dead's trap: at rest, on its way, and at speed.
+const FAN: &str = "plays|fxanim_zom_al_trap_fan_end_anim||0;fxanim_zom_al_trap_fan_start_anim|trap_fan_start|0;fxanim_zom_al_trap_fan_idle_anim|trap_fan_run|0";
+
 /// What moves with people on or against it, by name.
 const MOVING: [&str; 5] = [
     "zipline_gondola",
@@ -511,6 +514,7 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
             }
             continue;
         }
+        let before = out.len();
         write(&mut out, e);
         if name == "gondola_state_light" {
             let mut green = e.clone();
@@ -520,6 +524,24 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
                 ("model", "p6_zm_al_gondola_frame_light_green"),
             ]);
             write(&mut out, &green);
+        }
+        if name == "fxanim_fan_wardens_office" {
+            out.truncate(before);
+            let mut fan = e.clone();
+            fan.push(("script_fxid", FAN));
+            write(&mut out, &fan);
+        }
+        // Green is the plain one.
+        if let Some(place) = name.strip_prefix("trap_control_") {
+            out.truncate(before);
+            for (lit, model) in [("red", "_red"), ("green", "")] {
+                let name = format!("trap_{lit}_{place}");
+                let model = format!("p6_zm_al_wall_trap_control{model}");
+                let mut lamp = e.clone();
+                lamp.retain(|(key, _)| !matches!(*key, "targetname" | "model"));
+                lamp.extend([("targetname", name.as_str()), ("model", model.as_str())]);
+                write(&mut out, &lamp);
+            }
         }
         // The game takes a model's own shape to be solid as it moves.
         if class == "script_model" && MOVING.contains(&name) {

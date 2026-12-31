@@ -1341,6 +1341,14 @@ pub(crate) fn struck(world: &mut FrameWorld, tick: Tick, id: u32, attacker: Clie
 }
 
 /// Whether one of the dead stands this near `at`, no more than `high` above.
+/// Every zombie on its feet, and where.
+pub(crate) fn standing(world: &FrameWorld) -> Vec<(u32, [f32; 3])> {
+    let list = world.creatures.list.iter();
+    list.filter(|c| c.alive() && c.view.owner == NO_OWNER && c.view.kind.walks())
+        .map(|c| (c.view.id, c.view.origin))
+        .collect()
+}
+
 pub(crate) fn stands_near(world: &FrameWorld, at: [f32; 3], reach: f32, high: f32) -> bool {
     world.creatures.list.iter().any(|c| {
         let o = c.view.origin;

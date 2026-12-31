@@ -481,6 +481,9 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
             let what = match kind {
                 1 => "Hold ^3&&1^7 to Activate the Fire Trap",
                 2 => "Hold ^3&&1^7 to Activate the Flogger",
+                3 => "Hold ^3&&1^7 to Activate the Fan Trap",
+                4 => "Hold ^3&&1^7 to Activate the Acid Trap",
+                5 => "Hold ^3&&1^7 to Activate the Tower Trap",
                 _ => "Hold ^3&&1^7 to Activate the Electric Barrier",
             };
             cost(tr(what).to_owned(), c)

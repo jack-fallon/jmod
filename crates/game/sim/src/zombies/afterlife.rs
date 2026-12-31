@@ -107,6 +107,37 @@ pub(super) fn feeds(z: &Zombies, perk: ZombiePerk) -> bool {
         .is_none_or(|i| shocked(z, i))
 }
 
+fn bare(z: &Zombies, this: &crate::zombies_map::ShockBox) -> bool {
+    !named(this, jail_traps::TOWER_BOX) || jail_traps::panel_open(z)
+}
+
+fn named(this: &crate::zombies_map::ShockBox, name: &str) -> bool {
+    matches!(&this.wakes, Wakes::Other(cue) if cue == name)
+}
+
+/// Whether the box the map calls `name` has its power.
+pub(super) fn is_lit(z: &Zombies, name: &str) -> bool {
+    let boxes = &z.map.second.afterlife.boxes;
+    boxes
+        .iter()
+        .position(|b| named(b, name))
+        .is_some_and(|i| shocked(z, i))
+}
+
+/// Takes that box's power away again.
+pub(super) fn darken(world: &mut FrameWorld, z: &mut Zombies, name: &str) {
+    let map = Arc::clone(&z.map);
+    let boxes = &map.second.afterlife.boxes;
+    let Some(i) = boxes.iter().position(|b| named(b, name)) else {
+        return;
+    };
+    z.host.after.lit &= !(1 << i);
+    if let [Some(dark), Some(lit)] = &boxes[i].shown {
+        place(world, dark, dark.origin, dark.angles);
+        place(world, lit, sunk(lit), lit.angles);
+    }
+}
+
 pub(super) fn shocked(z: &Zombies, i: usize) -> bool {
     z.host.after.lit & (1 << i) != 0
 }
@@ -396,7 +427,7 @@ pub(super) fn offers(z: &Zombies, id: ClientId) -> Vec<([f32; 3], Use)> {
         let boxes = z.map.second.afterlife.boxes.iter().enumerate();
         out.extend(
             boxes
-                .filter(|(i, _)| !shocked(z, *i))
+                .filter(|(i, b)| !shocked(z, *i) && bare(z, b))
                 .map(|(_, b)| ([b.origin[0], b.origin[1], b.origin[2] + 46.0], Use::Shock)),
         );
     }
@@ -541,7 +572,7 @@ fn strike(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
             .boxes
             .iter()
             .enumerate()
-            .filter(|(i, _)| !shocked(z, *i))
+            .filter(|(i, b)| !shocked(z, *i) && bare(z, b))
             .filter_map(|(i, b)| {
                 Some((
                     i,

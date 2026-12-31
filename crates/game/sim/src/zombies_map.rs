@@ -488,6 +488,8 @@ pub struct Trap {
     pub bounds: Option<([f32; 3], [f32; 3])>,
     /// Where it burns or sparks.
     pub flames: Vec<[f32; 3]>,
+    /// Its switches' lamps, red and green.
+    pub lights: [Vec<Piece>; 2],
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -497,6 +499,10 @@ pub enum TrapKind {
     Fire,
     /// Shi No Numa's log on an axle.
     Flogger,
+    /// Mob of the Dead's.
+    Fan,
+    Acid,
+    Tower,
 }
 
 impl Trap {
@@ -1163,6 +1169,12 @@ impl ZombieMap {
         for e in of("initial_spawn_points") {
             map.starts.push((at(e, "origin"), at(e, "angles")[1]));
         }
+        // What each part of the map calls its own spots.
+        let owned: std::collections::HashSet<&str> = all
+            .iter()
+            .filter(|e| text(e, "script_noteworthy") == "player_volume")
+            .map(|e| text(e, "target"))
+            .collect();
         for e in &all {
             let (class, name) = (text(e, "classname"), text(e, "targetname"));
             match class {
@@ -1173,7 +1185,7 @@ impl ZombieMap {
                     }
                 }
                 // Black Ops 2 marks a spot with every way it can be used.
-                "script_struct" if text(e, "script_noteworthy").contains("_location") && name.ends_with("_spawners") => {
+                "script_struct" if text(e, "script_noteworthy").contains("_location") && (name.ends_with("_spawners") || owned.contains(name)) => {
                     for way in text(e, "script_noteworthy").split(' ') {
                         let (kind, way) = match way {
                             "riser_location" => (SpawnKind::Zombie, SpawnWay::Rises),
@@ -1226,7 +1238,8 @@ impl ZombieMap {
             let mut fed: Vec<&str> = Vec::new();
             for e in all.iter().filter(|e| text(e, "classname") == "info_volume" && e.contains_key("target")) {
                 let name = text(e, "targetname");
-                if !name.ends_with("_zone") && !text(e, "target").ends_with("_spawners") && !LINKS.iter().any(|(a, b, _)| *a == name || *b == name) {
+                let ours = map.rules.black_ops_2() && text(e, "script_noteworthy") == "player_volume";
+                if !ours && !name.ends_with("_zone") && !text(e, "target").ends_with("_spawners") && !LINKS.iter().any(|(a, b, _)| *a == name || *b == name) {
                     continue;
                 }
                 let at = map.zones.iter().position(|z| z.name == name).unwrap_or_else(|| {
@@ -1468,12 +1481,13 @@ impl ZombieMap {
                 origin: brush.origin,
                 bounds: None,
                 flames: spots("script_struct"),
+                lights: Default::default(),
             });
         }
         // The older maps' traps hang on their switches instead.
         for e in all.iter().filter(|e| {
             let name = text(e, "targetname");
-            matches!(name, "gas_access" | "elec_trap_trig" | "pendulum_buy_trigger") || name.ends_with("_electric_trap")
+            matches!(name, "gas_access" | "elec_trap_trig" | "pendulum_buy_trigger" | "fan_trap_use_trigger" | "acid_trap_trigger" | "tower_trap_activate_trigger") || name.ends_with("_electric_trap")
         }) {
             let flogger = text(e, "targetname") == "pendulum_buy_trigger";
             // The log's switches know it through their levers.
@@ -1496,22 +1510,35 @@ impl ZombieMap {
             }
             let log = of(text(floor, "target")).first().filter(|_| flogger);
             let wheel = log.and_then(|l| of(text(l, "target")).first());
+            // Mob of the Dead's, by their name, their lamps' and what else moves.
+            let (jail, lamps, panel) = match target {
+                "fan_trap" => (Some(TrapKind::Fan), "wardens_office", ""),
+                "acid_trap" => (Some(TrapKind::Acid), "cafeteria", ""),
+                "tower_trap_range_trigger" => (Some(TrapKind::Tower), "docks", "tower_shockbox_door"),
+                _ => (None, "", ""),
+            };
+            // The guns' own spot is named by the ground they cover.
+            let guns = of(text(floor, "target")).iter().filter(|_| jail == Some(TrapKind::Tower));
             map.traps.push(Trap {
                 uses: vec![at(e, "origin")],
-                kind: if flogger { TrapKind::Flogger } else { TrapKind::Electric },
+                kind: jail.unwrap_or(if flogger { TrapKind::Flogger } else { TrapKind::Electric }),
                 cost: if flogger { 750 } else { 1_000 },
                 lasts_ms: if flogger { 30_000 } else { 25_000 },
                 rests_ms: if flogger { 45_000 } else { 25_000 },
                 levers: lever.into_iter().collect(),
-                blades: log.into_iter().chain(wheel).map(|p| piece(p, Motion::Vanish)).collect(),
+                blades: log.into_iter().chain(wheel).chain(of(panel)).map(|p| piece(p, Motion::Vanish)).collect(),
                 cmodel: brush.cmodel,
                 origin: brush.origin,
                 bounds: None,
                 flames: parts
                     .iter()
+                    .chain(guns)
                     .filter(|p| text(p, "classname") == "script_struct")
                     .map(|p| at(p, "origin"))
                     .collect(),
+                lights: ["red", "green"].map(|lit| {
+                    of(&format!("trap_{lit}_{lamps}")).iter().map(|e| piece(e, Motion::Vanish)).collect()
+                }),
             });
         }
         map.lifts = lifts::read(&all, &|name| of(name).to_vec(), &mut map.doors);
@@ -1802,7 +1829,7 @@ impl ZombieMap {
             .chain(self.perks.iter_mut().filter_map(|p| p.stand.as_mut()))
             .chain(self.teleporter.iter_mut().flat_map(|t| t.cables.iter_mut().flatten()))
             .chain(self.relay.iter_mut().filter_map(|r| r.shutter.as_mut()))
-            .chain(self.traps.iter_mut().flat_map(|t| t.levers.iter_mut().chain(t.blades.iter_mut())))
+            .chain(self.traps.iter_mut().flat_map(|t| t.levers.iter_mut().chain(t.blades.iter_mut()).chain(t.lights.iter_mut().flatten())))
             .chain(self.lifts.iter_mut().flat_map(Lift::pieces_mut))
             .chain(self.lander.iter_mut().flat_map(Lander::pieces_mut))
             .chain(self.shrine.iter_mut().flat_map(Shrine::pieces_mut))

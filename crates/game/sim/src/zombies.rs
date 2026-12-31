@@ -32,6 +32,7 @@ pub use floors::PROP_CUES;
 pub use generators::{CRUSADER, GeneratorView};
 pub use wolves::stage as wolf_stage;
 pub(crate) mod afterlife;
+mod jail_traps;
 mod turned;
 mod vacuum;
 pub(crate) mod wonders;
@@ -2704,8 +2705,12 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
                     TrapKind::Fire => "zmb_firetrap_start",
                     TrapKind::Electric => "zmb_elec_start",
                     TrapKind::Flogger => "motor_start_left",
+                    _ => "zmb_trap_activate",
                 };
                 play(world, tick, start, 2046, at);
+                if jail_traps::is_mine(trap.kind) {
+                    jail_traps::start(world, tick, z, i);
+                }
                 throw_levers(world, tick, z, i, true, now);
                 diag::info!(Sim, "zombies: trap {i} on");
             }
@@ -2980,6 +2985,20 @@ fn advance_traps(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) 
     for i in 0..z.host.traps.len() {
         if now >= z.host.traps[i].1 && z.host.trap_levers.get(i).copied().unwrap_or(false) {
             throw_levers(world, tick, z, i, false, now);
+            if jail_traps::is_mine(z.map.traps[i].kind) {
+                jail_traps::ready(world, tick, z, i);
+            }
+        }
+    }
+    for i in 0..z.host.traps.len() {
+        if !jail_traps::is_mine(z.map.traps[i].kind) {
+            continue;
+        }
+        let left = z.host.traps[i].0 - now;
+        if left > 0 {
+            jail_traps::run(world, tick, z, i, left, now);
+        } else if left > -(crate::MATCH_TICK_MS as i32) && z.host.traps[i].0 > 0 {
+            jail_traps::stop(world, tick, z, i);
         }
     }
     if !z.host.traps.iter().any(|(until, _)| now < *until) {
@@ -2991,7 +3010,7 @@ fn advance_traps(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) 
         z.host.trap_burns_ms = now + 1_000;
     }
     let fast = world.players_on_foot();
-    for (trap, _) in map.traps.iter().zip(&z.host.traps).filter(|(_, state)| now < state.0) {
+    for (trap, _) in map.traps.iter().zip(&z.host.traps).filter(|(t, state)| now < state.0 && !jail_traps::is_mine(t.kind)) {
         if trap.kind == TrapKind::Flogger {
             let left = z.host.traps[map.traps.iter().position(|t| std::ptr::eq(t, trap)).unwrap_or(0)].0 - now;
             advance_log(world, tick, trap, left, now, &fast);
@@ -4304,6 +4323,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         gateways::place_all(world, &mut z);
         outpost::place_all(world, &mut z);
         afterlife::place_all(world, &mut z);
+        jail_traps::place_all(world, &z);
         match z.map.name.as_str() {
             "zombie_cod5_sumpf" | "zm_nuked" => shuffle_perks(world, &mut z, &ZombiePerk::ALL),
             "zombie_temple" => {
