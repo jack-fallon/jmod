@@ -53,6 +53,16 @@ pub enum CreatureKind {
     Monkey,
     /// Five's, who is after everyone's gun.
     Thief,
+    /// Black Ops 2's: Mob of the Dead's warden, Die Rise's jumping jacks,
+    /// TranZit's denizens and the man of lightning over it, the ghosts of
+    /// Buried's mansion, Origins' machine, and Buried's giant.
+    Brutus,
+    Leaper,
+    Screecher,
+    Avogadro,
+    Ghost,
+    Panzer,
+    Sloth,
 }
 
 impl CreatureKind {
@@ -73,6 +83,13 @@ impl CreatureKind {
             Self::Small => 12,
             Self::Monkey => 13,
             Self::Thief => 14,
+            Self::Brutus => 15,
+            Self::Leaper => 16,
+            Self::Screecher => 17,
+            Self::Avogadro => 18,
+            Self::Ghost => 19,
+            Self::Panzer => 20,
+            Self::Sloth => 21,
         }
     }
 
@@ -92,6 +109,13 @@ impl CreatureKind {
             12 => Self::Small,
             13 => Self::Monkey,
             14 => Self::Thief,
+            15 => Self::Brutus,
+            16 => Self::Leaper,
+            17 => Self::Screecher,
+            18 => Self::Avogadro,
+            19 => Self::Ghost,
+            20 => Self::Panzer,
+            21 => Self::Sloth,
             _ => Self::Dog,
         }
     }
@@ -104,6 +128,12 @@ impl CreatureKind {
             Self::HunterKiller => (18.0, 18.0),
             Self::Zombie | Self::Burner | Self::Shrieker | Self::Astronaut | Self::Turned | Self::Thief => (15.0, 70.0),
             Self::Director => (18.0, 76.0),
+            Self::Brutus => (20.0, 84.0),
+            Self::Panzer => (26.0, 104.0),
+            Self::Sloth => (24.0, 92.0),
+            Self::Avogadro | Self::Ghost => (15.0, 72.0),
+            Self::Leaper => (18.0, 44.0),
+            Self::Screecher => (12.0, 30.0),
             Self::Small => (12.0, 22.0),
             Self::Monkey => (16.0, 44.0),
             Self::Crawler => (18.0, 36.0),
@@ -119,13 +149,18 @@ impl CreatureKind {
             // One only ever blows up; the other holds on.
             Self::Burner | Self::Astronaut | Self::Turned | Self::Thief => (0.0, 0, 0),
             Self::Director => (90.0, 550, 1_300),
+            Self::Brutus | Self::Panzer => (90.0, 400, 1_000),
+            Self::Leaper => (80.0, 433, 1_167),
+            Self::Avogadro | Self::Ghost => (60.0, 600, 1_333),
+            // One rides on heads, the other only does as he is asked.
+            Self::Screecher | Self::Sloth => (0.0, 0, 0),
             Self::Small => (40.0, 550, 1_300),
             _ => (72.0, 300, 900),
         }
     }
 
     pub(crate) const fn walks(self) -> bool {
-        matches!(self, Self::Dog | Self::HellHound | Self::Crawler | Self::Monkey) || self.upright()
+        matches!(self, Self::Dog | Self::HellHound | Self::Crawler | Self::Monkey | Self::Leaper | Self::Screecher) || self.upright()
     }
 
     /// The zombies on two legs.
@@ -140,12 +175,17 @@ impl CreatureKind {
                 | Self::Turned
                 | Self::Small
                 | Self::Thief
-        )
+        ) || self.boss()
+    }
+
+    /// Black Ops 2's, who each have their own way of being beaten.
+    pub const fn boss(self) -> bool {
+        matches!(self, Self::Brutus | Self::Avogadro | Self::Ghost | Self::Panzer | Self::Sloth)
     }
 
     /// Falls to what fells any zombie at once.
     pub(crate) const fn mortal(self) -> bool {
-        !matches!(self, Self::Director)
+        !matches!(self, Self::Director) && !self.boss()
     }
 }
 
@@ -959,7 +999,7 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
         let reach = match (black_ops, body.view.anim) {
             (true, CreatureAnim::Reach) => 90.0,
             (true, _) if body.stuck > BLOCKED => BLOCKED_REACH + 16.0,
-            (true, _) if body.view.kind == CreatureKind::Director => 104.0,
+            (true, _) if matches!(body.view.kind, CreatureKind::Director | CreatureKind::Brutus | CreatureKind::Panzer) => 104.0,
             (true, _) if body.view.kind != CreatureKind::HellHound => 76.0,
             _ => body.view.kind.attack().0 + 24.0,
         };
@@ -1002,6 +1042,7 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
         body.think_at_ms = now + THINK_MS;
     }
     let lured = body.view.owner == NO_OWNER
+        && !body.view.kind.boss()
         && !matches!(body.view.kind, CreatureKind::Director | CreatureKind::Turned | CreatureKind::Thief)
         && world.creatures.lure.is_some_and(|at| dist2_xy(at, body.view.origin) < LURE_REACH * LURE_REACH);
     let sent = match body.heads_for {
@@ -1043,7 +1084,7 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
         body.lunge = 0.0;
         if world.creatures.black_ops {
             if matches!(body.gait, CreatureAnim::Run | CreatureAnim::Sprint)
-                && matches!(body.view.kind, CreatureKind::Zombie | CreatureKind::Director)
+                && matches!(body.view.kind, CreatureKind::Zombie | CreatureKind::Director | CreatureKind::Panzer)
             {
                 body.view.anim = CreatureAnim::RunAttack;
             }
@@ -1059,6 +1100,12 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
             CreatureKind::Director => sound(world, tick, &view, "vox_director_exert"),
             CreatureKind::Monkey => sound(world, tick, &view, "zmb_monkey_attack_whoosh"),
             CreatureKind::Small => {}
+            // Their clips say what is heard.
+            CreatureKind::Brutus => sound(world, tick, &view, "zmb_ai_brutus_swing"),
+            CreatureKind::Panzer => sound(world, tick, &view, "zmb_ai_mechz_swing_a"),
+            CreatureKind::Leaper => sound(world, tick, &view, "zmb_vocals_leaper_attack"),
+            CreatureKind::Ghost => sound(world, tick, &view, "zmb_ai_ghost_attack"),
+            CreatureKind::Avogadro | CreatureKind::Sloth | CreatureKind::Screecher => {}
             _ => sound(world, tick, &view, "anml_dog_attack_jump"),
         }
         return;
@@ -1106,6 +1153,9 @@ pub(crate) fn kill(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, 
         match view.kind {
             CreatureKind::Zombie | CreatureKind::Burner | CreatureKind::Shrieker | CreatureKind::Astronaut => {}
             CreatureKind::Director | CreatureKind::Small | CreatureKind::Thief => {}
+            _ if view.kind.boss() => {}
+            CreatureKind::Leaper => sound(world, tick, &view, "zmb_vocals_leaper_death"),
+            CreatureKind::Screecher => sound(world, tick, &view, "zmb_vocals_screecher_death"),
             CreatureKind::Turned => sound(world, tick, &view, "vox_zmb_human_scream"),
             CreatureKind::Monkey => sound(world, tick, &view, "zmb_vocals_monkey_death"),
             CreatureKind::Crawler => sound(world, tick, &view, "zmb_vocals_quad_death"),
@@ -1119,6 +1169,72 @@ pub(crate) fn kill(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, 
         };
         let at = [body.view.origin[0], body.view.origin[1], body.view.origin[2] + 12.0];
         crate::killstreaks_mw2::burst(world, tick, body.view.owner, at, radius, damage);
+    }
+}
+
+/// Has `id` do `anim` once, whatever it was at; how long that takes.
+pub(crate) fn does(world: &mut FrameWorld, id: u32, anim: CreatureAnim, now: i32) -> i32 {
+    let Some(i) = world.creatures.list.iter().position(|c| c.view.id == id && c.alive()) else {
+        return 0;
+    };
+    let view = &mut world.creatures.list[i].view;
+    view.anim = anim;
+    view.anim_seq = view.anim_seq.wrapping_add(1);
+    let ms = world.creatures.list[i].clip(world).map_or(0, |c| c.ms);
+    let body = &mut world.creatures.list[i];
+    body.busy_until_ms = now + ms;
+    body.strike_ms = None;
+    body.strike_again_ms = None;
+    body.lunge = 0.0;
+    ms
+}
+
+fn body_of<'a>(world: &'a mut FrameWorld<'_>, id: u32) -> Option<&'a mut CreatureBody> {
+    world.creatures.list.iter_mut().find(|c| c.view.id == id && c.alive())
+}
+
+/// Where `id` is and what is left of its strength, while it lives.
+pub(crate) fn whole(world: &mut FrameWorld, id: u32) -> Option<([f32; 3], i32)> {
+    body_of(world, id).map(|c| (c.view.origin, c.health))
+}
+
+/// Takes `by` off its strength; what is left.
+pub(crate) fn wear_down(world: &mut FrameWorld, id: u32, by: i32) -> i32 {
+    body_of(world, id).map_or(0, |c| {
+        c.health = c.health.saturating_sub(by);
+        c.health
+    })
+}
+
+pub(crate) fn look(world: &mut FrameWorld, id: u32, look: u8) {
+    if let Some(body) = body_of(world, id) {
+        body.view.look = look;
+    }
+}
+
+/// Goes there instead of after anybody, or no longer.
+pub(crate) fn head_for(world: &mut FrameWorld, id: u32, to: Option<[f32; 3]>) {
+    if let Some(body) = body_of(world, id) {
+        body.heads_for = to;
+        body.node = None;
+    }
+}
+
+pub(crate) fn faces(world: &mut FrameWorld, id: u32, to: [f32; 3]) {
+    if let Some(body) = body_of(world, id) {
+        let d = sub(to, body.view.origin);
+        body.view.angles[1] = d[1].atan2(d[0]).to_degrees();
+    }
+}
+
+/// One of Black Ops 2's own has been beaten, and lies there a while.
+pub(crate) fn falls(world: &mut FrameWorld, id: u32, now: i32) {
+    if let Some(body) = body_of(world, id) {
+        body.play(CreatureAnim::Death);
+        body.strike_ms = None;
+        body.strike_again_ms = None;
+        body.climb = None;
+        body.gone_at_ms = Some(now + CORPSE_MS);
     }
 }
 
@@ -1179,6 +1295,10 @@ fn hurt(world: &mut FrameWorld, tick: Tick, id: u32, attacker: ClientId, damage:
     }
     if body.view.kind == CreatureKind::Director {
         crate::zombies::strike_director(world, tick, attacker, damage, hit);
+        return;
+    }
+    if body.view.kind.boss() {
+        crate::zombies::strike_boss(world, &body.view, attacker, damage, hit);
         return;
     }
     let now = crate::level_time_ms(tick);
@@ -1544,7 +1664,14 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick) {
             | CreatureKind::Director
             | CreatureKind::Turned
             | CreatureKind::Small
-            | CreatureKind::Monkey => {
+            | CreatureKind::Monkey
+            | CreatureKind::Brutus
+            | CreatureKind::Leaper
+            | CreatureKind::Screecher
+            | CreatureKind::Avogadro
+            | CreatureKind::Ghost
+            | CreatureKind::Panzer
+            | CreatureKind::Sloth => {
                 advance_walker(world, tick, &mut body, now, dt);
             }
             CreatureKind::PowerUp => {

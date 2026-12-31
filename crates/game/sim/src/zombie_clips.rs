@@ -316,6 +316,105 @@ const TURNED_RUN: [Clip; 2] = [
 ];
 const TURNED_DEATH: [Clip; 1] = [act("ch_dazed_a_death", 2_133, [0, 0])];
 
+// Black Ops 2's own.
+const BRUTUS_IDLE: [Clip; 1] = [act("ai_zombie_cellbreaker_idle_a", 5833, [0, 0])];
+const BRUTUS_WALK: [Clip; 1] = [go("ai_zombie_cellbreaker_walk_a", 3667, 24.0)];
+const BRUTUS_RUN: [Clip; 4] = [
+    go("ai_zombie_cellbreaker_run_a", 2233, 155.0),
+    go("ai_zombie_cellbreaker_run_b", 2233, 155.0),
+    go("ai_zombie_cellbreaker_run_c", 2233, 155.0),
+    go("ai_zombie_cellbreaker_run_d", 2233, 155.0),
+];
+const BRUTUS_SPRINT: [Clip; 2] = [
+    go("ai_zombie_cellbreaker_sprint_a", 2133, 176.0),
+    go("ai_zombie_cellbreaker_sprint_b", 2133, 176.0),
+];
+const BRUTUS_ATTACK: [Clip; 3] = [
+    act("ai_zombie_cellbreaker_attack_swingleft", 1000, [400, 0]),
+    act(
+        "ai_zombie_cellbreaker_attack_swingright_a",
+        1667,
+        [267, 1100],
+    ),
+    act("ai_zombie_cellbreaker_attack_swingright_b", 1000, [267, 0]),
+];
+const BRUTUS_DEATH: [Clip; 1] = [act("ai_zombie_cellbreaker_death", 1333, [0, 0])];
+const BRUTUS_RISE: [Clip; 1] = [act("ai_zombie_cellbreaker_spawn", 1000, [0, 0])];
+const BRUTUS_GAS: [Clip; 1] = [act("ai_zombie_cellbreaker_gasattack", 1167, [800, 0])];
+const BRUTUS_LOCK: [Clip; 1] = [act(
+    "ai_zombie_cellbreaker_lock_perkmachine",
+    1633,
+    [633, 1400],
+)];
+const BRUTUS_SMASH: [Clip; 2] = [
+    act("ai_zombie_cellbreaker_boardsmash_a", 1933, [667, 0]),
+    act("ai_zombie_cellbreaker_boardsmash_b", 2000, [733, 0]),
+];
+const BRUTUS_STUMBLE: [Clip; 1] = [act("ai_zombie_cellbreaker_stumble_running", 1400, [0, 0])];
+const LEAPER_RUN: [Clip; 2] = [
+    go("ai_zombie_leaper_run_f", 1700, 224.0),
+    go("ai_zombie_leaper_run_bounce", 833, 278.0),
+];
+const LEAPER_ATTACK: [Clip; 2] = [
+    act("ai_zombie_leaper_attack_v1", 1167, [433, 0]),
+    act("ai_zombie_leaper_attack_v2", 1233, [567, 0]),
+];
+const LEAPER_DEATH: [Clip; 2] = [
+    act("ai_zombie_leaper_death_v1", 767, [0, 0]),
+    act("ai_zombie_leaper_death_v2", 1600, [0, 0]),
+];
+const LEAPER_RISE: [Clip; 1] = [act("ai_zombie_leaper_elevator_from_ceiling", 1633, [0, 0])];
+const SCREECHER_RUN: [Clip; 4] = [
+    go("ai_zombie_screecher_run", 667, 292.0),
+    go("ai_zombie_screecher_run_bounce", 667, 292.0),
+    go("ai_zombie_screecher_run_hop", 667, 292.0),
+    go("ai_zombie_screecher_run_zigzag", 667, 292.0),
+];
+const SCREECHER_PULL: [Clip; 1] = [act("ai_zombie_screecher_headpull", 3167, [833, 2333])];
+const SCREECHER_FAIL: [Clip; 1] = [act("ai_zombie_screecher_headpull_fail", 1100, [0, 0])];
+const SCREECHER_RISE: [Clip; 1] = [act("ai_zombie_screecher_traverse_ground_v1", 1333, [0, 0])];
+const SCREECHER_SINK: [Clip; 1] = [act("ai_zombie_screecher_burrow_into_ground", 2400, [0, 0])];
+const SCREECHER_COWER: [Clip; 1] = [go("ai_zombie_screecher_cower_v1", 5067, 0.0)];
+const SCREECHER_DEATH: [Clip; 1] = [act("ai_zombie_screecher_death_v1", 233, [0, 0])];
+const AVOGADRO_IDLE: [Clip; 1] = [go("ai_zombie_avogadro_idle_v1", 10000, 0.0)];
+const AVOGADRO_WALK: [Clip; 1] = [go("ai_zombie_avogadro_walk_v1", 2500, 46.0)];
+const AVOGADRO_RUN: [Clip; 1] = [go("ai_zombie_avogadro_run_v1", 2333, 71.0)];
+const AVOGADRO_SPRINT: [Clip; 1] = [go("ai_zombie_avogadro_sprint_v1", 1833, 186.0)];
+const AVOGADRO_ATTACK: [Clip; 1] = [act("ai_zombie_avogadro_melee_attack_v1", 1333, [600, 0])];
+const AVOGADRO_BOLT: [Clip; 1] = [act("ai_zombie_avogadro_ranged_attack_v1", 667, [467, 0])];
+const AVOGADRO_PAIN: [Clip; 1] = [act("ai_zombie_avogadro_pain_med", 567, [0, 0])];
+const AVOGADRO_RISE: [Clip; 1] = [act("ai_zombie_avogadro_arrival", 2833, [0, 0])];
+const AVOGADRO_SINK: [Clip; 1] = [act("ai_zombie_avogadro_exit", 4167, [0, 0])];
+const GHOST_IDLE: [Clip; 1] = [go("ai_zombie_ghost_idle", 3000, 0.0)];
+const GHOST_WALK: [Clip; 1] = [go("ai_zombie_ghost_walk", 7467, 29.0)];
+const GHOST_SPRINT: [Clip; 1] = [go("ai_zombie_ghost_supersprint", 1000, 153.0)];
+const GHOST_ATTACK: [Clip; 1] = [act("ai_zombie_ghost_pointdrain", 4333, [1833, 0])];
+const GHOST_DEATH: [Clip; 2] = [
+    act("ai_zombie_ghost_float_death", 667, [0, 0]),
+    act("ai_zombie_ghost_float_death_b", 667, [0, 0]),
+];
+const GHOST_RISE: [Clip; 1] = [act("ai_zombie_ghost_spawn", 2000, [0, 0])];
+const PANZER_IDLE: [Clip; 1] = [go("ai_zombie_mech_idle", 18167, 0.0)];
+const PANZER_WALK: [Clip; 1] = [go("ai_zombie_mech_walk_basic", 5167, 29.0)];
+const PANZER_RUN: [Clip; 1] = [go("ai_zombie_mech_run", 2400, 163.0)];
+const PANZER_SPRINT: [Clip; 1] = [go("ai_zombie_mech_sprint", 2000, 195.0)];
+const PANZER_ATTACK: [Clip; 2] = [
+    act("ai_zombie_mech_melee_a", 1500, [500, 0]),
+    act("ai_zombie_mech_melee_b", 1000, [433, 0]),
+];
+const PANZER_RUN_ATTACK: [Clip; 1] = [act("ai_zombie_mech_run_melee", 800, [433, 0])];
+const PANZER_RISE: [Clip; 1] = [act("ai_zombie_mech_arrive", 3333, [1300, 0])];
+const PANZER_FLAME: [Clip; 1] = [act("ai_zombie_mech_ft_sweep", 3000, [167, 2833])];
+const PANZER_CLAW: [Clip; 1] = [act(
+    "ai_zombie_mech_grapple_intro_sprint_to_aim_5",
+    667,
+    [400, 0],
+)];
+const PANZER_PAIN: [Clip; 1] = [act("ai_zombie_mech_faceplate_pain", 1000, [0, 0])];
+const PANZER_STUNNED: [Clip; 1] = [act("ai_zombie_mech_stunned", 2500, [0, 0])];
+const PANZER_DEATH: [Clip; 1] = [act("ai_zombie_mech_death", 2000, [1767, 0])];
+const PANZER_SINK: [Clip; 1] = [act("ai_zombie_mech_exit", 3833, [0, 0])];
+
 // Where Black Ops 2's dead move otherwise.
 const WALK_2: [Clip; 7] = [
     go("ai_zombie_walk_v1", 4_133, 37.6),
@@ -461,6 +560,68 @@ fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
             A::Death => &SHRIEK_DEATH,
             _ => list(CreatureKind::Zombie, anim),
         },
+        CreatureKind::Brutus => match anim {
+            A::Idle => &BRUTUS_IDLE,
+            A::Walk => &BRUTUS_WALK,
+            A::Sprint => &BRUTUS_SPRINT,
+            A::Attack | A::RunAttack => &BRUTUS_ATTACK,
+            A::Death => &BRUTUS_DEATH,
+            A::Rise => &BRUTUS_RISE,
+            A::Reach => &BRUTUS_GAS,
+            A::Slam => &BRUTUS_LOCK,
+            A::Tear => &BRUTUS_SMASH,
+            A::Stumble => &BRUTUS_STUMBLE,
+            _ => &BRUTUS_RUN,
+        },
+        CreatureKind::Leaper => match anim {
+            A::Attack | A::RunAttack => &LEAPER_ATTACK,
+            A::Death => &LEAPER_DEATH,
+            A::Rise => &LEAPER_RISE,
+            _ => &LEAPER_RUN,
+        },
+        CreatureKind::Screecher => match anim {
+            A::Reach => &SCREECHER_PULL,
+            A::Stumble => &SCREECHER_FAIL,
+            A::Rise => &SCREECHER_RISE,
+            A::Sink => &SCREECHER_SINK,
+            A::Idle => &SCREECHER_COWER,
+            A::Death => &SCREECHER_DEATH,
+            _ => &SCREECHER_RUN,
+        },
+        CreatureKind::Avogadro => match anim {
+            A::Idle => &AVOGADRO_IDLE,
+            A::Walk => &AVOGADRO_WALK,
+            A::Sprint => &AVOGADRO_SPRINT,
+            A::Attack | A::RunAttack => &AVOGADRO_ATTACK,
+            A::Reach => &AVOGADRO_BOLT,
+            A::Stumble => &AVOGADRO_PAIN,
+            A::Rise => &AVOGADRO_RISE,
+            A::Sink | A::Death => &AVOGADRO_SINK,
+            _ => &AVOGADRO_RUN,
+        },
+        CreatureKind::Ghost => match anim {
+            A::Idle => &GHOST_IDLE,
+            A::Sprint => &GHOST_SPRINT,
+            A::Attack | A::RunAttack => &GHOST_ATTACK,
+            A::Death => &GHOST_DEATH,
+            A::Rise => &GHOST_RISE,
+            _ => &GHOST_WALK,
+        },
+        CreatureKind::Panzer => match anim {
+            A::Idle => &PANZER_IDLE,
+            A::Walk => &PANZER_WALK,
+            A::Sprint => &PANZER_SPRINT,
+            A::Attack => &PANZER_ATTACK,
+            A::RunAttack => &PANZER_RUN_ATTACK,
+            A::Rise => &PANZER_RISE,
+            A::Slam => &PANZER_FLAME,
+            A::Reach => &PANZER_CLAW,
+            A::Stumble => &PANZER_PAIN,
+            A::Calm => &PANZER_STUNNED,
+            A::Death => &PANZER_DEATH,
+            A::Sink => &PANZER_SINK,
+            _ => &PANZER_RUN,
+        },
         CreatureKind::HellHound => match anim {
             A::Attack | A::RunAttack => &HOUND_ATTACK,
             A::Death => &HOUND_DEATH,
@@ -496,8 +657,14 @@ mod tests {
         let of = |anim, seq| clip(CreatureKind::Zombie, anim, 40, seq).unwrap().name;
         assert_eq!(of(CreatureAnim::Walk, 1), of(CreatureAnim::Walk, 9));
         assert_ne!(of(CreatureAnim::Attack, 1), of(CreatureAnim::Attack, 2));
-        assert_eq!(clip_2(CreatureKind::Zombie, CreatureAnim::Sprint, 0, 0), clip(CreatureKind::Zombie, CreatureAnim::Sprint, 0, 0));
-        assert_ne!(clip_2(CreatureKind::Zombie, CreatureAnim::Death, 0, 0), clip(CreatureKind::Zombie, CreatureAnim::Death, 0, 0));
+        assert_eq!(
+            clip_2(CreatureKind::Zombie, CreatureAnim::Sprint, 0, 0),
+            clip(CreatureKind::Zombie, CreatureAnim::Sprint, 0, 0)
+        );
+        assert_ne!(
+            clip_2(CreatureKind::Zombie, CreatureAnim::Death, 0, 0),
+            clip(CreatureKind::Zombie, CreatureAnim::Death, 0, 0)
+        );
         assert!(clip(CreatureKind::PowerUp, CreatureAnim::Idle, 0, 0).is_none());
     }
 }

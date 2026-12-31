@@ -33,6 +33,8 @@ const TAKEN: [[u8; 3]; 6] = [
     [1, 0, 1],
     [8, 7, 2],
 ];
+/// Below this is only the bridge.
+const BRIDGE_BELOW: f32 = -5_000.0;
 const SEATS: [[f32; 3]; 4] = [
     [-8.0, -47.0, 5.0],
     [-8.0, 47.0, 5.0],
@@ -75,6 +77,8 @@ pub(super) struct EscapeHost {
     sat: Vec<(ClientId, usize, i32)>,
     fence_ms: i32,
     ticked: i32,
+    /// How many wardens are still to come at the bridge.
+    wardens: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -458,6 +462,16 @@ fn solve(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, escape: &Escape, n
     diag::info!(Sim, "zombies: the elevator comes down");
 }
 
+pub(super) fn at_bridge(world: &FrameWorld) -> bool {
+    let mut there = world.players_on_foot().into_iter();
+    there.any(|p| p.1[2] < BRIDGE_BELOW)
+}
+
+/// Another warden joins them there.
+pub(super) fn another(z: &mut Zombies) {
+    z.host.escape.wardens += 1;
+}
+
 fn seated(world: &mut FrameWorld, id: ClientId, at: [f32; 3], speed: [f32; 3]) {
     if let Some(ps) = world.player_mut(id) {
         ps.origin = at;
@@ -569,12 +583,28 @@ fn land(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, escape: &Escape, no
     let host = &mut z.host.escape;
     host.stage = Stage::Bridge(now);
     host.flights += 1;
+    host.wardens = host.flights.min(4);
 }
 
 fn advance_bridge(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, escape: &Escape, now: i32) {
     let Stage::Bridge(since) = z.host.escape.stage else {
         return;
     };
+    if z.host.escape.wardens > 0 && now - since > 1_500 {
+        z.host.escape.wardens -= 1;
+        let spots: Vec<[f32; 3]> = z
+            .map
+            .second
+            .wardens
+            .iter()
+            .copied()
+            .filter(|at| at[2] < BRIDGE_BELOW)
+            .collect();
+        if !spots.is_empty() {
+            let at = spots[world.combat_rng_mut().next_index(spots.len())];
+            brutus::send(world, tick, z, Some(at), now);
+        }
+    }
     if !z.host.escape.chairs && now - since >= CHAIRS_MS {
         z.host.escape.chairs = true;
         for (at, chair) in &escape.chairs {
@@ -611,7 +641,7 @@ fn advance_bridge(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, escape: &
         afterlife::sent_back(world, tick, z, id, home);
         diag::info!(Sim, "zombies: client {} is back from the bridge", id.0);
     }
-    let deep = |at: [f32; 3]| at[2] < -5_000.0;
+    let deep = |at: [f32; 3]| at[2] < BRIDGE_BELOW;
     let any = world.players_on_foot().iter().any(|p| deep(p.1));
     if any || !z.host.escape.sat.is_empty() || now - since < 5_000 {
         return;

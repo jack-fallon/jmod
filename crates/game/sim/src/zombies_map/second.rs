@@ -1,11 +1,11 @@
 //! What only Black Ops 2's maps have.
 
+use super::benches::{self, Benches};
+use super::escape::{self, Escape};
 use super::{
     Afterlife, Chest, Door, Entity, Floor, Generator, Piece, Wolves, afterlife, floors, generators,
     shrine::Volume, wolves,
 };
-use super::benches::{self, Benches};
-use super::escape::{self, Escape};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Second {
@@ -17,6 +17,8 @@ pub struct Second {
     pub afterlife: Afterlife,
     pub benches: Benches,
     pub escape: Option<Escape>,
+    /// Where Mob of the Dead's warden comes in.
+    pub wardens: Vec<[f32; 3]>,
 }
 
 impl Second {
@@ -52,5 +54,10 @@ pub(super) fn read<'a>(
         afterlife: afterlife::read(all, of, doors),
         benches: benches::read(of),
         escape: escape::read(all, of),
+        wardens: all
+            .iter()
+            .filter(|e| super::text(e, "script_noteworthy") == "brutus_location")
+            .map(|e| super::at(e, "origin"))
+            .collect(),
     }
 }

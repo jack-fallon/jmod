@@ -238,7 +238,28 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         &[Look { body: "c_usa_pent_ciaagent_body", head: Some("c_zom_head_human"), scale: 1.0 }];
     const THIEF: &[Look] = &[plain("c_zom_electrician_body")];
     const MONKEY: &[Look] = &[plain("c_zombie_monkey"), plain("c_zom_monkey_01"), plain("c_zom_monkey_02"), plain("c_zom_monkey_03")];
+    // With his helmet, then without.
+    const BRUTUS: &[Look] = &[
+        Look { body: "c_zom_cellbreaker_fb", head: Some("c_zom_cellbreaker_helmet"), scale: 1.0 },
+        plain("c_zom_cellbreaker_fb"),
+    ];
+    const SCREECHER: &[Look] = &[plain("c_zom_screecher_fb")];
+    const AVOGADRO: &[Look] = &[plain("c_zom_avagadro_fb")];
+    const GHOST: &[Look] = &[plain("c_zom_zombie_buried_ghost_woman_fb")];
+    const SLOTH: &[Look] = &[plain("c_zom_buried_sloth_fb")];
+    const LEAPER: &[Look] =
+        &[Look { body: "c_zom_leaper_body", head: Some("c_zom_leaper_head"), scale: 1.0 }];
+    const PANZER: &[Look] = &[
+        plain("c_zom_mech_body"),
+    ];
     match kind {
+        CreatureKind::Brutus => BRUTUS,
+        CreatureKind::Leaper => LEAPER,
+        CreatureKind::Panzer => PANZER,
+        CreatureKind::Screecher => SCREECHER,
+        CreatureKind::Avogadro => AVOGADRO,
+        CreatureKind::Ghost => GHOST,
+        CreatureKind::Sloth => SLOTH,
         CreatureKind::Director => DIRECTOR,
         CreatureKind::Turned => TURNED,
         CreatureKind::Monkey => MONKEY,
@@ -501,7 +522,7 @@ fn look_of(assets: &assets::MapXModelSceneCatalog, creature: &Creature) -> Optio
     // Zombies mix; the rest take the best.
     let pick = match creature.kind {
         _ if zombie => usize::from(creature.look) % have.len().max(1),
-        CreatureKind::Director => usize::from(creature.look & 1) % have.len().max(1),
+        CreatureKind::Director | CreatureKind::Brutus => usize::from(creature.look & 1) % have.len().max(1),
         CreatureKind::Monkey => creature.id as usize % have.len().max(1),
         _ => 0,
     };
@@ -509,8 +530,20 @@ fn look_of(assets: &assets::MapXModelSceneCatalog, creature: &Creature) -> Optio
     Some((look, look.head.is_some_and(|head| loaded(assets, head))))
 }
 
+/// What Origins' machine wears, and the bit that says it is off.
+const PLATES: [(u8, &str, &str); 7] = [
+    (1, "c_zom_mech_faceplate", "j_helmet"),
+    (2, "c_zom_mech_powersupply_cap", "tag_powersupply"),
+    (4, "c_zom_mech_armor_knee_left", "j_knee_attach_le"),
+    (8, "c_zom_mech_armor_knee_right", "j_knee_attach_ri"),
+    (16, "c_zom_mech_armor_shoulder_left", "j_shoulderarmor_le"),
+    (32, "c_zom_mech_armor_shoulder_right", "j_shoulderarmor_ri"),
+    (64, "c_zom_mech_claw", "tag_claw"),
+];
+
 fn state_of(
     look: &Look,
+    worn: u8,
     with_head: bool,
     clip: Option<(&'static str, f32)>,
     revision: u32,
@@ -526,9 +559,18 @@ fn state_of(
         state.composition.models.push(DObjModelDescriptor {
             model: head.to_owned(),
             parent_model: Some(0),
-            attach_tag: Some("j_spine4".to_owned()),
+            attach_tag: Some(if head == "c_zom_cellbreaker_helmet" { "j_head" } else { "j_spine4" }.to_owned()),
             ignore_collision: true,
         });
+    }
+    if look.body == "c_zom_mech_body" {
+        let on = PLATES.iter().filter(|(bit, ..)| worn & bit == 0);
+        state.composition.models.extend(on.map(|(_, model, tag)| DObjModelDescriptor {
+            model: (*model).to_owned(),
+            parent_model: Some(0),
+            attach_tag: Some((*tag).to_owned()),
+            ignore_collision: true,
+        }));
     }
     if look.body.starts_with("c_zom_george_romero") {
         state.composition.models.push(DObjModelDescriptor {
@@ -621,7 +663,7 @@ pub(crate) fn sync_creatures(
             } else {
                 model.at += time.delta_secs();
             }
-            owner.dobj_state = state_of(look, with_head, pose(model.at), source);
+            owner.dobj_state = state_of(look, creature.look, with_head, pose(model.at), source);
             owner.gentity_number = Some(entnum);
             owner.lighting_origin = [creature.origin[0], creature.origin[1], creature.origin[2] + 24.0];
             if model.pos.distance(pos) < SNAP_DISTANCE {
@@ -657,7 +699,7 @@ pub(crate) fn sync_creatures(
                 current_model: assets::MapXModelAssetKey(look.body.to_owned()),
                 transform,
                 lighting_origin: creature.origin,
-                dobj_state: state_of(look, with_head, pose(at), source),
+                dobj_state: state_of(look, creature.look, with_head, pose(at), source),
                 metadata: assets::ScriptModelMetadata {
                     targetname: KILLSTREAK_TARGETNAME.to_owned(),
                     ..Default::default()

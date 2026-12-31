@@ -36,6 +36,7 @@ mod jail_traps;
 pub(crate) mod shields;
 mod benches;
 pub(crate) mod darts;
+mod brutus;
 mod escape;
 pub use benches::{part_pictures, step as bench_step};
 mod turned;
@@ -745,6 +746,7 @@ struct Host {
     benches: benches::BenchHost,
     escape: escape::EscapeHost,
     darts: darts::DartHost,
+    brutus: brutus::BrutusHost,
     shields: Vec<shields::Shield>,
 }
 
@@ -993,6 +995,13 @@ pub(crate) fn is_prey(world: &FrameWorld, id: ClientId) -> bool {
 
 pub(crate) fn strike_director(world: &mut FrameWorld, tick: Tick, attacker: ClientId, damage: i32, hit: plan::Hit) {
     director::struck(world, tick, attacker, damage, hit);
+}
+
+/// One of Black Ops 2's own is hit.
+pub(crate) fn strike_boss(world: &mut FrameWorld, who: &Creature, attacker: ClientId, damage: i32, hit: plan::Hit) {
+    if who.kind == CreatureKind::Brutus {
+        brutus::struck(world, who.id, attacker, damage, hit);
+    }
 }
 
 pub(crate) fn scaled_damage(world: &FrameWorld, attacker: ClientId, damage: i32, now: i32) -> i32 {
@@ -2098,6 +2107,7 @@ fn nuke_marks(world: &mut FrameWorld, now: i32) {
         .iter()
         .filter(|c| c.alive() && c.view.owner == NO_OWNER && c.view.kind.walks())
         .filter(|c| !matches!(c.view.kind, CreatureKind::Astronaut | CreatureKind::Director))
+        .filter(|c| !c.view.kind.boss())
         .map(|c| c.view.id)
         .collect();
     let mut at = now + 500;
@@ -2182,6 +2192,8 @@ enum Use {
     Tomahawk,
     Bench(benches::BenchUse),
     Escape(escape::EscapeUse),
+    /// Something the warden shut.
+    Shut(brutus::Shut),
     /// Somebody's body, theirs or another's.
     Body(ClientId),
     /// A way out of one's own.
@@ -2284,7 +2296,10 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         offer(at, USE_REACH, Use::Bowie(knife));
     }
     let lone = z.view.players.len() == 1;
-    for (_, machine) in z.map.perks.iter().enumerate().filter(|(i, _)| outpost::perk_here(z, *i)) {
+    for (i, machine) in z.map.perks.iter().enumerate().filter(|(i, _)| outpost::perk_here(z, *i)) {
+        if brutus::cost(z, brutus::Shut::Perk(i)).is_some() {
+            continue;
+        }
         let spent = lone
             && machine.perk == ZombiePerk::QuickRevive
             && z.host.players.iter().any(|p| p.id == id && p.lone_revives >= z.map.rules.lone_revives());
@@ -2308,6 +2323,10 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         offer(at, USE_REACH, if pack_runs { Use::Pack } else { Use::NeedsPower });
     }
     let chest = if matches!(z.host.box_state, BoxState::Shut) { nearest_chest(world, z, id) } else { Some(z.host.chest) };
+    for (at, what) in brutus::offers(z) {
+        offer(at, USE_REACH, Use::Shut(what));
+    }
+    let chest = chest.filter(|i| brutus::cost(z, brutus::Shut::Chest(*i)).is_none());
     if let Some(chest) = chest.and_then(|chest| z.map.chests.get(chest)) {
         match z.host.box_state {
             BoxState::Shut => {
@@ -2445,6 +2464,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Minecart => ZombieHint::Lift { cost: z.map.minecart.as_ref().map_or(0, |c| c.cost), what: 8 },
         Use::Lander(what) => lander::hint(what),
         Use::Escape(what) => what.hint(),
+        Use::Shut(what) => ZombieHint::Lift { cost: brutus::cost(z, what).unwrap_or(0), what: 20 },
         Use::Tomahawk => ZombieHint::Lift { cost: 0, what: 10 },
         Use::Generator(_) => ZombieHint::Lift { cost: generators::cost(z), what: 9 },
         Use::Lift(i, call) => {
@@ -2721,6 +2741,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Lift(i, call) => lifts::use_it(world, tick, z, id, i, call, now),
         Use::Lander(what) => lander::use_it(world, tick, z, id, what, now),
         Use::Escape(what) => escape::use_it(world, tick, z, id, what, now),
+        Use::Shut(what) => brutus::open(world, tick, z, id, what),
         Use::Tomahawk => wolves::take(world, tick, z, id),
         Use::Generator(i) => generators::start(world, tick, z, id, i, now),
         Use::Trap(i) => {
@@ -4392,6 +4413,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     benches::advance(world, tick, &mut z, now);
     escape::advance(world, tick, &mut z, now);
     darts::advance(world, tick, &mut z, now);
+    brutus::advance(world, tick, &mut z, now);
     advance_downed(world, tick, &mut z, now);
     advance_rounds(world, tick, &mut z, now);
     advance_use(world, tick, &mut z, cmds, now);
@@ -4614,6 +4636,10 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
         }
         ZombiesCheat::Secret if !z.view.wolves.is_empty() => wolves::enough(&mut z),
         ZombiesCheat::Secret => secrets::hurry(world, tick, &mut z, now),
+        ZombiesCheat::Special(here) if !z.map.second.wardens.is_empty() => {
+            let at = in_front(world, id).filter(|_| here).map(|spot| spot.0);
+            brutus::send(world, tick, &mut z, at, now);
+        }
         ZombiesCheat::Special(shrieks) => {
             let kind = if shrieks { CreatureKind::Shrieker } else { CreatureKind::Burner };
             if !special::send(world, tick, &mut z, kind, now) {

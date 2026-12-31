@@ -627,6 +627,19 @@ fn zap(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, at: [f32; 3], now: i
         .map(|c| (c.view.id, c.view.origin))
         .take(5)
         .collect();
+    let warden = world
+        .creatures
+        .list
+        .iter()
+        .find(|c| {
+            c.view.kind == CreatureKind::Brutus
+                && c.alive()
+                && dist2(c.view.origin, at) < 80.0 * 80.0
+        })
+        .map(|c| c.view.id);
+    if let Some(id) = warden {
+        brutus::shoo(world, tick, z, id, now);
+    }
     for (id, from) in hit {
         let far = |least: f32| -> Vec<[f32; 3]> {
             let reach = least..1_200.0;
