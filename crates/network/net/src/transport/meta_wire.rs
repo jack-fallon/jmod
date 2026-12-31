@@ -3289,6 +3289,7 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
         out.put_u8(lift.end | u8::from(lift.moving) << 1);
     }
     out.put_u8(view.flags);
+    out.put_u8(view.leaving);
     out.put_u8(view.decks.len() as u8);
     for deck in &view.decks {
         for v in deck.at.into_iter().chain([deck.yaw]) {
@@ -3391,6 +3392,7 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
         view.lifts.push(sim::LiftView { end: state & 1, moving: state & 2 != 0 });
     }
     view.flags = input.get_u8()?;
+    view.leaving = input.get_u8()?;
     for _ in 0..input.get_u8()? {
         let mut next = || Ok::<f32, WireError>(f32::from_bits(input.get_u32()?));
         view.decks.push(sim::DeckView { at: [next()?, next()?, next()?], yaw: next()? });

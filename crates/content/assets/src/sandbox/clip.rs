@@ -198,8 +198,9 @@ pub(crate) fn append_models(
     for part in parts {
         let (name, rest) = part.split_once('"').unwrap_or((part, ""));
         let shape = shapes.entry(name).or_insert_with(|| {
+            let (name, boxed) = name.strip_prefix("box ").map_or((name, false), |name| (name, true));
             let (_, skel) = models.iter().find(|(known, _)| known == name)?;
-            model_shape(clip, skel)
+            if boxed { shape_of(clip, box_around(skel).into_iter()) } else { model_shape(clip, skel) }
         });
         match shape {
             Some(shape) => {
@@ -216,14 +217,31 @@ pub(crate) fn append_models(
 
 /// The triangles that make a model solid, as brushes in its own space.
 fn model_shape(clip: &mut ClipCollision, skel: &asset_model::ModelSkel) -> Option<ClipCmodel> {
+    let solid = skel.coll_surfs.iter().filter(|s| s.contents & CONTENTS_SOLID != 0);
+    shape_of(clip, solid.flat_map(|s| &s.tris).filter_map(corners))
+}
+
+/// The sides of the box around a model.
+fn box_around(skel: &asset_model::ModelSkel) -> Vec<[[f32; 3]; 3]> {
+    let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+    for point in &skel.positions {
+        for a in 0..3 {
+            lo[a] = lo[a].min(point[a]);
+            hi[a] = hi[a].max(point[a]);
+        }
+    }
+    let corner = |n: usize| std::array::from_fn(|a| if n >> a & 1 == 0 { lo[a] } else { hi[a] });
+    // Each side's four, going round it as seen from outside.
+    let sides = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];
+    let halves = sides.iter().flat_map(|[a, b, c, d]| [[*a, *b, *c], [*a, *c, *d]]);
+    halves.map(|tri| tri.map(corner)).collect()
+}
+
+fn shape_of(clip: &mut ClipCollision, tris: impl Iterator<Item = [[f32; 3]; 3]>) -> Option<ClipCmodel> {
     let first_brush = u32::try_from(clip.leafbrushes.len()).ok()?;
     let (mut mins, mut maxs) = ([f32::MAX; 3], [f32::MIN; 3]);
     let mut num_brushes = 0u16;
-    let solid = skel.coll_surfs.iter().filter(|s| s.contents & CONTENTS_SOLID != 0);
-    for tri in solid.flat_map(|s| &s.tris) {
-        let Some(corners) = corners(tri) else {
-            continue;
-        };
+    for corners in tris {
         let Some(brush) = super::piece::triangle_brush(corners, CONTENTS_SOLID, PROP_SURFACE_FLAGS) else {
             continue;
         };

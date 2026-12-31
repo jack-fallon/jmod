@@ -373,17 +373,21 @@ pub(crate) fn power_fixtures(
     let snapshot = presented.as_ref().and_then(|p| p.snapshot());
     let zombies = snapshot.and_then(|s| s.meta.zombies.as_ref());
     let alert = zombies.map_or(1, |z| z.alert);
-    // Die Rise's lifts wait with their doors open, power or not.
+    // Die Rise's lifts keep their doors open, but for when they want to go.
     const DOORS: &str = "v_zombie_elevator_doors_open";
-    if zombies.is_some() && xanims.as_ref().is_some_and(|x| scene_clip(&x.0, DOORS).is_some()) {
+    const TELLS: &str = "v_zombie_elevator_doors_jugg_trying_to_close";
+    let clip = |name: &str| xanims.as_ref().and_then(|x| scene_clip(&x.0, name));
+    if let (Some(zombies), Some(_)) = (zombies, clip(DOORS)) {
         for mut lift in fixtures.iter_mut().filter(|f| f.current_model.0 == "p6_anim_zm_hr_elevator_common") {
-            lift.dobj_state = assets::dobj::DObjSemanticState::one_leaf(
-                lift.current_model.0.clone(),
-                DOORS.to_owned(),
-                2,
-                1,
-                0.999,
-            );
+            let at = lift.transform.translation;
+            let here = |deck: &sim::DeckView| (deck.at[0] - at.x).hypot(deck.at[1] - at.y) < 8.0;
+            let tells = zombies.decks.iter().position(here).is_some_and(|i| zombies.leaving >> i & 1 != 0);
+            let (name, share) = match clip(TELLS).filter(|_| tells) {
+                Some(shut) => (TELLS, (time.elapsed_secs() / shut.duration().max(0.01)).fract()),
+                None => (DOORS, 0.999),
+            };
+            lift.dobj_state =
+                assets::dobj::DObjSemanticState::one_leaf(lift.current_model.0.clone(), name.to_owned(), 2, 1, share);
         }
     }
     let (Some(assets), true) = (assets, zombies.is_some_and(|z| z.black_ops && z.power)) else {

@@ -16,6 +16,8 @@ mod escape;
 mod benches;
 pub use benches::{Gives, THINGS, Thing, Where};
 mod afterlife;
+mod cabs;
+pub use cabs::Cab;
 mod second;
 mod outpost;
 mod lighthouse;

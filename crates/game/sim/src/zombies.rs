@@ -37,6 +37,7 @@ pub(crate) mod shields;
 mod benches;
 pub(crate) mod darts;
 mod brutus;
+mod cabs;
 mod escape;
 pub use benches::{part_pictures, step as bench_step};
 mod turned;
@@ -461,6 +462,8 @@ pub struct ZombiesView {
     pub lifts: Vec<LiftView>,
     /// The map's moving floors, where they are.
     pub decks: Vec<DeckView>,
+    /// The lifts whose doors are at it before they leave, a bit each.
+    pub leaving: u8,
     /// `CABLE_CAR_RUNS` and the like.
     pub flags: u8,
     pub lander: Option<LanderView>,
@@ -747,6 +750,7 @@ struct Host {
     escape: escape::EscapeHost,
     darts: darts::DartHost,
     brutus: brutus::BrutusHost,
+    cabs: cabs::CabsHost,
     shields: Vec<shields::Shield>,
 }
 
@@ -1423,6 +1427,7 @@ fn build_paths(world: &mut FrameWorld, z: &mut Zombies) {
     let mut nodes: Vec<[f32; 3]> = map
         .nodes
         .iter()
+        .filter(|n| !cabs::in_shaft(z, **n))
         .map(|n| {
             let hit = world.trace_static_world(
                 [n[0], n[1], n[2] + 20.0],
@@ -1512,7 +1517,7 @@ fn build_paths(world: &mut FrameWorld, z: &mut Zombies) {
 /// Whether something of the map's own is shut between `a` and `b`, which the
 /// paths do not know of.
 pub(crate) fn shut_between(world: &FrameWorld, a: [f32; 3], b: [f32; 3]) -> bool {
-    world.zombies.as_ref().is_some_and(|z| hazards::shut_between(z, a, b))
+    world.zombies.as_ref().is_some_and(|z| hazards::shut_between(z, a, b) || cabs::shut_between(z, a, b))
 }
 
 fn publish_paths(world: &mut FrameWorld, z: &Zombies) {
@@ -1707,6 +1712,7 @@ fn advance_tips(world: &mut FrameWorld, tick: Tick, z: &mut Zombies) {
             continue;
         };
         for (i, tip) in map.tips.iter().enumerate() {
+            let tip = &cabs::now_at(z, *tip);
             if !z.host.tipped.contains(&i) && flat(*tip, at) < TIP_REACH && (tip[2] - at[2]).abs() < 90.0 {
                 z.host.tipped.push(i);
                 if let Some(player) = z.player_mut(id) {
@@ -1807,6 +1813,7 @@ fn show_chests(world: &mut FrameWorld, z: &Zombies) {
 /// A client's copy of what is open, for its own walking.
 pub(crate) fn adopt_solids(state: &mut crate::world::SimState) {
     lifts::adopt(state);
+    cabs::adopt(state);
     lander::adopt(state);
     shrine::adopt(state);
     hazards::adopt(state);
@@ -2308,11 +2315,12 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         }
         // Quick Revive runs without power for a lone player.
         let fed = generators::feeds(z, plan::generator_of(machine.perk)) && afterlife::feeds(z, machine.perk);
+        let stands = cabs::now_at(z, machine.origin);
         let runs = (fed && z.powered(machine.origin)) || (lone && machine.perk == ZombiePerk::QuickRevive);
-        offer(machine.origin, USE_REACH, if runs { Use::Perk(machine.perk) } else { Use::NeedsPower });
+        offer(stands, USE_REACH, if runs { Use::Perk(machine.perk) } else { Use::NeedsPower });
     }
     let pack_runs = (z.view.power && generators::all_ours(z)) || outpost::earthly(z);
-    let pack = z.map.pack.filter(|_| gateways::pack_out(z)).filter(|_| z.map.relay.as_ref().and_then(|r| r.way_in).is_none_or(|door| z.view.open[door]));
+    let pack = z.map.pack.filter(|_| gateways::pack_out(z)).filter(|_| z.map.relay.as_ref().and_then(|r| r.way_in).is_none_or(|door| z.view.open[door])).map(|at| cabs::now_at(z, at));
     if let (PackState::Ready { user, weapon, .. }, Some(at)) = (z.host.pack, pack)
         && user == id
     {
@@ -2865,7 +2873,7 @@ fn pack_gun(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId) {
             fill_ammo(world, id, Some(held));
         }
     }
-    let origin = z.map.pack.unwrap_or_default();
+    let origin = cabs::now_at(z, z.map.pack.unwrap_or_default());
     play(world, tick, "zmb_perks_packa_upgrade", 2046, origin);
     say(world, tick, id, "wpck_upgrade_wait", 100);
     diag::info!(Sim, "zombies: client {} upgrades {name}", id.0);
@@ -3322,7 +3330,7 @@ fn pack_shows(world: &mut FrameWorld, z: &mut Zombies, weapon: Option<u32>) {
     {
         world.free_dynamic_entity_number(item.state.number);
     }
-    if let (Some(weapon), Some(at)) = (weapon, z.map.pack) {
+    if let (Some(weapon), Some(at)) = (weapon, z.map.pack.map(|at| cabs::now_at(z, at))) {
         z.host.pack_item = crate::item::place_map_weapon(world, weapon, [at[0], at[1], at[2] + 6.0], 0.0);
     }
 }
@@ -3332,7 +3340,7 @@ fn advance_pack(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
         PackState::Idle => {}
         PackState::Working { user, until_ms, weapon } => {
             if now >= until_ms {
-                let at = z.map.pack.unwrap_or_default();
+                let at = cabs::now_at(z, z.map.pack.unwrap_or_default());
                 play(world, tick, "zmb_perks_packa_ready", 2046, at);
                 pack_shows(world, z, Some(weapon));
                 z.host.pack = PackState::Ready { user, until_ms: now + 15_000, weapon };
@@ -4363,6 +4371,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         z.view.blue_eyes = matches!(z.map.name.as_str(), "zm_highrise" | "zm_buried");
         place_all(world, &z);
         lifts::place_all(world, &mut z);
+        cabs::place_all(world, &mut z);
         lander::place_all(world, &mut z);
         shrine::place_all(world, &mut z);
         hazards::place_all(world, &mut z);
@@ -4427,6 +4436,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     advance_teleporter(world, tick, &mut z, now);
     advance_relay(world, tick, &mut z, now);
     lifts::advance(world, tick, &mut z, now);
+    cabs::advance(world, tick, &mut z, now);
     lander::advance(world, tick, &mut z, now);
     shrine::advance(world, tick, &mut z, now);
     hazards::advance(world, tick, &mut z, now);

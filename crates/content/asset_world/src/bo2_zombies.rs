@@ -122,7 +122,14 @@ fn floats(text: &str) -> [f32; 3] {
 }
 
 /// What moves with people on or against it, by name.
-const MOVING: [&str; 8] = [
+const MOVING: [&str; 15] = [
+    "elevator_bldg1b_body",
+    "elevator_bldg1c_body",
+    "elevator_bldg1d_body",
+    "elevator_bldg3_body",
+    "elevator_bldg3b_body",
+    "elevator_bldg3c_body",
+    "elevator_bldg3d_body",
     "shower_key_door",
     "cable_puzzle_gate_01",
     "cable_puzzle_gate_02",
@@ -136,6 +143,9 @@ const MOVING: [&str; 8] = [
 /// Before the name of the model whose shape a brush has: whoever builds the
 /// map's collision puts the brush's number there.
 pub const BO2_MOVING_SOLID: &str = "*solid ";
+
+/// The same for a shape as plain as the box around the model.
+pub const BO2_MOVING_BOX: &str = "*solid box ";
 
 /// What a Zombies level plays, by its map key.
 pub fn bo2_zombies_place(level: &str) -> Option<Bo2ZombiesPlace> {
@@ -232,7 +242,6 @@ const CABS: [(&str, [f32; 3], f32, Option<(&str, &str)>); 8] = [
     // The way down, at both its ends.
     ("1a", [1_118.0, 1_280.0, 3_384.0], 180.0, None),
 ];
-const CAB: &str = "p6_anim_zm_hr_elevator_common";
 const POD: &str = "p6_anim_zm_hr_elevator_freight";
 const POD_LANDS: f32 = 1_448.0;
 
@@ -246,13 +255,20 @@ pub fn bo2_zombies_walls(at: Bo2ZombiesPlace) -> Vec<(&'static str, [f32; 3], f3
         .collect();
     if at.place == "rooftop" {
         for (name, spot, yaw, _) in CABS {
-            out.push((if name == "1a" { POD } else { CAB }, spot, yaw));
+            // The others move.
             if name == "1a" {
+                out.push((POD, spot, yaw));
                 out.push((POD, [spot[0], spot[1], POD_LANDS], yaw));
             }
         }
     }
     out
+}
+
+/// At the back of a cab, facing the door.
+fn in_cab([x, y, z]: [f32; 3], yaw: f32) -> [f32; 3] {
+    let (sin, cos) = yaw.to_radians().sin_cos();
+    [x + cos * 58.0, y + sin * 58.0, z + 8.0]
 }
 
 /// What a map's script moves before anyone sees it.
@@ -275,15 +291,20 @@ fn arrange(out: &mut Vec<Vec<(String, String)>>, at: Bo2ZombiesPlace) {
             for (name, stands, yaw, machine) in CABS {
                 let body = format!("elevator_bldg{name}_body");
                 for e in out.iter_mut().filter(|e| has(e, "targetname", &body)) {
+                    let home = e
+                        .iter()
+                        .find(|(k, _)| k == "origin")
+                        .map(|(_, v)| v.clone());
                     set(e, "origin", spot(stands));
+                    e.push(("script_origin".to_owned(), home.unwrap_or_default()));
+                    if let Some((perk, _)) = machine {
+                        e.push(("script_noteworthy".to_owned(), perk.to_owned()));
+                    }
                 }
                 let Some((perk, model)) = machine else {
                     continue;
                 };
-                // At the back, facing the door.
-                let (sin, cos) = yaw.to_radians().sin_cos();
-                let [x, y, z] = stands;
-                let back = [x + cos * 58.0, y + sin * 58.0, z + 8.0];
+                let back = in_cab(stands, yaw);
                 out.push(
                     [
                         ("classname", "script_struct"),
@@ -404,11 +425,14 @@ pub fn bo2_zombies_fixtures(text: &str) -> Vec<(String, [f32; 3], f32)> {
             .and_then(|n| n.parse().ok())
             .unwrap_or(0.0)
     };
+    // What has a shape that moves does not stand still as well.
+    let moves = |name: &str| text.contains(&format!("\"{BO2_MOVING_BOX}{name}\""));
     text.split('}')
         .map(fields)
         .filter(|e| {
             let (name, model) = (get(e, "targetname"), get(e, "model"));
             get(e, "classname") == "script_model"
+                && !moves(model)
                 && (name.starts_with("made_")
                     || name.ends_with("_zbarrier") && model.ends_with("magic_box"))
         })
@@ -727,6 +751,23 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
             }
             _ => {}
         }
+    }
+    // What rides in Die Rise's lifts is as solid as they are.
+    for (_, stands, yaw, aboard) in CABS.iter().filter(|_| at.place == "rooftop") {
+        let Some((perk, model)) = aboard else {
+            continue;
+        };
+        let [x, y, z] = in_cab(*stands, *yaw);
+        write(
+            &mut out,
+            &[
+                ("classname", "script_brushmodel"),
+                ("targetname", &format!("made_{perk}")),
+                ("model", &format!("{BO2_MOVING_BOX}{model}")),
+                ("origin", &format!("{x} {y} {z}")),
+                ("angles", &format!("0 {} 0", (yaw + 270.0) % 360.0)),
+            ],
+        );
     }
     // Nuketown's machines come down where a spot in the sky says.
     let landings: Vec<&Fields<'_>> = all

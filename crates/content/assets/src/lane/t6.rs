@@ -3092,7 +3092,7 @@ impl ZoneLane for T6Lane {
                 for zone in std::iter::once(&load).chain(&gump_loads) {
                     for asset in &zone.assets {
                         if header_str(zone, &asset.header, 0).is_some_and(|name| {
-                            ["ai_zombie_", "zombie_dog_", "o_zombie_", "ch_dazed", "v_zombie_elevator_doors_open", "fxanim_"].iter().any(|kind| name.starts_with(kind))
+                            ["ai_zombie_", "zombie_dog_", "o_zombie_", "ch_dazed", "v_zombie_elevator_doors", "fxanim_"].iter().any(|kind| name.starts_with(kind))
                         }) {
                             xanims.capture_xanim_t6(AssetNamespace::T6, "", zone, asset);
                         }
