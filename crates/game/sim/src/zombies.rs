@@ -32,6 +32,7 @@ pub use floors::PROP_CUES;
 pub use generators::{CRUSADER, GeneratorView};
 pub use wolves::stage as wolf_stage;
 pub(crate) mod afterlife;
+pub(crate) mod leapers;
 pub(crate) mod soda;
 mod jail_traps;
 pub(crate) mod shields;
@@ -750,6 +751,7 @@ struct Host {
     bleeding: Option<ClientId>,
     after: afterlife::AfterlifeHost,
     soda: soda::SodaHost,
+    leapers: leapers::LeaperHost,
     benches: benches::BenchHost,
     escape: escape::EscapeHost,
     darts: darts::DartHost,
@@ -1088,6 +1090,12 @@ pub(crate) fn on_hurt(
     if died && victim.kind == CreatureKind::HellHound && rules.black_ops() {
         effect(world, tick, "maps/zombie/fx_zombie_dog_explosion", victim.origin);
         play(world, tick, "zmb_hellhound_explode", 2046, victim.origin);
+    }
+    if victim.kind == CreatureKind::Leaper {
+        effect(world, tick, "maps/zombie/fx_zmb_leaper_death", victim.origin);
+        if world.zombies.as_ref().is_some_and(|z| z.host.to_spawn == 0 && living_zombies(world) == 0) {
+            leapers::last_fell(world, tick, victim.origin);
+        }
     }
     if victim.kind == CreatureKind::Crawler {
         effect(world, tick, "maps/zombie/fx_zombie_quad_gas_nova6", victim.origin);
@@ -3918,6 +3926,7 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
     let players = z.view.players.len().max(1) as u32;
     // The later maps still have kennels, but nothing sends hounds from them.
     let hounds = !z.map.rules.black_ops()
+        || leapers::are_here(z)
         || matches!(z.map.name.as_str(), "zombie_theater" | "zombie_cod5_sumpf" | "zombie_cod5_factory");
     let dogs = hounds && z.map.spawners.iter().any(|s| s.kind == plan::SpawnKind::Dog);
     if z.map.rules.black_ops() {
@@ -3927,6 +3936,9 @@ fn start_round(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
         z.host.dog_round = dogs && z.view.round >= z.host.next_dog_round;
         if z.host.dog_round {
             z.host.dog_rounds += 1;
+            if leapers::are_here(z) {
+                leapers::begins(z);
+            }
             z.host.next_dog_round = z.view.round + 4 + world.combat_rng_mut().next_index(2) as u16;
         }
         z.host.dogs_sent = 0;
@@ -4011,6 +4023,8 @@ fn living_zombies(world: &FrameWorld) -> usize {
                 c.view.kind,
                 CreatureKind::Zombie
                     | CreatureKind::HellHound
+                    | CreatureKind::Leaper
+                    | CreatureKind::Screecher
                     | CreatureKind::Crawler
                     | CreatureKind::Turned
                     | CreatureKind::Small
@@ -4048,7 +4062,7 @@ fn send_one(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) -> bo
         .iter()
         .enumerate()
         .filter(|(i, s)| {
-            if black_ops && z.host.dog_round {
+            if black_ops && z.host.dog_round && !leapers::are_here(z) {
                 // Neither on top of anyone nor out of the way, and not
                 // where the last one came.
                 let apart = flat(s.origin, after);
@@ -4087,7 +4101,7 @@ fn send_one(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) -> bo
     let (_, index, node) = ways[world.combat_rng_mut().next_index(ways.len())];
     z.host.last_spots = recent;
     z.host.last_spots.push(index);
-    if black_ops && z.host.dog_round {
+    if black_ops && z.host.dog_round && !leapers::are_here(z) {
         z.host.last_kennel = Some(index);
         z.host.coming.push((now + 1_500, index));
         play(world, tick, "zmb_hellhound_prespawn", 2046, map.spawners[index].origin);
@@ -4134,6 +4148,14 @@ fn bring(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32, index: u
         body.speed = if black_ops { 362.0 } else { 260.0 };
         body.gait = CreatureAnim::Run;
         body.damage = DOG_DAMAGE;
+        if leapers::are_here(z) {
+            body.view.kind = CreatureKind::Leaper;
+            body.damage = 30;
+            set_gait_in(&mut body, true);
+            if let Some(floor) = nav.nodes.get(usize::from(node)) {
+                body.fall_to([spawner.origin[0], spawner.origin[1], floor[2]], now);
+            }
+        }
     } else {
         let strength = if outpost::earthly(z) { z.host.outpost.strength.max(1) } else { round };
         body.health = plan::zombie_health(strength);
@@ -4186,7 +4208,9 @@ fn bring(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32, index: u
     if crate::creatures::spawn(world, body).is_none() {
         return false;
     }
-    if dog {
+    if view.kind == CreatureKind::Leaper {
+        leapers::arrives(world, tick, view.origin);
+    } else if dog {
         if black_ops {
             play(world, tick, "zmb_hellhound_bolt", 2046, view.origin);
         }

@@ -86,6 +86,7 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> Worn {
             ("maps/zombie/fx_zombie_dog_fire_trail", None),
         ],
         CreatureKind::Crawler => &[("maps/zombie/fx_zombie_quad_trail", None)],
+        CreatureKind::Leaper => &[("maps/zombie/fx_zmb_leaper_trail", Some("j_spine4"))],
         // What only lies there like one: a hole in the air, and things that
         // do not glow.
         CreatureKind::PowerUp if look == 12 => &[("maps/zombie/fx_zmb_blackhole_looping", None)],

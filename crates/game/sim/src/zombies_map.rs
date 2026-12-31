@@ -1197,6 +1197,7 @@ impl ZombieMap {
                             "riser_location" => (SpawnKind::Zombie, SpawnWay::Rises),
                             "faller_location" => (SpawnKind::Zombie, SpawnWay::Falls),
                             "spawn_location" => (SpawnKind::Zombie, SpawnWay::Walks),
+                            "leaper_location" => (SpawnKind::Dog, SpawnWay::Walks),
                             _ => continue,
                         };
                         map.spawners.push(Spawner { way, ..spawner(e, kind) });

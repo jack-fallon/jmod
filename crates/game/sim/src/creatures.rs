@@ -1317,7 +1317,7 @@ fn hurt(world: &mut FrameWorld, tick: Tick, id: u32, attacker: ClientId, damage:
     if let Some(slot) = world.creatures.list.iter_mut().find(|c| c.view.id == id) {
         *slot = body;
     }
-    if (kind.upright() || matches!(kind, CreatureKind::HellHound | CreatureKind::Crawler | CreatureKind::Monkey)) && view.owner == NO_OWNER {
+    if (kind.upright() || matches!(kind, CreatureKind::HellHound | CreatureKind::Crawler | CreatureKind::Monkey | CreatureKind::Leaper | CreatureKind::Screecher)) && view.owner == NO_OWNER {
         crate::zombies::on_hurt(world, tick, attacker, &view, died, hit);
     }
 }
@@ -1401,7 +1401,12 @@ pub(crate) fn trace_shots(world: &mut FrameWorld, tick: Tick, shots: &[crate::co
     if world.creatures.list.is_empty() || !world.publishes_snapshot() {
         return;
     }
+    // A shell's pellets count as one.
+    let mut pulls: Vec<(ClientId, bool)> = Vec::new();
     for shot in shots {
+        if !pulls.iter().any(|p| p.0 == shot.attacker) {
+            pulls.push((shot.attacker, false));
+        }
         if let Some((id, far, head)) = first_hit(world, shot.attacker, shot.origin, shot.direction, shot.max_range) {
             let facts = world.combat_facts_for(shot.weapon).filter(|_| world.creatures.black_ops);
             let damage = match facts {
@@ -1420,7 +1425,13 @@ pub(crate) fn trace_shots(world: &mut FrameWorld, tick: Tick, shots: &[crate::co
                 None => shot.base_damage,
             };
             hurt(world, tick, id, shot.attacker, damage, head);
+            if let Some(pull) = pulls.iter_mut().find(|p| p.0 == shot.attacker) {
+                pull.1 = true;
+            }
         }
+    }
+    for (id, hit) in pulls {
+        crate::zombies::leapers::fired(world, id, hit);
     }
 }
 
