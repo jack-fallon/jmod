@@ -30,6 +30,7 @@ pub(super) fn wanted(name: &str) -> bool {
             "hud_dpad_blood",
             "scorebar_zom_",
             "zm_hud_icon_",
+            "waypoint_revive_zm",
             "zom_hud_",
             "hud_zm_hell_dpad",
             "hud_zm_buried_dpad",

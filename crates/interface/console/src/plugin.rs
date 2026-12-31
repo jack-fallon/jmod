@@ -340,6 +340,7 @@ impl Plugin for ConsolePlugin {
         );
         app.init_resource::<ConsoleSettings>()
             .init_resource::<ConsoleState>()
+            .init_resource::<frame::SeenThroughWalls>()
             .init_resource::<frame::HudInputView>()
             .init_resource::<ConsoleInputState>()
             .init_resource::<KeyBinds>()

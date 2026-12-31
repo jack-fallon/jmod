@@ -219,6 +219,11 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         LIGHT,
         LIGHT,
         plain("t5_weapon_ballistic_knife_blade"),
+        // What the vulture finds, and a gravestone.
+        plain("p6_zm_perk_vulture_ammo"),
+        plain("p6_zm_perk_vulture_points"),
+        plain("ch_tombstone1"),
+        LIGHT,
     ];
     const CRAWLER: &[Look] =
         &[Look { body: "c_zom_quad_body", head: Some("c_zom_quad_head"), scale: 1.0 }];

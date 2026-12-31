@@ -26,7 +26,7 @@ pub use script_notify::{
 };
 pub use session::{
     AdmissionKey, AppScreen, BotNavigationReady, CacWeaponOffer, ClassSelectHandoff, HasWorld,
-    HostClassLoadouts, HostClassSlot, HudInputView, LaunchIdentity, LaunchReport, LifeEndCause,
+    HostClassLoadouts, HostClassSlot, HudInputView, LaunchIdentity, SeenThroughWalls, LaunchReport, LifeEndCause,
     LifeEnded, LifeStartReason, LifeStarted, LocalLoadKey, MapLoadApproved, MapLoadFailed,
     MatchInstalled, MatchKey, MatchTornDown, ReturnedToMenu, RuntimeRole, TeardownReason, UiDraw, EditorMode,
     ViewSubject, WorldGeneration, WorldProducts,

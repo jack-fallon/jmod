@@ -17,7 +17,11 @@ use super::{
 };
 
 /// The effects a match of Zombies plays, by how their names begin.
-const WANTED: [&str; 2] = ["misc/fx_zombie", "maps/zombie"];
+const WANTED: [&str; 3] = [
+    "misc/fx_zombie",
+    "maps/zombie",
+    "weapon/quantum_bomb/fx_player_position",
+];
 const FX_LOOPING_LIFE: usize = 20;
 const FX_COUNTS: usize = 8;
 /// A trail's points, which nothing here draws.

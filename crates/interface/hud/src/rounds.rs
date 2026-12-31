@@ -123,6 +123,15 @@ impl Drawing<'_> {
             op,
         );
     }
+
+    /// Written around a point of the screen.
+    fn text_over(&mut self, text: &str, at: Vec2, size: f32, color: [f32; 4]) {
+        self.text(text, [0.0; 2], [NEAR; 2], size, 0.0, color);
+        let wide = crate::chrome::ui_text_width(self.font, text, size) * self.surface.height() / 480.0;
+        if let Some(cmd) = self.cmds.last_mut() {
+            (cmd.x, cmd.y) = (at.x - wide / 2.0, at.y);
+        }
+    }
 }
 
 fn perk_picture(perk: ZombiePerk) -> &'static str {
@@ -315,12 +324,14 @@ pub(crate) fn update(
     mut pictures: ResMut<HudImages>,
     mut images: ResMut<Assets<Image>>,
     mut pass: ResMut<HudTessPass>,
-    (weapons, strings, time, mut gaps, settings): (
+    (weapons, strings, time, mut gaps, settings, cameras, through): (
         Option<Res<PreparedWeapons>>,
         Option<Res<PreparedLocalizedStrings>>,
         Res<Time>,
         ResMut<crate::gaps::HudPresentationGaps>,
         Res<frame::GameSettings>,
+        Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+        Res<frame::SeenThroughWalls>,
     ),
     mut score: Local<Score>,
 ) {
@@ -380,6 +391,44 @@ pub(crate) fn update(
     let look = Look::pick(settings.zombies_hud, &zone, &mut draw);
     let dressed = look.game().unwrap_or(game);
     let own = view.players.iter().find(|p| p.id == local.0);
+
+    // Over a body somebody has left and can go back to.
+    const REVIVE: &str = "waypoint_revive_zm";
+    let eyes = cameras.iter().find(|(camera, _)| camera.is_active);
+    if let Some((camera, transform)) = eyes.filter(|_| !view.bodies.is_empty() && draw.has(REVIVE)) {
+        for body in &view.bodies {
+            let over = Vec3::from_array(*body) + Vec3::Z * 30.0;
+            if let Some(at) = surface.world_to_hud(camera, transform, over) {
+                draw.picture(REVIVE, [0.0; 4], [NEAR; 2], WHITE);
+                let size = 24.0 * surface.height() / 480.0;
+                if let Some(cmd) = draw.cmds.last_mut() {
+                    (cmd.x, cmd.y, cmd.w, cmd.h) = (at.x - size / 2.0, at.y - size, size, size);
+                }
+            }
+        }
+    }
+
+    // What the vulture smells out, however many walls away.
+    for (at, mark) in &through.0 {
+        let Some((camera, transform)) = eyes else {
+            break;
+        };
+        let over = Vec3::from_array(*at) + Vec3::Z * 50.0;
+        let away = transform.translation().distance(over);
+        let Some(at) = surface.world_to_hud(camera, transform, over).filter(|_| away > 200.0) else {
+            continue;
+        };
+        let size = (12_000.0 / away).clamp(18.0, 32.0) * surface.height() / 480.0;
+        let dim = [1.0, 1.0, 1.0, (1.1 - away / 6_000.0).clamp(0.6, 0.95)];
+        if draw.has(mark) {
+            draw.picture(mark, [0.0; 4], [NEAR; 2], dim);
+            if let Some(cmd) = draw.cmds.last_mut() {
+                (cmd.x, cmd.y, cmd.w, cmd.h) = (at.x - size / 2.0, at.y - size / 2.0, size, size);
+            }
+        } else {
+            draw.text_over(mark, at, if mark.len() == 1 { 0.7 } else { 0.25 }, [0.95, 0.8, 0.35, dim[3]]);
+        }
+    }
 
     // Bottom left: the round.
     let low = [NEAR, FAR];

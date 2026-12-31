@@ -1202,6 +1202,64 @@ pub(crate) fn put_away(world: &mut FrameWorld, id: ClientId, before: &Before) {
     ps.ammoclip = before.held.ammoclip;
 }
 
+/// Everything `held` had, in hand again.
+pub(crate) fn carry_again(world: &mut FrameWorld, id: ClientId, held: &PlayerState) {
+    let facts = world.combat_facts_for(held.weapon);
+    let guns: Vec<(u32, (i32, i32, i32))> = held
+        .weapons
+        .iter()
+        .filter(|w| **w > 0)
+        .map(|w| (*w as u32, ammo_from_ps(world, held, *w as u32)))
+        .collect();
+    let Some(ps) = world.player_mut(id) else {
+        return;
+    };
+    ps.weapons = held.weapons;
+    ps.weapon_data = held.weapon_data;
+    ps.ammo = held.ammo;
+    ps.ammoclip = held.ammoclip;
+    ps.action_slot_type = held.action_slot_type;
+    ps.action_slot_param = held.action_slot_param;
+    ps.offhand_primary = held.offhand_primary;
+    ps.offhand_secondary = held.offhand_secondary;
+    ps.weapon = held.weapon;
+    if let Some(facts) = facts {
+        let _ = crate::step::arm_held_weapon(ps, held.weapon, &facts);
+    }
+    let meta = world.client_meta_mut(id);
+    for (weapon, (right, left, stock)) in guns {
+        meta.set_ammo(weapon, right + left, stock);
+    }
+    meta.mirror_held_ammo(held.weapon);
+}
+
+/// Rounds left in `weapon`.
+pub(crate) fn clip_of(world: &FrameWorld, ps: &PlayerState, weapon: u32) -> i32 {
+    ammo_from_ps(world, ps, weapon).0
+}
+
+/// `share` of all the held gun takes, one round at least, goes to its stock.
+pub(crate) fn find_rounds(world: &mut FrameWorld, id: ClientId, share: f32) {
+    let Some(mut ps) = world.player(id).copied() else {
+        return;
+    };
+    let Some(facts) = world.combat_facts_for(ps.weapon).filter(|f| f.clip_size > 0) else {
+        return;
+    };
+    let most = facts.max_ammo.max(facts.start_ammo);
+    let (right, left, stock) = ammo_from_ps(world, &ps, ps.weapon);
+    let more = ((most as f32 * share) as i32).max(1);
+    let stock = (stock + more).min(most.max(stock));
+    let gun = ps.weapon;
+    set_ammo_on_ps(world, &mut ps, gun, right, left, stock);
+    if let Some(own) = world.player_mut(id) {
+        own.ammo = ps.ammo;
+    }
+    let meta = world.client_meta_mut(id);
+    meta.set_ammo(ps.weapon, right + left, stock);
+    meta.mirror_held_ammo(ps.weapon);
+}
+
 /// Lays a map's weapon pickup at `origin`: still, with a full clip and the
 /// weapon's starting stock. Returns its entity number.
 pub(crate) fn place_map_weapon(world: &mut FrameWorld, weapon: u32, origin: [f32; 3], yaw: f32) -> Option<i32> {

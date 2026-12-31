@@ -205,7 +205,12 @@ const CABS: [(&str, [f32; 3], f32, Option<(&str, &str)>); 8] = [
         90.0,
         Some(("specialty_quickrevive", "zombie_vending_revive")),
     ),
-    ("1c", [1_650.0, 2_268.5, 3_208.0], 90.0, None),
+    (
+        "1c",
+        [1_650.0, 2_268.5, 3_208.0],
+        90.0,
+        Some(("specialty_finalstand", "p6_zm_vending_chugabud")),
+    ),
     (
         "1d",
         [1_378.0, 1_220.0, 3_208.0],
@@ -449,12 +454,7 @@ pub fn bo2_zombies_fixtures(text: &str) -> Vec<(String, [f32; 3], f32)> {
 }
 
 /// Machines whose drink jmod does not have.
-const UNKNOWN_PERKS: [&str; 4] = [
-    "specialty_scavenger",
-    "specialty_finalstand",
-    "specialty_nomotionsensor",
-    "specialty_grenadepulldeath_upgrade",
-];
+const UNKNOWN_PERKS: [&str; 1] = ["specialty_grenadepulldeath_upgrade"];
 
 /// A mystery box, by its class.
 fn is_box(class: &str) -> bool {

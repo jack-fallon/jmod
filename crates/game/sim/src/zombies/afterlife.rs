@@ -142,6 +142,11 @@ pub(super) fn shocked(z: &Zombies, i: usize) -> bool {
     z.host.after.lit & (1 << i) != 0
 }
 
+/// Where bodies lie.
+pub(super) fn bodies(z: &Zombies) -> impl Iterator<Item = [f32; 3]> + '_ {
+    z.host.after.ghosts.iter().map(|g| g.body)
+}
+
 /// The match has not begun while anybody is still out of their body.
 pub(super) fn holds_up(z: &Zombies) -> bool {
     is_here(z) && !z.host.after.handed
@@ -161,7 +166,7 @@ pub(super) fn new_round(z: &mut Zombies) {
 }
 
 /// The body stays behind, as if it had fallen.
-fn lie_down(world: &mut FrameWorld, tick: Tick, id: ClientId, at: [f32; 3], yaw: f32) -> i32 {
+pub(super) fn lie_down(world: &mut FrameWorld, tick: Tick, id: ClientId, at: [f32; 3], yaw: f32) -> i32 {
     let Some(mut ps) = world.player(id).copied() else {
         return 0;
     };

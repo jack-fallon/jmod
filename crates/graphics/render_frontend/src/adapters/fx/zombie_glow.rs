@@ -9,6 +9,7 @@ use assets::{DObj, FxName, MapXModelSceneCatalog, PreparedXAnims};
 use bevy::prelude::*;
 use fx::{FxBoltOrientation, FxBoltTarget, FxResolvedBoltPose, PlayResult};
 use render_fx::{HostFxSystem, PreparedFxCatalog, PreparedFxElemInfos};
+use sim::zombies_map::ZombiePerk;
 use sim::{CreatureAnim, CreatureKind};
 
 use super::present::FxScene;
@@ -125,6 +126,13 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> Worn {
         CreatureKind::PowerUp if look == 39 => {
             &[("maps/zombie_moon/fx_earth_destroy_rocket", None)]
         }
+        CreatureKind::PowerUp if look == 41 || look == 42 => {
+            &[("misc/fx_zombie_powerup_vulture", None)]
+        }
+        CreatureKind::PowerUp if look == 43 => &[("misc/fx_zombie_powerup_on", None)],
+        CreatureKind::PowerUp if look == 44 => {
+            &[("maps/zombie/fx_zm_vulture_perk_stink", None)]
+        }
         CreatureKind::PowerUp if look > 8 => &[],
         CreatureKind::PowerUp => &[("misc/fx_zombie_powerup_on", None)],
         _ => &[],
@@ -180,9 +188,37 @@ fn machine_light(model: &str) -> Option<&'static str> {
     })
 }
 
+/// The picture that marks a machine or a box, through any wall, for who
+/// drinks Vulture Aid.
+fn vulture_mark(model: &str) -> Option<&'static str> {
+    if model == "p6_anim_zm_magic_box" {
+        return Some("?");
+    }
+    if !model.contains("_vending_") && !model.starts_with("p6_anim_zm_buildable_pap") {
+        return None;
+    }
+    const MARKS: [(&str, &str); 11] = [
+        ("jugg", "specialty_juggernaut_zombies"),
+        ("sleight", "specialty_fastreload_zombies"),
+        ("doubletap", "specialty_doubletap_zombies"),
+        ("revive", "specialty_quickrevive_zombies"),
+        ("marathon", "specialty_marathon_zombies"),
+        ("three_gun", "specialty_extraprimaryweapon_zombies"),
+        ("vulture", "specialty_vulture_zombies"),
+        ("cherry", "specialty_electric_cherry_zombie"),
+        ("tombstone", "specialty_tombstone_zombies"),
+        ("chugabud", "specialty_chugabud_zombies"),
+        ("pap", "PACK-A-PUNCH"),
+    ];
+    let mark = MARKS.iter().find(|(word, _)| model.contains(word))?;
+    Some(mark.1)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn pin_zombie_glows(
     presented: Res<net::PresentedSnapshot>,
+    local: Res<net::LocalPresentClient>,
+    mut through: ResMut<frame::SeenThroughWalls>,
     models: Option<Res<MapXModelSceneCatalog>>,
     xanims: Option<Res<PreparedXAnims>>,
     owners: Query<(&WorldScriptModelInstance, &Transform, &Visibility)>,
@@ -196,6 +232,9 @@ pub(crate) fn pin_zombie_glows(
 ) {
     let glows = &mut *glows;
     glows.pins.clear();
+    if !through.0.is_empty() {
+        through.0.clear();
+    }
     let mut wanted: Vec<Key> = Vec::new();
     let snapshot = presented.snapshot().filter(|s| match &s.meta.zombies {
         Some(z) => z.black_ops,
@@ -218,6 +257,12 @@ pub(crate) fn pin_zombie_glows(
             0.0
         };
         let crossed = glows.crossed;
+        let sees = view.is_some_and(|z| {
+            let vulture = ZombiePerk::VultureAid.bit();
+            z.players
+                .iter()
+                .any(|p| p.id == local.0 && p.perks & vulture != 0)
+        });
         for (owner, transform, visibility) in &owners {
             let Some(entnum) = owner.gentity_number.map(u32::from) else {
                 continue;
@@ -242,6 +287,9 @@ pub(crate) fn pin_zombie_glows(
                     wanted.push((entnum, bone, effect));
                 }
             };
+            if let Some(mark) = vulture_mark(&owner.current_model.0).filter(|_| sees) {
+                through.0.push((transform.translation.to_array(), mark));
+            }
             if let Some(light) = machine_light(&owner.current_model.0).filter(|_| !far) {
                 pin(light, 0, world);
                 continue;
@@ -298,9 +346,17 @@ pub(crate) fn pin_zombie_glows(
                     *effect = RED;
                 }
             }
-            if creature.is_some_and(|c| c.wired && c.anim != CreatureAnim::Death) {
+            if creature.is_some_and(|c| {
+                c.wired && c.anim != CreatureAnim::Death && (sees || !view.is_some_and(|z| z.black_ops_2))
+            }) {
+                // In the second game it is stench they trail.
+                let second = view.is_some_and(|z| z.black_ops_2);
                 effects.push((
-                    "maps/zombie/fx_zmb_coast_electrified_torso",
+                    if second {
+                        "maps/zombie/fx_zm_vulture_perk_stink_trail"
+                    } else {
+                        "maps/zombie/fx_zmb_coast_electrified_torso"
+                    },
                     Some("j_spinelower"),
                 ));
             }

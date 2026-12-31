@@ -482,6 +482,11 @@ impl Default for HostClassLoadouts {
     }
 }
 
+/// Marks drawn over what is behind walls: where each is, and its picture or,
+/// without one, what to write there.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct SeenThroughWalls(pub Vec<([f32; 3], &'static str)>);
+
 #[derive(Resource, Clone, Debug, Default)]
 pub struct HudInputView {
     pub use_key: Option<String>,
