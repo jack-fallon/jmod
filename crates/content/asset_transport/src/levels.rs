@@ -212,6 +212,7 @@ pub fn plays_zombies(key: &str) -> bool {
             | "t5:zombie_temple"
             | "t5:zombie_moon"
             | "t6:zm_nuked"
+            | "t6:zm_transit"
             | "t6:zm_transit_town"
             | "t6:zm_transit_farm"
             | "t6:zm_transit_depot"

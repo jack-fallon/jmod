@@ -160,6 +160,10 @@ pub fn bo2_zombies_place(level: &str) -> Option<Bo2ZombiesPlace> {
     let survival = Some("so_zsurvival_zm_transit");
     Some(match level.strip_prefix("t6:")? {
         "zm_nuked" => of("zstandard", "nuked"),
+        "zm_transit" => Bo2ZombiesPlace {
+            zone: Some("so_zclassic_zm_transit"),
+            ..of("zclassic", "transit")
+        },
         "zm_transit_town" => Bo2ZombiesPlace {
             zone: survival,
             within: Some(([1_400.0, -400.0], 2_600.0)),
