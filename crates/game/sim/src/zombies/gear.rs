@@ -37,6 +37,14 @@ const LAUNCH_SPEED: f32 = 1_024.0;
 /// When in its swing the chopper's blade is out, and how long it swings.
 const SLICES_MS: [i32; 7] = [100, 600, 1_133, 1_767, 2_367, 3_200, 3_767];
 const SWING_MS: i32 = 6_567;
+/// What the dead and grenades do to one before it goes to pieces.
+const HOLDS: i32 = 1_500;
+const SWIPE: i32 = 100;
+/// How far off they stand when they turn on it, and how far up or down.
+const SWIPES_WITHIN: std::ops::Range<f32> = 45.0..64.0;
+const SWIPES_UP: f32 = 36.0;
+/// A chopper is let be until it has felled this many.
+const FEARED: i32 = 10;
 /// Over these doors nobody is caught.
 const DOORWAY: f32 = 70.0;
 
@@ -55,6 +63,8 @@ struct Placed {
     /// The steam trample is down and ready; the chopper swings since then.
     armed: bool,
     swings: Option<(i32, usize)>,
+    /// How battered it is.
+    harm: i32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -73,6 +83,8 @@ pub(super) struct GearHost {
     pressed: Vec<ClientId>,
     /// The local doors that stand open.
     open: Vec<usize>,
+    /// Who of the dead swung at something, and when they may again.
+    swiped: Vec<(u32, i32)>,
 }
 
 const fn strength(what: Gear) -> i32 {
@@ -227,6 +239,7 @@ fn put_down(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, n
         hums_ms: now,
         armed: false,
         swings: None,
+        harm: 0,
     };
     match what {
         Gear::Trample => {
@@ -408,6 +421,15 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
             placed.hums_ms = now + 2_500;
             play(world, tick, "zmb_turbine_pulse", 2046, placed.at);
         }
+        if own.placed.is_some_and(|p| p.harm > HOLDS) {
+            diag::info!(
+                Sim,
+                "zombies: client {} has the {:?} broken",
+                own.id.0,
+                own.what
+            );
+            own.left = 0;
+        }
         // Used up, it goes to pieces, and another can be had at its bench.
         if own.left <= 0
             && let Some(placed) = own.placed.take()
@@ -429,6 +451,7 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         }
     }
     all.retain(|o| o.left > 0);
+    swipes(world, tick, &mut all, &mut z.host.gear.swiped, now);
     z.host.gear.own = all;
     doors(world, tick, z, now);
     for i in 0..z.view.players.len() {
@@ -504,6 +527,86 @@ fn run(world: &mut FrameWorld, tick: Tick, own: &mut Own, powered: bool, now: i3
             had - own.left,
             own.left
         );
+    }
+}
+
+/// The dead who pass one turn on it.
+fn swipes(
+    world: &mut FrameWorld,
+    tick: Tick,
+    all: &mut [Own],
+    swiped: &mut Vec<(u32, i32)>,
+    now: i32,
+) {
+    swiped.retain(|s| s.1 > now);
+    for own in all.iter_mut() {
+        let Some(placed) = own.placed.as_mut() else {
+            continue;
+        };
+        let let_be = match own.what {
+            // Whoever comes near a ready one is thrown.
+            Gear::Trample => placed.armed,
+            Gear::Chopper => own.left > CHOPS - FEARED,
+            _ => false,
+        };
+        if let_be {
+            continue;
+        }
+        let dead = world.creatures.list.iter().filter(|c| {
+            c.alive()
+                && c.view.kind == CreatureKind::Zombie
+                && c.view.owner == NO_OWNER
+                && c.heads_for.is_none()
+                && c.climb.is_none()
+                && now >= c.busy_until_ms
+                && SWIPES_WITHIN.contains(&flat(c.view.origin, placed.at))
+                && (c.view.origin[2] - placed.at[2]).abs() < SWIPES_UP
+        });
+        let near: Vec<Creature> = dead
+            .map(|c| c.view)
+            .filter(|c| swiped.iter().all(|s| s.0 != c.id))
+            .collect();
+        for view in near {
+            let ms = crate::creatures::swipes_at(world, view.id, placed.at, now);
+            let rest = world.combat_rng_mut().next_index(1_000) as i32;
+            swiped.push((view.id, now + ms + rest));
+            attack_sound(world, tick, &view);
+            play(
+                world,
+                tick,
+                "fly_riotshield_zm_impact_flesh",
+                2046,
+                placed.at,
+            );
+            placed.harm += SWIPE;
+            diag::info!(
+                Sim,
+                "zombies: one of the dead swings at the {:?}, {} of {HOLDS}",
+                own.what,
+                placed.harm
+            );
+        }
+    }
+}
+
+/// Grenades batter what stands near them.
+pub(crate) fn blown(world: &mut FrameWorld, blast: &crate::damage::ExplosionBlast) {
+    let name = world.weapon_script_name(blast.weapon);
+    if !["grenade", "semtex", "bomb"]
+        .iter()
+        .any(|n| name.contains(n))
+    {
+        return;
+    }
+    let Some(z) = world.zombies.as_mut() else {
+        return;
+    };
+    for placed in z.host.gear.own.iter_mut().filter_map(|o| o.placed.as_mut()) {
+        let far = dist2(placed.at, blast.origin).sqrt() / blast.radius.max(1.0);
+        if far < 1.0 {
+            let most = blast.inner_damage - blast.outer_damage;
+            placed.harm += ((blast.outer_damage + most * (1.0 - far)) * 5.0) as i32;
+        }
     }
 }
 

@@ -1223,6 +1223,17 @@ pub(crate) fn does(world: &mut FrameWorld, id: u32, anim: CreatureAnim, now: i32
     ms
 }
 
+/// Swings at a thing that stands there, whoever it was after; how long that takes.
+pub(crate) fn swipes_at(world: &mut FrameWorld, id: u32, at: [f32; 3], now: i32) -> i32 {
+    faces(world, id, at);
+    let ms = does(world, id, CreatureAnim::Attack, now);
+    if let Some(body) = body_of(world, id) {
+        // Else it would turn to them as it swings.
+        body.target = None;
+    }
+    ms
+}
+
 fn body_of<'a>(world: &'a mut FrameWorld<'_>, id: u32) -> Option<&'a mut CreatureBody> {
     world.creatures.list.iter_mut().find(|c| c.view.id == id && c.alive())
 }
@@ -1733,6 +1744,7 @@ fn spear(world: &mut FrameWorld, tick: Tick, blast: &ExplosionBlast, facing: [f3
 pub(crate) fn blast(world: &mut FrameWorld, tick: Tick, blast: &ExplosionBlast) {
     if world.zombies.is_some() && world.publishes_snapshot() {
         crate::zombies::secrets::heard(world, blast.weapon, (blast.origin, None));
+        crate::zombies::gear::blown(world, blast);
     }
     if let Some(facing) = blast.facing
         && world.zombies.is_some()

@@ -4,7 +4,7 @@
 
 mod gateways;
 mod drone;
-mod gear;
+pub(crate) mod gear;
 mod astronaut;
 mod bombs;
 mod coast;
