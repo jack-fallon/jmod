@@ -114,6 +114,7 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
     if !stands(z, Gives::Pack) {
         stand_pack(world, z, false);
     }
+    bus::show_plow(world, z);
     if !benches.parts.is_empty() {
         diag::info!(
             Sim,
@@ -142,7 +143,13 @@ pub(super) fn stands(z: &Zombies, what: Gives) -> bool {
 }
 
 /// Testing: `id` has `what`, built or not.
-pub(super) fn gear_for(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, n: usize) {
+pub(super) fn gear_for(
+    world: &mut FrameWorld,
+    tick: Tick,
+    z: &mut Zombies,
+    id: ClientId,
+    n: usize,
+) {
     let all = z.map.second.benches.benches.iter().flat_map(|b| &b.things);
     let gear: Vec<Gear> = all
         .filter_map(|(t, _)| match THINGS[*t].gives {
@@ -303,7 +310,13 @@ pub(super) fn offers(
     for (b, bench) in benches.benches.iter().enumerate() {
         let what = match z.host.benches.done[b] {
             Some(thing) => match THINGS[thing].gives {
-                Gives::Plane | Gives::Fuel | Gives::Nothing | Gives::Power | Gives::Pack => continue,
+                Gives::Plane
+                | Gives::Fuel
+                | Gives::Nothing
+                | Gives::Power
+                | Gives::Pack
+                | Gives::Plow
+                | Gives::Key => continue,
                 Gives::Gear(what) if gear::has(z, id, what) => continue,
                 Gives::Gear(_) => BenchUse::Take(b),
                 Gives::Gun(name) if carries_gun(world, id, name) => continue,
@@ -340,7 +353,12 @@ pub(super) fn offers(
                 }
             }
         };
-        out.push((bench.origin, USE_REACH, what));
+        let plow = THINGS[bench.things[0].0].gives == Gives::Plow;
+        let (at, reach) = match plow {
+            true => (bus::front(z, bench.origin), 110.0),
+            false => (bench.origin, USE_REACH),
+        };
+        out.push((at, reach, what));
     }
     out
 }
@@ -444,7 +462,9 @@ fn take_part(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, 
     } else {
         // What they had stays here instead.
         for (j, part) in parts.iter().enumerate() {
-            if z.host.benches.parts[j] == Part::Held(id) {
+            let key = |t: usize| THINGS[t].gives == Gives::Key;
+            let same = key(part.thing) == key(parts[i].thing);
+            if same && z.host.benches.parts[j] == Part::Held(id) {
                 z.host.benches.parts[j] = Part::Lies(origin, angles);
                 place(world, &part.piece, origin, angles);
             }
@@ -550,6 +570,7 @@ fn finish(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, bench: usize, thi
             }
         }
         Gives::Pack => stand_pack(world, z, true),
+        Gives::Plow => bus::show_plow(world, z),
         _ => {}
     }
 }
@@ -582,8 +603,14 @@ pub(super) fn try_out(world: &mut FrameWorld, tick: Tick, z: &mut Zombies) {
             finish(world, tick, z, b, *thing);
         }
     }
-    for part in &mut z.host.benches.parts {
-        if *part == Part::Found {
+    for (part, of) in z
+        .host
+        .benches
+        .parts
+        .iter_mut()
+        .zip(&map.second.benches.parts)
+    {
+        if *part == Part::Found && THINGS[of.thing].gives != Gives::Key {
             *part = Part::Built;
         }
     }

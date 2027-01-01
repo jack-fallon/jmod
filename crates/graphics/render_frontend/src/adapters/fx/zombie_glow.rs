@@ -193,6 +193,7 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> Worn {
         CreatureKind::PowerUp if look == 49 && anim == CreatureAnim::Slam => {
             &[("maps/zombie/fx_zmb_tranzit_electric_trap_on", None)]
         }
+        CreatureKind::PowerUp if look == 53 => &[("maps/zombie/fx_zmb_screecher_vortex", None)],
         CreatureKind::PowerUp if look > 8 => &[],
         CreatureKind::PowerUp => &[("misc/fx_zombie_powerup_on", None)],
         _ => &[],

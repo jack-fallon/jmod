@@ -16,7 +16,7 @@ mod escape;
 mod reckoning;
 pub use reckoning::Reckoning;
 mod benches;
-pub use benches::{Gear, Gives, THINGS, Thing, Where};
+pub use benches::{Gear, Gives, KEY, THINGS, Thing, Where};
 mod afterlife;
 mod cabs;
 pub use cabs::Cab;

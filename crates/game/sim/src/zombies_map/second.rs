@@ -37,6 +37,10 @@ pub struct Second {
     /// Where its screechers come up, and where they do not go.
     pub burrows: Vec<[f32; 3]>,
     pub havens: Vec<Volume>,
+    /// The green lights a screecher digs under.
+    pub lights: Vec<[f32; 3]>,
+    /// Die Rise's consoles a key calls the lifts at.
+    pub consoles: Vec<[f32; 3]>,
 }
 
 impl Second {
@@ -62,7 +66,7 @@ impl Second {
             .chain(
                 self.bus
                     .iter_mut()
-                    .flat_map(|b| b.pieces.iter_mut().chain(&mut b.doors)),
+                    .flat_map(|b| b.pieces.iter_mut().chain(&mut b.doors).chain(&mut b.plow)),
             )
     }
 }
@@ -94,6 +98,14 @@ pub(super) fn read<'a>(
         bus: bus::read(all, of, doors),
         storms: spots(all, "avogadro_location"),
         burrows: spots(all, "screecher_location"),
+        lights: of("screecher_escape")
+            .iter()
+            .map(|e| super::at(e, "origin"))
+            .collect(),
+        consoles: of("elevator_key_console_trigger")
+            .iter()
+            .map(|e| super::at(e, "origin"))
+            .collect(),
         havens: of("screecher_volume")
             .iter()
             .map(|e| super::wolves::volume(e))

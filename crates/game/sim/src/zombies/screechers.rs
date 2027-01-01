@@ -44,6 +44,8 @@ struct Screecher {
     clawed: i32,
     stabbed: i32,
     pulls_ms: i32,
+    /// The green light it is led to.
+    light: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -55,6 +57,9 @@ pub(super) struct ScreecherHost {
     stabs: Vec<ClientId>,
     slowed: Vec<ClientId>,
     last: Option<usize>,
+    holes: Vec<Hole>,
+    /// Who was off the ground.
+    aloft: Vec<ClientId>,
 }
 
 /// Whom one clings to.
@@ -153,6 +158,7 @@ pub(super) fn send(
         clawed: 0,
         stabbed: 0,
         pulls_ms: 0,
+        light: None,
     });
     diag::info!(Sim, "zombies: a screecher comes up at {origin:.0?}");
 }
@@ -180,6 +186,21 @@ fn head_of(world: &FrameWorld, id: ClientId) -> Option<([f32; 3], f32)> {
     let [x, y, h] = ps.origin;
     // At the back of it, where it is not in its own host's eyes.
     Some(([x - c * 13.0, y - s * 13.0, h + 50.0], yaw))
+}
+
+/// It goes to `light`, unless there is a hole already.
+fn leads(world: &FrameWorld, z: &Zombies, this: &mut Screecher, light: usize, now: i32) {
+    this.doing = Doing::Runs;
+    this.claws_ms = now;
+    if !z.host.screechers.holes.iter().any(|h| h.light == light) {
+        this.light = Some(light);
+        this.home = on_ground(world, z.map.second.lights[light]);
+        diag::info!(
+            Sim,
+            "zombies: a screecher digs under light {light}, {:.0?}",
+            this.home
+        );
+    }
 }
 
 /// Off their head, and away.
@@ -224,9 +245,21 @@ fn act(
 ) -> bool {
     let id = this.id;
     let Some((at, _)) = crate::creatures::whole(world, id) else {
+        // Gone under for good.
+        if let (Doing::Digs(_), Some(light)) = (this.doing, this.light) {
+            opens(world, tick, z, light, now);
+        }
         return false;
     };
     let prey = out_there(world, z);
+    // Light drives it off whoever it is after, and under it.
+    if let Doing::Clings(whom) | Doing::Leaps(whom, _) = this.doing
+        && let Some(light) = world.player(whom).and_then(|ps| lit_by(z, ps.origin))
+    {
+        lets_go(world, this, now);
+        leads(world, z, this, light, now);
+        return true;
+    }
     match this.doing {
         Doing::Rises(until) => {
             if now >= until {
@@ -246,6 +279,10 @@ fn act(
                 this.doing = Doing::Runs;
                 return true;
             };
+            if let Some(light) = lit_by(z, feet) {
+                leads(world, z, this, light, now);
+                return true;
+            }
             if flat(feet, at) > GIVES_UP_BEYOND {
                 crate::creatures::take_away(world, id);
                 return false;
@@ -331,6 +368,9 @@ fn act(
         Doing::Digs(until) => {
             if now >= until {
                 crate::creatures::take_away(world, id);
+                if let Some(light) = this.light {
+                    opens(world, tick, z, light, now);
+                }
                 return false;
             }
         }
@@ -342,6 +382,7 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
     if z.map.second.burrows.is_empty() {
         return;
     }
+    ways(world, tick, z, now);
     let free: Vec<[f32; 3]> = out_there(world, z)
         .into_iter()
         .filter(|p| !is_taken(z, p.0))
@@ -388,5 +429,139 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         if before.contains(id) != slowed.contains(id) {
             wear_perks(world, z, *id, false);
         }
+    }
+}
+
+/// TranZit's green lights: a screecher that is led under one digs there, and
+/// if a turbine feeds it, leaves a hole to another.
+const LIT: f32 = 128.0;
+const HOLE: f32 = 64.0;
+const HOLE_LOOK: u8 = 53;
+const HOLE_HUMS_MS: i32 = 5_250;
+
+#[derive(Clone, Copy, Debug)]
+struct Hole {
+    light: usize,
+    body: u32,
+    at: [f32; 3],
+    hums_ms: i32,
+}
+
+/// The light `at` stands under.
+fn lit_by(z: &Zombies, at: [f32; 3]) -> Option<usize> {
+    let mut lights = z.map.second.lights.iter();
+    lights.position(|light| flat(*light, at) < LIT && (light[2] - at[2]).abs() < 200.0)
+}
+
+fn on_ground(world: &FrameWorld, at: [f32; 3]) -> [f32; 3] {
+    let (from, to) = ([at[0], at[1], at[2] + 40.0], [at[0], at[1], at[2] - 300.0]);
+    let hit = world.trace_world(from, to, [0.0; 3], [0.0; 3], crate::creatures::SOLID);
+    [at[0], at[1], from[2] + (to[2] - from[2]) * hit.fraction]
+}
+
+/// A screecher has dug under `light`.
+fn opens(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, light: usize, now: i32) {
+    let Some(at) = z.map.second.lights.get(light).copied() else {
+        return;
+    };
+    let fed = gear::powers(z, at);
+    diag::info!(
+        Sim,
+        "zombies: light {light} has a screecher under it, fed {fed}"
+    );
+    if !fed || z.host.screechers.holes.iter().any(|h| h.light == light) {
+        return;
+    }
+    let at = on_ground(world, at);
+    let body = CreatureBody {
+        view: Creature {
+            kind: CreatureKind::PowerUp,
+            owner: NO_OWNER,
+            origin: at,
+            look: HOLE_LOOK,
+            anim: CreatureAnim::Calm,
+            ..Creature::default()
+        },
+        health: 1,
+        started_ms: now,
+        expires_at_ms: i32::MAX,
+        shut_in: true,
+        ..CreatureBody::default()
+    };
+    if let Some(body) = crate::creatures::spawn(world, body) {
+        play(world, tick, "zmb_screecher_portal_spawn", 2046, at);
+        z.host.screechers.holes.push(Hole {
+            light,
+            body,
+            at,
+            hums_ms: now,
+        });
+        diag::info!(Sim, "zombies: a screecher opens a way at {at:.0?}");
+    }
+}
+
+/// Whoever jumps into a hole comes out at another light, and it is gone.
+fn ways(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    for i in 0..z.host.screechers.holes.len() {
+        let hole = &mut z.host.screechers.holes[i];
+        if now >= hole.hums_ms {
+            hole.hums_ms = now + HOLE_HUMS_MS;
+            let at = hole.at;
+            play(world, tick, "zmb_screecher_portal_loop", 2046, at);
+        }
+    }
+    let feet = world.players_on_foot();
+    let aloft = |world: &FrameWorld, id: ClientId| {
+        world
+            .player(id)
+            .is_some_and(|ps| ps.ground_entity_num == playerstate_iw4::ENTITYNUM_NONE)
+    };
+    let was = std::mem::take(&mut z.host.screechers.aloft);
+    for (id, at) in &feet {
+        if aloft(world, *id) {
+            z.host.screechers.aloft.push(*id);
+            continue;
+        }
+        if !was.contains(id) {
+            continue;
+        }
+        let holes = &z.host.screechers.holes;
+        let Some(i) = holes
+            .iter()
+            .position(|h| flat(h.at, *at) < HOLE && (h.at[2] - at[2]).abs() < 60.0)
+        else {
+            continue;
+        };
+        let hole = z.host.screechers.holes.remove(i);
+        crate::creatures::take_away(world, hole.body);
+        play(world, tick, "zmb_screecher_portal_end", 2046, hole.at);
+        play(
+            world,
+            tick,
+            "zmb_screecher_portal_warp_2d",
+            id.0 as i32,
+            *at,
+        );
+        let lights = &z.map.second.lights;
+        let others: Vec<[f32; 3]> = lights
+            .iter()
+            .enumerate()
+            .filter(|(l, _)| *l != hole.light)
+            .map(|(_, light)| *light)
+            .filter(|light| !feet.iter().any(|f| f.0 != *id && flat(f.1, *light) < 120.0))
+            .collect();
+        if others.is_empty() {
+            continue;
+        }
+        let to = others[world.combat_rng_mut().next_index(others.len())];
+        let to = on_ground(world, to);
+        let to = standing_room(world, to).unwrap_or(to);
+        if let Some(ps) = world.player_mut(*id) {
+            ps.origin = to;
+            ps.velocity = [0.0; 3];
+            ps.ground_entity_num = playerstate_iw4::ENTITYNUM_NONE;
+        }
+        play(world, tick, "zmb_screecher_portal_arrive", 2046, to);
+        diag::info!(Sim, "zombies: client {} goes through to {to:.0?}", id.0);
     }
 }

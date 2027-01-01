@@ -2450,7 +2450,7 @@ impl ZoneLane for T6Lane {
             // What a match of Zombies puts there itself.
             let zombies_model = |name: &str| {
                 zombies_text.is_some()
-                    && ["c_zom", "zombie_", "p6_anim_zm_", "t6_wpn_", "p6_zm_vending", "p6_zm_tm_vending", "p6_zm_perk_vulture", "ch_tombstone1"]
+                    && ["c_zom", "zombie_", "p6_anim_zm_", "p6_zm_screecher_hole", "t6_wpn_", "p6_zm_vending", "p6_zm_tm_vending", "p6_zm_perk_vulture", "ch_tombstone1"]
                         .iter()
                         .any(|kind| name.starts_with(kind))
                     && !name.ends_with("_view")

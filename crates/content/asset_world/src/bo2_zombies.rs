@@ -126,6 +126,8 @@ fn is_part(name: &str) -> bool {
         "subwoofer_zm_t6_",
         "headchopper_zm_t6_",
         "sq_common_p6_",
+        "keys_zm_P6_zm_hr_",
+        "cattlecatcher_",
     ]
     .iter()
     .any(|start| name.starts_with(start))
@@ -352,6 +354,14 @@ fn bus(out: &mut Vec<Vec<(String, String)>>, runs: bool) {
     else {
         return;
     };
+    // Its plow is shown by itself, once it is built.
+    let plow = [
+        ("classname", "script_model"),
+        ("targetname", "bus_plow"),
+        ("model", "veh_t6_civ_bus_zombie%+tag_plow_attach"),
+        ("origin", &stands),
+    ];
+    out.push(plow.map(|(k, v)| (k.to_owned(), v.to_owned())).into());
     // Its own lowest step is too high to walk onto.
     let steps =
         ["-94 -24", "-76 20", "-60 29", "-49 38"].map(|s| s.split_once(' ').unwrap_or_default());

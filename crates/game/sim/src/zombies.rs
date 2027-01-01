@@ -2285,6 +2285,8 @@ enum Use {
     Reckon(reckoning::ReckonUse),
     /// What they put down.
     Gear(plan::Gear),
+    /// A lift, with the key.
+    Calls,
     /// Something the warden shut.
     Shut(brutus::Shut),
     Giant(giant::GiantUse),
@@ -2520,6 +2522,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     for (at, reach, what) in benches::offers(world, z, id) {
         offer(at, reach, Use::Bench(what));
     }
+    for at in cabs::offers(z, id) {
+        offer(at, USE_REACH, Use::Calls);
+    }
     if let Some((at, reach, what)) = gear::offers(z, id) {
         offer(at, reach, Use::Gear(what));
     }
@@ -2589,6 +2594,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Shut(what) => ZombieHint::Lift { cost: brutus::cost(z, what).unwrap_or(0), what: 20 },
         Use::Tomahawk => ZombieHint::Lift { cost: 0, what: 10 },
         Use::Reckon(what) => what.hint(),
+        Use::Calls => ZombieHint::Lift { cost: 0, what: 32 },
         Use::Gear(what) => ZombieHint::Lift { cost: 0, what: 33 + what as u8 },
         Use::Generator(_) => ZombieHint::Lift { cost: generators::cost(z), what: 9 },
         Use::Lift(i, call) => {
@@ -2872,6 +2878,13 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Escape(what) => escape::use_it(world, tick, z, id, what, now),
         Use::Reckon(what) => reckoning::use_it(world, tick, z, id, what, now),
         Use::Gear(_) => gear::pick_up(world, tick, z, id),
+        Use::Calls => {
+            if let Some(at) = world.player(id).map(|ps| ps.origin) {
+                let comes = cabs::call(z, at, now);
+                play(world, tick, if comes { "zmb_elevator_ding" } else { "zmb_no_cha_ching" }, 2046, at);
+                diag::info!(Sim, "zombies: client {} calls a lift, {comes}", id.0);
+            }
+        }
         Use::Shut(what) => brutus::open(world, tick, z, id, what),
         Use::Giant(what) => giant::use_it(world, tick, z, id, what, now),
         Use::Held => {}

@@ -110,6 +110,44 @@ pub(super) fn now_at(z: &Zombies, p: [f32; 3]) -> [f32; 3] {
     }
 }
 
+/// Where its front is now, which is at `p` at rest.
+pub(super) fn front(z: &Zombies, p: [f32; 3]) -> [f32; 3] {
+    now_deck(z).map_or(p, |(bus, now)| rest(bus).carry(&now, p))
+}
+
+fn plowed(z: &Zombies) -> bool {
+    benches::stands(z, plan::Gives::Plow)
+}
+
+/// The plow where the bus is, or out of sight.
+pub(super) fn show_plow(world: &mut FrameWorld, z: &Zombies) {
+    let Some((bus, now)) = now_deck(z) else {
+        return;
+    };
+    if let Some(plow) = &bus.plow {
+        let at = if plowed(z) {
+            rest(bus).carry(&now, plow.origin)
+        } else {
+            sunk(plow)
+        };
+        place(world, plow, at, now.turned(plow.angles));
+    }
+}
+
+/// What a moving bus with a plow goes into falls.
+fn plows(world: &mut FrameWorld, tick: Tick, bus: &Bus, to: decks::DeckView, now: i32) {
+    let rest = rest(bus);
+    let ahead = |at: [f32; 3]| {
+        let p = to.carry(&rest, at);
+        let d: [f32; 3] = std::array::from_fn(|a| p[a] - rest.at[a]);
+        (340.0..455.0).contains(&d[0]) && d[1].abs() < 80.0 && (-70.0..90.0).contains(&d[2])
+    };
+    let fell = crate::creatures::kill_where(world, tick, now, |c| ahead(c.origin));
+    if fell > 0 {
+        diag::info!(Sim, "zombies: the plow fells {fell}");
+    }
+}
+
 /// Its doors, and whether they stand open.
 pub(super) fn offers(z: &Zombies) -> Vec<([f32; 3], bool)> {
     let Some((bus, now)) = now_deck(z) else {
@@ -327,6 +365,10 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
     if to != was {
         pose(world, bus, to);
         set_doors(world, bus, to, open);
+        if plowed(z) {
+            show_plow(world, z);
+            plows(world, tick, bus, to, now);
+        }
         shove(world, bus, to);
     }
     climb_about(world, tick, z, bus, to, (open, speed), now);

@@ -30,6 +30,10 @@ pub enum Gives {
     /// The switch that turns the map's power on, and its Pack-a-Punch.
     Power,
     Pack,
+    /// The plow on the front of TranZit's bus.
+    Plow,
+    /// It calls lifts, and is kept beside another part.
+    Key,
     /// It is only to be had.
     Nothing,
 }
@@ -231,7 +235,17 @@ pub const THINGS: &[Thing] = &[
     Thing {
         maps: &["zm_transit", "zm_buried"],
         title: "Turbine",
-        parts: &[("turbine_p6_zm_buildable_turbine_fan", "zm_hud_icon_fan"), ("turbine_p6_zm_buildable_turbine_rudder", "zm_hud_icon_rudder"), ("turbine_p6_zm_buildable_turbine_mannequin", "zm_hud_icon_mannequin"), ],
+        parts: &[
+            ("turbine_p6_zm_buildable_turbine_fan", "zm_hud_icon_fan"),
+            (
+                "turbine_p6_zm_buildable_turbine_rudder",
+                "zm_hud_icon_rudder",
+            ),
+            (
+                "turbine_p6_zm_buildable_turbine_mannequin",
+                "zm_hud_icon_mannequin",
+            ),
+        ],
         place: Where::At("turbine_buildable_trigger"),
         shown: "buildable_turbine",
         gives: Gives::Gear(Gear::Turbine),
@@ -239,7 +253,14 @@ pub const THINGS: &[Thing] = &[
     Thing {
         maps: &["zm_transit"],
         title: "Turret",
-        parts: &[("turret_t6_wpn_lmg_rpd_world", "zm_hud_icon_turrethead"), ("turret_p6_zm_buildable_turret_mower", "zm_hud_icon_lawnmower"), ("turret_p6_zm_buildable_turret_ammo", "zm_hud_icon_ammobox"), ],
+        parts: &[
+            ("turret_t6_wpn_lmg_rpd_world", "zm_hud_icon_turrethead"),
+            (
+                "turret_p6_zm_buildable_turret_mower",
+                "zm_hud_icon_lawnmower",
+            ),
+            ("turret_p6_zm_buildable_turret_ammo", "zm_hud_icon_ammobox"),
+        ],
         place: Where::At("turret_buildable_trigger"),
         shown: "buildable_turret",
         gives: Gives::Gear(Gear::Turret),
@@ -247,7 +268,16 @@ pub const THINGS: &[Thing] = &[
     Thing {
         maps: &["zm_transit"],
         title: "Electric Trap",
-        parts: &[("electric_trap_p6_zm_buildable_etrap_base", "zm_hud_icon_coil"), ("electric_trap_p6_zm_buildable_etrap_tvtube", "zm_hud_icon_tvtube"), ],
+        parts: &[
+            (
+                "electric_trap_p6_zm_buildable_etrap_base",
+                "zm_hud_icon_coil",
+            ),
+            (
+                "electric_trap_p6_zm_buildable_etrap_tvtube",
+                "zm_hud_icon_tvtube",
+            ),
+        ],
         place: Where::At("electric_trap_buildable_trigger"),
         shown: "buildable_trap",
         gives: Gives::Gear(Gear::Trap),
@@ -255,7 +285,20 @@ pub const THINGS: &[Thing] = &[
     Thing {
         maps: &["zm_transit"],
         title: "Power Switch",
-        parts: &[("powerswitch_p6_zm_buildable_pswitch_hand", "zm_hud_icon_arm"), ("powerswitch_p6_zm_buildable_pswitch_body", "zm_hud_icon_panel"), ("powerswitch_p6_zm_buildable_pswitch_lever", "zm_hud_icon_lever"), ],
+        parts: &[
+            (
+                "powerswitch_p6_zm_buildable_pswitch_hand",
+                "zm_hud_icon_arm",
+            ),
+            (
+                "powerswitch_p6_zm_buildable_pswitch_body",
+                "zm_hud_icon_panel",
+            ),
+            (
+                "powerswitch_p6_zm_buildable_pswitch_lever",
+                "zm_hud_icon_lever",
+            ),
+        ],
         place: Where::At("powerswitch_buildable_trigger"),
         shown: "",
         gives: Gives::Power,
@@ -263,7 +306,11 @@ pub const THINGS: &[Thing] = &[
     Thing {
         maps: &["zm_transit"],
         title: "Pack-a-Punch",
-        parts: &[("pap_p6_zm_buildable_battery", "zm_hud_icon_battery"), ("pap_p6_zm_buildable_pap_body", "zm_hud_icon_papbody"), ("pap_p6_zm_buildable_pap_table", "zm_hud_icon_chairleg"), ],
+        parts: &[
+            ("pap_p6_zm_buildable_battery", "zm_hud_icon_battery"),
+            ("pap_p6_zm_buildable_pap_body", "zm_hud_icon_papbody"),
+            ("pap_p6_zm_buildable_pap_table", "zm_hud_icon_chairleg"),
+        ],
         place: Where::At("pap_buildable_trigger"),
         shown: "",
         gives: Gives::Pack,
@@ -271,7 +318,24 @@ pub const THINGS: &[Thing] = &[
     Thing {
         maps: &["zm_transit", "zm_highrise", "zm_buried"],
         title: "NAV Table",
-        parts: &[("sq_common_p6_zm_buildable_sq_electric_box", "zm_hud_icon_sq_powerbox"), ("sq_common_p6_zm_buildable_sq_meteor", "zm_hud_icon_sq_meteor"), ("sq_common_p6_zm_buildable_sq_scaffolding", "zm_hud_icon_sq_scafold"), ("sq_common_p6_zm_buildable_sq_transceiver", "zm_hud_icon_sq_tranceiver"), ],
+        parts: &[
+            (
+                "sq_common_p6_zm_buildable_sq_electric_box",
+                "zm_hud_icon_sq_powerbox",
+            ),
+            (
+                "sq_common_p6_zm_buildable_sq_meteor",
+                "zm_hud_icon_sq_meteor",
+            ),
+            (
+                "sq_common_p6_zm_buildable_sq_scaffolding",
+                "zm_hud_icon_sq_scafold",
+            ),
+            (
+                "sq_common_p6_zm_buildable_sq_transceiver",
+                "zm_hud_icon_sq_tranceiver",
+            ),
+        ],
         place: Where::At("sq_common_buildable_trigger"),
         shown: "buildable_sq_common",
         gives: Gives::Nothing,
@@ -279,7 +343,24 @@ pub const THINGS: &[Thing] = &[
     Thing {
         maps: &["zm_highrise", "zm_buried"],
         title: "Trample Steam",
-        parts: &[("springpad_zm_p6_zm_buildable_tramplesteam_door", "zom_hud_trample_steam_screen"), ("springpad_zm_p6_zm_buildable_tramplesteam_bellows", "zom_hud_trample_steam_bellow"), ("springpad_zm_p6_zm_buildable_tramplesteam_compressor", "zom_hud_trample_steam_compressor"), ("springpad_zm_p6_zm_buildable_tramplesteam_flag", "zom_hud_trample_steam_whistle"), ],
+        parts: &[
+            (
+                "springpad_zm_p6_zm_buildable_tramplesteam_door",
+                "zom_hud_trample_steam_screen",
+            ),
+            (
+                "springpad_zm_p6_zm_buildable_tramplesteam_bellows",
+                "zom_hud_trample_steam_bellow",
+            ),
+            (
+                "springpad_zm_p6_zm_buildable_tramplesteam_compressor",
+                "zom_hud_trample_steam_compressor",
+            ),
+            (
+                "springpad_zm_p6_zm_buildable_tramplesteam_flag",
+                "zom_hud_trample_steam_whistle",
+            ),
+        ],
         place: Where::At("springpad_zm_buildable_trigger"),
         shown: "buildable_springpad",
         gives: Gives::Gear(Gear::Trample),
@@ -287,7 +368,24 @@ pub const THINGS: &[Thing] = &[
     Thing {
         maps: &["zm_buried"],
         title: "Subwoofer",
-        parts: &[("subwoofer_zm_t6_wpn_zmb_subwoofer_parts_speaker", "zom_hud_icon_buildable_woof_speaker"), ("subwoofer_zm_t6_wpn_zmb_subwoofer_parts_motor", "zom_hud_icon_buildable_woof_motor"), ("subwoofer_zm_t6_wpn_zmb_subwoofer_parts_table", "zom_hud_icon_buildable_woof_frame"), ("subwoofer_zm_t6_wpn_zmb_subwoofer_parts_mount", "zom_hud_icon_buildable_woof_chains"), ],
+        parts: &[
+            (
+                "subwoofer_zm_t6_wpn_zmb_subwoofer_parts_speaker",
+                "zom_hud_icon_buildable_woof_speaker",
+            ),
+            (
+                "subwoofer_zm_t6_wpn_zmb_subwoofer_parts_motor",
+                "zom_hud_icon_buildable_woof_motor",
+            ),
+            (
+                "subwoofer_zm_t6_wpn_zmb_subwoofer_parts_table",
+                "zom_hud_icon_buildable_woof_frame",
+            ),
+            (
+                "subwoofer_zm_t6_wpn_zmb_subwoofer_parts_mount",
+                "zom_hud_icon_buildable_woof_chains",
+            ),
+        ],
         place: Where::At("subwoofer_zm_buildable_trigger"),
         shown: "buildable_subwoofer",
         gives: Gives::Gear(Gear::Subwoofer),
@@ -295,12 +393,50 @@ pub const THINGS: &[Thing] = &[
     Thing {
         maps: &["zm_buried"],
         title: "Head Chopper",
-        parts: &[("headchopper_zm_t6_wpn_zmb_chopper_part_blade", "zom_hud_icon_buildable_chop_a"), ("headchopper_zm_t6_wpn_zmb_chopper_part_crank", "zom_hud_icon_buildable_chop_b"), ("headchopper_zm_t6_wpn_zmb_chopper_part_hinge", "zom_hud_icon_buildable_chop_c"), ("headchopper_zm_t6_wpn_zmb_chopper_part_mount", "zom_hud_icon_buildable_chop_d"), ],
+        parts: &[
+            (
+                "headchopper_zm_t6_wpn_zmb_chopper_part_blade",
+                "zom_hud_icon_buildable_chop_a",
+            ),
+            (
+                "headchopper_zm_t6_wpn_zmb_chopper_part_crank",
+                "zom_hud_icon_buildable_chop_b",
+            ),
+            (
+                "headchopper_zm_t6_wpn_zmb_chopper_part_hinge",
+                "zom_hud_icon_buildable_chop_c",
+            ),
+            (
+                "headchopper_zm_t6_wpn_zmb_chopper_part_mount",
+                "zom_hud_icon_buildable_chop_d",
+            ),
+        ],
         place: Where::At("headchopper_buildable_trigger"),
         shown: "buildable_headchopper",
         gives: Gives::Gear(Gear::Chopper),
     },
+    Thing {
+        maps: &["zm_highrise"],
+        title: "Elevator Key",
+        parts: &[("keys_zm_P6_zm_hr_key", "zom_hud_icon_epod_key")],
+        place: Where::Nowhere,
+        shown: "",
+        gives: Gives::Key,
+    },
+    Thing {
+        maps: &["zm_transit"],
+        title: "Bus Plow",
+        parts: &[(
+            "cattlecatcher_veh_t6_civ_bus_zombie_cow_catcher",
+            "zm_hud_icon_plow",
+        )],
+        place: Where::At("trigger_plow"),
+        shown: "",
+        gives: Gives::Plow,
+    },
 ];
+
+pub const KEY: &str = "keys_zm_P6_zm_hr_key";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Part {
@@ -375,7 +511,11 @@ pub(super) fn read<'a>(of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>) -> Benches {
             })),
         }
     }
-    if out.benches.iter().any(|b| THINGS[b.things[0].0].gives == Gives::Pack) {
+    if out
+        .benches
+        .iter()
+        .any(|b| THINGS[b.things[0].0].gives == Gives::Pack)
+    {
         let all = of("made_specialty_weapupgrade");
         out.pack = all.iter().map(|e| piece(e, Motion::Vanish)).collect();
     }

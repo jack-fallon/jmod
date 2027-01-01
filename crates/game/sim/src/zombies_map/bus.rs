@@ -60,6 +60,8 @@ pub struct Bus {
     pub pieces: Vec<Piece>,
     /// Shut, these keep everyone out.
     pub doors: Vec<Piece>,
+    /// On its front once somebody builds it.
+    pub plow: Option<Piece>,
     pub way_in: Way,
     pub round: Way,
     pub entries: Vec<Entry>,
@@ -185,6 +187,7 @@ pub(super) fn read<'a>(
             .iter()
             .map(|e| piece(e, Motion::Vanish))
             .collect(),
+        plow: of("bus_plow").first().map(|e| piece(e, Motion::Vanish)),
         way_in: way(of, "BUS_OPENING"),
         round: way(of, "BUS_START"),
         entries,

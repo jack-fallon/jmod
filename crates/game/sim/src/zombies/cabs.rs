@@ -282,3 +282,20 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
     }
     z.view.leaving = leaving;
 }
+
+/// A console by a lift that is elsewhere, for whoever has the key.
+pub(super) fn offers(z: &Zombies, id: ClientId) -> Vec<[f32; 3]> {
+    if !z.view.power || !benches::holds(z, id, plan::KEY) {
+        return Vec::new();
+    }
+    let first = first_deck(z);
+    let away = |at: &[f32; 3]| {
+        let decks = z.view.decks.get(first..).unwrap_or_default();
+        let cabs = z.map.second.cabs.iter().zip(decks);
+        let stops = cabs.flat_map(|(cab, deck)| cab.stops.iter().map(move |s| (*s, deck)));
+        let near = stops.min_by(|a, b| dist2(a.0, *at).total_cmp(&dist2(b.0, *at)));
+        near.is_some_and(|(stop, deck)| (stop[2] - deck.at[2]).abs() > 20.0)
+    };
+    let consoles = z.map.second.consoles.iter();
+    consoles.copied().filter(|at| away(at)).collect()
+}
