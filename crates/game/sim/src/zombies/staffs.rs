@@ -427,6 +427,9 @@ pub(super) fn landed(
         return;
     };
     trials::landed(&mut z.host.trials, what, at);
+    if what == Element::Ice {
+        boxes::doused(&mut z, at);
+    }
     let mut host = std::mem::take(&mut z.host.staffs);
     match what {
         Element::Fire => {

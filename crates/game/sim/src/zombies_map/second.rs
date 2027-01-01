@@ -1,6 +1,7 @@
 //! What only Black Ops 2's maps have.
 
 use super::benches::{self, Benches};
+use super::boxes::{self, Boxes};
 use super::bus::{self, Bus};
 use super::cabs::{self, Cab};
 use super::escape::{self, Escape};
@@ -49,6 +50,7 @@ pub struct Second {
     pub consoles: Vec<[f32; 3]>,
     pub robots: Option<Robots>,
     pub portals: Option<Portals>,
+    pub boxes: Option<Boxes>,
     pub trials: Option<Trials>,
 }
 
@@ -62,6 +64,7 @@ impl Second {
             .chain(&mut self.havens)
             .chain(self.robots.iter_mut().flat_map(Robots::volumes_mut))
             .chain(self.trials.iter_mut().flat_map(Trials::volumes_mut))
+            .chain(self.boxes.iter_mut().flat_map(Boxes::volumes_mut))
     }
 
     pub(super) fn pieces_mut(&mut self) -> impl Iterator<Item = &mut Piece> {
@@ -76,6 +79,7 @@ impl Second {
             .chain(self.robots.iter_mut().flat_map(Robots::pieces_mut))
             .chain(self.portals.iter_mut().flat_map(Portals::pieces_mut))
             .chain(self.trials.iter_mut().flat_map(Trials::pieces_mut))
+            .chain(self.boxes.iter_mut().flat_map(Boxes::pieces_mut))
             .chain(self.cabs.iter_mut().flat_map(|c| c.pieces.iter_mut()))
             .chain(
                 self.bus
@@ -112,6 +116,7 @@ pub(super) fn read<'a>(
         bus: bus::read(all, of, doors),
         robots: robots::read(of),
         portals: portals::read(of),
+        boxes: boxes::read(of, all),
         trials: trials::read(of, &|noted| {
             let noted = |e: &&Entity<'_>| super::text(e, "script_noteworthy") == noted;
             all.iter().filter(noted).collect()

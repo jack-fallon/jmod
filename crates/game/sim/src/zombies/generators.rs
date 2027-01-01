@@ -402,6 +402,7 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         if !raided {
             for id in &there {
                 award(world, *id, REWARD);
+                boxes::captured(z, *id);
                 let paid = z.host.generators.payer.filter(|p| p.0 == *id);
                 let points = REWARD * z.doubled(now) + paid.map_or(0, |p| p.1);
                 if let Some(player) = z.player_mut(*id) {

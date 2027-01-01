@@ -384,6 +384,12 @@ fn pays(
 ) {
     let rare = world.combat_rng_mut().next_index(100) >= 80 && !z.host.relics.rare;
     z.host.relics.rare = rare;
+    if rare && world.combat_rng_mut().next_index(3) == 0 {
+        say(world, tick, id, "dig_powerup", 50);
+        let now = z.host.now_ms;
+        boxes::bleeds(world, tick, z, at, now);
+        return;
+    }
     if rare {
         let most = if golden { 4 } else { 2 };
         let what = [

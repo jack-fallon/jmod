@@ -52,6 +52,9 @@ fn skip_rewrite(latch: &FlashWhiteoutLatch, alpha: (f32, f32), win_w: f32, win_h
 const RIDE_TINT: [f32; 3] = [0.42, 0.68, 1.0];
 /// How much of it lies over what a ghost sees.
 const GHOST_HAZE: f32 = 0.13;
+/// Zombie Blood's.
+const BLOOD_TINT: [f32; 3] = [0.8, 0.16, 0.05];
+const BLOOD_HAZE: f32 = 0.16;
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn update_flash_whiteout(
@@ -105,12 +108,18 @@ pub(crate) fn update_flash_whiteout(
         .snapshot()
         .and_then(|s| s.meta.zombies.as_ref())
         .is_some_and(|z| z.players.iter().any(|p| p.id == local.0 && p.spirit > 0));
+    let bloody = presented
+        .snapshot()
+        .and_then(|s| s.meta.zombies.as_ref())
+        .is_some_and(|z| z.players.iter().any(|p| p.id == local.0 && p.blood > 0));
     let blend = if riding {
         let t = cg_clock.time() as f32 / 1_000.0;
         let flicker = (t * 37.0).sin() * (t * 23.0).sin();
         Some((0.88 + 0.1 * flicker, 0.0))
     } else if ghost && remaining <= 0 {
         Some((GHOST_HAZE, 0.0))
+    } else if bloody && remaining <= 0 {
+        Some((BLOOD_HAZE, 0.0))
     } else if gassed {
         (remaining > 0).then(|| (gas_haze(remaining) * GAS_ALPHA, 0.0))
     } else {
@@ -119,6 +128,7 @@ pub(crate) fn update_flash_whiteout(
     let tint = match () {
         () if riding || ghost => RIDE_TINT,
         () if gassed => GAS_TINT,
+        () if bloody && remaining <= 0 => BLOOD_TINT,
         () => [1.0; 3],
     };
     let Some((white, shot)) = blend else {

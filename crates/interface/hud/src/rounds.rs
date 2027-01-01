@@ -638,6 +638,11 @@ pub(crate) fn update(
             "BONFIRE SALE",
             view.bonfire_until_ms - now,
         ),
+        (
+            "specialty_zomblood_zombies",
+            "ZOMBIE BLOOD",
+            own.map_or(0, |p| i32::from(p.blood) * 1_000),
+        ),
     ];
     let running: Vec<_> = running.into_iter().filter(|(.., left)| *left > 0).collect();
     let mut x = -18.0 * (running.len() as f32 - 1.0);

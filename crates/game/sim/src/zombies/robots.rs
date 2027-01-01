@@ -405,6 +405,7 @@ fn falls_on(
     {
         say(world, tick, *id, "robot_crush_mech", 100);
     }
+    boxes::trodden(world, tick, z, |at| is_under(robot, tread.spot, at), now);
     for (id, at) in world.players_on_foot() {
         let (mid, half) = NICHE;
         let niche = (0..3).all(|a| (at[a] - mid[a]).abs() < half[a] + 20.0);

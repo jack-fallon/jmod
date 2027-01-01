@@ -296,6 +296,13 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         LIGHT,
         plain("veh_t6_dlc_zm_quadrotor"),
         plain("p6_zm_tm_quadrotor_stand"),
+        plain("p6_zm_tm_blood_power_up"),
+        plain("p6_zm_tm_soul_box"),
+        plain("p6_zm_tm_challenge_box"),
+        plain("t6_wpn_ar_scarh_world"),
+        plain("t6_wpn_ar_galil_world"),
+        plain("t6_wpn_zmb_perk_bottle_doubletap_world"),
+        LIGHT,
     ];
     const CRAWLER: &[Look] =
         &[Look { body: "c_zom_quad_body", head: Some("c_zom_quad_head"), scale: 1.0 }];

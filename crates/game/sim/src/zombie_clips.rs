@@ -710,6 +710,10 @@ fn gear(look: u8, anim: CreatureAnim) -> Option<&'static Clip> {
             act("ai_zombie_giant_robot_walk_village_outtro", 21_100, [0, 0]),
         ],
     ];
+    const LIDS: [Clip; 2] = [
+        act("o_zombie_dlc4_challenge_box_open", 1967, [0, 0]),
+        act("o_zombie_dlc4_challenge_box_close", 1333, [0, 0]),
+    ];
     const CHOPPER: Clip = act("o_zmb_chopper_slice_slow", 6567, [0, 0]);
     match (look, anim) {
         (47, A::Idle) => Some(&TURBINE[0]),
@@ -719,6 +723,8 @@ fn gear(look: u8, anim: CreatureAnim) -> Option<&'static Clip> {
         (50, A::Idle) => Some(&TRAMPLE[1]),
         (50, A::Attack) => Some(&TRAMPLE[2]),
         (52, A::Attack) => Some(&CHOPPER),
+        (113 | 114, A::Rise) => Some(&LIDS[0]),
+        (113 | 114, A::Drop) => Some(&LIDS[1]),
         (60..=74, A::Rise) => Some(&ROBOTS[usize::from(look - 60) / 5][0]),
         (60..=74, A::Climb) => Some(&ROBOTS[usize::from(look - 60) / 5][1]),
         (60..=74, A::Leap) => Some(&ROBOTS[usize::from(look - 60) / 5][2]),

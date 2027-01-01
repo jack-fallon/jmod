@@ -53,6 +53,7 @@ mod cabs;
 mod chalk;
 mod escape;
 mod reckoning;
+mod boxes;
 mod portals;
 mod relics;
 mod trials;
@@ -114,6 +115,9 @@ pub(crate) fn knife_damage(world: &FrameWorld, id: ClientId) -> i32 {
 
 /// The Bowie knife's own swing is heard over the plain one.
 pub(crate) fn bowie_swing(world: &mut FrameWorld, tick: Tick, id: ClientId) {
+    if let Some(z) = world.zombies.as_mut() {
+        boxes::swings(z, id);
+    }
     if world.creatures.black_ops
         && knife_damage(world, id) == BOWIE_DAMAGE
         && let Some(at) = world.player(id).map(|ps| ps.origin)
@@ -412,6 +416,8 @@ pub struct ZombiePlayer {
     /// they are out of it what strength they have, from 1 to 101.
     pub lives: u8,
     pub spirit: u8,
+    /// Seconds of Zombie Blood left.
+    pub blood: u8,
     pub down: bool,
     /// Percent of a revival under way.
     pub reviving: u8,
@@ -783,6 +789,7 @@ struct Host {
     robots: robots::RobotsHost,
     portals: portals::PortalHost,
     relics: relics::RelicHost,
+    boxes: boxes::BoxHost,
     trials: trials::TrialHost,
     staffs: staffs::StaffHost,
     avogadro: avogadro::AvogadroHost,
@@ -1041,6 +1048,7 @@ pub(crate) fn is_prey(world: &FrameWorld, id: ClientId) -> bool {
         !z.player(id).is_some_and(|p| p.down)
             && !z.host.ignored.contains(&id)
             && !soda::is_hidden(z, id)
+            && !boxes::is_hidden(z, id)
             && !coast::is_out_of_reach(z, id)
             && !minecart::is_out_of_reach(z, id)
             && !z.host.players.iter().any(|p| p.id == id && z.host.now_ms < p.safe_until_ms)
@@ -1169,6 +1177,7 @@ pub(crate) fn on_hurt(
     }
     let lucky = world.combat_rng_mut().next_index(100) < if rules.black_ops() { 3 } else { 2 };
     let found = world.combat_rng_mut().next_index(100);
+    let mut soul_leaves = false;
     let Some(z) = world.zombies.as_mut() else {
         return;
     };
@@ -1177,7 +1186,20 @@ pub(crate) fn on_hurt(
         wolves::fell(z, victim);
         trials::fell(z, victim.origin);
         soda::fell(z, attacker, victim, found);
+        if head && hit != plan::Hit::Knife {
+            boxes::headshot(z, attacker);
+        }
+        if boxes::fell(z, victim.origin).is_some() {
+            soul_leaves = true;
+        }
     }
+    if soul_leaves {
+        play(world, tick, "zmb_squest_charge_soul_leave", 2046, victim.origin);
+        effect(world, tick, "weapon/zmb_staff/fx_zmb_staff_charge_souls", middle_of(victim.origin));
+    }
+    let Some(z) = world.zombies.as_mut() else {
+        return;
+    };
     let last_dog = z.host.dog_round && z.view.left <= 1;
     // Nothing falls where nobody can get to it.
     let reachable = !matches!(victim.kind, CreatureKind::Monkey | CreatureKind::Thief) && (z.map.zones.is_empty() || z.map.zone_at(victim.origin).is_some());
@@ -1194,6 +1216,10 @@ pub(crate) fn on_hurt(
         };
         drop_power_up(world, tick, kind, victim.origin);
     }
+}
+
+fn middle_of(at: [f32; 3]) -> [f32; 3] {
+    [at[0], at[1], at[2] + 40.0]
 }
 
 /// Black Ops deals power-ups like cards: each comes once before any returns.
@@ -2343,6 +2369,7 @@ enum Use {
     Tank(tank::TankUse),
     Portal(portals::PortalUse),
     Relic(relics::RelicUse),
+    Reward(boxes::BoxUse),
     Trial(trials::TrialUse),
     /// Out of a robot's head, by one of its tubes.
     Tube(usize),
@@ -2602,6 +2629,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     for (at, reach, what) in relics::offers(z, id) {
         offer(at, reach, Use::Relic(what));
     }
+    for (at, reach, what) in boxes::offers(z, id) {
+        offer(at, reach, Use::Reward(what));
+    }
     for (at, reach, what) in trials::offers(world, z, id) {
         offer(at, reach, Use::Trial(what));
     }
@@ -2692,6 +2722,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Relic(what) => what.hint(),
         Use::Portal(what) => what.hint(),
         Use::Trial(what) => what.hint(),
+        Use::Reward(what) => boxes::hint(z, ClientId(u32::MAX), what),
         Use::Tube(_) => ZombieHint::Lift { cost: 0, what: 55 },
         Use::Calls => ZombieHint::Lift { cost: 0, what: 32 },
         Use::Gear(what) => ZombieHint::Lift { cost: 0, what: 33 + what as u8 },
@@ -2982,6 +3013,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Portal(what) => portals::use_it(world, tick, z, id, what, now),
         Use::Relic(what) => relics::use_it(world, tick, z, id, what, now),
         Use::Trial(what) => trials::use_it(world, tick, z, id, what, now),
+        Use::Reward(what) => boxes::use_it(world, tick, z, id, what, now),
         Use::Tube(tube) => robots::leaves(world, tick, z, id, tube, now),
         Use::Calls => {
             if let Some(at) = world.player(id).map(|ps| ps.origin) {
@@ -3867,6 +3899,7 @@ fn advance_use(
         let hint = what.filter(|w| !matches!(w, Use::Secret(_))).map(|w| match w {
             Use::Hack(hack) => hacker::hint(z, id, hack, now),
             Use::Bench(what) => benches::hint(z, id, what, now),
+            Use::Reward(what) => boxes::hint(z, id, what),
             w => hint_of(z, w, first_of(world, &[TAZER])),
         });
         if let Some(player) = z.player_mut(id) {
@@ -4114,6 +4147,7 @@ fn sync_players(world: &mut FrameWorld, z: &mut Zombies) {
                 perks: 0,
                 lives: 0,
                 spirit: 0,
+                blood: 0,
                 down: false,
                 reviving: 0,
                 hint: None,
@@ -4663,6 +4697,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         benches::place_all(world, &mut z);
         portals::place_all(world, &mut z);
         relics::place_all(world, &mut z, now);
+        boxes::place_all(world, &mut z, now);
         staffs::place_all(&mut z);
         trials::place_all(world, &mut z);
         chalk::place_all(world, &mut z, now);
@@ -4733,6 +4768,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     portals::advance(world, tick, &mut z, now);
     let heard = if z.map.second.portals.is_some() { z.host.secrets.heard.clone() } else { Vec::new() };
     relics::advance(world, tick, &mut z, &heard, now);
+    boxes::advance(world, tick, &mut z, now);
     trials::advance(world, tick, &mut z, &heard, now);
     robots::advance(world, tick, &mut z, now);
     avogadro::advance(world, tick, &mut z, now);
@@ -4965,6 +5001,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             reckoning::hurry(world, tick, &mut z, id, now);
         }
         ZombiesCheat::Secret if z.map.second.trials.is_some() => trials::hurry(world, tick, &mut z, now),
+        ZombiesCheat::Boxes => boxes::hurry(world, tick, &mut z, id, now),
         ZombiesCheat::Secret => secrets::hurry(world, tick, &mut z, now),
         ZombiesCheat::Special(here) if z.map.second.bus.as_ref().is_some_and(|b| b.tank.is_none()) => {
             let at = in_front(world, id).filter(|_| here).map(|spot| spot.0);
@@ -5016,6 +5053,8 @@ pub enum ZombiesCheat {
     /// Gives or takes one perk (its place in `ZombiePerk::ALL`).
     /// What the map's benches give to put down, by number.
     Gear(u8),
+    /// Origins' Zombie Blood, soul boxes and challenges.
+    Boxes,
     Perk(u8),
     /// Upgrades the gun held, for nothing.
     Pack,
@@ -5074,6 +5113,7 @@ impl ZombiesCheat {
             Self::Parts => (23, 0),
             Self::Fall => (24, 0),
             Self::Gear(n) => (25, i32::from(n)),
+            Self::Boxes => (26, 0),
         }
     }
 
@@ -5105,6 +5145,7 @@ impl ZombiesCheat {
             23 => Self::Parts,
             24 => Self::Fall,
             25 => Self::Gear(n as u8),
+            26 => Self::Boxes,
             _ => return None,
         })
     }

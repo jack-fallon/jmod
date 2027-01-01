@@ -3253,6 +3253,7 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
         out.put_u16(player.perks);
         out.put_u8(player.lives);
         out.put_u8(player.spirit);
+        out.put_u8(player.blood);
         out.put_u8(player.deck);
         out.put_u8(u8::from(player.down) | u8::from(player.bowie) << 1 | u8::from(player.gassed) << 2 | u8::from(player.riding) << 3 | (player.suit as u8) << 4 | u8::from(player.hacker) << 6);
         out.put_u8(player.carries);
@@ -3342,7 +3343,7 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
     for _ in 0..input.get_u8()? {
         let (id, points) = (ClientId(input.get_u32()?), input.get_i32()?);
         let perks = input.get_u16()?;
-        let (lives, spirit) = (input.get_u8()?, input.get_u8()?);
+        let (lives, spirit, blood) = (input.get_u8()?, input.get_u8()?, input.get_u8()?);
         let deck = input.get_u8()?;
         let state = input.get_u8()?;
         let carries = input.get_u8()?;
@@ -3359,6 +3360,7 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
             perks,
             lives,
             spirit,
+            blood,
             deck,
             down: state & 1 != 0,
             reviving,
