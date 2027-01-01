@@ -125,14 +125,20 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> Worn {
                 Some("tag_back_exhaust_fx"),
             ),
         ],
-        CreatureKind::Ghost if matches!(anim, CreatureAnim::Attack | CreatureAnim::RunAttack) => &[(
-            "maps/zombie_buried/fx_buried_ghost_drain",
-            Some("j_spine4"),
-        )],
-        CreatureKind::Ghost => &[(
-            "maps/zombie_buried/fx_buried_ghost_trail",
-            Some("j_spine4"),
-        )],
+        CreatureKind::Ghost if matches!(anim, CreatureAnim::Attack | CreatureAnim::RunAttack) => {
+            &[("maps/zombie_buried/fx_buried_ghost_drain", Some("j_spine4"))]
+        }
+        CreatureKind::Ghost => &[("maps/zombie_buried/fx_buried_ghost_trail", Some("j_spine4"))],
+        CreatureKind::Avogadro if look == 0 => {
+            &[("maps/zombie/fx_zmb_avog_health_full", Some("j_spineupper"))]
+        }
+        CreatureKind::Avogadro if look == 1 => {
+            &[("maps/zombie/fx_zmb_avog_health_half", Some("j_spineupper"))]
+        }
+        CreatureKind::Avogadro => &[("maps/zombie/fx_zmb_avog_health_low", Some("j_spineupper"))],
+        CreatureKind::PowerUp if look == 46 => {
+            &[("maps/zombie/fx_zombie_tesla_bolt_secondary", None)]
+        }
         CreatureKind::Leaper => &[("maps/zombie/fx_zmb_leaper_trail", Some("j_spine4"))],
         // What only lies there like one: a hole in the air, and things that
         // do not glow.
@@ -178,9 +184,7 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> Worn {
             &[("misc/fx_zombie_powerup_vulture", None)]
         }
         CreatureKind::PowerUp if look == 43 => &[("misc/fx_zombie_powerup_on", None)],
-        CreatureKind::PowerUp if look == 44 => {
-            &[("maps/zombie/fx_zm_vulture_perk_stink", None)]
-        }
+        CreatureKind::PowerUp if look == 44 => &[("maps/zombie/fx_zm_vulture_perk_stink", None)],
         CreatureKind::PowerUp if look > 8 => &[],
         CreatureKind::PowerUp => &[("misc/fx_zombie_powerup_on", None)],
         _ => &[],
@@ -395,7 +399,9 @@ pub(crate) fn pin_zombie_glows(
                 }
             }
             if creature.is_some_and(|c| {
-                c.wired && c.anim != CreatureAnim::Death && (sees || !view.is_some_and(|z| z.black_ops_2))
+                c.wired
+                    && c.anim != CreatureAnim::Death
+                    && (sees || !view.is_some_and(|z| z.black_ops_2))
             }) {
                 // In the second game it is stench they trail.
                 let second = view.is_some_and(|z| z.black_ops_2);

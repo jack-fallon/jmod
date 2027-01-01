@@ -382,6 +382,8 @@ const AVOGADRO_RUN: [Clip; 1] = [go("ai_zombie_avogadro_run_v1", 2333, 71.0)];
 const AVOGADRO_SPRINT: [Clip; 1] = [go("ai_zombie_avogadro_sprint_v1", 1833, 186.0)];
 const AVOGADRO_ATTACK: [Clip; 1] = [act("ai_zombie_avogadro_melee_attack_v1", 1333, [600, 0])];
 const AVOGADRO_BOLT: [Clip; 1] = [act("ai_zombie_avogadro_ranged_attack_v1", 667, [467, 0])];
+const AVOGADRO_HOLD: [Clip; 1] = [act("ai_zombie_avogadro_ranged_attack_v1_loop", 933, [0, 0])];
+const AVOGADRO_END: [Clip; 1] = [act("ai_zombie_avogadro_ranged_attack_v1_end", 1000, [0, 0])];
 const AVOGADRO_PAIN: [Clip; 1] = [act("ai_zombie_avogadro_pain_med", 567, [0, 0])];
 const AVOGADRO_RISE: [Clip; 1] = [act("ai_zombie_avogadro_arrival", 2833, [0, 0])];
 const AVOGADRO_SINK: [Clip; 1] = [act("ai_zombie_avogadro_exit", 4167, [0, 0])];
@@ -610,6 +612,8 @@ fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
             A::Sprint => &AVOGADRO_SPRINT,
             A::Attack | A::RunAttack => &AVOGADRO_ATTACK,
             A::Reach => &AVOGADRO_BOLT,
+            A::Calm => &AVOGADRO_HOLD,
+            A::Slam => &AVOGADRO_END,
             A::Stumble => &AVOGADRO_PAIN,
             A::Rise => &AVOGADRO_RISE,
             A::Sink | A::Death => &AVOGADRO_SINK,

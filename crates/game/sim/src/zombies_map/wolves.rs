@@ -41,7 +41,7 @@ impl Wolves {
     }
 }
 
-fn volume(e: &Entity<'_>) -> Volume {
+pub(super) fn volume(e: &Entity<'_>) -> Volume {
     Volume {
         brush: piece(e, Motion::Vanish),
         bounds: None,

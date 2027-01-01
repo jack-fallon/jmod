@@ -1285,6 +1285,29 @@ pub(crate) fn climbs(world: &mut FrameWorld, id: u32, from: [f32; 3], to: [f32; 
     }
 }
 
+/// Hangs on to something that moves, facing that way, until `unhangs`.
+pub(crate) fn hangs(world: &mut FrameWorld, id: u32, at: [f32; 3], yaw: f32, now: i32) {
+    if let Some(body) = body_of(world, id) {
+        let (sin, cos) = yaw.to_radians().sin_cos();
+        body.node = None;
+        body.view.origin = at;
+        body.view.angles[1] = yaw;
+        body.climb = Some(Climb {
+            from: at,
+            to: [at[0] + cos, at[1] + sin, at[2]],
+            start_ms: now,
+            lasts_ms: 60_000,
+            drops: false,
+        });
+    }
+}
+
+pub(crate) fn unhangs(world: &mut FrameWorld, id: u32) {
+    if let Some(body) = body_of(world, id) {
+        body.climb = None;
+    }
+}
+
 /// What it goes over has moved.
 pub(crate) fn climb_goes(world: &mut FrameWorld, id: u32, from: [f32; 3], to: [f32; 3]) {
     if let Some(climb) = body_of(world, id).and_then(|body| body.climb.as_mut()) {
@@ -1613,6 +1636,9 @@ pub(crate) fn melee(
         return false;
     }
     crate::zombies::secrets::stabbed(world, attacker, from, forward);
+    if crate::zombies::screechers::fights_off(world, attacker) {
+        return true;
+    }
     let near = world
         .creatures
         .list

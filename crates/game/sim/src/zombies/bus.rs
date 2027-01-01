@@ -65,6 +65,8 @@ pub(super) struct BusHost {
     door_ms: i32,
     hums_ms: i32,
     swept_ms: i32,
+    /// Without power until then.
+    halted_ms: i32,
     climbers: Vec<Climber>,
 }
 
@@ -342,13 +344,17 @@ fn drive(
     } else {
         &bus.round
     };
-    let step = if host.speed < host.wanted {
+    let halted = now < host.halted_ms;
+    let wanted = if halted { 0.0 } else { host.wanted };
+    let step = if host.speed < wanted {
         host.gathers * dt
+    } else if halted {
+        -BRAKES * dt
     } else {
         -SLOWS * dt
     };
-    host.speed = if (host.wanted - host.speed).abs() <= step.abs() {
-        host.wanted
+    host.speed = if (wanted - host.speed).abs() <= step.abs() {
+        wanted
     } else {
         host.speed + step
     };
@@ -599,4 +605,37 @@ pub(super) fn report(world: &FrameWorld, z: &Zombies, id: ClientId) {
         z.host.bus.along,
         z.view.players.iter().find(|p| p.id == id).map(|p| p.deck)
     );
+}
+
+pub(super) fn is_aboard(z: &Zombies, id: ClientId) -> bool {
+    z.map.second.bus.is_some()
+        && z.player(id)
+            .is_some_and(|p| usize::from(p.deck) == z.host.bus.deck + 1)
+}
+
+pub(super) fn is_empty(z: &Zombies) -> bool {
+    !z.view.players.iter().any(|p| is_aboard(z, p.id))
+}
+
+/// Within `reach` of its sides.
+pub(super) fn is_near(z: &Zombies, at: [f32; 3], reach: f32) -> bool {
+    let Some((bus, now)) = now_deck(z) else {
+        return false;
+    };
+    let p = now.carry(&rest(bus), at);
+    let of = bus.pieces[0].origin;
+    let d: [f32; 3] = std::array::from_fn(|a| p[a] - of[a]);
+    (-90.0 - reach..385.0 + reach).contains(&d[0]) && d[1].abs() < 75.0 + reach
+}
+
+/// Outside its back window, and which way that looks in.
+pub(super) fn back(z: &Zombies) -> Option<([f32; 3], f32)> {
+    let (bus, now) = now_deck(z)?;
+    let [x, y, up] = bus.pieces[0].origin;
+    let spot = rest(bus).carry(&now, [x - 108.0, y, up + 34.0]);
+    Some((spot, now.yaw))
+}
+
+pub(super) fn halts(z: &mut Zombies, until: i32) {
+    z.host.bus.halted_ms = until;
 }

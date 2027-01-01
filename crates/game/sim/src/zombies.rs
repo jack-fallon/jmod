@@ -33,8 +33,10 @@ pub use generators::{CRUSADER, GeneratorView};
 pub use wolves::stage as wolf_stage;
 pub(crate) mod afterlife;
 pub(crate) mod leapers;
+pub(crate) mod avogadro;
 pub(crate) mod bus;
 pub(crate) mod giant;
+pub(crate) mod screechers;
 pub(crate) mod haunt;
 pub(crate) mod panzer;
 pub(crate) mod soda;
@@ -759,6 +761,8 @@ struct Host {
     haunt: haunt::HauntHost,
     giant: giant::GiantHost,
     bus: bus::BusHost,
+    avogadro: avogadro::AvogadroHost,
+    screechers: screechers::ScreecherHost,
     leapers: leapers::LeaperHost,
     benches: benches::BenchHost,
     escape: escape::EscapeHost,
@@ -1020,6 +1024,9 @@ pub(crate) fn strike_director(world: &mut FrameWorld, tick: Tick, attacker: Clie
 pub(crate) fn strike_boss(world: &mut FrameWorld, who: &Creature, attacker: ClientId, damage: i32, hit: plan::Hit) {
     if who.kind == CreatureKind::Brutus {
         brutus::struck(world, who.id, attacker, damage, hit);
+    }
+    if who.kind == CreatureKind::Avogadro {
+        avogadro::struck(world, attacker, damage, hit);
     }
     if who.kind == CreatureKind::Sloth {
         giant::struck(world);
@@ -2236,6 +2243,8 @@ enum Use {
     Shut(brutus::Shut),
     Giant(giant::GiantUse),
     BusDoors(bool),
+    /// One clings to them: no using anything.
+    Held,
     /// Somebody's body, theirs or another's.
     Body(ClientId),
     /// A way out of one's own.
@@ -2277,6 +2286,9 @@ fn better_knife(world: &FrameWorld, sickle: bool) -> Option<u32> {
 fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     if z.host.players.iter().any(|p| p.id == id && p.busy.is_some()) {
         return None;
+    }
+    if screechers::held(z, id) {
+        return Some(Use::Held);
     }
     let hack = hacker::find(world, z, id).map(Use::Hack);
     if hack.is_some() && hacker::comes_first(world, id) {
@@ -2516,6 +2528,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Lander(what) => lander::hint(what),
         Use::Escape(what) => what.hint(),
         Use::Giant(what) => what.hint(),
+        Use::Held => ZombieHint::Lift { cost: 0, what: 27 },
         Use::BusDoors(open) => ZombieHint::Lift { cost: 0, what: 25 + u8::from(open) },
         Use::Shut(what) => ZombieHint::Lift { cost: brutus::cost(z, what).unwrap_or(0), what: 20 },
         Use::Tomahawk => ZombieHint::Lift { cost: 0, what: 10 },
@@ -2796,6 +2809,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Escape(what) => escape::use_it(world, tick, z, id, what, now),
         Use::Shut(what) => brutus::open(world, tick, z, id, what),
         Use::Giant(what) => giant::use_it(world, tick, z, id, what, now),
+        Use::Held => {}
         Use::BusDoors(_) => bus::work_doors(world, tick, z, now),
         Use::Tomahawk => wolves::take(world, tick, z, id),
         Use::Generator(i) => generators::start(world, tick, z, id, i, now),
@@ -2948,7 +2962,7 @@ fn wear_perks(world: &mut FrameWorld, z: &Zombies, id: ClientId, heal: bool) {
                 }
             }
             let quicker = if z.has(id, ZombiePerk::StaminUp) { 1.07 } else { 1.0 };
-            ps.move_speed_scale_multiplier = quicker * haunt::pace(z, id);
+            ps.move_speed_scale_multiplier = quicker * haunt::pace(z, id) * screechers::pace(z, id);
         }
         ps.max_health = most;
         ps.health = if heal { most } else { ps.health.min(most) };
@@ -4055,7 +4069,6 @@ fn living_zombies(world: &FrameWorld) -> usize {
                 CreatureKind::Zombie
                     | CreatureKind::HellHound
                     | CreatureKind::Leaper
-                    | CreatureKind::Screecher
                     | CreatureKind::Crawler
                     | CreatureKind::Turned
                     | CreatureKind::Small
@@ -4517,6 +4530,8 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     lifts::advance(world, tick, &mut z, now);
     cabs::advance(world, tick, &mut z, now);
     bus::advance(world, tick, &mut z, now);
+    avogadro::advance(world, tick, &mut z, now);
+    screechers::advance(world, tick, &mut z, now);
     lander::advance(world, tick, &mut z, now);
     shrine::advance(world, tick, &mut z, now);
     hazards::advance(world, tick, &mut z, now);
@@ -4707,6 +4722,10 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
         }
         ZombiesCheat::Astronaut if bus::hurry(&mut z, now) => {}
         ZombiesCheat::Astronaut if !z.view.wolves.is_empty() => afterlife::try_out(world, tick, &mut z, id),
+        ZombiesCheat::Director if z.map.second.bus.is_some() => {
+            let at = in_front(world, id).map(|spot| spot.0);
+            screechers::send(world, tick, &mut z, at, now);
+        }
         ZombiesCheat::Director if !z.view.wolves.is_empty() => afterlife::light_all(world, tick, &mut z, now),
         ZombiesCheat::Astronaut => {
             let here = in_front(world, id);
@@ -4732,6 +4751,10 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
         }
         ZombiesCheat::Secret if !z.view.wolves.is_empty() => wolves::enough(&mut z),
         ZombiesCheat::Secret => secrets::hurry(world, tick, &mut z, now),
+        ZombiesCheat::Special(here) if z.map.second.bus.is_some() => {
+            let at = in_front(world, id).filter(|_| here).map(|spot| spot.0);
+            avogadro::send(world, tick, &mut z, at, now);
+        }
         ZombiesCheat::Special(here) if !z.map.second.panzers.is_empty() => {
             let at = in_front(world, id).filter(|_| here).map(|spot| spot.0);
             panzer::send(&mut z, at, now);

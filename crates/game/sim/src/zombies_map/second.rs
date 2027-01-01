@@ -30,6 +30,11 @@ pub struct Second {
     /// Die Rise's lifts.
     pub cabs: Vec<Cab>,
     pub bus: Option<Bus>,
+    /// Where TranZit's Avogadro comes down.
+    pub storms: Vec<[f32; 3]>,
+    /// Where its screechers come up, and where they do not go.
+    pub burrows: Vec<[f32; 3]>,
+    pub havens: Vec<Volume>,
 }
 
 impl Second {
@@ -39,6 +44,7 @@ impl Second {
             .map(|f| &mut f.over)
             .chain(self.wolves.volumes_mut())
             .chain(self.escape.iter_mut().flat_map(Escape::volumes_mut))
+            .chain(&mut self.havens)
     }
 
     pub(super) fn pieces_mut(&mut self) -> impl Iterator<Item = &mut Piece> {
@@ -59,9 +65,11 @@ impl Second {
 }
 
 fn spots(all: &[Entity<'_>], noted: &str) -> Vec<[f32; 3]> {
-    let noted = all
-        .iter()
-        .filter(|e| super::text(e, "script_noteworthy") == noted);
+    let noted = all.iter().filter(|e| {
+        super::text(e, "script_noteworthy")
+            .split(' ')
+            .any(|n| n == noted)
+    });
     noted.map(|e| super::at(e, "origin")).collect()
 }
 
@@ -80,6 +88,12 @@ pub(super) fn read<'a>(
         escape: escape::read(all, of),
         cabs: cabs::read(of),
         bus: bus::read(all, of, doors),
+        storms: spots(all, "avogadro_location"),
+        burrows: spots(all, "screecher_location"),
+        havens: of("screecher_volume")
+            .iter()
+            .map(|e| super::wolves::volume(e))
+            .collect(),
         wardens: spots(all, "brutus_location"),
         giant: giant::read(all, of, doors),
         panzers: spots(all, "mechz_location"),
