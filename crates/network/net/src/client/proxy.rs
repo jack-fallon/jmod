@@ -220,20 +220,32 @@ impl RemoteProxy {
             .map(|entry| Arc::clone(&entry.snap))
     }
 
-    /// Where the zombies map's moving floor `i` was at `time_ms`.
-    pub(crate) fn deck_at(&self, i: usize, time_ms: i32) -> Option<sim::DeckView> {
-        let deck = |snap: &Snapshot| snap.meta.zombies.as_ref()?.decks.get(i).copied();
-        let next = self.buffer.iter().position(|entry| entry.time_ms > time_ms);
+    /// The snapshots before and after `time_ms`, and how far between them
+    /// that is.
+    pub(crate) fn around(&self, time_ms: f64) -> Option<(Arc<Snapshot>, Arc<Snapshot>, f32)> {
+        let of = |entry: &BufferedSnapshot| Arc::clone(&entry.snap);
+        let next = self.buffer.iter().position(|entry| f64::from(entry.time_ms) > time_ms);
         let Some(next) = next else {
-            return deck(&self.buffer.back()?.snap);
+            let last = self.buffer.back()?;
+            return Some((of(last), of(last), 1.0));
         };
         let after = &self.buffer[next];
         let Some(before) = next.checked_sub(1).map(|at| &self.buffer[at]) else {
-            return deck(&after.snap);
+            return Some((of(after), of(after), 1.0));
         };
-        let span = (after.time_ms - before.time_ms).max(1) as f32;
-        let t = (time_ms - before.time_ms) as f32 / span;
-        Some(deck(&before.snap)?.toward(&deck(&after.snap)?, t))
+        let span = f64::from((after.time_ms - before.time_ms).max(1));
+        let share = (time_ms - f64::from(before.time_ms)) / span;
+        Some((of(before), of(after), share as f32))
+    }
+
+    /// Where the zombies map's moving floor `i` was at `time_ms`.
+    pub(crate) fn deck_at(&self, i: usize, time_ms: f64) -> Option<sim::DeckView> {
+        let deck = |snap: &Snapshot| snap.meta.zombies.as_ref()?.decks.get(i).copied();
+        let (before, after, share) = self.around(time_ms)?;
+        let Some(from) = deck(&before) else {
+            return deck(&after);
+        };
+        Some(from.toward(&deck(&after)?, share))
     }
 
     pub fn interpolate_at(&self, client: ClientId, render_time_ms: i32) -> ProxySample {

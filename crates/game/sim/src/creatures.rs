@@ -159,7 +159,7 @@ impl CreatureKind {
         }
     }
 
-    pub(crate) const fn walks(self) -> bool {
+    pub const fn walks(self) -> bool {
         matches!(self, Self::Dog | Self::HellHound | Self::Crawler | Self::Monkey | Self::Leaper | Self::Screecher) || self.upright()
     }
 

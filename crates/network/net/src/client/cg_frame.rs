@@ -103,6 +103,11 @@ impl CgFrameClock {
         self.extrapolated
     }
 
+    /// What the time in whole milliseconds leaves out.
+    pub fn set_frac_ms(&mut self, frac_ms: f32) {
+        self.frac_ms = frac_ms;
+    }
+
     pub fn frac_ms(&self) -> f32 {
         self.frac_ms
     }

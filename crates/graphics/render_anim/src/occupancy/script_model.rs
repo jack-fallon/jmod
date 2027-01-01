@@ -777,7 +777,11 @@ fn apply_script_mover_centity_pose(
                 .insert(mapent, ScriptMoverCentitySample::skip("no_runtime"));
             continue;
         };
-        let (origin, angles) = sample_script_mover_pose(runtime, at_time);
+        // What carries the player is right under them; the rest is between
+        // the snapshots, as the player is.
+        let carries = ahead != Vec3::ZERO && runtime.current.pos.tr_delta != [0.0; 3];
+        let glides = presented.as_ref().and_then(|p| p.glide().mover(mapent)).filter(|_| !carries);
+        let (origin, angles) = glides.unwrap_or_else(|| sample_script_mover_pose(runtime, at_time));
         let [pitch, yaw, roll] = angles;
         transform.rotation = Quat::from_euler(
             EulerRot::ZYX,
@@ -785,7 +789,7 @@ fn apply_script_mover_centity_pose(
             pitch.to_radians(),
             roll.to_radians(),
         );
-        let along = if runtime.current.pos.tr_delta == [0.0; 3] { Vec3::ZERO } else { ahead };
+        let along = if carries { ahead } else { Vec3::ZERO };
         transform.translation = Vec3::from_array(origin) + along;
         persist
             .mover_pose

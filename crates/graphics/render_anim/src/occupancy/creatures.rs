@@ -7,14 +7,14 @@ use sim::{Creature, CreatureAnim, CreatureKind};
 
 use super::script_model::{KILLSTREAK_TARGETNAME, scene_clip};
 
-/// How quickly a drawn creature catches up with its snapshot.
-const EASE_SECS: f32 = 0.06;
-/// The same for the RC-XD: its driver's camera would run it over.
+/// How quickly a drawn zombie turns to where its snapshot has it turned.
+const TURN_SECS: f32 = 0.05;
+/// How quickly an RC-XD catches up: its driver's camera would run it over.
 const CAR_EASE_SECS: f32 = 0.015;
 /// Farther than this from its snapshot, it is placed, not eased.
 const SNAP_DISTANCE: f32 = 200.0;
 /// Poses a second: enough to look smooth, and creatures in step share one.
-const POSE_RATE: f32 = 60.0;
+const POSE_RATE: f32 = 120.0;
 
 #[derive(Component)]
 pub(crate) struct CreatureModel {
@@ -23,7 +23,7 @@ pub(crate) struct CreatureModel {
     clip: &'static str,
     /// Seconds into the clip.
     at: f32,
-    /// Where the host has it, eased.
+    /// Where it is between the snapshots, without its clip's own travel.
     pos: Vec3,
 }
 
@@ -767,8 +767,14 @@ pub(crate) fn sync_creatures(
             commands.entity(entity).despawn();
         }
     }
+    let decks = snapshot.meta.zombies.as_ref().map_or(&[][..], |z| &z.decks);
     for creature in creatures {
         let source = source_of(creature);
+        // On a bus they turn with it.
+        let rides = decks.iter().any(|d| {
+            let off = |i: usize| d.at[i] - creature.origin[i];
+            off(0).hypot(off(1)) < 450.0 && off(2).abs() < 250.0
+        });
         let entnum = snapshot
             .meta
             .script_movers
@@ -812,11 +818,14 @@ pub(crate) fn sync_creatures(
             }
             Some(carried(info, creature.anim, (at / info.duration().max(0.01)).min(0.999)))
         };
-        let pos = Vec3::from_array(creature.origin);
+        let car = creature.kind == CreatureKind::RcXd;
+        let glides = presented.as_ref().and_then(|p| p.glide().creature(creature.id)).filter(|_| !car);
+        let (origin, angles) = glides.unwrap_or((creature.origin, [creature.angles[0], creature.angles[1], 0.0]));
+        let pos = Vec3::from_array(origin);
         // A power-up turns on the spot.
         let spin = if creature.kind == CreatureKind::PowerUp && creature.look < 10 { time.elapsed_secs_wrapped() * 2.0 } else { 0.0 };
-        let rotation = Quat::from_rotation_z(creature.angles[1].to_radians() + spin)
-            * Quat::from_rotation_y(creature.angles[0].to_radians());
+        let rotation = Quat::from_rotation_z(angles[1].to_radians() + spin)
+            * Quat::from_rotation_y(angles[0].to_radians());
         let small = if creature.kind == CreatureKind::Small { 0.3 } else { 1.0 };
         let scale = Vec3::splat(look.scale * small);
         let held = existing.iter_mut().find(|(_, model, ..)| model.source == source);
@@ -832,10 +841,17 @@ pub(crate) fn sync_creatures(
             owner.gentity_number = Some(entnum);
             owner.lighting_origin = [creature.origin[0], creature.origin[1], creature.origin[2] + 24.0];
             if model.pos.distance(pos) < SNAP_DISTANCE {
-                let ease = if creature.kind == CreatureKind::RcXd { CAR_EASE_SECS } else { EASE_SECS };
-                let k = 1.0 - (-time.delta_secs() / ease).exp();
-                model.pos = model.pos.lerp(pos, k);
-                transform.rotation = transform.rotation.slerp(rotation, k);
+                let k = |secs: f32| 1.0 - (-time.delta_secs() / secs).exp();
+                model.pos = if car { model.pos.lerp(pos, k(CAR_EASE_SECS)) } else { pos };
+                // Walkers turn on their heel; all else turns as it is turned.
+                let turn = if car {
+                    k(CAR_EASE_SECS)
+                } else if creature.kind.walks() && !rides {
+                    k(TURN_SECS)
+                } else {
+                    1.0
+                };
+                transform.rotation = transform.rotation.slerp(rotation, turn);
             } else {
                 model.pos = pos;
                 transform.rotation = rotation;

@@ -9,10 +9,6 @@ use bevy::prelude::*;
 
 use crate::WorldScene;
 
-/// How long a drawn piece takes to where the last snapshot has it.
-const EASE_SECS: f32 = 0.05;
-/// Farther than this it is placed, not moved.
-const SNAP: f32 = 256.0;
 /// Below this a piece is out of the game and not drawn.
 const GONE: f32 = -10_000.0;
 
@@ -20,14 +16,6 @@ const GONE: f32 = -10_000.0;
 struct Pose {
     origin: Vec3,
     turn: Quat,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Drawn {
-    from: Pose,
-    to: Pose,
-    since: f32,
-    now: Pose,
 }
 
 /// World vertices as they are now, for the graphics card: first vertex and
@@ -38,7 +26,7 @@ pub struct MovedBrushes {
     pub patches: Arc<Vec<(u32, Vec<u8>)>>,
     pub(crate) shown: Vec<u16>,
     map: Option<Arc<Vec<assets::MovingBrush>>>,
-    drawn: Vec<Option<Drawn>>,
+    drawn: Vec<Option<Pose>>,
     ghost: bool,
 }
 
@@ -75,7 +63,6 @@ pub(crate) fn move_brushes(
     scene: Option<Res<WorldScene>>,
     presented: Option<Res<net::PresentedSnapshot>>,
     local: Option<Res<net::LocalPresentClient>>,
-    time: Res<Time<Real>>,
     mut moved: ResMut<MovedBrushes>,
 ) {
     let Some(scene) = scene else {
@@ -98,7 +85,6 @@ pub(crate) fn move_brushes(
     let Some(snapshot) = presented.as_ref().and_then(|p| p.snapshot()) else {
         return;
     };
-    let now = time.elapsed_secs();
     let ahead = presented
         .as_ref()
         .zip(local.as_ref())
@@ -108,6 +94,7 @@ pub(crate) fn move_brushes(
         zombies.is_some_and(|z| z.players.iter().any(|p| p.id == id.0 && p.spirit > 0))
     });
     let mut changed = std::mem::replace(&mut moved.ghost, ghost) != ghost;
+    let glide = presented.as_ref().map(|p| p.glide());
     for mover in &snapshot.meta.script_movers {
         let ordinal = mover.id.to_wire();
         for (brush, drawn) in scene
@@ -116,56 +103,19 @@ pub(crate) fn move_brushes(
             .zip(&mut moved.drawn)
             .filter(|(b, _)| b.ordinal == ordinal)
         {
-            let to = pose(mover.state.tr_base, mover.state.apos_tr_base);
-            let Some(drawn) = drawn else {
-                *drawn = Some(Drawn {
-                    from: to,
-                    to,
-                    since: now,
-                    now: to,
-                });
-                changed = true;
-                continue;
+            let (base, angles) = (mover.state.tr_base, mover.state.apos_tr_base);
+            let at = match ahead.filter(|_| mover.state.tr_delta != [0.0; 3]) {
+                // It carries the player: always right under them.
+                Some(ahead) => pose(std::array::from_fn(|i| base[i] + ahead[i]), angles),
+                None => {
+                    let (origin, angles) = glide
+                        .and_then(|g| g.mover(ordinal))
+                        .unwrap_or((base, angles));
+                    pose(origin, angles)
+                }
             };
-            // It carries the player: always right under them.
-            if let Some(ahead) = ahead.filter(|_| mover.state.tr_delta != [0.0; 3]) {
-                let at = Pose {
-                    origin: to.origin + Vec3::from(ahead),
-                    ..to
-                };
-                changed |= at != drawn.now;
-                *drawn = Drawn {
-                    from: at,
-                    to: at,
-                    since: now,
-                    now: at,
-                };
-                continue;
-            }
-            if drawn.to != to {
-                let from = if drawn.now.origin.distance(to.origin) > SNAP {
-                    to
-                } else {
-                    drawn.now
-                };
-                *drawn = Drawn {
-                    from,
-                    to,
-                    since: now,
-                    now: drawn.now,
-                };
-            }
-            let t = ((now - drawn.since) / EASE_SECS).clamp(0.0, 1.0);
-            let at = Pose {
-                origin: drawn.from.origin.lerp(drawn.to.origin, t),
-                turn: if t >= 1.0 {
-                    drawn.to.turn
-                } else {
-                    drawn.from.turn.slerp(drawn.to.turn, t)
-                },
-            };
-            changed |= at != drawn.now;
-            drawn.now = at;
+            changed |= *drawn != Some(at);
+            *drawn = Some(at);
         }
     }
     if !changed {
@@ -175,10 +125,10 @@ pub(crate) fn move_brushes(
     let mut shown = Vec::new();
     for (brush, drawn) in scene.moving_brushes.iter().zip(&moved.drawn) {
         let here = sim::zombies_map::is_shown(brush.ordinal, ghost);
-        let Some(drawn) = drawn.filter(|d| d.now.origin.z > GONE && here) else {
+        let Some(drawn) = drawn.filter(|d| d.origin.z > GONE && here) else {
             continue;
         };
-        write(brush, drawn.now, &mut patches);
+        write(brush, drawn, &mut patches);
         shown.push(brush.model);
     }
     moved.patches = Arc::new(patches);

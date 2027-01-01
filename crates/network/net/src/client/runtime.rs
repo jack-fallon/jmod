@@ -401,7 +401,9 @@ pub fn advance_cg_frame_clock(
         .or_else(|| adopted_tick.map(ServerTime::from_tick));
     if *role == RuntimeRole::Listen && cgame_active.0 && was_started {
         let server = authority.as_ref().expect("listen authority clock").time_ms;
-        clock.assign_server_time(server.wrapping_add(fixed.overstep().as_millis() as i32));
+        let over = fixed.overstep();
+        clock.assign_server_time(server.wrapping_add(over.as_millis() as i32));
+        clock.set_frac_ms(f32::from(over.subsec_micros().wrapping_rem(1_000) as u16) / 1_000.0);
     } else if *role == RuntimeRole::Client {
         clock.advance_remote(time.delta_secs(), cgame_active.0, server_time);
     } else {
@@ -1733,10 +1735,11 @@ pub fn publish_presented(
             .predicted_error()
             .offset_for_pm_type(predicted.pm_type)
     };
+    let glide_ms = f64::from(body_time_ms) + f64::from(cg_clock.frac_ms());
     // On a moving floor they stand as far along as it is drawn.
     if !archived
         && let Some((i, now)) = prediction.0.deck()
-        && let Some(drawn) = proxy.0.deck_at(i, body_time_ms)
+        && let Some(drawn) = proxy.0.deck_at(i, glide_ms)
     {
         predicted.origin = now.carry(&drawn, predicted.origin);
         predicted.viewangles[1] += drawn.yaw - now.yaw;
@@ -1748,6 +1751,7 @@ pub fn publish_presented(
         remote_poses,
         remote_provenance,
     );
+    presented.glide_mut().set(proxy.0.around(glide_ms));
     presented.set_presented_projectiles(merged_projectiles);
     presented.set_view_offset(view_offset);
     presented.set_snapshot_interpolation(interpolation_previous, frame_interpolation);

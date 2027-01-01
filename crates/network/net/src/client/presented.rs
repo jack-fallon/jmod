@@ -57,6 +57,7 @@ pub struct PresentedSnapshot {
     remote_provenance: HashMap<ClientId, PresentationSampleProvenance>,
 
     presented_projectiles: Vec<PresentedProjectile>,
+    glide: crate::client::glide::Glide,
 }
 
 impl PresentedSnapshot {
@@ -70,6 +71,16 @@ impl PresentedSnapshot {
         self.view_offset = [0.0; 3];
         self.remote_provenance.clear();
         self.presented_projectiles.clear();
+        self.glide.set(None);
+    }
+
+    /// Where what moves is at the moment the picture shows.
+    pub fn glide(&self) -> &crate::client::glide::Glide {
+        &self.glide
+    }
+
+    pub(crate) fn glide_mut(&mut self) -> &mut crate::client::glide::Glide {
+        &mut self.glide
     }
 
     pub fn publish_decoded(&mut self, snapshot: Snapshot) {

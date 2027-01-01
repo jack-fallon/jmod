@@ -8,6 +8,7 @@ pub mod frame_census;
 pub mod input;
 pub mod pad_aim;
 pub mod predict;
+pub mod glide;
 pub mod predicted_error;
 pub mod presented;
 pub mod projectiles;
