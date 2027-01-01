@@ -183,13 +183,8 @@ fn richtofens(
             }
         }
         Rich::Blow => {
-            let near = |at: &[f32; 3]| {
-                let mut all = z.host.spire.blasts.iter();
-                all.any(|(b, _)| dist2(*b, *at) < BLAST_REACH * BLAST_REACH)
-            };
-            let fallen = z.host.spire.fallen.iter();
-            let (blown, left): (Vec<_>, Vec<_>) =
-                fallen.partition(|(at, _)| quest.area.holds(*at) && near(at));
+            let host = &z.host.spire;
+            let (blown, left) = blown_up(&quest.area, &host.fallen, &host.blasts);
             if blown.is_empty() {
                 return;
             }
@@ -219,6 +214,19 @@ fn richtofens(
         }
         Rich::Done => {}
     }
+}
+
+type When = ([f32; 3], i32);
+
+/// Who of the fallen was blown up under the tower, and who was not.
+fn blown_up(area: &plan::BoxVolume, fallen: &[When], blasts: &[When]) -> (Vec<When>, Vec<When>) {
+    let near = |at: [f32; 3]| {
+        let mut all = blasts.iter();
+        all.any(|(b, _)| dist2(*b, at) < BLAST_REACH * BLAST_REACH)
+    };
+    fallen
+        .iter()
+        .partition(|(at, _)| area.holds(*at) && near(*at))
 }
 
 fn boils(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, quest: &Spire) {
@@ -442,4 +450,18 @@ pub(super) fn hurry(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i3
             Max::Done => {}
         }
     }
+}
+
+#[test]
+fn only_blasts_under_the_tower_count() {
+    let bounds = Some(([-200.0, -200.0, -80.0], [200.0, 200.0, 100.0]));
+    let area = plan::BoxVolume {
+        bounds,
+        ..plan::BoxVolume::default()
+    };
+    let (inside, outside) = (([50.0, 0.0, 0.0], 0), ([0.0, 500.0, 0.0], 0));
+    let count = |blasts: &[When]| blown_up(&area, &[inside, outside], blasts).0;
+    assert_eq!(count(&[inside]), [inside]);
+    assert_eq!(count(&[outside]), []);
+    assert_eq!(count(&[]), []);
 }

@@ -1560,15 +1560,14 @@ fn build_paths(world: &mut FrameWorld, z: &mut Zombies) {
         .iter()
         .filter(|n| !cabs::in_shaft(z, **n))
         .map(|n| {
-            let hit = world.trace_static_world(
-                [n[0], n[1], n[2] + 20.0],
-                [n[0], n[1], n[2] - 80.0],
-                [0.0; 3],
-                [0.0; 3],
-                WALK_SOLID,
-            );
-            let z = if hit.fraction < 1.0 && hit.startsolid == 0 { n[2] + 20.0 - 100.0 * hit.fraction } else { n[2] };
-            [n[0], n[1], z]
+            let ground = |below: f32| {
+                let (from, to) = ([n[0], n[1], n[2] + 20.0], [n[0], n[1], n[2] - below]);
+                let hit = world.trace_static_world(from, to, [0.0; 3], [0.0; 3], WALK_SOLID);
+                (hit.fraction < 1.0 && hit.startsolid == 0).then(|| from[2] - (20.0 + below) * hit.fraction)
+            };
+            // Those in TranZit's corn hang well above it.
+            let deeper = || map.rules.black_ops_2().then(|| ground(240.0)).flatten();
+            [n[0], n[1], ground(80.0).or_else(deeper).unwrap_or(n[2])]
         })
         .collect();
     let climbs_at = nodes.len();
@@ -1676,7 +1675,16 @@ fn report_zones(world: &FrameWorld, z: &Zombies) {
             }
         }
         if good < tried || tried == 0 {
-            diag::info!(Sim, "zombies: ZONE {}: {good} of {tried} spots are come to, not {bad:.0?}", zone.name);
+            let own = z.map.spawners.iter().enumerate();
+            let own = own.filter(|(_, s)| s.zone.is_some_and(|i| z.map.zones[i].name == zone.name) && s.kind == plan::SpawnKind::Zombie);
+            let steps: Vec<bool> = own.map(|(i, _)| z.host.doorstep.get(i).copied().flatten().is_some()).collect();
+            let reached = steps.iter().filter(|on| **on).count();
+            diag::info!(
+                Sim,
+                "zombies: ZONE {}: {good} of {tried} spots are come to, not {bad:.0?}; {reached} of its {} spawners stand by a path",
+                zone.name,
+                steps.len()
+            );
         }
     }
 }
