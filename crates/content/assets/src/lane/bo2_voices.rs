@@ -35,7 +35,7 @@ pub fn zones(
 }
 
 /// Heard by name.
-const ALONE: [&str; 8] = [
+const ALONE: [&str; 9] = [
     "vox_sam_",
     "vox_zmba_event_",
     "vox_zmba_powerup_",
@@ -44,6 +44,7 @@ const ALONE: [&str; 8] = [
     "vox_guar_tour_",
     "vox_bus_",
     "vox_maxi_generator_",
+    "vox_maxi_drone_",
 ];
 
 /// A line the game asks for, and what the maps have for it, the best first.

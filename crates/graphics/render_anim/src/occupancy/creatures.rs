@@ -294,6 +294,8 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         plain("p6_zm_tm_note_rock_01_anim"),
         LIGHT,
         LIGHT,
+        plain("veh_t6_dlc_zm_quadrotor"),
+        plain("p6_zm_tm_quadrotor_stand"),
     ];
     const CRAWLER: &[Look] =
         &[Look { body: "c_zom_quad_body", head: Some("c_zom_quad_head"), scale: 1.0 }];

@@ -142,6 +142,29 @@ pub(super) fn stands(z: &Zombies, what: Gives) -> bool {
         .all(|(b, done)| done.is_some() || THINGS[b.things[0].0].gives != what)
 }
 
+/// The bench on which `what` was built, and its piece there.
+fn done_piece(z: &Zombies, what: Gives) -> Option<&Piece> {
+    let mut all = z.map.second.benches.benches.iter().zip(&z.host.benches.done);
+    all.find_map(|(bench, done)| {
+        let thing = done.filter(|t| THINGS[*t].gives == what)?;
+        let (_, piece) = bench.things.iter().find(|(t, _)| *t == thing)?;
+        piece.as_ref()
+    })
+}
+
+/// Where the finished `what` stands, and facing where.
+pub(super) fn where_done(z: &Zombies, what: Gives) -> Option<([f32; 3], f32)> {
+    done_piece(z, what).map(|p| (p.origin, p.angles[1]))
+}
+
+/// The finished `what` is on its bench, or away from it.
+pub(super) fn shows(world: &mut FrameWorld, z: &Zombies, what: Gives, there: bool) {
+    if let Some(piece) = done_piece(z, what) {
+        let at = if there { piece.origin } else { sunk(piece) };
+        place(world, piece, at, piece.angles);
+    }
+}
+
 /// Testing: `id` has `what`, built or not.
 pub(super) fn gear_for(
     world: &mut FrameWorld,
@@ -337,6 +360,8 @@ pub(super) fn offers(
                     }
                     BenchUse::Take(b)
                 }
+                Gives::Drone if !drone::is_home(z) => continue,
+                Gives::Drone => BenchUse::Take(b),
                 Gives::Gear(what) if gear::has(z, id, what) => continue,
                 Gives::Gear(_) => BenchUse::Take(b),
                 Gives::Gun(name) if carries_gun(world, id, name) => continue,
@@ -438,6 +463,10 @@ pub(super) fn hold(
                 Some(Gives::Gun(name)) => name,
                 Some(Gives::Staff(name)) => {
                     staffs::hand(world, tick, z, id, name);
+                    return;
+                }
+                Some(Gives::Drone) => {
+                    drone::hand(world, tick, z, id);
                     return;
                 }
                 Some(Gives::Gear(what)) => {

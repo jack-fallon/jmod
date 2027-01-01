@@ -3,6 +3,7 @@
 //! own plan (`zombies_map`); everyone else reads its `ZombiesView`.
 
 mod gateways;
+mod drone;
 mod gear;
 mod astronaut;
 mod bombs;
@@ -790,6 +791,7 @@ struct Host {
     benches: benches::BenchHost,
     escape: escape::EscapeHost,
     gear: gear::GearHost,
+    drone: drone::DroneHost,
     chalk: chalk::ChalkHost,
     reckoning: reckoning::ReckoningHost,
     darts: darts::DartHost,
@@ -2065,7 +2067,8 @@ pub(crate) fn advance_power_up(world: &mut FrameWorld, tick: Tick, body: &Creatu
                 flat(ps.origin, body.view.origin) < 48.0 && (ps.origin[2] + 40.0 - body.view.origin[2]).abs() < 72.0
             })
     });
-    if taker.is_none() {
+    let brought = world.zombies.as_ref().and_then(|z| drone::brings(z, body.view.id));
+    if taker.or(brought).is_none() {
         return false;
     }
     let kind = PowerUp::ALL[usize::from(body.view.look) % PowerUp::ALL.len()];
@@ -4665,9 +4668,11 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     afterlife::advance(world, tick, &mut z, cmds, now);
     benches::advance(world, tick, &mut z, now);
     gear::buttons(world, tick, &mut z, cmds, now);
+    drone::buttons(world, tick, &mut z, cmds, now);
     staffs::buttons(world, tick, &mut z, cmds, now);
     staffs::advance(world, tick, &mut z, now);
     gear::advance(world, tick, &mut z, now);
+    drone::advance(world, tick, &mut z, now);
     escape::advance(world, tick, &mut z, now);
     reckoning::advance(world, tick, &mut z, now);
     darts::advance(world, tick, &mut z, now);

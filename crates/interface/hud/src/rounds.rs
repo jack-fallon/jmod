@@ -558,13 +558,14 @@ pub(crate) fn update(
     // What they put down with its key, dim while it stands somewhere.
     let gear = own.map_or(0, |p| p.gear);
     if gear != 0 {
-        const PICTURES: [&str; 6] = [
+        const PICTURES: [&str; 7] = [
             "turbine_zm_icon",
             "turret_zm_icon",
             "etrap_zm_icon",
             "zom_hud_trample_steam_complete",
             "etrap_zm_icon",
             "zom_hud_icon_buildable_chop_complete",
+            "zom_hud_craftable_zquad_body",
         ];
         let name = PICTURES[usize::from(gear & 15).saturating_sub(1) % PICTURES.len()];
         draw.game = assets::AssetNamespace::T6;
@@ -581,6 +582,7 @@ pub(crate) fn update(
             assets::want_bo2_zombies_hud(match zone.rsplit(':').next().unwrap_or(&zone) {
                 "zm_buried" => "buried",
                 "zm_highrise" => "highrise",
+                "zm_tomb" => "tomb",
                 _ => "transit",
             });
         }

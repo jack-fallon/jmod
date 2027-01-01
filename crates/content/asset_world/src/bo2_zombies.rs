@@ -27,7 +27,7 @@ const FAN: &str = "plays|fxanim_zom_al_trap_fan_end_anim||0;fxanim_zom_al_trap_f
 
 /// What open benches show: its name, a part of it, its model, how that moves, and how far
 /// above the bench's own point it stands.
-const BENCHED: [(&str, &str, &str, &str, f32); 3] = [
+const BENCHED: [(&str, &str, &str, &str, f32); 4] = [
     (
         "bench_shield",
         "alcatraz_shield_zm_door",
@@ -41,6 +41,13 @@ const BENCHED: [(&str, &str, &str, &str, f32); 3] = [
         "t6_wpn_zmb_shield_dlc4_dmg0_world",
         "",
         26.0,
+    ),
+    (
+        "bench_drone",
+        "equip_dieseldrone_zm_body",
+        "veh_t6_dlc_zm_quadrotor",
+        "",
+        10.0,
     ),
     (
         "bench_packasplat",

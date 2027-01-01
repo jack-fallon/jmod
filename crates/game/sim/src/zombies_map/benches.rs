@@ -37,6 +37,8 @@ pub enum Gives {
     Staff(&'static str),
     /// It calls lifts, and is kept beside another part.
     Key,
+    /// Flies beside whoever lets it go.
+    Drone,
     /// It is only to be had.
     Nothing,
 }
@@ -436,6 +438,21 @@ pub const THINGS: &[Thing] = &[
         place: Where::At("trigger_plow"),
         shown: "",
         gives: Gives::Plow,
+    },
+    Thing {
+        maps: &["zm_tomb"],
+        title: "Maxis Drone",
+        parts: &[
+            ("equip_dieseldrone_zm_body", "zom_hud_craftable_zquad_body"),
+            ("equip_dieseldrone_zm_brain", "zom_hud_craftable_zquad_brain"),
+            (
+                "equip_dieseldrone_zm_engine",
+                "zom_hud_craftable_zquad_engine",
+            ),
+        ],
+        place: Where::Open,
+        shown: "bench_drone",
+        gives: Gives::Drone,
     },
     Thing {
         maps: &["zm_tomb"],
