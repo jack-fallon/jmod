@@ -12,6 +12,17 @@ const GATHERS: f32 = 10.0;
 /// Away from a stop it gathers speed slowly.
 const GATHERS_LEAVING: f32 = 2.5;
 const BRAKES: f32 = 30.0;
+/// What he says of each stop, how long a line takes, and how long he is
+/// quiet on the way.
+const NEAR: [&str; 5] = [
+    "near_station",
+    "near_diner",
+    "near_farm",
+    "near_power",
+    "near_town",
+];
+const TALKS_MS: i32 = 5_000;
+const QUIET_MS: i32 = 25_000;
 const SLOWS: f32 = 5.0;
 const RESTS_MS: [i32; 2] = [40_000, 180_000];
 const WARNS_MS: i32 = 10_000;
@@ -64,6 +75,8 @@ pub(super) struct BusHost {
     open: bool,
     door_ms: i32,
     hums_ms: i32,
+    /// The driver holds his tongue until then.
+    talks_ms: i32,
     swept_ms: i32,
     /// Without power until then.
     halted_ms: i32,
@@ -294,6 +307,7 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
                 host.gathers = GATHERS_LEAVING;
                 play(world, tick, "zmb_bus_horn_leave", 2046, was.at);
                 play(world, tick, "zmb_bus_start_move", 2046, was.at);
+                speaks(world, tick, &mut host, was.at, "doors_close", now);
             }
         }
     }
@@ -315,7 +329,7 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         set_doors(world, bus, to, open);
         shove(world, bus, to);
     }
-    climb_about(world, z, bus, to, (open, speed), now);
+    climb_about(world, tick, z, bus, to, (open, speed), now);
     sweep(world, z, now);
 }
 
@@ -389,6 +403,7 @@ fn drive(
         host.speed = 0.0;
         host.stage = Stage::Rests(now + rests(world));
         play(world, tick, "zmb_bus_stop_move", 2046, at);
+        speaks(world, tick, host, at, NEAR[usize::from(stop)], now);
         diag::info!(
             Sim,
             "zombies: the bus stops at {}",
@@ -408,12 +423,37 @@ fn drive(
         };
         host.along = 0.0;
         play(world, tick, "zmb_bus_stop_move", 2046, at);
+        speaks(world, tick, host, at, NEAR[0], now);
         diag::info!(Sim, "zombies: the bus is at the depot");
         return;
     }
     if now >= host.hums_ms {
         host.hums_ms = now + 2_000;
         play(world, tick, "zmb_bus_exterior_loop", 2046, at);
+        if now - host.talks_ms > QUIET_MS {
+            speaks(world, tick, host, at, "ride_generic", now);
+        }
+    }
+}
+
+/// The driver says something, if he is not at it already.
+fn speaks(
+    world: &mut FrameWorld,
+    tick: Tick,
+    host: &mut BusHost,
+    at: [f32; 3],
+    line: &str,
+    now: i32,
+) {
+    if now >= host.talks_ms {
+        host.talks_ms = now + TALKS_MS;
+        play(
+            world,
+            tick,
+            &format!("vox_bus_{line}"),
+            2046,
+            [at[0], at[1], at[2] + 60.0],
+        );
     }
 }
 
@@ -451,6 +491,7 @@ fn shove(world: &mut FrameWorld, bus: &Bus, to: decks::DeckView) {
 /// The dead get in after whoever is aboard, and out after whoever is not.
 fn climb_about(
     world: &mut FrameWorld,
+    tick: Tick,
     z: &mut Zombies,
     bus: &Bus,
     to: decks::DeckView,
@@ -521,6 +562,11 @@ fn climb_about(
     }
     for (id, goal) in sends {
         crate::creatures::head_for(world, id, goal);
+    }
+    if !starts.is_empty() {
+        let mut host = std::mem::take(&mut z.host.bus);
+        speaks(world, tick, &mut host, to.at, "zombie_enter", now);
+        z.host.bus = host;
     }
     for (id, climber) in starts {
         crate::creatures::head_for(world, id, None);

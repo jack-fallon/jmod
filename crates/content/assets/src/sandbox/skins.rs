@@ -621,13 +621,13 @@ fn roll_character() -> u8 {
 }
 
 /// The zone with the hands of a Black Ops 2 Zombies map's four characters,
-/// and those hands, when the map at `path` is about to be played.
+/// and those hands in the order their voices are numbered, when the map at `path` is about to be played.
 fn bo2_cast(path: &std::path::Path) -> Option<(&'static str, [&'static str; 4])> {
     const FOUR: [&str; 4] = [
-        "c_zom_farmgirl_viewhands",
         "c_zom_oldman_viewhands",
-        "c_zom_engineer_viewhands",
         "c_zom_reporter_viewhands",
+        "c_zom_farmgirl_viewhands",
+        "c_zom_engineer_viewhands",
     ];
     if !is_bo2_zombies(path) {
         return None;
@@ -646,14 +646,20 @@ fn bo2_cast(path: &std::path::Path) -> Option<(&'static str, [&'static str; 4])>
         "zm_prison" => (
             "t6:so_zclassic_zm_prison",
             [
-                "c_zom_arlington_coat_viewhands",
+                "c_zom_oleary_shortsleeve_viewhands",
                 "c_zom_deluca_longsleeve_viewhands",
                 "c_zom_handsome_sleeveless_viewhands",
-                "c_zom_oleary_shortsleeve_viewhands",
+                "c_zom_arlington_coat_viewhands",
             ],
         ),
         "zm_buried" => ("t6:so_zclassic_zm_buried", FOUR),
         "zm_highrise" => ("t6:so_zclassic_zm_transit", FOUR),
+        "zm_transit"
+            if asset_world::bo2_zombies_place(&crate::match_load::bo2_level(zone))
+                .is_some_and(|place| place.zone == Some("so_zclassic_zm_transit")) =>
+        {
+            ("t6:so_zclassic_zm_transit", FOUR)
+        }
         // The CDC's and the CIA's.
         _ => (
             "t6:so_zsurvival_zm_transit",

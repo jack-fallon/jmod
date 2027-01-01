@@ -2584,8 +2584,13 @@ fn pay(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, cost: 
 fn hand_gun(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32, room: usize) {
     if world.creatures.black_ops {
         let who = who(world, id);
-        let line = gun_line(world.weapon_script_name(weapon), who);
-        say(world, tick, id, line, 100);
+        let name = world.weapon_script_name(weapon);
+        let line = match name.split('_').next() {
+            // Each of their guns has a name to be spoken of by.
+            Some(stem) if world.creatures.black_ops_2 && !name.contains("upgraded") => format!("wpck_{stem}"),
+            _ => gun_line(name, who).to_owned(),
+        };
+        say(world, tick, id, &line, 100);
     }
     if world.creatures.black_ops && is_mine(world.weapon_script_name(weapon)) {
         hand_claymores(world, id, weapon);

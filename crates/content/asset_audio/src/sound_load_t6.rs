@@ -61,6 +61,22 @@ pub fn capture_t6_sounds_in_game<'n>(
     names: impl IntoIterator<Item = &'n str>,
     game: ZoneGame,
 ) -> (SoundCatalog, Vec<String>, Vec<String>) {
+    capture_t6_sounds_with_takes(zone, loads, banks, names, &[], game)
+}
+
+/// `takes`: a name of ours, and the aliases that each are one take of it.
+pub fn capture_t6_sounds_with_takes<'n>(
+    zone: &Path,
+    loads: &[&ZoneLoad],
+    banks: &[SoundAssetBank],
+    names: impl IntoIterator<Item = &'n str>,
+    takes: &[(String, Vec<String>)],
+    game: ZoneGame,
+) -> (SoundCatalog, Vec<String>, Vec<String>) {
+    let mut kept: HashMap<&str, Vec<CapturedAlias>> = takes
+        .iter()
+        .flat_map(|(_, all)| all.iter().map(|name| (name.as_str(), Vec::new())))
+        .collect();
     let mut report = Vec::new();
     let mut lists: HashMap<u32, (&ZoneLoad, Ptr, u32)> = HashMap::new();
     for &load in loads {
@@ -149,12 +165,32 @@ pub fn capture_t6_sounds_in_game<'n>(
         if aliases.is_empty() {
             continue;
         }
+        if let Some(kept) = kept.get_mut(name) {
+            kept.clone_from(&aliases);
+        }
         catalog.ingest_sound(CapturedSound {
             name: name.to_owned(),
             aliases,
             ..Default::default()
         });
         filled.push(name.to_owned());
+    }
+    for (name, all) in takes {
+        let aliases: Vec<CapturedAlias> = all
+            .iter()
+            .filter_map(|take| kept.get(take.as_str()))
+            .flatten()
+            .map(|take| CapturedAlias { alias_name: name.clone(), ..take.clone() })
+            .collect();
+        if aliases.is_empty() {
+            continue;
+        }
+        catalog.ingest_sound(CapturedSound {
+            name: name.clone(),
+            aliases,
+            ..Default::default()
+        });
+        filled.push(name.clone());
     }
     catalog.resolve_loaded_edges();
     catalog.publish();
@@ -196,7 +232,14 @@ fn load_asset(
             return None;
         }
     };
-    let rate = entry.frame_rate()?;
+    let mut rate = entry.frame_rate()?;
+    let (mut pcm, mut samples) = (pcm, samples);
+    // There are hours of talk; half the rate still holds all of a voice.
+    if SPOKEN.iter().any(|start| alias.starts_with(start)) && entry.channels == 1 && rate >= 44_100 {
+        pcm = halved(&pcm);
+        samples = (pcm.len() / 2) as u32;
+        rate /= 2;
+    }
     let name = format!("t6/{id:08x}");
     catalog.ingest_loaded(LoadedSoundPcm {
         name: name.clone(),
@@ -211,6 +254,18 @@ fn load_asset(
         ..Default::default()
     });
     Some(name)
+}
+
+const SPOKEN: [&str; 6] = ["vox_plr_", "vox_bus_", "vox_maxi_", "vox_sam_", "vox_brutus_", "vox_guar_"];
+
+/// Every two samples of one 16-bit channel made one.
+fn halved(pcm: &[u8]) -> Vec<u8> {
+    let sample = |b: &[u8]| i32::from(i16::from_le_bytes([b[0], b[1]]));
+    pcm.as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|two| (((sample(&two[..2]) + sample(&two[2..])) / 2) as i16).to_le_bytes())
+        .collect()
 }
 
 fn decode_flac(bytes: Vec<u8>, channels: u8) -> Result<(Vec<u8>, u32), String> {

@@ -1643,6 +1643,9 @@ pub use bo2_hud::want_bo2_zombies_hud;
 #[path = "bo2_chalk.rs"]
 mod bo2_chalk;
 
+#[path = "bo2_voices.rs"]
+mod bo2_voices;
+
 const FX_ELEM_DEF: u32 = 292;
 const FX_ELEM_TYPE: usize = 184;
 const FX_ELEM_VEL_SAMPLES: usize = 188;
@@ -2901,16 +2904,24 @@ impl ZoneLane for T6Lane {
             });
             let mut sound_loads: Vec<_> = std::iter::once(&load).chain(&faction_loads).chain(&gump_loads).collect();
             let mut sound_names = asset_audio::t6_sound_names(&sound_loads);
+            let voices = match part_of(path) {
+                Part::Zombies => bo2_voices::zones(path, place.and_then(|place| place.zone), &mut report),
+                Part::Multiplayer | Part::Campaign => Vec::new(),
+            };
+            let (spoken, takes) = bo2_voices::lines(&asset_audio::t6_sound_names(&voices.iter().collect::<Vec<_>>()));
+            sound_names.extend(spoken);
             sound_names.sort();
             sound_names.dedup();
+            sound_loads.extend(&voices);
             sound_loads.extend(&shared_loads);
             let (banks, bank_report) = asset_audio::t6_sound_banks(path);
             report.extend(bank_report);
-            let (sound_catalog, filled, sound_gaps) = asset_audio::capture_t6_sounds_in_game(
+            let (sound_catalog, filled, sound_gaps) = asset_audio::capture_t6_sounds_with_takes(
                 path,
                 &sound_loads,
                 &banks,
                 sound_names.iter().map(String::as_str),
+                &takes,
                 asset_audio::ZoneGame::T6,
             );
             report.push(format!(
