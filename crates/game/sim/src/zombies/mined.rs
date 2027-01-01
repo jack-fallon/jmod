@@ -96,6 +96,17 @@ struct Up {
     since_ms: i32,
 }
 
+impl Up {
+    /// Some slide to another's place while they stand.
+    fn at(&self, quest: &Mined, now: i32) -> [f32; 3] {
+        let target = &quest.targets[self.target];
+        let share = ((now - self.since_ms) as f32 / STANDS_MS as f32).min(1.0);
+        target.to.map_or(target.at, |to| {
+            std::array::from_fn(|i| target.at[i] + (to[i] - target.at[i]) * share)
+        })
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub(super) struct MinedHost {
     step: Step,
@@ -1055,9 +1066,7 @@ fn targets(
     up.retain(|u| {
         let target = &quest.targets[u.target];
         let share = (now - u.since_ms) as f32 / STANDS_MS as f32;
-        let at = target.to.map_or(target.at, |to| {
-            std::array::from_fn(|i| target.at[i] + (to[i] - target.at[i]) * share.min(1.0))
-        });
+        let at = u.at(quest, now);
         if target.to.is_some() {
             crate::creatures::moves_to(world, u.body, at);
         }
@@ -1073,6 +1082,8 @@ fn targets(
             play(world, tick, sound, 2046, at);
             crate::creatures::take_away(world, u.body);
             z.host.mined.missed |= !hit;
+            let how = if hit { "hit" } else { "missed" };
+            diag::info!(Sim, "zombies: target {} {how} at {at:.0?}", u.target);
         }
         !(hit || late)
     });
@@ -1144,6 +1155,75 @@ pub(super) fn advance(
             effect(world, tick, glow, quest.sky);
         }
         Step::Done => {}
+    }
+}
+
+/// Testing: `id` is put where the step under way goes on next, looking at it;
+/// what is to be done there is still theirs.
+pub(super) fn goes_there(world: &mut FrameWorld, z: &Zombies, id: ClientId) {
+    let Some(quest) = &z.map.second.mined else {
+        return;
+    };
+    let host = &z.host.mined;
+    let Some(feet) = world.player(id).map(|ps| ps.origin) else {
+        return;
+    };
+    let eye = |feet: [f32; 3]| [feet[0], feet[1], feet[2] + 60.0];
+    let sees = |world: &FrameWorld, feet: [f32; 3], at: [f32; 3]| {
+        crate::creatures::clear_line(world, eye(feet), at, 0.0)
+    };
+    let to = match host.step {
+        Step::Orb => host.orb.at,
+        Step::Puzzle if host.side == MAXIS => match host.order.get(host.pulled.len()) {
+            Some(bell) => quest.bells[*bell],
+            None => quest.board.0,
+        },
+        Step::Targets => match host.up.first() {
+            Some(up) => up.at(quest, z.host.now_ms),
+            None => return,
+        },
+        _ => return,
+    };
+    let mut from = feet;
+    let far_off = dist2(feet, to) > 350.0 * 350.0;
+    if host.step != Step::Targets || far_off || !sees(world, feet, to) {
+        let half = [15.0, 15.0];
+        let (lo, hi) = ([-half[0], -half[1], 0.0], [half[0], half[1], 70.0]);
+        // The orb goes under a floor here and there: then from above it.
+        for turn in 0..96 {
+            let far = [44.0, 64.0, 100.0, 150.0, 220.0, 300.0][turn % 48 / 8];
+            let under = turn >= 48;
+            let (sin, cos) = (turn as f32 * 45.0_f32).to_radians().sin_cos();
+            let over = [
+                to[0] + cos * far,
+                to[1] + sin * far,
+                to[2] + if under { 110.0 } else { 8.0 },
+            ];
+            let low = [over[0], over[1], over[2] - 260.0];
+            let hit = world.trace_static_world(over, low, lo, hi, crate::MASK_PLAYER_SOLID);
+            let down = [over[0], over[1], over[2] - 260.0 * hit.fraction];
+            let fits = hit.startsolid == 0 && hit.fraction < 1.0;
+            if fits && (under || sees(world, down, to)) {
+                from = down;
+                break;
+            }
+        }
+    }
+    let d: [f32; 3] = std::array::from_fn(|i| to[i] - eye(from)[i]);
+    let yaw = d[1].atan2(d[0]).to_degrees();
+    let pitch = -d[2].atan2(d[0].hypot(d[1])).to_degrees();
+    diag::info!(
+        Sim,
+        "zombies: the quest goes on at {to:.0?}, seen from {from:.0?}"
+    );
+    if from != feet {
+        robots::sends(world, id, from, Some(yaw));
+    }
+    if let Some(ps) = world.player_mut(id) {
+        ps.delta_angles[0] += pitch - ps.viewangles[0];
+        if from == feet {
+            ps.delta_angles[1] += yaw - ps.viewangles[1];
+        }
     }
 }
 

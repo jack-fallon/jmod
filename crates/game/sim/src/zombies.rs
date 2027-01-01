@@ -5152,6 +5152,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             wolves::enough(&mut z);
             reckoning::hurry(world, tick, &mut z, id, now);
         }
+        ZombiesCheat::Secret if z.map.second.mined.is_some() => mined::goes_there(world, &z, id),
         ZombiesCheat::Secret if z.map.second.trials.is_some() => trials::hurry(world, tick, &mut z, now),
         ZombiesCheat::Boxes => boxes::hurry(world, tick, &mut z, id, now),
         ZombiesCheat::Ascent if z.map.second.spire.is_some() => spire::hurry(world, tick, &mut z, now),

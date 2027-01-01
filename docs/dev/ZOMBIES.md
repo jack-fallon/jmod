@@ -185,6 +185,7 @@ doors, windows, wall guns, boxes, all twelve perks and Pack-a-Punch. Beyond that
   Quest: `mined.rs`. The maze that grows another way, and its fountain, which carries you to town once both are broken: `hedges.rs`.
 - What is built from parts: `benches.rs`, `gear.rs` (the dead break what stands in their way), `shields.rs`. Drawn wall guns: `chalk.rs`.
 - `sandbox zombies special 10` does the next step of a map's great quest, to look at a later one.
+  On Buried `special 6` puts you where the step goes on (the orb, the next bell, a target), looking at it.
 
 - These maps leave machines, boxes, wall guns and boards to scripts. `asset_world/src/bo2_zombies.rs` turns the spots in
   a map's text into the things themselves, worded as BO1's maps word them. `bo2_zombies_place` says which mode and part
