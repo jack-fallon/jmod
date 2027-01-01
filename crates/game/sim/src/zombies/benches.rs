@@ -2,7 +2,7 @@
 //! Origins let everyone's finds count for all; on the maps before them each
 //! player carries one part at a time.
 
-use super::plan::{Gives, THINGS, Where};
+use super::plan::{Gear, Gives, THINGS, Where};
 use super::*;
 
 /// How long putting parts together takes.
@@ -111,6 +111,9 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
             place(world, shown, sunk(shown), shown.angles);
         }
     }
+    if !stands(z, Gives::Pack) {
+        stand_pack(world, z, false);
+    }
     if !benches.parts.is_empty() {
         diag::info!(
             Sim,
@@ -118,6 +121,37 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
             benches.parts.len(),
             benches.benches.len()
         );
+    }
+}
+
+fn stand_pack(world: &mut FrameWorld, z: &Zombies, up: bool) {
+    let map = Arc::clone(&z.map);
+    for piece in &map.second.benches.pack {
+        let origin = if up { piece.origin } else { sunk(piece) };
+        place(world, piece, origin, piece.angles);
+        solid(world, piece, up);
+    }
+}
+
+/// Whether nobody has to build the map's `what` (any more).
+pub(super) fn stands(z: &Zombies, what: Gives) -> bool {
+    let benches = z.map.second.benches.benches.iter();
+    benches
+        .zip(&z.host.benches.done)
+        .all(|(b, done)| done.is_some() || THINGS[b.things[0].0].gives != what)
+}
+
+/// Testing: `id` has `what`, built or not.
+pub(super) fn gear_for(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, n: usize) {
+    let all = z.map.second.benches.benches.iter().flat_map(|b| &b.things);
+    let gear: Vec<Gear> = all
+        .filter_map(|(t, _)| match THINGS[*t].gives {
+            Gives::Gear(what) => Some(what),
+            _ => None,
+        })
+        .collect();
+    if let Some(what) = gear.get(n % gear.len().max(1)) {
+        gear::give(world, tick, z, id, *what);
     }
 }
 
@@ -269,7 +303,9 @@ pub(super) fn offers(
     for (b, bench) in benches.benches.iter().enumerate() {
         let what = match z.host.benches.done[b] {
             Some(thing) => match THINGS[thing].gives {
-                Gives::Plane | Gives::Fuel | Gives::Nothing => continue,
+                Gives::Plane | Gives::Fuel | Gives::Nothing | Gives::Power | Gives::Pack => continue,
+                Gives::Gear(what) if gear::has(z, id, what) => continue,
+                Gives::Gear(_) => BenchUse::Take(b),
                 Gives::Gun(name) if carries_gun(world, id, name) => continue,
                 Gives::Gun(_) => BenchUse::Take(b),
                 Gives::AcidGat => match z.host.benches.acid {
@@ -360,8 +396,13 @@ pub(super) fn hold(
     match what {
         BenchUse::Part(i) => take_part(world, tick, z, id, i),
         BenchUse::Take(b) => {
-            let Some(Gives::Gun(name)) = z.host.benches.done[b].map(|t| THINGS[t].gives) else {
-                return;
+            let name = match z.host.benches.done[b].map(|t| THINGS[t].gives) {
+                Some(Gives::Gun(name)) => name,
+                Some(Gives::Gear(what)) => {
+                    gear::hand(world, tick, z, id, what);
+                    return;
+                }
+                _ => return,
             };
             if let Some(weapon) = first_of(world, &[name]) {
                 hand_gun(world, tick, id, weapon, z.room(id) + 1);
@@ -500,8 +541,16 @@ fn finish(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, bench: usize, thi
     if let Some((_, Some(shown))) = place_at.things.iter().find(|(t, _)| *t == thing) {
         place(world, shown, shown.origin, shown.angles);
     }
-    if matches!(THINGS[thing].gives, Gives::Plane | Gives::Fuel) {
-        escape::is_whole(world, z);
+    match THINGS[thing].gives {
+        Gives::Plane | Gives::Fuel => escape::is_whole(world, z),
+        // The parts themselves are the switch.
+        Gives::Power => {
+            for part in map.second.benches.parts.iter().filter(|p| p.thing == thing) {
+                place(world, &part.piece, part.piece.origin, part.piece.angles);
+            }
+        }
+        Gives::Pack => stand_pack(world, z, true),
+        _ => {}
     }
 }
 

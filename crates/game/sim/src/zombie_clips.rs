@@ -673,7 +673,36 @@ pub fn clip(kind: CreatureKind, anim: CreatureAnim, look: u8, seq: u8) -> Option
 
 /// The same of Black Ops 2's.
 pub fn clip_2(kind: CreatureKind, anim: CreatureAnim, look: u8, seq: u8) -> Option<&'static Clip> {
+    if kind == CreatureKind::PowerUp {
+        return gear(look, anim);
+    }
     pick(list_2(kind, anim), anim, look, seq)
+}
+
+/// What players put down: the turbine, the steam trample and the chopper move.
+fn gear(look: u8, anim: CreatureAnim) -> Option<&'static Clip> {
+    use CreatureAnim as A;
+    const TURBINE: [Clip; 3] = [
+        go("o_zombie_buildable_turbine_fullpower", 5167, 0.0),
+        go("o_zombie_buildable_turbine_halfpower", 8833, 0.0),
+        go("o_zombie_buildable_turbine_neardeath", 16667, 0.0),
+    ];
+    const TRAMPLE: [Clip; 3] = [
+        act("o_zombie_buildable_tramplesteam_reset", 7967, [0, 0]),
+        go("o_zombie_buildable_tramplesteam_compressed_idle", 1967, 0.0),
+        act("o_zombie_buildable_tramplesteam_launch", 467, [0, 0]),
+    ];
+    const CHOPPER: Clip = act("o_zmb_chopper_slice_slow", 6567, [0, 0]);
+    match (look, anim) {
+        (47, A::Idle) => Some(&TURBINE[0]),
+        (47, A::Walk) => Some(&TURBINE[1]),
+        (47, A::Run) => Some(&TURBINE[2]),
+        (50, A::Rise) => Some(&TRAMPLE[0]),
+        (50, A::Idle) => Some(&TRAMPLE[1]),
+        (50, A::Attack) => Some(&TRAMPLE[2]),
+        (52, A::Attack) => Some(&CHOPPER),
+        _ => None,
+    }
 }
 
 fn pick(clips: &'static [Clip], anim: CreatureAnim, look: u8, seq: u8) -> Option<&'static Clip> {

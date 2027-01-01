@@ -14,6 +14,7 @@ fn zone_of(set: &str) -> &'static str {
         "buried" => "t6:zm_buried",
         "tomb" => "t6:zm_tomb",
         "highrise" => "t6:zm_highrise",
+        "transit" => "t6:zm_transit",
         // Any map: the pictures are in the zone beside it.
         _ => "t6:zm_transit",
     }
@@ -22,6 +23,7 @@ fn zone_of(set: &str) -> &'static str {
 /// Whether the HUD draws `name`.
 pub(super) fn wanted(name: &str) -> bool {
     name.starts_with("specialty_") && name.ends_with("_zombies")
+        || name.ends_with("_zm_icon")
         || [
             "specialty_electric_cherry_zombie",
             "hud_zombie_afterlife_meter",
@@ -48,7 +50,8 @@ fn load(set: &str) -> Result<Vec<(String, ZoneUiRgba)>, String> {
     let mut zones = Vec::new();
     let common = path.with_file_name("common_zm.ff");
     let own = (set != "shared").then(|| path.clone());
-    for path in own.into_iter().chain([common]) {
+    let beside = (set == "transit").then(|| path.with_file_name("so_zclassic_zm_transit.ff"));
+    for path in own.into_iter().chain(beside).chain([common]) {
         let image = asset_transport::open_t6_zone(&path).map_err(|error| format!("{error:?}"))?;
         zones.push(fastfile_t6::load_zone(super::schema()?, &image.bytes, |_, _| true).0);
     }

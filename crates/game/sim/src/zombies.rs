@@ -3,6 +3,7 @@
 //! own plan (`zombies_map`); everyone else reads its `ZombiesView`.
 
 mod gateways;
+mod gear;
 mod astronaut;
 mod bombs;
 mod coast;
@@ -422,6 +423,9 @@ pub struct ZombiePlayer {
     pub carries: u8,
     /// Parts at hand for the map's benches, as `part_pictures` counts them.
     pub parts: u32,
+    /// The thing they put down and pick up: a `Gear`, counted from 1, and 16
+    /// more while it stands somewhere.
+    pub gear: u8,
 }
 
 /// What a player can carry for a quest, as the corner shows it.
@@ -772,6 +776,7 @@ struct Host {
     leapers: leapers::LeaperHost,
     benches: benches::BenchHost,
     escape: escape::EscapeHost,
+    gear: gear::GearHost,
     reckoning: reckoning::ReckoningHost,
     darts: darts::DartHost,
     brutus: brutus::BrutusHost,
@@ -862,6 +867,9 @@ impl Zombies {
     /// map without switches has power from the start).
     fn powered(&self, origin: [f32; 3]) -> bool {
         if self.map.outpost.is_some() && plan::on_earth(origin) {
+            return true;
+        }
+        if gear::powers(self, origin) {
             return true;
         }
         self.map
@@ -1659,6 +1667,7 @@ fn advance_pieces(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
             },
             MoveKind::Shut => match m.piece.motion {
                 Motion::Turn(by) => (o, std::array::from_fn(|i| a[i] + by[i] * (1.0 - t))),
+                Motion::Slide(by) => (std::array::from_fn(|i| o[i] + by[i] * (1.0 - t)), a),
                 _ => (o, a),
             },
             MoveKind::Launch if done => (sunk(&m.piece), a),
@@ -1712,6 +1721,33 @@ fn open_door(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, index: usize, 
     };
     play(world, tick, sound, 2046, at);
     z.host.recheck_doors_ms = Some(now + 100);
+}
+
+/// As [`open_door`], the other way.
+fn shut_door(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, index: usize, now: i32) {
+    if !std::mem::replace(&mut z.view.open[index], false) {
+        return;
+    }
+    let map = Arc::clone(&z.map);
+    let door = &map.doors[index];
+    z.host.moves.retain(|m| !door.pieces.iter().any(|p| p.ordinal == m.piece.ordinal));
+    for piece in &door.pieces {
+        solid(world, piece, true);
+        z.host.moves.push(Move { piece: piece.clone(), start_ms: now, lasts_ms: 900, kind: MoveKind::Shut });
+    }
+    let at = door.triggers.first().copied().unwrap_or_default();
+    play(world, tick, "zmb_door_slide_open", 2046, at);
+    // The lines it stands in are not free any more.
+    let ways = std::mem::take(&mut z.host.edges);
+    let (shut, free): (Vec<_>, Vec<_>) = ways.into_iter().partition(|e| {
+        let (a, b) = (z.host.nodes[usize::from(e.from)], z.host.nodes[usize::from(e.to)]);
+        let near = door.pieces.iter().any(|p| flat(p.origin, a) < 260.0 || flat(p.origin, b) < 260.0);
+        near && !upright(world, a, b, WALK_SOLID, true)
+    });
+    diag::info!(Sim, "zombies: door {index} shuts over {} paths", shut.len());
+    z.host.edges = free;
+    z.host.blocked.extend(shut);
+    publish_paths(world, z);
 }
 
 /// At the start (and after a restart): every piece where the map has it.
@@ -2247,6 +2283,8 @@ enum Use {
     Bench(benches::BenchUse),
     Escape(escape::EscapeUse),
     Reckon(reckoning::ReckonUse),
+    /// What they put down.
+    Gear(plan::Gear),
     /// Something the warden shut.
     Shut(brutus::Shut),
     Giant(giant::GiantUse),
@@ -2333,7 +2371,7 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     }
     for (i, door) in z.map.doors.iter().enumerate().filter(|(i, _)| !z.view.open[*i]) {
         for &at in &door.triggers {
-            offer(at, USE_REACH, if door.electric { Use::NeedsPower } else { Use::Door(i) });
+            offer(at, USE_REACH, if door.electric || door.local { Use::NeedsPower } else { Use::Door(i) });
         }
     }
     for (i, gun) in z.map.guns.iter().enumerate() {
@@ -2380,7 +2418,7 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         offer(stands, USE_REACH, if runs { Use::Perk(machine.perk) } else { Use::NeedsPower });
     }
     let pack_runs = (z.view.power && generators::all_ours(z)) || outpost::earthly(z);
-    let pack = z.map.pack.filter(|_| gateways::pack_out(z)).filter(|_| z.map.relay.as_ref().and_then(|r| r.way_in).is_none_or(|door| z.view.open[door])).map(|at| cabs::now_at(z, at));
+    let pack = z.map.pack.filter(|_| gateways::pack_out(z) && benches::stands(z, plan::Gives::Pack)).filter(|_| z.map.relay.as_ref().and_then(|r| r.way_in).is_none_or(|door| z.view.open[door])).map(|at| cabs::now_at(z, at));
     if let (PackState::Ready { user, weapon, .. }, Some(at)) = (z.host.pack, pack)
         && user == id
     {
@@ -2482,6 +2520,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     for (at, reach, what) in benches::offers(world, z, id) {
         offer(at, reach, Use::Bench(what));
     }
+    if let Some((at, reach, what)) = gear::offers(z, id) {
+        offer(at, reach, Use::Gear(what));
+    }
     for (at, what) in reckoning::offers(z, id) {
         offer(at, 90.0, Use::Reckon(what));
     }
@@ -2491,7 +2532,8 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     for (at, i) in generators::offers(z) {
         offer(at, 130.0, Use::Generator(i));
     }
-    for (i, switch) in z.map.switches.iter().enumerate().filter(|(i, _)| !z.host.switches[*i]) {
+    let built = benches::stands(z, plan::Gives::Power);
+    for (i, switch) in z.map.switches.iter().enumerate().filter(|(i, _)| built && !z.host.switches[*i]) {
         offer(switch.origin, USE_REACH, Use::Switch(i));
     }
     for (i, window) in z.map.windows.iter().enumerate() {
@@ -2547,6 +2589,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Shut(what) => ZombieHint::Lift { cost: brutus::cost(z, what).unwrap_or(0), what: 20 },
         Use::Tomahawk => ZombieHint::Lift { cost: 0, what: 10 },
         Use::Reckon(what) => what.hint(),
+        Use::Gear(what) => ZombieHint::Lift { cost: 0, what: 33 + what as u8 },
         Use::Generator(_) => ZombieHint::Lift { cost: generators::cost(z), what: 9 },
         Use::Lift(i, call) => {
             let zip = z.map.lifts[i].kind == plan::LiftKind::Zip;
@@ -2828,6 +2871,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Lander(what) => lander::use_it(world, tick, z, id, what, now),
         Use::Escape(what) => escape::use_it(world, tick, z, id, what, now),
         Use::Reckon(what) => reckoning::use_it(world, tick, z, id, what, now),
+        Use::Gear(_) => gear::pick_up(world, tick, z, id),
         Use::Shut(what) => brutus::open(world, tick, z, id, what),
         Use::Giant(what) => giant::use_it(world, tick, z, id, what, now),
         Use::Held => {}
@@ -3946,6 +3990,7 @@ fn sync_players(world: &mut FrameWorld, z: &mut Zombies) {
                 deck: 0,
                 carries: 0,
                 parts: 0,
+                gear: 0,
                 id,
                 points: crate::rules::zombies_start().1,
                 perks: 0,
@@ -4532,6 +4577,8 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     wolves::advance(world, tick, &mut z, now);
     afterlife::advance(world, tick, &mut z, cmds, now);
     benches::advance(world, tick, &mut z, now);
+    gear::buttons(world, tick, &mut z, cmds, now);
+    gear::advance(world, tick, &mut z, now);
     escape::advance(world, tick, &mut z, now);
     reckoning::advance(world, tick, &mut z, now);
     darts::advance(world, tick, &mut z, now);
@@ -4687,6 +4734,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             }
         }
         ZombiesCheat::Kill => director::beat(world),
+        ZombiesCheat::Gear(n) => benches::gear_for(world, tick, &mut z, id, usize::from(n)),
         ZombiesCheat::Perk(n) => {
             let perk = ZombiePerk::ALL[usize::from(n) % ZombiePerk::ALL.len()];
             if let Some(player) = z.player_mut(id) {
@@ -4827,6 +4875,8 @@ pub enum ZombiesCheat {
     /// Every zombie out now.
     Kill,
     /// Gives or takes one perk (its place in `ZombiePerk::ALL`).
+    /// What the map's benches give to put down, by number.
+    Gear(u8),
     Perk(u8),
     /// Upgrades the gun held, for nothing.
     Pack,
@@ -4884,6 +4934,7 @@ impl ZombiesCheat {
             Self::Thief => (22, 0),
             Self::Parts => (23, 0),
             Self::Fall => (24, 0),
+            Self::Gear(n) => (25, i32::from(n)),
         }
     }
 
@@ -4914,6 +4965,7 @@ impl ZombiesCheat {
             22 => Self::Thief,
             23 => Self::Parts,
             24 => Self::Fall,
+            25 => Self::Gear(n as u8),
             _ => return None,
         })
     }

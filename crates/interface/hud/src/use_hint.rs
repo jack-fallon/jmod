@@ -557,6 +557,12 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
             29 => "Hold ^3&&1^7 to Sink the Spoon",
             30 => "Hold ^3&&1^7 to Stir the Tub",
             31 => "Hold ^3&&1^7 to Take the Golden Spork",
+            33 => "Hold ^3&&1^7 to Pick Up the Turbine",
+            34 => "Hold ^3&&1^7 to Pick Up the Turret",
+            35 => "Hold ^3&&1^7 to Pick Up the Electric Trap",
+            36 => "Hold ^3&&1^7 to Pick Up the Trample Steam",
+            37 => "Hold ^3&&1^7 to Pick Up the Subwoofer",
+            38 => "Hold ^3&&1^7 to Pick Up the Head Chopper",
             _ => "Hold ^3&&1^7 to Call the Elevator",
         })
         .to_owned(),

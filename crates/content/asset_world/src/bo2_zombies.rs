@@ -117,6 +117,15 @@ fn is_part(name: &str) -> bool {
         "keys_zm_p6_zm_bu_",
         "booze_p6_",
         "candy_p6_",
+        "turbine_p6_",
+        "turret_p6_",
+        "turret_t6_",
+        "electric_trap_p6_",
+        "pap_p6_",
+        "springpad_zm_p6_",
+        "subwoofer_zm_t6_",
+        "headchopper_zm_t6_",
+        "sq_common_p6_",
     ]
     .iter()
     .any(|start| name.starts_with(start))

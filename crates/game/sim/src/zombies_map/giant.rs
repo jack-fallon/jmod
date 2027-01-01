@@ -24,6 +24,7 @@ pub(super) fn doors<'a>(of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>) -> Vec<Door> {
         triggers: Vec::new(),
         cost: 0,
         electric: false,
+        local: false,
         debris: false,
         pieces,
         lasts_ms: None,

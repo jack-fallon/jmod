@@ -103,7 +103,7 @@ impl Drawing<'_> {
         color: [f32; 4],
     ) {
         let scale = hud_iw4::r_normalized_text_scale(self.font.pixel_height, size);
-        let left = at[0] - share * crate::chrome::ui_text_width(self.font, text, size);
+        let left = at[0] - share * crate::chrome::drawn_text_width(FONT, self.font, text, size);
         let material = assets::AssetRef::bare_name(&self.font.material).to_owned();
         let op = Draw2dOp::TextRun {
             font: FONT.to_owned(),
@@ -127,7 +127,7 @@ impl Drawing<'_> {
     /// Written around a point of the screen.
     fn text_over(&mut self, text: &str, at: Vec2, size: f32, color: [f32; 4]) {
         self.text(text, [0.0; 2], [NEAR; 2], size, 0.0, color);
-        let wide = crate::chrome::ui_text_width(self.font, text, size) * self.surface.height() / 480.0;
+        let wide = crate::chrome::drawn_text_width(FONT, self.font, text, size) * self.surface.height() / 480.0;
         if let Some(cmd) = self.cmds.last_mut() {
             (cmd.x, cmd.y) = (at.x - wide / 2.0, at.y);
         }
@@ -542,12 +542,44 @@ pub(crate) fn update(
                 "zm_tomb" => "tomb",
                 "zm_buried" => "buried",
                 "zm_highrise" => "highrise",
+                "zm_transit" => "transit",
                 _ => "shared",
             });
         }
         for (i, name) in icons.iter().enumerate() {
             let at = [-150.0 - 26.0 * (i % 8) as f32, -150.0 - 26.0 * (i / 8) as f32, 24.0, 24.0];
             draw.picture(name, at, side, WHITE);
+        }
+        draw.game = game;
+    }
+    // What they put down with its key, dim while it stands somewhere.
+    let gear = own.map_or(0, |p| p.gear);
+    if gear != 0 {
+        const PICTURES: [&str; 6] = [
+            "turbine_zm_icon",
+            "turret_zm_icon",
+            "etrap_zm_icon",
+            "zom_hud_trample_steam_complete",
+            "etrap_zm_icon",
+            "zom_hud_icon_buildable_chop_complete",
+        ];
+        let name = PICTURES[usize::from(gear & 15).saturating_sub(1) % PICTURES.len()];
+        draw.game = assets::AssetNamespace::T6;
+        if draw.has(name) {
+            let color = if gear & 16 != 0 { [1.0, 1.0, 1.0, 0.35] } else { WHITE };
+            draw.picture(name, [-150.0, -184.0, 30.0, 30.0], side, color);
+            draw.game = game;
+            if gear & 16 == 0
+                && let Some(key) = input.action_slot_keys.first().and_then(|k| k.as_deref())
+            {
+                draw.text(&format!("[{key}]"), [-135.0, -186.0], side, 0.25, 0.5, GOLD);
+            }
+        } else {
+            assets::want_bo2_zombies_hud(match zone.rsplit(':').next().unwrap_or(&zone) {
+                "zm_buried" => "buried",
+                "zm_highrise" => "highrise",
+                _ => "transit",
+            });
         }
         draw.game = game;
     }

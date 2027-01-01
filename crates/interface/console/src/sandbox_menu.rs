@@ -2967,6 +2967,7 @@ pub(crate) fn route_sandbox_commands(
                             }
                             Some("power") => Z::Power,
                             Some("kill") => Z::Kill,
+                            Some("gear") => Z::Gear(number.unwrap_or(0).clamp(0, 9) as u8),
                             Some("perk") => Z::Perk(number.unwrap_or(0).clamp(0, 11) as u8),
                             Some("pack") => Z::Pack,
                             Some("ammo") => Z::Ammo,

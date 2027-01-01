@@ -226,6 +226,13 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         LIGHT,
         plain("c_zom_mech_claw"),
         LIGHT,
+        // What players build and put down.
+        plain("p6_anim_zm_buildable_turbine"),
+        plain("p6_anim_zm_buildable_turret"),
+        plain("p6_anim_zm_buildable_etrap"),
+        plain("p6_anim_zm_buildable_tramplesteam"),
+        plain("t6_wpn_zmb_subwoofer"),
+        plain("t6_wpn_zmb_chopper"),
     ];
     const CRAWLER: &[Look] =
         &[Look { body: "c_zom_quad_body", head: Some("c_zom_quad_head"), scale: 1.0 }];

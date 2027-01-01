@@ -20,7 +20,7 @@ pub const CREATURE_MODEL_KIND: u32 = 6;
 /// `Creature::owner` of one nobody called in.
 pub const NO_OWNER: ClientId = ClientId(u32::MAX);
 
-const SOLID: u32 = gamemode_iw4::G_CAN_DAMAGE_CONTENTS_MASK;
+pub(crate) const SOLID: u32 = gamemode_iw4::G_CAN_DAMAGE_CONTENTS_MASK;
 const GRAVITY: f32 = 800.0;
 /// How long a body lies before it is taken away.
 const CORPSE_MS: i32 = 4_000;

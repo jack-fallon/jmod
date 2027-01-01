@@ -135,6 +135,7 @@ pub(super) fn read<'a>(
         doors.push(Door {
             target: "portal_shutters".to_owned(),
             electric: true,
+            local: false,
             pieces: shutters,
             ..Door::default()
         });

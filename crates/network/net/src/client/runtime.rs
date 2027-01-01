@@ -1215,6 +1215,11 @@ pub fn sample_client_input(
             | playerstate_iw4::buttons::ADS
             | playerstate_iw4::buttons::THROW);
     }
+    // In Zombies the same key puts down what players build.
+    let zombies = presented.snapshot().is_some_and(|s| s.meta.zombies.as_ref().is_some_and(|z| z.black_ops_2));
+    if zombies && (actions.client.kb.equipment.active || actions.client.kb.equipment.was_pressed) {
+        cmd.buttons |= playerstate_iw4::buttons::EQUIPMENT;
+    }
     // The grappling hook's key (`grapple on`).
     if gear.as_ref().is_some_and(|g| g.grapple_held()) {
         cmd.buttons |= playerstate_iw4::buttons::GRAPPLE;

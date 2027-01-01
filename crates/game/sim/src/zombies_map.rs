@@ -16,7 +16,7 @@ mod escape;
 mod reckoning;
 pub use reckoning::Reckoning;
 mod benches;
-pub use benches::{Gives, THINGS, Thing, Where};
+pub use benches::{Gear, Gives, THINGS, Thing, Where};
 mod afterlife;
 mod cabs;
 pub use cabs::Cab;
@@ -371,6 +371,8 @@ pub struct Door {
     pub cost: i32,
     /// Opens with the power instead.
     pub electric: bool,
+    /// Opens while a turbine feeds it.
+    pub local: bool,
     pub debris: bool,
     pub pieces: Vec<Piece>,
     /// How long it takes, where that is not the usual.
@@ -1338,6 +1340,8 @@ impl ZombieMap {
             for e in of(name) {
                 let target = text(e, "target");
                 let origin = at(e, "origin");
+                // Where nobody can build a turbine, the power opens these too.
+                let local = text(e, "script_noteworthy") == "local_electric_door" && !of("turbine_buildable_trigger").is_empty();
                 // Both sides of one door name the same pieces.
                 if let Some(door) = map.doors.iter_mut().find(|d| d.target == target) {
                     door.triggers.push(origin);
@@ -1373,7 +1377,8 @@ impl ZombieMap {
                     flag: text(e, "script_flag").to_owned(),
                     triggers: vec![origin],
                     cost: text(e, "zombie_cost").parse().unwrap_or(1_000),
-                    electric: text(e, "script_noteworthy").ends_with("electric_door"),
+                    electric: text(e, "script_noteworthy").ends_with("electric_door") && !local,
+                    local,
                     debris,
                     pieces,
                     lasts_ms: None,
@@ -1500,6 +1505,15 @@ impl ZombieMap {
                 .min_by(|a, b| flat2(at(a, "origin"), origin).total_cmp(&flat2(at(b, "origin"), origin)))
                 .map(|l| piece(l, Motion::Turn([0.0, 0.0, -90.0])));
             map.switches.push(Switch { origin, lever });
+        }
+        if let Some(e) = of("powerswitch_buildable_trigger_power").first() {
+            // TranZit's is the one its parts become.
+            let all = of("powerswitch_p6_zm_buildable_pswitch_hand");
+            let hand = all.iter().find(|e| text(e, "classname") == "script_model");
+            if let Some(hand) = hand {
+                let lever = Some(piece(hand, Motion::Turn([0.0, 0.0, -90.0])));
+                map.switches.push(Switch { origin: at(e, "origin"), lever });
+            }
         }
         for e in of("zombie_trap") {
             let brush = piece(e, Motion::Vanish);
@@ -1684,6 +1698,7 @@ impl ZombieMap {
             map.doors.push(Door {
                 target: "bridge".to_owned(),
                 electric: true,
+                local: false,
                 pieces,
                 lasts_ms: Some(4_000),
                 ..Door::default()
@@ -1740,6 +1755,7 @@ impl ZombieMap {
                 triggers: Vec::new(),
                 cost: 0,
                 electric: true,
+                local: false,
                 debris: false,
                 pieces: vec![piece(clip, Motion::Vanish)],
                 lasts_ms: None,
