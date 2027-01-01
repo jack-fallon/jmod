@@ -3,6 +3,7 @@
 use super::benches::{self, Benches};
 use super::cabs::{self, Cab};
 use super::escape::{self, Escape};
+use super::giant::{self, Giant};
 use super::{
     Afterlife, Chest, Door, Entity, Floor, Generator, Piece, Wolves, afterlife, floors, generators,
     shrine::Volume, wolves,
@@ -20,6 +21,7 @@ pub struct Second {
     pub escape: Option<Escape>,
     /// Where Mob of the Dead's warden comes in.
     pub wardens: Vec<[f32; 3]>,
+    pub giant: Option<Giant>,
     /// Where the ghosts of Buried's mansion come out.
     pub haunts: Vec<[f32; 3]>,
     /// Where Origins' Panzersoldat lands.
@@ -71,6 +73,7 @@ pub(super) fn read<'a>(
         escape: escape::read(all, of),
         cabs: cabs::read(of),
         wardens: spots(all, "brutus_location"),
+        giant: giant::read(all, of, doors),
         panzers: spots(all, "mechz_location"),
         haunts: all
             .iter()

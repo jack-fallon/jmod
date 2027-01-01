@@ -177,7 +177,7 @@ doors, windows, wall guns, boxes, all twelve perks and Pack-a-Punch. Beyond that
 - Die Rise: moving lifts (`cabs.rs`), leaper rounds (`leapers.rs`).
 - Mob of the Dead: dogs, afterlife, gondola, traps, benches, the plane to the bridge, Brutus (`brutus.rs`).
 - Origins: generators, weather, the Panzersoldat (`panzer.rs`; `special 1` lands him in front of you).
-- Buried: the mansion's ghosts (`haunt.rs`).
+- Buried: the mansion's ghosts (`haunt.rs`) and the giant (`giant.rs`): key, booze, candy, and the barricades he breaks.
 
 - These maps leave machines, boxes, wall guns and boards to scripts. `asset_world/src/bo2_zombies.rs` turns the spots in
   a map's text into the things themselves, worded as BO1's maps word them. `bo2_zombies_place` says which mode and part
@@ -190,8 +190,7 @@ doors, windows, wall guns, boxes, all twelve perks and Pack-a-Punch. Beyond that
 - `zombies/strays.rs`: whoever falls out of a map is put back where they last stood; Black Ops 2 kills them.
 
 Different from Black Ops 2 on purpose, until the real thing is built:
-- Buried has no giant, so the barricades he breaks are gone. He is half done on the local branch `buried-giant`:
-  he breaks out of the jail but does not walk on from there.
+- Buried's fountain stands open: the giant does not break it, and it leads nowhere.
 - Tombstone's machine does nothing for a lone player, as in the real game.
 - Not there: the whole TranZit map with its bus, Avogadro and screechers; Mob's spoon, skulls and finale; most
   buildables outside Mob; Origins' tank, robots and staffs.

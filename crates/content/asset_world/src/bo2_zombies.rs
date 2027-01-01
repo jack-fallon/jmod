@@ -111,6 +111,9 @@ fn is_part(name: &str) -> bool {
         "plane_steering",
         "plane_rigging",
         "refuelable_plane_fuel",
+        "keys_zm_p6_zm_bu_",
+        "booze_p6_",
+        "candy_p6_",
     ]
     .iter()
     .any(|start| name.starts_with(start))
@@ -361,18 +364,21 @@ fn arrange(out: &mut Vec<Vec<(String, String)>>, at: Bo2ZombiesPlace) {
                 }
             }
         }
-        // Barricades only the giant can break, who is not here.
+        // The fountain only the giant can break.
         "processing" => {
             let of = |e: &[(String, String)], key: &str| {
                 e.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
             };
             let mut gone: Vec<String> = out
                 .iter()
-                .filter(|e| has(e, "targetname", "sloth_barricade"))
+                .filter(|e| has(e, "script_noteworthy", "courtyard_fountain"))
                 .filter_map(|e| of(e, "target"))
                 .collect();
-            gone.extend(["sloth_barricade", "sloth_fountain_clip"].map(str::to_owned));
-            out.retain(|e| !of(e, "targetname").is_some_and(|name| gone.contains(&name)));
+            gone.push("sloth_fountain_clip".to_owned());
+            out.retain(|e| {
+                !has(e, "script_noteworthy", "courtyard_fountain")
+                    && !of(e, "targetname").is_some_and(|name| gone.contains(&name))
+            });
         }
         _ => {}
     }

@@ -518,6 +518,9 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
             let title = sim::zombies_map::THINGS.get(usize::from(thing)).map_or("", |t| t.title);
             let button = "Hold ^3&&1^7";
             match step {
+                s::PART if title == "Cell Key" || title == "Booze" || title == "Candy" => {
+                    format!("{button} {} {}", tr("to Take"), tr(title))
+                }
                 s::PART => tr("Hold ^3&&1^7 to Pick Up Part").to_owned(),
                 s::BUILD if done > 0 => format!("{} {}  {done}%", tr("Building"), tr(title)),
                 s::BUILD => format!("{button} {} {}", tr("to Build"), tr(title)),
@@ -543,6 +546,10 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
             17 => "Hold ^3&&1^7 to Start the Dryer",
             18 => "Hold ^3&&1^7 to Board the Plane",
             19 => "Hold ^3&&1^7 to Sit in the Electric Chair",
+            21 => "Hold ^3&&1^7 to Unlock the Cell",
+            22 => "The Cell Key Is Required",
+            23 => "Hold ^3&&1^7 to Give Booze",
+            24 => "Hold ^3&&1^7 to Give Candy",
             _ => "Hold ^3&&1^7 to Call the Elevator",
         })
         .to_owned(),

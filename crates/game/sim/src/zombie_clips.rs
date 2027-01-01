@@ -385,6 +385,22 @@ const AVOGADRO_BOLT: [Clip; 1] = [act("ai_zombie_avogadro_ranged_attack_v1", 667
 const AVOGADRO_PAIN: [Clip; 1] = [act("ai_zombie_avogadro_pain_med", 567, [0, 0])];
 const AVOGADRO_RISE: [Clip; 1] = [act("ai_zombie_avogadro_arrival", 2833, [0, 0])];
 const AVOGADRO_SINK: [Clip; 1] = [act("ai_zombie_avogadro_exit", 4167, [0, 0])];
+const SLOTH_IDLE: [Clip; 1] = [go("ai_zombie_sloth_idle", 15333, 0.0)];
+const SLOTH_WALK: [Clip; 1] = [go("ai_zombie_sloth_walk", 5133, 75.0)];
+const SLOTH_RUN: [Clip; 1] = [go("ai_zombie_sloth_run", 2900, 222.0)];
+const SLOTH_CHARGE: [Clip; 1] = [go("ai_zombie_sloth_run_berserk", 2067, 322.0)];
+const SLOTH_ATTACK: [Clip; 4] = [
+    act("ai_zombie_sloth_attack_v1", 767, [0, 0]),
+    act("ai_zombie_sloth_attack_v2", 1000, [0, 0]),
+    act("ai_zombie_sloth_attack_v3", 833, [0, 0]),
+    act("ai_zombie_sloth_attack_v4", 1000, [0, 0]),
+];
+const SLOTH_COWER: [Clip; 1] = [act("ai_zombie_sloth_idle_cower", 8667, [0, 0])];
+const SLOTH_PAIN: [Clip; 1] = [act("ai_zombie_sloth_pain", 1000, [0, 0])];
+const SLOTH_DRINK: [Clip; 1] = [act("ai_zombie_sloth_drinkbooze", 3167, [0, 0])];
+const SLOTH_EAT: [Clip; 1] = [act("ai_zombie_sloth_eatcandy", 1833, [0, 0])];
+const SLOTH_CRASH: [Clip; 1] = [act("ai_zombie_sloth_hit_wall", 4833, [0, 0])];
+const SLOTH_CYCLE: [Clip; 1] = [act("ai_zombie_sloth_cycle_powerup", 7667, [0, 0])];
 const GHOST_IDLE: [Clip; 1] = [go("ai_zombie_ghost_idle", 3000, 0.0)];
 const GHOST_WALK: [Clip; 1] = [go("ai_zombie_ghost_walk", 7467, 29.0)];
 const GHOST_SPRINT: [Clip; 1] = [go("ai_zombie_ghost_supersprint", 1000, 153.0)];
@@ -598,6 +614,19 @@ fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
             A::Rise => &AVOGADRO_RISE,
             A::Sink | A::Death => &AVOGADRO_SINK,
             _ => &AVOGADRO_RUN,
+        },
+        CreatureKind::Sloth => match anim {
+            A::Idle => &SLOTH_IDLE,
+            A::Walk => &SLOTH_WALK,
+            A::Sprint => &SLOTH_CHARGE,
+            A::Attack | A::RunAttack => &SLOTH_ATTACK,
+            A::Calm => &SLOTH_COWER,
+            A::Stumble => &SLOTH_PAIN,
+            A::Reach => &SLOTH_DRINK,
+            A::Tear => &SLOTH_EAT,
+            A::Slam => &SLOTH_CRASH,
+            A::Sink => &SLOTH_CYCLE,
+            _ => &SLOTH_RUN,
         },
         CreatureKind::Ghost => match anim {
             A::Idle => &GHOST_IDLE,

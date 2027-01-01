@@ -18,6 +18,8 @@ pub use benches::{Gives, THINGS, Thing, Where};
 mod afterlife;
 mod cabs;
 pub use cabs::Cab;
+mod giant;
+pub use giant::Giant;
 mod second;
 mod outpost;
 mod lighthouse;
@@ -910,18 +912,18 @@ const LINKS: &[(&str, &str, &str)] = &[
     ("zone_street_lighteast", "zone_general_store", ""),
     ("zone_street_darkwest", "zone_general_store", "general_store_door2"),
     ("zone_street_lightwest", "zone_morgue_upstairs", ""),
-    ("zone_street_fountain", "zone_mansion_lawn", ""),
-    ("zone_street_darkwest", "zone_gun_store", ""),
+    ("zone_street_fountain", "zone_mansion_lawn", "mansion_lawn_door1"),
+    ("zone_street_darkwest", "zone_gun_store", "gun_store_door1"),
     ("zone_stables", "zone_street_lightwest", ""),
-    ("zone_street_darkwest", "zone_street_darkwest_nook", ""),
+    ("zone_street_darkwest", "zone_street_darkwest_nook", "darkwest_nook_door1"),
     ("zone_street_darkwest", "zone_general_store", "general_store_door3"),
     ("zone_street_darkwest_nook", "zone_stables", "stables_door2"),
     ("zone_street_darkeast", "zone_underground_bar", "bar_door1"),
     ("zone_street_darkeast", "zone_street_darkeast_nook", ""),
     ("zone_underground_courthouse2", "zone_underground_courthouse", ""),
     ("zone_street_lighteast", "zone_underground_courthouse", "courthouse_door1"),
-    ("zone_street_lightwest", "zone_underground_jail", ""),
-    ("zone_street_lightwest", "zone_street_lightwest_alley", ""),
+    ("zone_street_lightwest", "zone_underground_jail", "jail_door1"),
+    ("zone_street_lightwest", "zone_street_lightwest_alley", "jail_jugg"),
     ("zone_underground_jail", "zone_underground_jail2", ""),
     ("zone_underground_jail2", "zone_street_lightwest", ""),
     ("zone_street_lighteast", "zone_candy_store", "candy_store_door1"),
@@ -935,8 +937,8 @@ const LINKS: &[(&str, &str, &str)] = &[
     ("zone_toy_store_tunnel", "zone_toy_store_floor2", ""),
     ("zone_street_lighteast", "zone_street_fountain", ""),
     ("zone_street_fountain", "zone_church_graveyard", ""),
-    ("zone_church_graveyard", "zone_church_main", ""),
-    ("zone_church_main", "zone_church_upstairs", ""),
+    ("zone_church_graveyard", "zone_church_main", "church_door1"),
+    ("zone_church_main", "zone_church_upstairs", "church_door1"),
     ("zone_gun_store", "zone_tunnel_gun2stables", "gunshop2tunnel"),
     ("zone_tunnel_gun2saloon", "zone_underground_bar", ""),
     ("zone_maze", "zone_mansion_backyard", "mansion_door1"),
@@ -1350,6 +1352,7 @@ impl ZombieMap {
                 });
             }
         }
+        map.doors.extend(giant::doors(&|name| of(name).to_vec()));
         // Moon's airlocks: buying one lets every door of it slide.
         for e in of("zombie_airlock_buy") {
             let target = text(e, "target");

@@ -1017,7 +1017,7 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
     }
     if now < body.busy_until_ms {
         // Keeps facing whoever it is on.
-        if let Some(ps) = body.target.and_then(|t| world.player(t)) {
+        if let Some(ps) = body.target.and_then(|t| world.player(t)).filter(|_| body.view.kind != CreatureKind::Sloth) {
             let d = sub(ps.origin, body.view.origin);
             let still = matches!(body.view.anim, CreatureAnim::Tear | CreatureAnim::Rise);
             if !still || !world.creatures.black_ops {
@@ -1212,11 +1212,20 @@ pub(crate) fn look(world: &mut FrameWorld, id: u32, look: u8) {
     }
 }
 
-/// Goes there instead of after anybody, or no longer.
+/// Goes there instead of after anybody, or no longer. May be said again
+/// every tick, of something that moves.
 pub(crate) fn head_for(world: &mut FrameWorld, id: u32, to: Option<[f32; 3]>) {
     if let Some(body) = body_of(world, id) {
+        if let (Some(old), Some(to)) = (body.heads_for, to)
+            && dist2_xy(old, to) < 20.0 * 20.0
+            && (old[2] - to[2]).abs() < 20.0
+        {
+            return;
+        }
+        if body.heads_for.is_some() != to.is_some() {
+            body.node = None;
+        }
         body.heads_for = to;
-        body.node = None;
     }
 }
 
@@ -1264,6 +1273,14 @@ pub(crate) fn floats(world: &mut FrameWorld, id: u32, to: [f32; 3], now: i32) {
 pub(crate) fn busy_until(world: &mut FrameWorld, id: u32, until: i32) {
     if let Some(body) = body_of(world, id) {
         body.busy_until_ms = body.busy_until_ms.max(until);
+    }
+}
+
+/// Leaves off whatever it was at.
+pub(crate) fn leaves_off(world: &mut FrameWorld, id: u32) {
+    if let Some(body) = body_of(world, id) {
+        body.busy_until_ms = 0;
+        body.view.anim = CreatureAnim::Idle;
     }
 }
 

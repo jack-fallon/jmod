@@ -181,6 +181,36 @@ pub const THINGS: &[Thing] = &[
         shown: "buildable_slipgun",
         gives: Gives::Gun("slipgun_zm"),
     },
+    Thing {
+        maps: &["zm_buried"],
+        title: "Cell Key",
+        parts: &[(
+            "keys_zm_p6_zm_bu_sloth_key",
+            "zom_hud_icon_buildable_sloth_key",
+        )],
+        place: Where::Nowhere,
+        shown: "",
+        gives: Gives::Nothing,
+    },
+    Thing {
+        maps: &["zm_buried"],
+        title: "Booze",
+        parts: &[("booze_p6_zm_bu_booze", "zom_hud_icon_buildable_sloth_booze")],
+        place: Where::Nowhere,
+        shown: "",
+        gives: Gives::Nothing,
+    },
+    Thing {
+        maps: &["zm_buried"],
+        title: "Candy",
+        parts: &[(
+            "candy_p6_zm_bu_sloth_candy_bowl",
+            "zom_hud_icon_buildable_sloth_candy",
+        )],
+        place: Where::Nowhere,
+        shown: "",
+        gives: Gives::Nothing,
+    },
 ];
 
 #[derive(Clone, Debug, PartialEq)]

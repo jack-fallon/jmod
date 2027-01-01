@@ -165,6 +165,28 @@ pub(super) fn is_found(z: &Zombies, name: &str) -> bool {
     part_named(z, name).is_some_and(|i| z.host.benches.parts[i] == Part::Found)
 }
 
+/// Whether `id` carries the one part the map calls `name`.
+pub(super) fn holds(z: &Zombies, id: ClientId, name: &str) -> bool {
+    part_named(z, name).is_some_and(|i| has(z, id, i))
+}
+
+/// That part is used up.
+pub(super) fn spend(world: &mut FrameWorld, z: &mut Zombies, name: &str) {
+    put_away(world, z, name);
+}
+
+/// There is another, at any of its places.
+pub(super) fn another(world: &mut FrameWorld, z: &mut Zombies, name: &str) {
+    let Some(i) = part_named(z, name).filter(|i| z.host.benches.parts[*i] == Part::Away) else {
+        return;
+    };
+    let map = Arc::clone(&z.map);
+    let part = &map.second.benches.parts[i];
+    let (origin, angles) = part.spots[world.combat_rng_mut().next_index(part.spots.len())];
+    place(world, &part.piece, origin, angles);
+    z.host.benches.parts[i] = Part::Lies(origin, angles);
+}
+
 /// `thing` is to be put together once more.
 pub(super) fn again(world: &mut FrameWorld, z: &mut Zombies, thing: usize) {
     let map = Arc::clone(&z.map);

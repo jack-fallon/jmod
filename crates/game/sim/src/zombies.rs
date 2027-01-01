@@ -33,6 +33,7 @@ pub use generators::{CRUSADER, GeneratorView};
 pub use wolves::stage as wolf_stage;
 pub(crate) mod afterlife;
 pub(crate) mod leapers;
+pub(crate) mod giant;
 pub(crate) mod haunt;
 pub(crate) mod panzer;
 pub(crate) mod soda;
@@ -755,6 +756,7 @@ struct Host {
     soda: soda::SodaHost,
     panzer: panzer::PanzerHost,
     haunt: haunt::HauntHost,
+    giant: giant::GiantHost,
     leapers: leapers::LeaperHost,
     benches: benches::BenchHost,
     escape: escape::EscapeHost,
@@ -1016,6 +1018,9 @@ pub(crate) fn strike_director(world: &mut FrameWorld, tick: Tick, attacker: Clie
 pub(crate) fn strike_boss(world: &mut FrameWorld, who: &Creature, attacker: ClientId, damage: i32, hit: plan::Hit) {
     if who.kind == CreatureKind::Brutus {
         brutus::struck(world, who.id, attacker, damage, hit);
+    }
+    if who.kind == CreatureKind::Sloth {
+        giant::struck(world);
     }
     if who.kind == CreatureKind::Ghost {
         haunt::struck(world, who.id, attacker, damage);
@@ -2226,6 +2231,7 @@ enum Use {
     Escape(escape::EscapeUse),
     /// Something the warden shut.
     Shut(brutus::Shut),
+    Giant(giant::GiantUse),
     /// Somebody's body, theirs or another's.
     Body(ClientId),
     /// A way out of one's own.
@@ -2358,6 +2364,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         offer(at, USE_REACH, if pack_runs { Use::Pack } else { Use::NeedsPower });
     }
     let chest = if matches!(z.host.box_state, BoxState::Shut) { nearest_chest(world, z, id) } else { Some(z.host.chest) };
+    for (at, what) in giant::offers(world, z, id) {
+        offer(at, giant::REACH, Use::Giant(what));
+    }
     for (at, what) in brutus::offers(z) {
         offer(at, USE_REACH, Use::Shut(what));
     }
@@ -2499,6 +2508,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Minecart => ZombieHint::Lift { cost: z.map.minecart.as_ref().map_or(0, |c| c.cost), what: 8 },
         Use::Lander(what) => lander::hint(what),
         Use::Escape(what) => what.hint(),
+        Use::Giant(what) => what.hint(),
         Use::Shut(what) => ZombieHint::Lift { cost: brutus::cost(z, what).unwrap_or(0), what: 20 },
         Use::Tomahawk => ZombieHint::Lift { cost: 0, what: 10 },
         Use::Generator(_) => ZombieHint::Lift { cost: generators::cost(z), what: 9 },
@@ -2777,6 +2787,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Lander(what) => lander::use_it(world, tick, z, id, what, now),
         Use::Escape(what) => escape::use_it(world, tick, z, id, what, now),
         Use::Shut(what) => brutus::open(world, tick, z, id, what),
+        Use::Giant(what) => giant::use_it(world, tick, z, id, what, now),
         Use::Tomahawk => wolves::take(world, tick, z, id),
         Use::Generator(i) => generators::start(world, tick, z, id, i, now),
         Use::Trap(i) => {
@@ -4479,6 +4490,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     brutus::advance(world, tick, &mut z, now);
     panzer::advance(world, tick, &mut z, now);
     haunt::advance(world, tick, &mut z, now);
+    giant::advance(world, tick, &mut z, now);
     soda::advance(world, tick, &mut z, now);
     advance_downed(world, tick, &mut z, now);
     advance_rounds(world, tick, &mut z, now);
