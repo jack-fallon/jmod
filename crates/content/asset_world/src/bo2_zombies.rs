@@ -140,6 +140,8 @@ fn is_part(name: &str) -> bool {
         "sq_common_p6_",
         "keys_zm_P6_zm_hr_",
         "cattlecatcher_",
+        "bushatch_",
+        "busladder_",
         "elemental_staff_",
         "gramophone_vinyl_",
         "equip_dieseldrone_zm_",
@@ -325,11 +327,14 @@ const BUILT_ON: [&str; 6] = [
     "bus_roof_watch",
 ];
 /// What of its model only shows once it is built, or broken.
-const BUS_BARE: &str = "%-tag_plow_attach,tag_hatch_damaged,tag_hatch_attach_ladder";
+const BUS_BARE: &str =
+    "%-tag_plow_attach,tag_hatch_damaged,tag_hatch_attach_ladder,tag_hatch_pristine";
 /// Its doors are solid on their own, while they are shut, and the steps
-/// behind them are made anew: they leave a player no room.
+/// behind them are made anew: they leave a player no room. So is the lid of
+/// its hatch.
 const BUS_PANELS: &str = ",doors_front_left_2_jnt,doors_front_right_2_jnt,\
                           doors_rear_left_2_jnt,doors_rear_right_2_jnt,\
+                          tag_hatch_pristine,tag_hatch_damaged,tag_hatch_attach_ladder,\
                           300 -80 19 363 -43 126,27 -80 19 90 -43 126";
 const BUS_DOORS: &str =
     "plays|v_zombie_bus_all_doors_close||0;v_zombie_bus_all_doors_open|bus_doors_open|0";
@@ -378,6 +383,50 @@ fn bus(out: &mut Vec<Vec<(String, String)>>, runs: bool) {
         ("origin", &stands),
     ];
     out.push(plow.map(|(k, v)| (k.to_owned(), v.to_owned())).into());
+    // And so are its hatch, shut and open, and the ladder at its back.
+    let [x, y, z] = floats(&stands);
+    let hangs = format!("{} {} {}", x - 38.56, y + 75.79, z + 23.48);
+    let lid = format!("{BO2_MOVING_BOX}196 -29 143 255 29 150");
+    let built = [
+        (
+            "script_model",
+            "bus_hatch",
+            "veh_t6_civ_bus_zombie%+tag_hatch_pristine",
+            &stands,
+            "0 0 0",
+        ),
+        (
+            "script_brushmodel",
+            "bus_hatch",
+            lid.as_str(),
+            &stands,
+            "0 0 0",
+        ),
+        (
+            "script_model",
+            "bus_hatch_open",
+            "veh_t6_civ_bus_zombie%+tag_hatch_attach_ladder",
+            &stands,
+            "0 0 0",
+        ),
+        (
+            "script_model",
+            "bus_ladder",
+            "com_stepladder_large_closed",
+            &hangs,
+            "0 185.4 0",
+        ),
+    ];
+    for (class, name, model, origin, angles) in built {
+        let keys = [
+            ("classname", class),
+            ("targetname", name),
+            ("model", model),
+            ("origin", origin),
+            ("angles", angles),
+        ];
+        out.push(keys.map(|(k, v)| (k.to_owned(), v.to_owned())).into());
+    }
     // Its own lowest step is too high to walk onto.
     let steps =
         ["-94 -24", "-76 20", "-60 29", "-49 38"].map(|s| s.split_once(' ').unwrap_or_default());

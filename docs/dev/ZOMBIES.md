@@ -174,7 +174,7 @@ rules under `Rules::BlackOps`, with numbers read from the game's files. The rest
 
 Nuketown, TranZit, Town, Farm, Bus Depot, Die Rise, Mob of the Dead, Buried and Origins play by `rules.black_ops_2()`: rounds,
 doors, windows, wall guns, boxes, all twelve perks and Pack-a-Punch. Beyond that:
-- TranZit: the bus (`bus.rs`), the Avogadro (`avogadro.rs`), screechers and their lights (`screechers.rs`), the Jet Gun
+- TranZit: the bus (`bus.rs`) with its plow, ladder, hatch and roof, the Avogadro (`avogadro.rs`), screechers and their lights (`screechers.rs`), the Jet Gun
   (`jet.rs`), a power switch that turns off again. Quest: `spire.rs`.
 - Die Rise: moving lifts (`cabs.rs`), leaper rounds (`leapers.rs`). Quest: `heights.rs`.
 - Mob of the Dead: dogs, afterlife, gondola, traps, benches, the plane to the bridge, Brutus (`brutus.rs`).
@@ -204,8 +204,8 @@ Different from Black Ops 2 on purpose, until the real thing is built:
 - Buried has no Time Bomb: Richtofen's minute in the dark starts at the guillotine.
 - An EMP grenade stuns the dead, sends the Avogadro off and puts out TranZit's lights. It does not stop perk machines.
 - A Jet Gun that has flown apart is taken from its bench again, not put together from parts.
-- Not there: both sides' shared finale (the navigation cards and Buried's last switch), the bus's hatch, ladder
-  and roof.
+- Not there: both sides' shared finale (the navigation cards and Buried's last switch).
+- The bus's ladder and hatch, and the diner's hatch, are climbed with the use key; Black Ops 2 has one mantle up.
 - Mule Kick on Origins stands in the closed crypt.
 
 ### Special bombs in multiplayer

@@ -1838,10 +1838,15 @@ impl ZombieMap {
 
     /// The zone `at` is in.
     pub fn zone_at(&self, at: [f32; 3]) -> Option<usize> {
-        let mid = [at[0], at[1], at[2] + 30.0];
-        self.zones.iter().position(|zone| {
-            zone.boxes.iter().any(|(lo, hi)| (0..3).all(|i| mid[i] >= lo[i] && mid[i] <= hi[i]))
-        })
+        let of = |up: f32| {
+            let mid = [at[0], at[1], at[2] + up];
+            self.zones.iter().position(|zone| {
+                zone.boxes.iter().any(|(lo, hi)| (0..3).all(|i| mid[i] >= lo[i] && mid[i] <= hi[i]))
+            })
+        };
+        // The roof of TranZit's bus stands out of most.
+        let drives = self.second.bus.as_ref().is_some_and(|b| b.tank.is_none());
+        of(30.0).or_else(|| of(-90.0).filter(|_| drives))
     }
 
     /// The zones whose spawners run: those someone is in, and those a door

@@ -39,6 +39,10 @@ const BOARDS_BELOW: f32 = 10.0;
 const LOST: f32 = 3_200.0;
 const NEAR_STOP: f32 = 3_500.0;
 pub(super) const DOORS_CUE: &str = "bus_doors_open";
+pub(super) const HATCH_CUE: &str = "bus_hatch_open";
+pub(super) const DINER_CUE: &str = "diner_hatch_open";
+/// Now and then one comes in by the roof, if the hatch is open.
+const BY_ROOF_MS: [i32; 2] = [10_000, 20_000];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum Stage {
@@ -81,6 +85,7 @@ pub(super) struct BusHost {
     /// Without power until then.
     halted_ms: i32,
     climbers: Vec<Climber>,
+    by_roof_ms: i32,
 }
 
 fn rest(bus: &Bus) -> decks::DeckView {
@@ -111,6 +116,14 @@ pub(super) fn now_at(z: &Zombies, p: [f32; 3]) -> [f32; 3] {
     }
 }
 
+/// Whether `id` can get at what the map has at `p`: not through the roof.
+pub(super) fn within(world: &FrameWorld, z: &Zombies, id: ClientId, p: [f32; 3]) -> bool {
+    let (Some((bus, now)), Some(ps)) = (now_deck(z), world.player(id)) else {
+        return true;
+    };
+    !inside(bus, p) || level(bus, now.carry(&rest(bus), ps.origin)) != Level::Roof
+}
+
 /// Where its front is now, which is at `p` at rest.
 pub(super) fn front(z: &Zombies, p: [f32; 3]) -> [f32; 3] {
     now_deck(z).map_or(p, |(bus, now)| rest(bus).carry(&now, p))
@@ -120,18 +133,179 @@ fn plowed(z: &Zombies) -> bool {
     benches::stands(z, plan::Gives::Plow)
 }
 
-/// The plow where the bus is, or out of sight.
-pub(super) fn show_plow(world: &mut FrameWorld, z: &Zombies) {
+/// Its hatch is open, or else the diner's is.
+fn hatched(z: &Zombies) -> Option<bool> {
+    let at = benches::done_at(z, plan::Gives::Hatch)?;
+    let (bus, _) = now_deck(z)?;
+    Some(inside(bus, at))
+}
+
+fn laddered(z: &Zombies) -> bool {
+    benches::done_at(z, plan::Gives::Ladder).is_some()
+}
+
+/// What was built onto the bus where that is now, or out of sight.
+pub(super) fn show_built(world: &mut FrameWorld, z: &Zombies) {
     let Some((bus, now)) = now_deck(z) else {
         return;
     };
-    if let Some(plow) = &bus.plow {
-        let at = if plowed(z) {
-            rest(bus).carry(&now, plow.origin)
+    let open = hatched(z) == Some(true);
+    let shown = (bus.plow.iter().map(|p| (p, plowed(z))))
+        .chain(bus.hatch.iter().map(|p| (p, !open)))
+        .chain(bus.hatch_open.iter().map(|p| (p, open)))
+        .chain(bus.ladder.iter().map(|p| (p, laddered(z))));
+    for (piece, there) in shown {
+        let at = if there {
+            rest(bus).carry(&now, piece.origin)
         } else {
-            sunk(plow)
+            sunk(piece)
         };
-        place(world, plow, at, now.turned(plow.angles));
+        place(world, piece, at, now.turned(piece.angles));
+    }
+    set_lid(world, bus, now, open);
+}
+
+fn set_lid(state: &mut crate::world::SimState, bus: &Bus, deck: decks::DeckView, open: bool) {
+    if open {
+        take_solid(state, &bus.hatch);
+    } else {
+        decks::set_solids(state, &bus.hatch, rest(bus), deck);
+    }
+}
+
+/// Nothing keeps anyone from where `pieces` are.
+fn take_solid(state: &mut crate::world::SimState, pieces: &[Piece]) {
+    for cap in state.entity_collision_capabilities_mut() {
+        for brush in &mut cap.linked_brushes {
+            let of = |p: &&Piece| p.cmodel != 0 && p.cmodel == brush.cmodel_handle;
+            if let Some(piece) = pieces.iter().find(of) {
+                brush.origin[2] = piece.origin[2] + AWAY;
+            }
+        }
+    }
+}
+
+/// The ladder or a hatch has just been put in.
+pub(super) fn is_built(world: &mut FrameWorld, z: &mut Zombies) {
+    let map = Arc::clone(&z.map);
+    let which = hatched(z);
+    floors::set_cue(z, HATCH_CUE, which == Some(true));
+    floors::set_cue(z, DINER_CUE, which == Some(false));
+    if let Some(bus) = &map.second.bus {
+        for piece in &bus.diner {
+            let there = which == Some(false);
+            let at = if there { piece.origin } else { sunk(piece) };
+            place(world, piece, at, piece.angles);
+            // Whoever climbs is helped up.
+            solid(world, piece, false);
+        }
+        if let Some(cover) = &bus.diner_shut {
+            solid(world, cover, which != Some(false));
+        }
+    }
+    show_built(world, z);
+}
+
+/// Whether the bench at `at`, for `gives`, is on the bus, and if so whether
+/// it is of use now: nobody climbs about outside of one that drives.
+pub(super) fn builds(z: &Zombies, at: [f32; 3], gives: plan::Gives) -> Option<bool> {
+    use plan::Gives;
+    let (bus, _) = now_deck(z)?;
+    match gives {
+        Gives::Plow | Gives::Ladder => Some(z.host.bus.speed < 1.0),
+        Gives::Hatch if inside(bus, at) => Some(true),
+        _ => None,
+    }
+}
+
+/// A way for players up onto a roof.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Up {
+    Ladder,
+    Hatch,
+    Diner,
+}
+
+/// From its middle: the foot of the ladder and its top, below the hatch, and
+/// on the roof beside it.
+const LADDER_FOOT: [f32; 3] = [-52.0, 92.0, 20.0];
+const LADDER_TOP: [f32; 3] = [-40.0, 38.0, ROOF];
+const UNDER_HATCH: [f32; 3] = [226.0, 0.0, 42.0];
+const BY_HATCH: [f32; 3] = [172.0, 0.0, ROOF];
+/// A little over its roof.
+const ROOF: f32 = 151.0;
+const ON_ROOF: f32 = 110.0;
+
+fn spot(z: &Zombies, [x, y, up]: [f32; 3]) -> Option<[f32; 3]> {
+    let (bus, now) = now_deck(z)?;
+    let of = bus.pieces[0].origin;
+    Some(rest(bus).carry(&now, [of[0] + x, of[1] + y, of[2] + up]))
+}
+
+pub(super) fn ways_up(world: &FrameWorld, z: &Zombies, id: ClientId) -> Vec<([f32; 3], f32, Up)> {
+    let mut out = Vec::new();
+    let (Some((bus, now)), Some(ps)) = (now_deck(z), world.player(id)) else {
+        return out;
+    };
+    if bus.tank.is_some() {
+        return out;
+    }
+    let on = level(bus, now.carry(&rest(bus), ps.origin));
+    if laddered(z) && on == Level::Outside && z.host.bus.speed < BOARDS_BELOW {
+        out.extend(spot(z, LADDER_FOOT).map(|at| (at, 60.0, Up::Ladder)));
+    }
+    match hatched(z) {
+        Some(true) if on == Level::Inside => {
+            out.extend(spot(z, UNDER_HATCH).map(|at| (at, 50.0, Up::Hatch)));
+        }
+        Some(false) => {
+            if let Some(lid) = bus.diner.first()
+                && ps.origin[2] < lid.origin[2] - 40.0
+            {
+                let [x, y, _] = lid.origin;
+                out.push(([x, y, ps.origin[2]], 60.0, Up::Diner));
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+pub(super) fn climb_up(world: &mut FrameWorld, tick: Tick, z: &Zombies, id: ClientId, way: Up) {
+    let to = match way {
+        Up::Ladder => spot(z, LADDER_TOP),
+        Up::Hatch => spot(z, BY_HATCH),
+        Up::Diner => {
+            let lid = now_deck(z).and_then(|(bus, _)| bus.diner.first());
+            lid.map(|lid| [lid.origin[0] - 52.0, lid.origin[1], lid.origin[2] + 8.0])
+        }
+    };
+    let Some(to) = to else { return };
+    let to = standing_room(world, to).unwrap_or(to);
+    play(world, tick, "zmb_bus_climb_roof", 2046, to);
+    if let Some(ps) = world.player_mut(id) {
+        ps.origin = to;
+        ps.velocity = [0.0; 3];
+        ps.ground_entity_num = playerstate_iw4::ENTITYNUM_NONE;
+    }
+}
+
+/// Where of the bus somebody is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Level {
+    Outside,
+    Inside,
+    Roof,
+}
+
+/// The same of a spot told as the bus is at rest.
+fn level(bus: &Bus, at: [f32; 3]) -> Level {
+    if !inside(bus, at) {
+        Level::Outside
+    } else if bus.tank.is_none() && at[2] - bus.pieces[0].origin[2] > ON_ROOF {
+        Level::Roof
+    } else {
+        Level::Inside
     }
 }
 
@@ -197,13 +371,7 @@ fn set_doors(state: &mut crate::world::SimState, bus: &Bus, deck: decks::DeckVie
         decks::set_solids(state, &bus.doors, rest(bus), deck);
         return;
     }
-    for cap in state.entity_collision_capabilities_mut() {
-        for brush in &mut cap.linked_brushes {
-            if bus.doors.iter().any(|d| d.cmodel == brush.cmodel_handle) {
-                brush.origin[2] = bus.doors[0].origin[2] + AWAY;
-            }
-        }
-    }
+    take_solid(state, &bus.doors);
 }
 
 /// A client's copy, for its own walking.
@@ -214,8 +382,15 @@ pub(super) fn adopt(state: &mut crate::world::SimState) {
         return;
     };
     let open = floors::is_given(&z.view, DOORS_CUE);
+    let hatch = floors::is_given(&z.view, HATCH_CUE);
+    let diner = floors::is_given(&z.view, DINER_CUE);
     decks::set_solids(state, &bus.pieces, rest(bus), deck);
     set_doors(state, bus, deck, open);
+    set_lid(state, bus, deck, hatch);
+    take_solid(state, &bus.diner);
+    if diner && let Some(cover) = &bus.diner_shut {
+        take_solid(state, std::slice::from_ref(cover));
+    }
 }
 
 pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
@@ -238,6 +413,7 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
     floors::set_cue(z, DOORS_CUE, false);
     pose(world, bus, at);
     settle_doors(world, z);
+    is_built(world, z);
 }
 
 fn pose(world: &mut FrameWorld, bus: &Bus, to: decks::DeckView) {
@@ -399,8 +575,8 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
     if to != was {
         pose(world, bus, to);
         set_doors(world, bus, to, open);
+        show_built(world, z);
         if plowed(z) {
-            show_plow(world, z);
             plows(world, tick, bus, to, now);
         }
         shove(world, bus, to);
@@ -629,13 +805,41 @@ fn climb_about(
     now: i32,
 ) {
     let rest = rest(bus);
-    let riders: Vec<ClientId> = z
+    let riders: Vec<(ClientId, Level)> = z
         .view
         .players
         .iter()
         .filter(|p| usize::from(p.deck) == z.host.bus.deck + 1)
-        .map(|p| p.id)
+        .filter_map(|p| {
+            let at = to.carry(&rest, world.player(p.id)?.origin);
+            Some((p.id, level(bus, at)))
+        })
         .collect();
+    let hatch = hatched(z) == Some(true);
+    let mid = rest.at;
+    let of = |[x, y, up]: [f32; 3]| [mid[0] + x, mid[1] + y, mid[2] + up];
+    // Onto the roof over one of its windows.
+    let over = |e: &Entry| {
+        let side = if e.outside[1] < mid[1] { -40.0 } else { 40.0 };
+        let x = (e.outside[0] - mid[0]).clamp(-30.0, 340.0);
+        // Not through the hatch.
+        let x = if (165.0..265.0).contains(&x) {
+            160.0
+        } else {
+            x
+        };
+        of([x, side, ROOF])
+    };
+    let roof_next = z.host.bus.by_roof_ms;
+    let chance = match z.view.round {
+        ..=5 => 5,
+        ..=10 => 20,
+        ..=20 => 30,
+        ..=25 => 40,
+        _ => 50,
+    };
+    let by_roof = hatch && now >= roof_next && world.combat_rng_mut().next_index(100) < chance;
+    let mut went_by_roof = false;
     let mut climbers = std::mem::take(&mut z.host.bus.climbers);
     climbers.retain(|c| now < c.until_ms);
     for c in &climbers {
@@ -653,34 +857,64 @@ fn climb_about(
             continue;
         }
         let at = to.carry(&rest, c.view.origin);
-        let aboard = inside(bus, at);
-        let after_rider = c.target.is_some_and(|t| riders.contains(&t));
-        if aboard == after_rider || c.target.is_none() {
+        let here = level(bus, at);
+        let aboard = here != Level::Outside;
+        let rider = c
+            .target
+            .and_then(|t| riders.iter().find(|(id, _)| *id == t));
+        let there = rider.map_or(Level::Outside, |(_, on)| *on);
+        if here == there || c.target.is_none() {
             if c.heads_for.is_some() && aboard {
                 sends.push((c.view.id, None));
             }
             continue;
         }
+        let free = climbers.len() + starts.len() < AT_ONCE;
+        // Down through the hatch.
+        if here == Level::Roof && there == Level::Inside && hatch {
+            let by = of(BY_HATCH);
+            if flat(by, at) > 60.0 {
+                sends.push((c.view.id, Some(rest.carry(&to, by))));
+            } else if free {
+                let climber = Climber {
+                    id: c.view.id,
+                    from: at,
+                    to: of(UNDER_HATCH),
+                    until_ms: now + 700,
+                };
+                starts.push((c.view.id, climber));
+            }
+            continue;
+        }
         let side = |e: &Entry| if aboard { e.inside } else { e.outside };
-        let ways = bus.entries.iter().filter(|e| !e.door || open);
+        let to_roof = there == Level::Roof;
+        let ways = bus
+            .entries
+            .iter()
+            .filter(|e| !e.door || open && !to_roof && here != Level::Roof);
         let Some(entry) = ways.min_by(|a, b| dist2(side(a), at).total_cmp(&dist2(side(b), at)))
         else {
             continue;
         };
         let far = flat(side(entry), at);
         let near = far < if aboard { 200.0 } else { BOARDS_WITHIN };
-        if near && speed < BOARDS_BELOW && climbers.len() + starts.len() < AT_ONCE {
-            let lasts = if entry.door { 700 } else { 1_600 };
+        let slow = speed < BOARDS_BELOW || aboard && there != Level::Outside;
+        if near && slow && free {
             let [x, y, _] = entry.outside;
-            let (from, to) = if aboard {
-                (at, [x, y, at[2].min(rest.at[2] + 4.0)])
-            } else {
-                (at, entry.inside)
+            let roof = to_roof || by_roof && !went_by_roof && !aboard && !entry.door;
+            went_by_roof |= roof && !to_roof;
+            let (goal, lasts) = match (here, roof) {
+                (_, true) => (over(entry), 2_000),
+                (Level::Outside, _) => (entry.inside, if entry.door { 700 } else { 1_600 }),
+                _ => (
+                    [x, y, at[2].min(rest.at[2] + 4.0)],
+                    if entry.door { 700 } else { 1_600 },
+                ),
             };
             let climber = Climber {
                 id: c.view.id,
-                from,
-                to,
+                from: at,
+                to: goal,
                 until_ms: now + lasts,
             };
             starts.push((c.view.id, climber));
@@ -689,6 +923,12 @@ fn climb_about(
         } else if c.heads_for.is_some() {
             sends.push((c.view.id, None));
         }
+    }
+    if went_by_roof {
+        let span = (BY_ROOF_MS[1] - BY_ROOF_MS[0]) as usize;
+        let waits = world.combat_rng_mut().next_index(span) as i32;
+        z.host.bus.by_roof_ms = now + BY_ROOF_MS[0] + waits;
+        diag::info!(Sim, "zombies: one comes in by the roof");
     }
     for (id, goal) in sends {
         crate::creatures::head_for(world, id, goal);

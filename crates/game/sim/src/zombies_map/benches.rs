@@ -30,8 +30,11 @@ pub enum Gives {
     /// The switch that turns the map's power on, and its Pack-a-Punch.
     Power,
     Pack,
-    /// The plow on the front of TranZit's bus.
+    /// The plow on the front of TranZit's bus, the ladder at its back, and
+    /// the hatch in its roof or in that of the diner.
     Plow,
+    Ladder,
+    Hatch,
     /// One of Origins' staffs, whose guns' names begin so. There is only
     /// one of each, and nobody carries two.
     Staff(&'static str),
@@ -50,6 +53,8 @@ pub enum Gives {
 pub enum Where {
     /// At the bench its trigger names.
     At(&'static str),
+    /// At either.
+    AtOne([&'static str; 2]),
     /// At any open bench.
     Open,
     Nowhere,
@@ -493,6 +498,28 @@ pub const THINGS: &[Thing] = &[
         gives: Gives::Plow,
     },
     Thing {
+        maps: &["zm_transit"],
+        title: "Bus Ladder",
+        parts: &[(
+            "busladder_com_stepladder_large_closed",
+            "zm_hud_icon_ladder",
+        )],
+        place: Where::At("bus_ladder_trigger"),
+        shown: "",
+        gives: Gives::Ladder,
+    },
+    Thing {
+        maps: &["zm_transit"],
+        title: "Roof Hatch",
+        parts: &[(
+            "bushatch_veh_t6_civ_bus_zombie_roof_hatch",
+            "zm_hud_icon_hatch",
+        )],
+        place: Where::AtOne(["bus_hatch_bottom_trigger", "diner_hatch_trigger"]),
+        shown: "",
+        gives: Gives::Hatch,
+    },
+    Thing {
         maps: &["zm_tomb"],
         title: "Maxis Drone",
         parts: &[
@@ -683,13 +710,20 @@ pub(super) fn read<'a>(of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>) -> Benches {
                 });
             }
         }
-        match thing.place {
-            Where::Open => open.push(i),
-            Where::Nowhere => {}
-            Where::At(trigger) => out.benches.extend(of(trigger).first().map(|e| Bench {
+        let triggers = match thing.place {
+            Where::Open => {
+                open.push(i);
+                Vec::new()
+            }
+            Where::Nowhere => Vec::new(),
+            Where::At(trigger) => vec![trigger],
+            Where::AtOne(triggers) => triggers.to_vec(),
+        };
+        for trigger in triggers {
+            out.benches.extend(of(trigger).first().map(|e| Bench {
                 origin: at(e, "origin"),
                 things: vec![(i, model(thing.shown))],
-            })),
+            }));
         }
     }
     if out

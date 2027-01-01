@@ -3,7 +3,7 @@
 use super::*;
 
 /// What a map's own pieces wait for, a bit each in `ZombiesView::cues`.
-pub const PROP_CUES: [&str; 28] = [
+pub const PROP_CUES: [&str; 30] = [
     "bda",
     "bdb",
     "bdc",
@@ -24,6 +24,8 @@ pub const PROP_CUES: [&str; 28] = [
     "fxanim_dryer_end_start",
     "packasplat_start",
     super::bus::DOORS_CUE,
+    super::bus::HATCH_CUE,
+    super::bus::DINER_CUE,
     "portal_way_1",
     "portal_way_2",
     "portal_way_3",

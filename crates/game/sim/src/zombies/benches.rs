@@ -114,7 +114,7 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
     if !stands(z, Gives::Pack) {
         stand_pack(world, z, false);
     }
-    bus::show_plow(world, z);
+    bus::show_built(world, z);
     if !benches.parts.is_empty() {
         diag::info!(
             Sim,
@@ -156,6 +156,22 @@ fn done_piece(z: &Zombies, what: Gives) -> Option<&Piece> {
         let (_, piece) = bench.things.iter().find(|(t, _)| *t == thing)?;
         piece.as_ref()
     })
+}
+
+/// Where bench `b` is now: some are on the bus.
+fn spot_of(z: &Zombies, b: usize) -> [f32; 3] {
+    let bench = &z.map.second.benches.benches[b];
+    match bus::builds(z, bench.origin, THINGS[bench.things[0].0].gives) {
+        Some(_) => bus::front(z, bench.origin),
+        None => bench.origin,
+    }
+}
+
+/// The bench on which `what` was built.
+pub(super) fn done_at(z: &Zombies, what: Gives) -> Option<[f32; 3]> {
+    let benches = z.map.second.benches.benches.iter();
+    let mut all = benches.zip(&z.host.benches.done);
+    all.find_map(|(bench, done)| (THINGS[(*done)?].gives == what).then_some(bench.origin))
 }
 
 /// Where the finished `what` stands, and facing where.
@@ -360,6 +376,8 @@ pub(super) fn offers(
                 | Gives::Power
                 | Gives::Pack
                 | Gives::Plow
+                | Gives::Ladder
+                | Gives::Hatch
                 | Gives::Key => continue,
                 Gives::Staff(name) => {
                     if staffs::carried(world, id).is_some() || staffs::is_out(world, z, name) {
@@ -405,12 +423,12 @@ pub(super) fn offers(
                 }
             }
         };
-        let plow = THINGS[bench.things[0].0].gives == Gives::Plow;
-        let (at, reach) = match plow {
-            true => (bus::front(z, bench.origin), 110.0),
-            false => (bench.origin, USE_REACH),
-        };
-        out.push((at, reach, what));
+        let on_bus = bus::builds(z, bench.origin, THINGS[bench.things[0].0].gives);
+        match on_bus {
+            Some(true) => out.push((spot_of(z, b), 110.0, what)),
+            Some(false) => {}
+            None => out.push((bench.origin, USE_REACH, what)),
+        }
     }
     out
 }
@@ -552,7 +570,7 @@ fn build(
     (bench, thing): (usize, usize),
     now: i32,
 ) {
-    let at = z.map.second.benches.benches[bench].origin;
+    let at = spot_of(z, bench);
     if z.host
         .benches
         .work
@@ -616,7 +634,13 @@ fn finish(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, bench: usize, thi
     let map = Arc::clone(&z.map);
     let place_at = &map.second.benches.benches[bench];
     z.host.benches.done[bench] = Some(thing);
-    play(world, tick, "zmb_buildable_complete", 2046, place_at.origin);
+    play(
+        world,
+        tick,
+        "zmb_buildable_complete",
+        2046,
+        spot_of(z, bench),
+    );
     diag::info!(Sim, "zombies: {} is built", THINGS[thing].title);
     if let Some((_, Some(shown))) = place_at.things.iter().find(|(t, _)| *t == thing) {
         place(world, shown, shown.origin, shown.angles);
@@ -630,7 +654,7 @@ fn finish(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, bench: usize, thi
             }
         }
         Gives::Pack => stand_pack(world, z, true),
-        Gives::Plow => bus::show_plow(world, z),
+        Gives::Plow | Gives::Ladder | Gives::Hatch => bus::is_built(world, z),
         _ => {}
     }
 }

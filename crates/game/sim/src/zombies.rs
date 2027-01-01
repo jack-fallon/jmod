@@ -2412,6 +2412,7 @@ enum Use {
     Gear(plan::Gear),
     Chalk(chalk::ChalkUse),
     Tank(tank::TankUse),
+    Up(bus::Up),
     Portal(portals::PortalUse),
     Relic(relics::RelicUse),
     Reward(boxes::BoxUse),
@@ -2521,6 +2522,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
             let owned = ps.weapons.contains(&(weapon as i32));
             // Once; every round brings two more.
             if owned && is_mine(&gun.weapon) && z.view.black_ops {
+                continue;
+            }
+            if !bus::within(world, z, id, gun.origin) {
                 continue;
             }
             offer(bus::now_at(z, gun.origin), USE_REACH, Use::Gun(weapon, if owned { ammo } else { price }, owned));
@@ -2703,6 +2707,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     for (at, reach, what) in tank::offers(world, z, id) {
         offer(at, reach, Use::Tank(what));
     }
+    for (at, reach, way) in bus::ways_up(world, z, id) {
+        offer(at, reach, Use::Up(way));
+    }
     for (at, reach, what) in chalk::offers(z, id) {
         offer(at, reach, Use::Chalk(what));
     }
@@ -2786,6 +2793,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Reckon(what) => what.hint(),
         Use::Chalk(what) => what.hint(z),
         Use::Tank(what) => what.hint(),
+        Use::Up(_) => ZombieHint::Lift { cost: 0, what: 94 },
         Use::Relic(relics::RelicUse::Gun(_, body)) => ZombieHint::TakeGun { weapon: relics::gun_of(z, body) },
         Use::Relic(what) => what.hint(),
         Use::Portal(what) => what.hint(),
@@ -3082,6 +3090,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Gear(_) => gear::pick_up(world, tick, z, id),
         Use::Chalk(what) => chalk::use_it(world, tick, z, id, what, now),
         Use::Tank(what) => tank::use_it(world, tick, z, id, what),
+        Use::Up(way) => bus::climb_up(world, tick, z, id, way),
         Use::Portal(what) => portals::use_it(world, tick, z, id, what, now),
         Use::Relic(what) => relics::use_it(world, tick, z, id, what, now),
         Use::Trial(what) => trials::use_it(world, tick, z, id, what, now),

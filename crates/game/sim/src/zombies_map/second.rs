@@ -104,7 +104,7 @@ impl Second {
             .chain(
                 self.bus
                     .iter_mut()
-                    .flat_map(|b| b.pieces.iter_mut().chain(&mut b.doors).chain(&mut b.plow)),
+                    .flat_map(Bus::pieces_mut),
             )
     }
 }

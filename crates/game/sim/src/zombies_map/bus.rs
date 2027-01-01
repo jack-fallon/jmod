@@ -62,6 +62,14 @@ pub struct Bus {
     pub doors: Vec<Piece>,
     /// On its front once somebody builds it.
     pub plow: Option<Piece>,
+    /// The lid of its hatch and what makes that solid, the hatch open, and
+    /// the ladder at its back.
+    pub hatch: Vec<Piece>,
+    pub hatch_open: Option<Piece>,
+    pub ladder: Option<Piece>,
+    /// The hatch of the diner, and what shuts it until then.
+    pub diner: Vec<Piece>,
+    pub diner_shut: Option<Piece>,
     pub way_in: Way,
     pub round: Way,
     pub entries: Vec<Entry>,
@@ -73,6 +81,16 @@ pub struct Bus {
     pub axles: [f32; 2],
     /// It is Origins' tank.
     pub tank: Option<Tank>,
+}
+
+impl Bus {
+    pub fn pieces_mut(&mut self) -> impl Iterator<Item = &mut Piece> {
+        let built = self.plow.iter_mut().chain(&mut self.ladder);
+        let hatches = self.hatch.iter_mut().chain(&mut self.hatch_open);
+        let diner = self.diner.iter_mut().chain(&mut self.diner_shut);
+        let body = self.pieces.iter_mut().chain(&mut self.doors);
+        body.chain(built).chain(hatches).chain(diner)
+    }
 }
 
 /// What a bus does not have.
@@ -263,13 +281,25 @@ pub(super) fn read<'a>(
             door: true,
         });
     }
+    let one = |name: &str| of(name).first().map(|e| piece(e, Motion::Vanish));
     Some(Bus {
         pieces,
         doors: of("bus_door_blocker")
             .iter()
             .map(|e| piece(e, Motion::Vanish))
             .collect(),
-        plow: of("bus_plow").first().map(|e| piece(e, Motion::Vanish)),
+        plow: one("bus_plow"),
+        hatch: of("bus_hatch")
+            .iter()
+            .map(|e| piece(e, Motion::Vanish))
+            .collect(),
+        hatch_open: one("bus_hatch_open"),
+        ladder: one("bus_ladder"),
+        diner: ["diner_hatch", "diner_hatch_mantle"]
+            .iter()
+            .filter_map(|name| one(name))
+            .collect(),
+        diner_shut: one("diner_hatch_collision"),
         way_in: way(of, "BUS_OPENING"),
         round: way(of, "BUS_START"),
         entries,
