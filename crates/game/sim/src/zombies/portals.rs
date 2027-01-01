@@ -16,7 +16,8 @@ const STAIRS_MS: i32 = 10_000;
 const RISES_MS: i32 = 6_000;
 const PLINTH_LOW: f32 = -78.0;
 const PLINTH_GEM: f32 = -40.0;
-pub(super) const PLINTH_STAFF: f32 = 15.0;
+const PLINTH_STAFF: f32 = 15.0;
+const MAKES_ROOM_MS: i32 = 1_500;
 
 const PLAYER: &str = "gramophone_vinyl_player";
 const RECORDS: [&str; 5] = [
@@ -69,6 +70,8 @@ pub(super) struct PortalHost {
     /// When each plinth began to rise, and how high it stands.
     rises: [Option<i32>; 4],
     gems: [Option<u32>; 4],
+    /// When each made room for its staff.
+    rooms: [Option<i32>; 4],
     stairs: bool,
 }
 
@@ -277,6 +280,11 @@ pub(super) fn hurry(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i3
     }
 }
 
+/// Plinth `i` makes room for its staff.
+pub(super) fn makes_room(z: &mut Zombies, i: usize, now: i32) {
+    z.host.portals.rooms[i].get_or_insert(now);
+}
+
 /// Somebody came through: up comes the gem.
 fn raises(
     world: &mut FrameWorld,
@@ -420,6 +428,15 @@ fn rises(
     i: usize,
     now: i32,
 ) {
+    if let (Some(since), Some(piece)) = (z.host.portals.rooms[i], &portals.portals[i].plinth) {
+        let t = now - since;
+        if t <= MAKES_ROOM_MS + crate::MATCH_TICK_MS as i32 {
+            let share = (t as f32 / MAKES_ROOM_MS as f32).clamp(0.0, 1.0);
+            let up = PLINTH_GEM + (PLINTH_STAFF - PLINTH_GEM) * share;
+            plinth(world, piece, up);
+        }
+        return;
+    }
     let Some(since) = z.host.portals.rises[i] else {
         return;
     };

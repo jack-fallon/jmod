@@ -166,7 +166,7 @@ pub(crate) fn stabbed(world: &mut FrameWorld, by: ClientId, from: [f32; 3], dir:
 }
 
 /// How far along `dir` it enters the box.
-fn enters(from: [f32; 3], dir: [f32; 3], (lo, hi): Corners) -> Option<f32> {
+pub(super) fn enters(from: [f32; 3], dir: [f32; 3], (lo, hi): Corners) -> Option<f32> {
     // As far as a bullet goes.
     let (mut near, mut far) = (0.0_f32, 10_000.0_f32);
     for i in 0..3 {

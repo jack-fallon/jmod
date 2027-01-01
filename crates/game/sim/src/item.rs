@@ -1238,6 +1238,27 @@ pub(crate) fn clip_of(world: &FrameWorld, ps: &PlayerState, weapon: u32) -> i32 
     ammo_from_ps(world, ps, weapon).0
 }
 
+/// Rounds in `weapon` and beside it.
+pub(crate) fn rounds_of(world: &FrameWorld, ps: &PlayerState, weapon: u32) -> (i32, i32) {
+    let (right, left, stock) = ammo_from_ps(world, ps, weapon);
+    (right + left, stock)
+}
+
+/// Leaves `weapon`, which has one barrel, so many rounds.
+pub(crate) fn set_rounds(world: &mut FrameWorld, id: ClientId, weapon: u32, (clip, stock): (i32, i32)) {
+    let Some(mut ps) = world.player(id).copied() else {
+        return;
+    };
+    set_ammo_on_ps(world, &mut ps, weapon, clip, 0, stock);
+    if let Some(own) = world.player_mut(id) {
+        own.ammo = ps.ammo;
+        own.ammoclip = ps.ammoclip;
+    }
+    let meta = world.client_meta_mut(id);
+    meta.set_ammo(weapon, clip, stock);
+    meta.mirror_held_ammo(weapon);
+}
+
 /// `share` of all the held gun takes, one round at least, goes to its stock.
 pub(crate) fn find_rounds(world: &mut FrameWorld, id: ClientId, share: f32) {
     let Some(mut ps) = world.player(id).copied() else {

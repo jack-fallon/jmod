@@ -98,8 +98,21 @@ pub(super) struct StaffHost {
     hits: Vec<(u32, ClientId, i32)>,
     /// Whether the fire, wind, lightning and ice staffs are finished.
     better: [bool; 4],
-    /// The staffs on their stands whose place is empty.
-    out: Vec<&'static str>,
+    /// Which stand on their plinths in the Crazy Place.
+    pub(super) rests: [bool; 4],
+    /// Who fell to one of those, and where.
+    pub(super) souls: Vec<(usize, [f32; 3])>,
+    /// Rounds each had when it was last in somebody's hands.
+    kept: [Option<(i32, i32)>; 4],
+    shown: [Option<Shown>; 4],
+}
+
+/// Where the match shows a staff nobody has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shown {
+    Crypt,
+    Plinth,
+    Nowhere,
 }
 
 /// In the order the gramophone's portals have.
@@ -121,8 +134,34 @@ pub(super) fn carried(world: &FrameWorld, id: ClientId) -> Option<&'static str> 
 
 /// Whether somebody has the staff `name`, or a stand in the Crazy Place.
 pub(super) fn is_out(world: &FrameWorld, z: &Zombies, name: &str) -> bool {
+    let rests = STAFFS.iter().position(|staff| *staff == name);
     let mut all = z.view.players.iter();
-    all.any(|p| carried(world, p.id) == Some(name))
+    rests.is_some_and(|i| z.host.staffs.rests[i]) || all.any(|p| carried(world, p.id) == Some(name))
+}
+
+/// `id` puts staff `i` on its plinth.
+pub(super) fn rests(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, i: usize) {
+    let weapon = world.player(id).and_then(|ps| {
+        let mut guns = ps.weapons.iter().filter(|w| **w > 0).map(|w| *w as u32);
+        guns.find(|w| world.weapon_script_name(*w).starts_with(STAFFS[i]))
+    });
+    let Some(weapon) = weapon else {
+        return;
+    };
+    crate::item::lose_weapon(world, id, weapon);
+    // Nobody is left with empty hands.
+    if world.player(id).is_some_and(|ps| ps.weapon == weapon)
+        && let Some(pistol) = spawn_pistol(world)
+    {
+        hand_gun(world, tick, id, pistol, z.room(id));
+    }
+    z.host.staffs.rests[i] = true;
+}
+
+/// Staff `i` is as good as it gets, and full.
+pub(super) fn finishes(z: &mut Zombies, i: usize) {
+    z.host.staffs.better[i] = true;
+    z.host.staffs.kept[i] = None;
 }
 
 /// Gives `id` the staff `name`, as far as it has come.
@@ -133,10 +172,8 @@ pub(super) fn hand(
     id: ClientId,
     name: &'static str,
 ) {
-    let better = STAFFS
-        .iter()
-        .position(|staff| *staff == name)
-        .is_some_and(|i| z.host.staffs.better[i]);
+    let which = STAFFS.iter().position(|staff| *staff == name);
+    let better = which.is_some_and(|i| z.host.staffs.better[i]);
     let full = if better {
         format!("{name}_upgraded_zm")
     } else {
@@ -144,31 +181,74 @@ pub(super) fn hand(
     };
     if let Some(weapon) = first_of(world, &[&full]) {
         hand_gun(world, tick, id, weapon, z.room(id));
+        if let Some(kept) = which.and_then(|i| z.host.staffs.kept[i]) {
+            crate::item::set_rounds(world, id, weapon, kept);
+        }
     }
 }
 
-/// Each stands on its stand in the crypt while nobody has it.
+/// Souls fill a finished staff up.
+fn takes_souls(world: &mut FrameWorld, tick: Tick, z: &mut Zombies) {
+    let map = Arc::clone(&z.map);
+    for (i, at) in std::mem::take(&mut z.host.staffs.souls) {
+        let soul = "weapon/zmb_staff/fx_zmb_staff_charge_souls";
+        effect(world, tick, soul, middle(at));
+        play(world, tick, "zmb_squest_charge_soul_leave", 2046, at);
+        if let Some(trials) = &map.second.trials {
+            let plinth = trials.chargers[i].0;
+            play(world, tick, "zmb_squest_charge_soul_impact", 2046, plinth);
+        }
+        let name = format!("{}_upgraded_zm", STAFFS[i]);
+        let facts = first_of(world, &[&name]).and_then(|w| world.combat_facts_for(w));
+        if let Some((kept, facts)) = z.host.staffs.kept[i].as_mut().zip(facts) {
+            let most = facts.max_ammo.max(facts.start_ammo);
+            kept.1 = (kept.1 + most / 20).min(most);
+        }
+    }
+}
+
+/// Each stands in the crypt while nobody has it, or on its plinth.
 fn stands_there(world: &mut FrameWorld, z: &mut Zombies) {
     let map = Arc::clone(&z.map);
-    for name in STAFFS {
-        let out = is_out(world, z, name);
-        let was = z.host.staffs.out.contains(&name);
-        if out == was {
+    for id in z.view.players.iter().map(|p| p.id).collect::<Vec<_>>() {
+        let Some(ps) = world.player(id) else {
             continue;
-        }
-        if out {
-            z.host.staffs.out.push(name);
-        } else {
-            z.host.staffs.out.retain(|n| *n != name);
-        }
-        for (thing, shown) in map.second.benches.benches.iter().flat_map(|b| &b.things) {
-            if let Some(shown) = shown
-                && plan::THINGS[*thing].gives == plan::Gives::Staff(name)
+        };
+        for weapon in ps.weapons.iter().filter(|w| **w > 0).map(|w| *w as u32) {
+            let name = world.weapon_script_name(weapon);
+            if let Some(i) = STAFFS.iter().position(|staff| name.starts_with(staff))
+                && name.contains("_upgraded") == z.host.staffs.better[i]
             {
-                let at = if out { sunk(shown) } else { shown.origin };
-                place(world, shown, at, shown.angles);
+                z.host.staffs.kept[i] = Some(crate::item::rounds_of(world, ps, weapon));
             }
         }
+    }
+    for (i, name) in STAFFS.into_iter().enumerate() {
+        let to = match z.host.staffs.rests[i] {
+            true => Shown::Plinth,
+            false if is_out(world, z, name) => Shown::Nowhere,
+            false => Shown::Crypt,
+        };
+        let benches = &map.second.benches.benches;
+        let gives = plan::Gives::Staff(name);
+        let bench = benches
+            .iter()
+            .find(|b| plan::THINGS[b.things[0].0].gives == gives);
+        let Some(shown) = bench.and_then(|b| b.things[0].1.as_ref()) else {
+            continue;
+        };
+        // Not before it has been built.
+        if !benches::stands(z, gives) || z.host.staffs.shown[i] == Some(to) {
+            continue;
+        }
+        z.host.staffs.shown[i] = Some(to);
+        let plinth = map.second.trials.as_ref().map(|t| t.chargers[i]);
+        let (at, angles) = match (to, plinth) {
+            (Shown::Crypt, _) => (shown.origin, shown.angles),
+            (Shown::Plinth, Some(plinth)) => plinth,
+            _ => (sunk(shown), shown.angles),
+        };
+        place(world, shown, at, angles);
     }
 }
 
@@ -300,6 +380,7 @@ pub(super) fn fired(
     let Some(mut z) = world.zombies.take() else {
         return;
     };
+    trials::shot(&mut z.host.trials, what, from, dir);
     let mut host = std::mem::take(&mut z.host.staffs);
     match what {
         Element::Air => {
@@ -345,6 +426,7 @@ pub(super) fn landed(
     let Some(mut z) = world.zombies.take() else {
         return;
     };
+    trials::landed(&mut z.host.trials, what, at);
     let mut host = std::mem::take(&mut z.host.staffs);
     match what {
         Element::Fire => {
@@ -555,6 +637,7 @@ fn on_ground(world: &FrameWorld, at: [f32; 3]) -> [f32; 3] {
 pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
     if z.map.second.portals.is_some() {
         stands_there(world, z);
+        takes_souls(world, tick, z);
     }
     let mut host = std::mem::take(&mut z.host.staffs);
     let mut hits = std::mem::take(&mut host.hits);

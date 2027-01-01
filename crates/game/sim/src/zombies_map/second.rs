@@ -8,6 +8,7 @@ use super::giant::{self, Giant};
 use super::reckoning::{self, Reckoning};
 use super::portals::{self, Portals};
 use super::robots::{self, Robots};
+use super::trials::{self, Trials};
 use super::{
     Afterlife, Chest, Door, Entity, Floor, Generator, Piece, Wolves, afterlife, floors, generators,
     shrine::Volume, wolves,
@@ -48,6 +49,7 @@ pub struct Second {
     pub consoles: Vec<[f32; 3]>,
     pub robots: Option<Robots>,
     pub portals: Option<Portals>,
+    pub trials: Option<Trials>,
 }
 
 impl Second {
@@ -59,6 +61,7 @@ impl Second {
             .chain(self.escape.iter_mut().flat_map(Escape::volumes_mut))
             .chain(&mut self.havens)
             .chain(self.robots.iter_mut().flat_map(Robots::volumes_mut))
+            .chain(self.trials.iter_mut().flat_map(Trials::volumes_mut))
     }
 
     pub(super) fn pieces_mut(&mut self) -> impl Iterator<Item = &mut Piece> {
@@ -72,6 +75,7 @@ impl Second {
             .chain(self.reckoning.iter_mut().flat_map(Reckoning::pieces_mut))
             .chain(self.robots.iter_mut().flat_map(Robots::pieces_mut))
             .chain(self.portals.iter_mut().flat_map(Portals::pieces_mut))
+            .chain(self.trials.iter_mut().flat_map(Trials::pieces_mut))
             .chain(self.cabs.iter_mut().flat_map(|c| c.pieces.iter_mut()))
             .chain(
                 self.bus
@@ -108,6 +112,10 @@ pub(super) fn read<'a>(
         bus: bus::read(all, of, doors),
         robots: robots::read(of),
         portals: portals::read(of),
+        trials: trials::read(of, &|noted| {
+            let noted = |e: &&Entity<'_>| super::text(e, "script_noteworthy") == noted;
+            all.iter().filter(noted).collect()
+        }),
         storms: spots(all, "avogadro_location"),
         burrows: spots(all, "screecher_location"),
         lights: of("screecher_escape")

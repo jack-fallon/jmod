@@ -54,6 +54,7 @@ mod escape;
 mod reckoning;
 mod portals;
 mod relics;
+mod trials;
 mod robots;
 pub use benches::{part_pictures, step as bench_step};
 mod turned;
@@ -781,6 +782,7 @@ struct Host {
     robots: robots::RobotsHost,
     portals: portals::PortalHost,
     relics: relics::RelicHost,
+    trials: trials::TrialHost,
     staffs: staffs::StaffHost,
     avogadro: avogadro::AvogadroHost,
     screechers: screechers::ScreecherHost,
@@ -1171,6 +1173,7 @@ pub(crate) fn on_hurt(
     if matches!(victim.kind, CreatureKind::Zombie | CreatureKind::Crawler) {
         secrets::fell(z, victim.origin);
         wolves::fell(z, victim);
+        trials::fell(z, victim.origin);
         soda::fell(z, attacker, victim, found);
     }
     let last_dog = z.host.dog_round && z.view.left <= 1;
@@ -1529,7 +1532,9 @@ fn build_paths(world: &mut FrameWorld, z: &mut Zombies) {
             // Player clip with nothing else there is a window's or the edge
             // of the map: zombies only climb through those.
             let clipped = !upright(world, pa, pb, WALK_SOLID, false);
-            if clipped {
+            // But not on a ledge between two jumps down, which only they use.
+            let ledge = map.rules.black_ops_2() && a >= climbs_at && (pa[2] - pb[2]).abs() < 24.0;
+            if clipped && !ledge {
                 continue;
             }
             let row = if shut { &mut blocked } else { &mut edges };
@@ -2301,6 +2306,7 @@ enum Use {
     Tank(tank::TankUse),
     Portal(portals::PortalUse),
     Relic(relics::RelicUse),
+    Trial(trials::TrialUse),
     /// Out of a robot's head, by one of its tubes.
     Tube(usize),
     /// A lift, with the key.
@@ -2559,6 +2565,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     for (at, reach, what) in relics::offers(z, id) {
         offer(at, reach, Use::Relic(what));
     }
+    for (at, reach, what) in trials::offers(world, z, id) {
+        offer(at, reach, Use::Trial(what));
+    }
     for (at, tube) in robots::offers(z, id) {
         offer(at, USE_REACH, Use::Tube(tube));
     }
@@ -2645,6 +2654,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Relic(relics::RelicUse::Gun(_, body)) => ZombieHint::TakeGun { weapon: relics::gun_of(z, body) },
         Use::Relic(what) => what.hint(),
         Use::Portal(what) => what.hint(),
+        Use::Trial(what) => what.hint(),
         Use::Tube(_) => ZombieHint::Lift { cost: 0, what: 55 },
         Use::Calls => ZombieHint::Lift { cost: 0, what: 32 },
         Use::Gear(what) => ZombieHint::Lift { cost: 0, what: 33 + what as u8 },
@@ -2934,6 +2944,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Tank(what) => tank::use_it(world, tick, z, id, what),
         Use::Portal(what) => portals::use_it(world, tick, z, id, what, now),
         Use::Relic(what) => relics::use_it(world, tick, z, id, what, now),
+        Use::Trial(what) => trials::use_it(world, tick, z, id, what, now),
         Use::Tube(tube) => robots::leaves(world, tick, z, id, tube, now),
         Use::Calls => {
             if let Some(at) = world.player(id).map(|ps| ps.origin) {
@@ -4616,6 +4627,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         portals::place_all(world, &mut z);
         relics::place_all(world, &mut z, now);
         staffs::place_all(&mut z);
+        trials::place_all(world, &mut z);
         chalk::place_all(world, &mut z, now);
         escape::place_all(world, &mut z);
         reckoning::place_all(world, &mut z);
@@ -4682,6 +4694,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     portals::advance(world, tick, &mut z, now);
     let heard = if z.map.second.portals.is_some() { z.host.secrets.heard.clone() } else { Vec::new() };
     relics::advance(world, tick, &mut z, &heard, now);
+    trials::advance(world, tick, &mut z, &heard, now);
     robots::advance(world, tick, &mut z, now);
     avogadro::advance(world, tick, &mut z, now);
     screechers::advance(world, tick, &mut z, now);
@@ -4776,7 +4789,8 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             z.view.power = true;
             generators::take_all(&mut z);
             for i in 0..z.map.doors.len() {
-                if !z.map.doors[i].triggers.is_empty() || z.map.doors[i].electric {
+                let unpaid = [plan::CRYPT, plan::CRAZY].contains(&z.map.doors[i].target.as_str());
+                if !z.map.doors[i].triggers.is_empty() || z.map.doors[i].electric || unpaid {
                     open_door(world, tick, &mut z, i, now);
                 }
             }
@@ -4910,6 +4924,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             wolves::enough(&mut z);
             reckoning::hurry(world, tick, &mut z, id, now);
         }
+        ZombiesCheat::Secret if z.map.second.trials.is_some() => trials::hurry(world, tick, &mut z, now),
         ZombiesCheat::Secret => secrets::hurry(world, tick, &mut z, now),
         ZombiesCheat::Special(here) if z.map.second.bus.as_ref().is_some_and(|b| b.tank.is_none()) => {
             let at = in_front(world, id).filter(|_| here).map(|spot| spot.0);

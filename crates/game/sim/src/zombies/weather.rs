@@ -98,6 +98,11 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
             let Some(origin) = world.player(player.id).map(|ps| ps.origin) else {
                 continue;
             };
+            // Nor in the Crazy Place, whose roof is out of sight.
+            let zone = z.map.zone_at(origin).map(|zone| &z.map.zones[zone].name);
+            if zone.is_some_and(|name| name.starts_with("zone_chamber")) {
+                continue;
+            }
             // Not under a roof.
             let (eye, up) = (origin[2] + 60.0, origin[2] + 700.0);
             let above = world.trace_world(
