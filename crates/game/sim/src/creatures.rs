@@ -1745,6 +1745,7 @@ pub(crate) fn blast(world: &mut FrameWorld, tick: Tick, blast: &ExplosionBlast) 
     if world.zombies.is_some() && world.publishes_snapshot() {
         crate::zombies::secrets::heard(world, blast.weapon, (blast.origin, None));
         crate::zombies::gear::blown(world, blast);
+        crate::zombies::hedges::blown(world, blast);
     }
     if let Some(facing) = blast.facing
         && world.zombies.is_some()

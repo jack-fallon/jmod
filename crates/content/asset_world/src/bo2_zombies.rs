@@ -103,7 +103,12 @@ fn quest_shows(out: &mut String, e: &Fields<'_>) -> bool {
 }
 
 /// What Mob of the Dead's quests show that the map only has the places of.
-const QUEST_STANDS: [&str; 4] = ["struct_sq_bg_macguffin", "sq_bg_reward", "sq_at_", "s_rising_spork"];
+const QUEST_STANDS: [&str; 4] = [
+    "struct_sq_bg_macguffin",
+    "sq_bg_reward",
+    "sq_at_",
+    "s_rising_spork",
+];
 
 /// Parts players find to build things of.
 fn is_part(name: &str) -> bool {
@@ -499,19 +504,20 @@ fn arrange(out: &mut Vec<Vec<(String, String)>>, at: Bo2ZombiesPlace) {
         }
         // The fountain only the giant can break.
         "processing" => {
-            let of = |e: &[(String, String)], key: &str| {
-                e.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
-            };
-            let mut gone: Vec<String> = out
+            let parts = out
                 .iter()
-                .filter(|e| has(e, "script_noteworthy", "courtyard_fountain"))
-                .filter_map(|e| of(e, "target"))
-                .collect();
-            gone.push("sloth_fountain_clip".to_owned());
-            out.retain(|e| {
-                !has(e, "script_noteworthy", "courtyard_fountain")
-                    && !of(e, "targetname").is_some_and(|name| gone.contains(&name))
-            });
+                .find(|e| has(e, "script_noteworthy", "courtyard_fountain"))
+                .and_then(|e| e.iter().find(|(k, _)| k == "target"))
+                .map(|(_, v)| v.clone());
+            for e in out.iter_mut() {
+                if has(e, "script_noteworthy", "courtyard_fountain") {
+                    set(e, "target", "courtyard_fountain".to_owned());
+                } else if has(e, "targetname", "sloth_fountain_clip")
+                    || parts.as_ref().is_some_and(|p| has(e, "targetname", p))
+                {
+                    set(e, "targetname", "courtyard_fountain".to_owned());
+                }
+            }
         }
         _ => {}
     }
@@ -751,7 +757,10 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
             }
             continue;
         }
-        if class == "script_struct" && QUEST_STANDS.iter().any(|start| name.starts_with(start)) && !get(e, "model").is_empty() {
+        if class == "script_struct"
+            && QUEST_STANDS.iter().any(|start| name.starts_with(start))
+            && !get(e, "model").is_empty()
+        {
             let mut shown = e.clone();
             shown.retain(|(key, _)| *key != "classname");
             shown.push(("classname", "script_model"));
@@ -823,6 +832,22 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
                     ("script_fxid", plays.as_str()),
                 ]);
                 write(&mut out, &shown);
+            }
+            continue;
+        }
+        // A gate of the hedge maze, and what makes it solid.
+        if name == "maze_blocker" {
+            let solid = format!("{BO2_MOVING_SOLID}{}", get(e, "model"));
+            for (class, name, model) in [
+                ("script_model", "maze_gate", get(e, "model")),
+                ("script_brushmodel", "maze_gate_solid", solid.as_str()),
+            ] {
+                let mut gate = e.clone();
+                gate.retain(|(key, _)| {
+                    !matches!(*key, "classname" | "targetname" | "model" | "target")
+                });
+                gate.extend([("classname", class), ("targetname", name), ("model", model)]);
+                write(&mut out, &gate);
             }
             continue;
         }

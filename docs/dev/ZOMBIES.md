@@ -182,8 +182,8 @@ doors, windows, wall guns, boxes, all twelve perks and Pack-a-Punch. Beyond that
 - Origins: generators, weather, the tank, the robots, the staffs and their trials, portals, digging, the Maxis Drone,
   the Panzersoldat (`panzer.rs`; `special 1` lands him in front of you). Quest: `ascent.rs`.
 - Buried: the mansion's ghosts (`haunt.rs`) and the giant (`giant.rs`): key, booze, candy, and the barricades he breaks.
-  Quest: `mined.rs`.
-- What is built from parts: `benches.rs`, `gear.rs`, `shields.rs`. Drawn wall guns: `chalk.rs`.
+  Quest: `mined.rs`. The maze that grows another way, and its fountain, which carries you to town once both are broken: `hedges.rs`.
+- What is built from parts: `benches.rs`, `gear.rs` (the dead break what stands in their way), `shields.rs`. Drawn wall guns: `chalk.rs`.
 - `sandbox zombies special 10` does the next step of a map's great quest, to look at a later one.
 
 - These maps leave machines, boxes, wall guns and boards to scripts. `asset_world/src/bo2_zombies.rs` turns the spots in
@@ -197,7 +197,6 @@ doors, windows, wall guns, boxes, all twelve perks and Pack-a-Punch. Beyond that
 - `zombies/strays.rs`: whoever falls out of a map is put back where they last stood; Black Ops 2 kills them.
 
 Different from Black Ops 2 on purpose, until the real thing is built:
-- Buried's fountain stands open: the giant does not break it, and it leads nowhere.
 - Tombstone's machine does nothing for a lone player, as in the real game.
 - The great quests can be done alone. What needs several players at once asks for as many as there are: a turbine,
   trample or light that one player has left behind counts on, and bells, targets and levers are fewer or wait longer.
@@ -205,8 +204,8 @@ Different from Black Ops 2 on purpose, until the real thing is built:
 - Buried has no Time Bomb: Richtofen's minute in the dark starts at the guillotine.
 - An EMP grenade stuns the dead, sends the Avogadro off and puts out TranZit's lights. It does not stop perk machines.
 - A Jet Gun that has flown apart is taken from its bench again, not put together from parts.
-- Not there: both sides' shared finale (the navigation cards and Buried's last switch), Buried's changing maze,
-  the bus's hatch, ladder and roof, the dead breaking equipment.
+- Not there: both sides' shared finale (the navigation cards and Buried's last switch), the bus's hatch, ladder
+  and roof.
 - Mule Kick on Origins stands in the closed crypt.
 
 ### Special bombs in multiplayer

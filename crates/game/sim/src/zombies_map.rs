@@ -28,6 +28,7 @@ pub use giant::Giant;
 mod bus;
 pub use ascent::Ascent;
 pub use heights::{Emblem, Heights};
+pub use hedges::Hedges;
 pub use spire::Spire;
 pub use mined::{Hop, Mined};
 pub use boxes::{Boxes, Lying, SoulBox};
@@ -42,6 +43,7 @@ mod lighthouse;
 mod sundial;
 mod countdown;
 mod ascent;
+mod hedges;
 mod heights;
 mod mined;
 mod spire;
@@ -1251,6 +1253,8 @@ impl ZombieMap {
                             "riser_location" => (SpawnKind::Zombie, SpawnWay::Rises),
                             "faller_location" => (SpawnKind::Zombie, SpawnWay::Falls),
                             "spawn_location" => (SpawnKind::Zombie, SpawnWay::Walks),
+                            // Out of the leaves, wherever somebody is.
+                            "hedge_location" => (SpawnKind::Zombie, SpawnWay::Rises),
                             "leaper_location" => (SpawnKind::Dog, SpawnWay::Walks),
                             _ => continue,
                         };

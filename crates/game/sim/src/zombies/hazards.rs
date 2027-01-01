@@ -165,7 +165,7 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
 }
 
 /// Moves `now` to `wanted`, the whole way in `lasts`.
-fn step_to(now: &mut f32, wanted: f32, lasts: i32) -> bool {
+pub(super) fn step_to(now: &mut f32, wanted: f32, lasts: i32) -> bool {
     let most = crate::MATCH_TICK_MS as f32 / lasts as f32;
     let before = *now;
     *now += (wanted - *now).clamp(-most, most);
@@ -593,7 +593,7 @@ fn maze(
 }
 
 /// Whether the straight way from `a` to `b` goes into `box_` from outside it.
-fn enters((lo, hi): ([f32; 3], [f32; 3]), a: [f32; 3], b: [f32; 3]) -> bool {
+pub(super) fn enters((lo, hi): ([f32; 3], [f32; 3]), a: [f32; 3], b: [f32; 3]) -> bool {
     if (0..2).all(|i| (lo[i]..=hi[i]).contains(&a[i])) {
         return false;
     }

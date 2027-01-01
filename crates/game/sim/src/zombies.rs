@@ -54,6 +54,7 @@ mod chalk;
 mod escape;
 mod reckoning;
 mod ascent;
+pub(crate) mod hedges;
 mod heights;
 mod mined;
 mod spire;
@@ -816,6 +817,7 @@ struct Host {
     mined: mined::MinedHost,
     heights: heights::HeightsHost,
     spire: spire::SpireHost,
+    hedges: hedges::HedgesHost,
     jet: jet::JetHost,
     trials: trials::TrialHost,
     staffs: staffs::StaffHost,
@@ -1692,12 +1694,12 @@ fn report_zones(world: &FrameWorld, z: &Zombies) {
 /// Whether something of the map's own is shut between `a` and `b`, which the
 /// paths do not know of.
 pub(crate) fn shut_between(world: &FrameWorld, a: [f32; 3], b: [f32; 3]) -> bool {
-    world.zombies.as_ref().is_some_and(|z| hazards::shut_between(z, a, b) || cabs::shut_between(z, a, b))
+    world.zombies.as_ref().is_some_and(|z| hazards::shut_between(z, a, b) || hedges::shut_between(z, a, b) || cabs::shut_between(z, a, b))
 }
 
 fn publish_paths(world: &mut FrameWorld, z: &Zombies) {
     let spot = |n: u16| z.host.nodes[usize::from(n)];
-    let edges = z.host.edges.iter().filter(|e| !hazards::shut_between(z, spot(e.from), spot(e.to)));
+    let edges = z.host.edges.iter().filter(|e| !hazards::shut_between(z, spot(e.from), spot(e.to)) && !hedges::shut_between(z, spot(e.from), spot(e.to)));
     let edges = edges.map(|e| (e.from, e.to, e.cost));
     let digest = 0x5a4d_0000_0000_0000 | u64::from(z.view.hazards) << 16 ^ z.host.edges.len() as u64;
     let nav = CreatureNav::new(digest, z.host.nodes.clone(), edges).with_climbs(z.host.climbs.clone());
@@ -2021,6 +2023,7 @@ pub(crate) fn adopt_solids(state: &mut crate::world::SimState) {
     lander::adopt(state);
     shrine::adopt(state);
     hazards::adopt(state);
+    hedges::adopt(state);
     minecart::adopt(state);
     let Some(z) = &state.zombies else {
         return;
@@ -4466,12 +4469,13 @@ fn bring(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32, index: u
     let spawner = &map.spawners[index];
     let round = u32::from(z.view.round);
     let look = world.combat_rng_mut().next_index(usize::from(CRUSADER)) as u8;
+    let (from, yaw) = hedges::leaves(world, z, spawner.origin).unwrap_or((spawner.origin, spawner.yaw));
     let mut body = CreatureBody {
         view: Creature {
             kind: CreatureKind::Zombie,
             owner: NO_OWNER,
-            origin: spawner.origin,
-            angles: [0.0, spawner.yaw],
+            origin: from,
+            angles: [0.0, yaw],
             look,
             ..Creature::default()
         },
@@ -4769,6 +4773,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         lander::place_all(world, &mut z);
         shrine::place_all(world, &mut z);
         hazards::place_all(world, &mut z);
+        hedges::place_all(world, &mut z);
         coast::place_all(world, &mut z);
         minecart::place_all(world, &mut z);
         wolves::place_all(world, &mut z);
@@ -4872,6 +4877,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     lander::advance(world, tick, &mut z, now);
     shrine::advance(world, tick, &mut z, now);
     hazards::advance(world, tick, &mut z, now);
+    hedges::advance(world, tick, &mut z, now);
     special::advance(world, tick, &mut z, now);
     vacuum::advance(world, tick, &mut z, now);
     astronaut::advance(world, tick, &mut z, now);
@@ -5105,6 +5111,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
         ZombiesCheat::Ascent => ascent::hurry(world, tick, &mut z, id, now),
         ZombiesCheat::Tablet => beacons::hurry(world, tick, &mut z, id, now),
         ZombiesCheat::Secret => secrets::hurry(world, tick, &mut z, now),
+        ZombiesCheat::Special(_) if z.map.second.hedges.is_some() => hedges::hurry(world, tick, &mut z, now),
         ZombiesCheat::Special(here) if z.map.second.bus.as_ref().is_some_and(|b| b.tank.is_none()) => {
             let at = in_front(world, id).filter(|_| here).map(|spot| spot.0);
             avogadro::send(world, tick, &mut z, at, now);

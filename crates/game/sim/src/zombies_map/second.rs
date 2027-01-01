@@ -7,6 +7,7 @@ use super::bus::{self, Bus};
 use super::cabs::{self, Cab};
 use super::escape::{self, Escape};
 use super::giant::{self, Giant};
+use super::hedges::{self, Hedges};
 use super::heights::{self, Heights};
 use super::mined::{self, Mined};
 use super::portals::{self, Portals};
@@ -63,6 +64,8 @@ pub struct Second {
     /// TranZit's.
     pub spire: Option<Spire>,
     pub trials: Option<Trials>,
+    /// Buried's maze and its fountains.
+    pub hedges: Option<Hedges>,
 }
 
 impl Second {
@@ -78,6 +81,7 @@ impl Second {
             .chain(self.boxes.iter_mut().flat_map(Boxes::volumes_mut))
             .chain(self.heights.iter_mut().map(|h| &mut h.room))
             .chain(self.spire.iter_mut().map(|s| &mut s.area))
+            .chain(self.hedges.iter_mut().flat_map(Hedges::volumes_mut))
     }
 
     pub(super) fn pieces_mut(&mut self) -> impl Iterator<Item = &mut Piece> {
@@ -95,6 +99,7 @@ impl Second {
             .chain(self.boxes.iter_mut().flat_map(Boxes::pieces_mut))
             .chain(self.ascent.iter_mut().flat_map(Ascent::pieces_mut))
             .chain(self.heights.iter_mut().flat_map(Heights::pieces_mut))
+            .chain(self.hedges.iter_mut().flat_map(Hedges::pieces_mut))
             .chain(self.cabs.iter_mut().flat_map(|c| c.pieces.iter_mut()))
             .chain(
                 self.bus
@@ -136,6 +141,7 @@ pub(super) fn read<'a>(
         mined: mined::read(of, all),
         heights: heights::read(of),
         spire: spire::read(of),
+        hedges: hedges::read(of, all, doors),
         trials: trials::read(of, &|noted| {
             let noted = |e: &&Entity<'_>| super::text(e, "script_noteworthy") == noted;
             all.iter().filter(noted).collect()
