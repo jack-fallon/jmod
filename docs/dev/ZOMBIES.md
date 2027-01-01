@@ -172,12 +172,19 @@ rules under `Rules::BlackOps`, with numbers read from the game's files. The rest
 
 ### Black Ops 2's maps
 
-Nuketown, Town, Farm, Bus Depot, Die Rise, Mob of the Dead, Buried and Origins play by `rules.black_ops_2()`: rounds,
+Nuketown, TranZit, Town, Farm, Bus Depot, Die Rise, Mob of the Dead, Buried and Origins play by `rules.black_ops_2()`: rounds,
 doors, windows, wall guns, boxes, all twelve perks and Pack-a-Punch. Beyond that:
-- Die Rise: moving lifts (`cabs.rs`), leaper rounds (`leapers.rs`).
+- TranZit: the bus (`bus.rs`), the Avogadro (`avogadro.rs`), screechers and their lights (`screechers.rs`), the Jet Gun
+  (`jet.rs`), a power switch that turns off again. Quest: `spire.rs`.
+- Die Rise: moving lifts (`cabs.rs`), leaper rounds (`leapers.rs`). Quest: `heights.rs`.
 - Mob of the Dead: dogs, afterlife, gondola, traps, benches, the plane to the bridge, Brutus (`brutus.rs`).
-- Origins: generators, weather, the Panzersoldat (`panzer.rs`; `special 1` lands him in front of you).
+  Quest and bridge fight: `reckoning.rs`.
+- Origins: generators, weather, the tank, the robots, the staffs and their trials, portals, digging, the Maxis Drone,
+  the Panzersoldat (`panzer.rs`; `special 1` lands him in front of you). Quest: `ascent.rs`.
 - Buried: the mansion's ghosts (`haunt.rs`) and the giant (`giant.rs`): key, booze, candy, and the barricades he breaks.
+  Quest: `mined.rs`.
+- What is built from parts: `benches.rs`, `gear.rs`, `shields.rs`. Drawn wall guns: `chalk.rs`.
+- `sandbox zombies special 10` does the next step of a map's great quest, to look at a later one.
 
 - These maps leave machines, boxes, wall guns and boards to scripts. `asset_world/src/bo2_zombies.rs` turns the spots in
   a map's text into the things themselves, worded as BO1's maps word them. `bo2_zombies_place` says which mode and part
@@ -192,8 +199,14 @@ doors, windows, wall guns, boxes, all twelve perks and Pack-a-Punch. Beyond that
 Different from Black Ops 2 on purpose, until the real thing is built:
 - Buried's fountain stands open: the giant does not break it, and it leads nowhere.
 - Tombstone's machine does nothing for a lone player, as in the real game.
-- Not there: the whole TranZit map with its bus, Avogadro and screechers; Mob's spoon, skulls and finale; most
-  buildables outside Mob; Origins' tank, robots and staffs.
+- The great quests can be done alone. What needs several players at once asks for as many as there are: a turbine,
+  trample or light that one player has left behind counts on, and bells, targets and levers are fewer or wait longer.
+  `heights.rs`, `mined.rs`, `ascent.rs` and `spire.rs` each say what they ease.
+- Buried has no Time Bomb: Richtofen's minute in the dark starts at the guillotine.
+- An EMP grenade stuns the dead, sends the Avogadro off and puts out TranZit's lights. It does not stop perk machines.
+- A Jet Gun that has flown apart is taken from its bench again, not put together from parts.
+- Not there: both sides' shared finale (the navigation cards and Buried's last switch), Buried's changing maze,
+  the bus's hatch, ladder and roof, the dead breaking equipment.
 - Mule Kick on Origins stands in the closed crypt.
 
 ### Special bombs in multiplayer
