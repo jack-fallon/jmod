@@ -280,7 +280,10 @@ pub(super) fn use_it(
 /// Where a moving floor is before it has gone anywhere.
 fn deck_at_rest(lift: &Lift) -> Option<decks::DeckView> {
     let at = lift.cab.first()?.origin;
-    matches!(lift.kind, LiftKind::Deck(_)).then_some(decks::DeckView { at, yaw: 0.0 })
+    matches!(lift.kind, LiftKind::Deck(_)).then_some(decks::DeckView {
+        at,
+        ..Default::default()
+    })
 }
 
 /// The cable car has power, from `end`: its doors open there, or it comes.
@@ -505,7 +508,7 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         if let Some((deck, rest)) = deck.zip(deck_at_rest(lift)) {
             let to = decks::DeckView {
                 at: plus(rest.at, off),
-                yaw: 0.0,
+                ..Default::default()
             };
             turning |= to != z.view.decks[deck];
             decks::go(world, z, deck, rest, to, &|at| aboard(lift, [0.0; 3], at));

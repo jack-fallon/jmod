@@ -1276,6 +1276,22 @@ pub(crate) fn busy_until(world: &mut FrameWorld, id: u32, until: i32) {
     }
 }
 
+/// Goes over something from `from` to `to`.
+pub(crate) fn climbs(world: &mut FrameWorld, id: u32, from: [f32; 3], to: [f32; 3], now: i32, lasts_ms: i32) {
+    if let Some(body) = body_of(world, id) {
+        body.play(CreatureAnim::Climb);
+        body.node = None;
+        body.climb = Some(Climb { from, to, start_ms: now, lasts_ms, drops: false });
+    }
+}
+
+/// What it goes over has moved.
+pub(crate) fn climb_goes(world: &mut FrameWorld, id: u32, from: [f32; 3], to: [f32; 3]) {
+    if let Some(climb) = body_of(world, id).and_then(|body| body.climb.as_mut()) {
+        (climb.from, climb.to) = (from, to);
+    }
+}
+
 /// Leaves off whatever it was at.
 pub(crate) fn leaves_off(world: &mut FrameWorld, id: u32) {
     if let Some(body) = body_of(world, id) {

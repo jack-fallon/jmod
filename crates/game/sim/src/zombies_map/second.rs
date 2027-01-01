@@ -1,6 +1,7 @@
 //! What only Black Ops 2's maps have.
 
 use super::benches::{self, Benches};
+use super::bus::{self, Bus};
 use super::cabs::{self, Cab};
 use super::escape::{self, Escape};
 use super::giant::{self, Giant};
@@ -28,6 +29,7 @@ pub struct Second {
     pub panzers: Vec<[f32; 3]>,
     /// Die Rise's lifts.
     pub cabs: Vec<Cab>,
+    pub bus: Option<Bus>,
 }
 
 impl Second {
@@ -48,6 +50,11 @@ impl Second {
             .chain(self.benches.pieces_mut())
             .chain(self.escape.iter_mut().flat_map(Escape::pieces_mut))
             .chain(self.cabs.iter_mut().flat_map(|c| c.pieces.iter_mut()))
+            .chain(
+                self.bus
+                    .iter_mut()
+                    .flat_map(|b| b.pieces.iter_mut().chain(&mut b.doors)),
+            )
     }
 }
 
@@ -72,6 +79,7 @@ pub(super) fn read<'a>(
         benches: benches::read(of),
         escape: escape::read(all, of),
         cabs: cabs::read(of),
+        bus: bus::read(all, of, doors),
         wardens: spots(all, "brutus_location"),
         giant: giant::read(all, of, doors),
         panzers: spots(all, "mechz_location"),

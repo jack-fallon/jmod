@@ -3,7 +3,7 @@
 use super::*;
 
 /// What a map's own pieces wait for, a bit each in `ZombiesView::cues`.
-pub const PROP_CUES: [&str; 19] = [
+pub const PROP_CUES: [&str; 20] = [
     "bda",
     "bdb",
     "bdc",
@@ -23,6 +23,7 @@ pub const PROP_CUES: [&str; 19] = [
     "fxanim_dryer_idle_start",
     "fxanim_dryer_end_start",
     "packasplat_start",
+    super::bus::DOORS_CUE,
 ];
 
 /// Lets the map's pieces that wait for `name` begin.
@@ -30,6 +31,18 @@ pub(super) fn cue(z: &mut Zombies, name: &str) {
     if let Some(bit) = PROP_CUES.iter().position(|cue| *cue == name) {
         z.view.cues |= 1 << bit;
     }
+}
+
+/// Gives `name` or takes it back.
+pub(super) fn set_cue(z: &mut Zombies, name: &str, given: bool) {
+    if let Some(bit) = PROP_CUES.iter().position(|cue| *cue == name) {
+        z.view.cues = z.view.cues & !(1 << bit) | u32::from(given) << bit;
+    }
+}
+
+pub(super) fn is_given(view: &ZombiesView, name: &str) -> bool {
+    let bit = PROP_CUES.iter().position(|cue| *cue == name);
+    bit.is_some_and(|bit| view.cues >> bit & 1 != 0)
 }
 
 pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {

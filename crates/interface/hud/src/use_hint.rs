@@ -550,6 +550,8 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
             22 => "The Cell Key Is Required",
             23 => "Hold ^3&&1^7 to Give Booze",
             24 => "Hold ^3&&1^7 to Give Candy",
+            25 => "Hold ^3&&1^7 to Open Door",
+            26 => "Hold ^3&&1^7 to Close Door",
             _ => "Hold ^3&&1^7 to Call the Elevator",
         })
         .to_owned(),

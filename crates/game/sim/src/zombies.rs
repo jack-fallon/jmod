@@ -33,6 +33,7 @@ pub use generators::{CRUSADER, GeneratorView};
 pub use wolves::stage as wolf_stage;
 pub(crate) mod afterlife;
 pub(crate) mod leapers;
+pub(crate) mod bus;
 pub(crate) mod giant;
 pub(crate) mod haunt;
 pub(crate) mod panzer;
@@ -757,6 +758,7 @@ struct Host {
     panzer: panzer::PanzerHost,
     haunt: haunt::HauntHost,
     giant: giant::GiantHost,
+    bus: bus::BusHost,
     leapers: leapers::LeaperHost,
     benches: benches::BenchHost,
     escape: escape::EscapeHost,
@@ -1844,6 +1846,7 @@ fn show_chests(world: &mut FrameWorld, z: &Zombies) {
 pub(crate) fn adopt_solids(state: &mut crate::world::SimState) {
     lifts::adopt(state);
     cabs::adopt(state);
+    bus::adopt(state);
     lander::adopt(state);
     shrine::adopt(state);
     hazards::adopt(state);
@@ -2232,6 +2235,7 @@ enum Use {
     /// Something the warden shut.
     Shut(brutus::Shut),
     Giant(giant::GiantUse),
+    BusDoors(bool),
     /// Somebody's body, theirs or another's.
     Body(ClientId),
     /// A way out of one's own.
@@ -2318,7 +2322,7 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
             if owned && is_mine(&gun.weapon) && z.view.black_ops {
                 continue;
             }
-            offer(gun.origin, USE_REACH, Use::Gun(weapon, if owned { ammo } else { price }, owned));
+            offer(bus::now_at(z, gun.origin), USE_REACH, Use::Gun(weapon, if owned { ammo } else { price }, owned));
         }
     }
     if let Some(at) = z.map.bowie
@@ -2364,6 +2368,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
         offer(at, USE_REACH, if pack_runs { Use::Pack } else { Use::NeedsPower });
     }
     let chest = if matches!(z.host.box_state, BoxState::Shut) { nearest_chest(world, z, id) } else { Some(z.host.chest) };
+    for (at, open) in bus::offers(z) {
+        offer(at, bus::REACH, Use::BusDoors(open));
+    }
     for (at, what) in giant::offers(world, z, id) {
         offer(at, giant::REACH, Use::Giant(what));
     }
@@ -2509,6 +2516,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Lander(what) => lander::hint(what),
         Use::Escape(what) => what.hint(),
         Use::Giant(what) => what.hint(),
+        Use::BusDoors(open) => ZombieHint::Lift { cost: 0, what: 25 + u8::from(open) },
         Use::Shut(what) => ZombieHint::Lift { cost: brutus::cost(z, what).unwrap_or(0), what: 20 },
         Use::Tomahawk => ZombieHint::Lift { cost: 0, what: 10 },
         Use::Generator(_) => ZombieHint::Lift { cost: generators::cost(z), what: 9 },
@@ -2788,6 +2796,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Escape(what) => escape::use_it(world, tick, z, id, what, now),
         Use::Shut(what) => brutus::open(world, tick, z, id, what),
         Use::Giant(what) => giant::use_it(world, tick, z, id, what, now),
+        Use::BusDoors(_) => bus::work_doors(world, tick, z, now),
         Use::Tomahawk => wolves::take(world, tick, z, id),
         Use::Generator(i) => generators::start(world, tick, z, id, i, now),
         Use::Trap(i) => {
@@ -4437,6 +4446,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         place_all(world, &z);
         lifts::place_all(world, &mut z);
         cabs::place_all(world, &mut z);
+        bus::place_all(world, &mut z);
         lander::place_all(world, &mut z);
         shrine::place_all(world, &mut z);
         hazards::place_all(world, &mut z);
@@ -4506,6 +4516,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     advance_relay(world, tick, &mut z, now);
     lifts::advance(world, tick, &mut z, now);
     cabs::advance(world, tick, &mut z, now);
+    bus::advance(world, tick, &mut z, now);
     lander::advance(world, tick, &mut z, now);
     shrine::advance(world, tick, &mut z, now);
     hazards::advance(world, tick, &mut z, now);
@@ -4677,6 +4688,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             }
         }
         ZombiesCheat::Status => {
+            bus::report(world, &z, id);
             diag::info!(
                 Sim,
                 "zombies: round {} {:?}, {} out, {} to come, box {} {:?}, pack {:?}, boards {:?}",
@@ -4693,6 +4705,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
                 );
             }
         }
+        ZombiesCheat::Astronaut if bus::hurry(&mut z, now) => {}
         ZombiesCheat::Astronaut if !z.view.wolves.is_empty() => afterlife::try_out(world, tick, &mut z, id),
         ZombiesCheat::Director if !z.view.wolves.is_empty() => afterlife::light_all(world, tick, &mut z, now),
         ZombiesCheat::Astronaut => {

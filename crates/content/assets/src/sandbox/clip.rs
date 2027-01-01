@@ -199,8 +199,12 @@ pub(crate) fn append_models(
         let (name, rest) = part.split_once('"').unwrap_or((part, ""));
         let shape = shapes.entry(name).or_insert_with(|| {
             let (name, boxed) = name.strip_prefix("box ").map_or((name, false), |name| (name, true));
-            let (_, skel) = models.iter().find(|(known, _)| known == name)?;
-            if boxed { shape_of(clip, box_around(skel).into_iter()) } else { model_shape(clip, skel) }
+            if let Some((lo, hi)) = six(name).filter(|_| boxed) {
+                return shape_of(clip, sides_of(lo, hi).into_iter());
+            }
+            let (of, without) = name.split_once("%-").unwrap_or((name, ""));
+            let (_, skel) = models.iter().find(|(known, _)| known == name || asset_model::variant_of(known) == of)?;
+            if boxed { shape_of(clip, box_around(skel).into_iter()) } else { model_shape(clip, skel, without) }
         });
         match shape {
             Some(shape) => {
@@ -215,10 +219,24 @@ pub(crate) fn append_models(
     (out, count)
 }
 
-/// The triangles that make a model solid, as brushes in its own space.
-fn model_shape(clip: &mut ClipCollision, skel: &asset_model::ModelSkel) -> Option<ClipCmodel> {
-    let solid = skel.coll_surfs.iter().filter(|s| s.contents & CONTENTS_SOLID != 0);
-    shape_of(clip, solid.flat_map(|s| &s.tris).filter_map(corners))
+/// The triangles that make a model solid, as brushes in its own space, but
+/// for those of the bones in `without`, or within six numbers' box there.
+fn model_shape(clip: &mut ClipCollision, skel: &asset_model::ModelSkel, without: &str) -> Option<ClipCmodel> {
+    let out = |bone: usize| skel.bone_names.get(bone).is_some_and(|b| without.split(',').any(|w| w == b));
+    let solid = skel.coll_surfs.iter().filter(|s| s.contents & CONTENTS_SOLID != 0 && !out(s.bone as usize));
+    let cuts: Vec<_> = without.split(',').filter_map(six).collect();
+    let cut = |tri: &[[f32; 3]; 3]| {
+        let mid: [f32; 3] = std::array::from_fn(|a| (tri[0][a] + tri[1][a] + tri[2][a]) / 3.0);
+        cuts.iter().any(|(lo, hi)| (0..3).all(|a| (lo[a]..hi[a]).contains(&mid[a])))
+    };
+    shape_of(clip, solid.flat_map(|s| &s.tris).filter_map(corners).filter(|tri| !cut(tri)))
+}
+
+/// A box told as its lowest corner and its highest.
+fn six(text: &str) -> Option<([f32; 3], [f32; 3])> {
+    let sides: Vec<f32> = text.split(' ').map(|n| n.parse().ok()).collect::<Option<_>>()?;
+    let [a, b, c, d, e, f] = <[f32; 6]>::try_from(sides).ok()?;
+    Some(([a, b, c], [d, e, f]))
 }
 
 /// The sides of the box around a model.
@@ -230,6 +248,10 @@ fn box_around(skel: &asset_model::ModelSkel) -> Vec<[[f32; 3]; 3]> {
             hi[a] = hi[a].max(point[a]);
         }
     }
+    sides_of(lo, hi)
+}
+
+fn sides_of(lo: [f32; 3], hi: [f32; 3]) -> Vec<[[f32; 3]; 3]> {
     let corner = |n: usize| std::array::from_fn(|a| if n >> a & 1 == 0 { lo[a] } else { hi[a] });
     // Each side's four, going round it as seen from outside.
     let sides = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];

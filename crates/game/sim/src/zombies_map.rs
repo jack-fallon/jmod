@@ -20,6 +20,8 @@ mod cabs;
 pub use cabs::Cab;
 mod giant;
 pub use giant::Giant;
+mod bus;
+pub use bus::{Bus, Entry, LEAVES_AT, STOPS, Way, WayNode};
 mod second;
 mod outpost;
 mod lighthouse;
@@ -1209,6 +1211,7 @@ impl ZombieMap {
         for e in &all {
             let (class, name) = (text(e, "classname"), text(e, "targetname"));
             match class {
+                "node_pathnode" if text(e, "target") == "the_bus" => {}
                 "node_pathnode" => map.nodes.push(at(e, "origin")),
                 "node_negotiation_begin" => {
                     if let Some(end) = of(text(e, "target")).first() {

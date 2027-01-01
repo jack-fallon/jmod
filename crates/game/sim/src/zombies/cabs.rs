@@ -46,7 +46,7 @@ pub(super) struct CabsHost {
 fn rest(cab: &Cab) -> decks::DeckView {
     decks::DeckView {
         at: cab.pieces[0].origin,
-        yaw: 0.0,
+        ..Default::default()
     }
 }
 

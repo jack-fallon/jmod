@@ -6,21 +6,39 @@
 use super::*;
 
 /// Where a floor is: its pivot, and which way it faces.
+/// It may tilt forward or back, as on a hill.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DeckView {
     pub at: [f32; 3],
     pub yaw: f32,
+    pub pitch: f32,
 }
 
 impl DeckView {
     /// Where something on it at `point` is once it is at `to`.
     pub fn carry(&self, to: &Self, point: [f32; 3]) -> [f32; 3] {
-        let (sin, cos) = (to.yaw - self.yaw).to_radians().sin_cos();
         let d: [f32; 3] = std::array::from_fn(|a| point[a] - self.at[a]);
+        // Off its own tilt and turn, and onto the other's.
+        let (sin, cos) = self.yaw.to_radians().sin_cos();
+        let (ahead, left) = (d[0] * cos + d[1] * sin, d[1] * cos - d[0] * sin);
+        let (sin, cos) = (to.pitch - self.pitch).to_radians().sin_cos();
+        let (ahead, up) = (ahead * cos + d[2] * sin, d[2] * cos - ahead * sin);
+        let (sin, cos) = to.yaw.to_radians().sin_cos();
         [
-            to.at[0] + d[0] * cos - d[1] * sin,
-            to.at[1] + d[0] * sin + d[1] * cos,
-            to.at[2] + d[2],
+            to.at[0] + ahead * cos - left * sin,
+            to.at[1] + ahead * sin + left * cos,
+            to.at[2] + up,
+        ]
+    }
+
+    /// The angles of something with `angles` of its own, on a floor that is
+    /// level and faces nowhere at rest.
+    pub fn turned(&self, angles: [f32; 3]) -> [f32; 3] {
+        let (sin, cos) = angles[1].to_radians().sin_cos();
+        [
+            angles[0] + self.pitch * cos,
+            angles[1] + self.yaw,
+            angles[2] + self.pitch * sin,
         ]
     }
 
@@ -30,6 +48,7 @@ impl DeckView {
         Self {
             at: std::array::from_fn(|a| self.at[a] + (to.at[a] - self.at[a]) * t),
             yaw: self.yaw + turn * t,
+            pitch: self.pitch + (to.pitch - self.pitch) * t,
         }
     }
 }
@@ -55,8 +74,12 @@ pub(super) fn set_solids(
             let of = |p: &&Piece| p.cmodel != 0 && p.cmodel == brush.cmodel_handle;
             if let Some(piece) = pieces.iter().find(of) {
                 brush.origin = rest.carry(&now, piece.origin);
-                brush.angles = piece.angles;
-                brush.angles[1] += now.yaw - rest.yaw;
+                let by = DeckView {
+                    yaw: now.yaw - rest.yaw,
+                    pitch: now.pitch - rest.pitch,
+                    ..now
+                };
+                brush.angles = by.turned(piece.angles);
             }
         }
     }

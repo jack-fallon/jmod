@@ -125,7 +125,8 @@ fn floats(text: &str) -> [f32; 3] {
 }
 
 /// What moves with people on or against it, by name.
-const MOVING: [&str; 15] = [
+const MOVING: [&str; 16] = [
+    "the_bus",
     "elevator_bldg1b_body",
     "elevator_bldg1c_body",
     "elevator_bldg1d_body",
@@ -147,7 +148,8 @@ const MOVING: [&str; 15] = [
 /// map's collision puts the brush's number there.
 pub const BO2_MOVING_SOLID: &str = "*solid ";
 
-/// The same for a shape as plain as the box around the model.
+/// The same for a shape as plain as the box around the model, or one from
+/// three numbers to three others.
 pub const BO2_MOVING_BOX: &str = "*solid box ";
 
 /// What a Zombies level plays, by its map key.
@@ -283,6 +285,86 @@ fn in_cab([x, y, z]: [f32; 3], yaw: f32) -> [f32; 3] {
     [x + cos * 58.0, y + sin * 58.0, z + 8.0]
 }
 
+/// What is built onto TranZit's bus, and only then there.
+const BUILT_ON: [&str; 6] = [
+    "hatch_mantle",
+    "hatch_clip",
+    "ladder_mantle",
+    "plow_clip",
+    "bus_path_blocker",
+    "bus_roof_watch",
+];
+/// What of its model only shows once it is built, or broken.
+const BUS_BARE: &str = "%-tag_plow_attach,tag_hatch_damaged,tag_hatch_attach_ladder";
+/// Its doors are solid on their own, while they are shut, and the steps
+/// behind them are made anew: they leave a player no room.
+const BUS_PANELS: &str = ",doors_front_left_2_jnt,doors_front_right_2_jnt,\
+                          doors_rear_left_2_jnt,doors_rear_right_2_jnt,\
+                          300 -80 19 363 -43 126,27 -80 19 90 -43 126";
+const BUS_DOORS: &str =
+    "plays|v_zombie_bus_all_doors_close||0;v_zombie_bus_all_doors_open|bus_doors_open|0";
+
+/// TranZit's bus is a vehicle in the map's text; here it is a model that
+/// moves. Other modes do without it.
+fn bus(out: &mut Vec<Vec<(String, String)>>, runs: bool) {
+    let of = |e: &[(String, String)], key: &str| {
+        e.iter()
+            .find(|(k, _)| k == key)
+            .map_or(String::new(), |(_, v)| v.clone())
+    };
+    let part = |e: &[(String, String)]| {
+        let (name, class) = (of(e, "targetname"), of(e, "classname"));
+        BUILT_ON.contains(&name.as_str())
+            || name.starts_with("tag_entry_point") && class != "trigger_radius"
+            || !runs
+                && (name.starts_with("bus_door")
+                    || name.starts_with("bus_driver")
+                    || name == "the_bus")
+            || !runs && of(e, "script_noteworthy").starts_with("bus_buyable")
+    };
+    out.retain(|e| !part(e));
+    for e in out.iter_mut().filter(|e| of(e, "targetname") == "the_bus") {
+        for (key, value) in e.iter_mut() {
+            if key == "classname" {
+                *value = "script_model".to_owned();
+            } else if key == "model" {
+                value.push_str(BUS_BARE);
+            }
+        }
+        e.push(("script_fxid".to_owned(), BUS_DOORS.to_owned()));
+    }
+    let Some(stands) = out
+        .iter()
+        .find(|e| runs && of(e, "targetname") == "the_bus")
+        .map(|e| of(e, "origin"))
+    else {
+        return;
+    };
+    // Its own lowest step is too high to walk onto.
+    let steps =
+        ["-94 -24", "-76 20", "-60 29", "-49 38"].map(|s| s.split_once(' ').unwrap_or_default());
+    let doors = [(303, 360), (30, 87)];
+    let sides = doors.iter().flat_map(|(from, to)| {
+        steps.map(|(out, up)| {
+            let (low, up) = if up == "-24" {
+                ("-24", "6")
+            } else {
+                ("-4", up)
+            };
+            format!("{from} {out} {low} {to} -42 {up}")
+        })
+    });
+    for side in sides {
+        let step = [
+            ("classname", "script_brushmodel".to_owned()),
+            ("targetname", "bus_step".to_owned()),
+            ("model", format!("{BO2_MOVING_BOX}{side}")),
+            ("origin", stands.clone()),
+        ];
+        out.push(step.map(|(k, v)| (k.to_owned(), v)).into());
+    }
+}
+
 /// What a map's script moves before anyone sees it.
 fn arrange(out: &mut Vec<Vec<(String, String)>>, at: Bo2ZombiesPlace) {
     fn set(e: &mut [(String, String)], key: &str, value: String) {
@@ -294,6 +376,9 @@ fn arrange(out: &mut Vec<Vec<(String, String)>>, at: Bo2ZombiesPlace) {
         e.iter().any(|(k, v)| k == key && v == value)
     };
     let spot = |[x, y, z]: [f32; 3]| format!("{x} {y} {z}");
+    if at.zone.is_some_and(|zone| zone.ends_with("zm_transit")) {
+        bus(out, at.mode == "zclassic");
+    }
     match at.place {
         "rooftop" => {
             out.retain(|e| {
@@ -721,7 +806,8 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
         }
         // The game takes a model's own shape to be solid as it moves.
         if class == "script_model" && MOVING.contains(&name) {
-            let solid = format!("{BO2_MOVING_SOLID}{}", get(e, "model"));
+            let panels = if name == "the_bus" { BUS_PANELS } else { "" };
+            let solid = format!("{BO2_MOVING_SOLID}{}{panels}", get(e, "model"));
             let mut twin = e.clone();
             twin.retain(|(key, _)| !matches!(*key, "classname" | "model"));
             twin.extend([

@@ -1,0 +1,198 @@
+//! TranZit's bus: what it is made of, its way in and its round, and where
+//! the dead get in.
+
+use super::{Entity, Motion, Piece, at, piece, text};
+
+/// What a spot of the way asks of whoever drives by.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WayNode {
+    pub at: [f32; 3],
+    /// How far along the way it is.
+    pub along: f32,
+    /// Miles an hour from here on.
+    pub speed: Option<f32>,
+    /// Which of the five stops it is.
+    pub stop: Option<u8>,
+    /// It sounds as if it scrapes past something.
+    pub scrapes: bool,
+    /// The last of the way before a stop.
+    pub arrives: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Way {
+    pub nodes: Vec<WayNode>,
+    pub long: f32,
+    pub round: bool,
+}
+
+impl Way {
+    /// The spot `along` the way, and the leg that is on.
+    pub fn spot(&self, along: f32) -> [f32; 3] {
+        let along = if self.round {
+            along.rem_euclid(self.long.max(1.0))
+        } else {
+            along.clamp(0.0, self.long)
+        };
+        let next = self.nodes.partition_point(|n| n.along <= along);
+        let Some(from) = next.checked_sub(1).and_then(|i| self.nodes.get(i)) else {
+            return self.nodes.first().map_or([0.0; 3], |n| n.at);
+        };
+        let Some(to) = self.nodes.get(next) else {
+            return from.at;
+        };
+        let t = (along - from.along) / (to.along - from.along).max(0.001);
+        std::array::from_fn(|a| from.at[a] + (to.at[a] - from.at[a]) * t)
+    }
+}
+
+/// A way in for the dead, as the bus is at rest.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Entry {
+    pub outside: [f32; 3],
+    pub inside: [f32; 3],
+    pub door: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Bus {
+    /// The bus first, then its shape, its driver and what hangs in it.
+    pub pieces: Vec<Piece>,
+    /// Shut, these keep everyone out.
+    pub doors: Vec<Piece>,
+    pub way_in: Way,
+    pub round: Way,
+    pub entries: Vec<Entry>,
+    /// Doors of the depot: it waits until one is open.
+    pub waits_for: Vec<usize>,
+}
+
+pub const STOPS: [&str; 5] = ["depot", "diner", "farm", "power", "town"];
+/// The speed it leaves each at.
+pub const LEAVES_AT: [f32; 5] = [19.0, 18.0, 26.0, 19.0, 18.0];
+
+fn way<'a>(of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>, start: &str) -> Way {
+    let mut out = Way::default();
+    let mut next = Some(start.to_owned());
+    while let Some(name) = next.take().filter(|name| !name.is_empty()) {
+        if !out.nodes.is_empty() && name == start {
+            out.round = true;
+        }
+        let found = of(&name);
+        let Some(e) = found
+            .iter()
+            .find(|e| text(e, "classname").starts_with("info_vehicle_node"))
+        else {
+            break;
+        };
+        let spot = at(e, "origin");
+        if let Some(last) = out.nodes.last() {
+            let d: f32 = (0..3).map(|a| (spot[a] - last.at[a]).powi(2)).sum();
+            out.long += d.sqrt();
+        }
+        let noted = text(e, "script_noteworthy");
+        let float = text(e, "script_float").parse().ok();
+        let slows = text(e, "script_string");
+        out.nodes.push(WayNode {
+            at: spot,
+            along: out.long,
+            speed: match noted {
+                "slow_down" => Some(float.unwrap_or(10.0)),
+                "resume_speed" => Some(float.unwrap_or(12.0)),
+                "arriving" => Some(5.0),
+                _ if slows.starts_with("arrival_slowdown") => Some(4.0),
+                _ => None,
+            },
+            stop: STOPS
+                .iter()
+                .position(|stop| *stop == noted)
+                .filter(|_| !out.round)
+                .map(|i| i as u8),
+            scrapes: noted == "bus_scrape",
+            arrives: noted == "arriving",
+        });
+        if out.round || out.nodes.len() > 1_000 {
+            break;
+        }
+        next = Some(text(e, "target").to_owned());
+    }
+    // One or two hang in the air.
+    for i in 1..out.nodes.len().saturating_sub(1) {
+        let level = (out.nodes[i - 1].at[2] + out.nodes[i + 1].at[2]) * 0.5;
+        if out.nodes[i].at[2] - level > 30.0 {
+            out.nodes[i].at[2] = level;
+        }
+    }
+    out
+}
+
+pub(super) fn read<'a>(
+    all: &'a [Entity<'a>],
+    of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>,
+    doors: &[super::Door],
+) -> Option<Bus> {
+    let mut bodies = of("the_bus");
+    bodies.sort_by_key(|e| text(e, "classname") != "script_model");
+    let rest = at(bodies.first()?, "origin");
+    let mut pieces: Vec<Piece> = bodies.iter().map(|e| piece(e, Motion::Vanish)).collect();
+    pieces.extend(
+        of("bus_driver_head")
+            .iter()
+            .map(|e| piece(e, Motion::Vanish)),
+    );
+    pieces.extend(of("bus_step").iter().map(|e| piece(e, Motion::Vanish)));
+    // The gun over the seats.
+    let sold = all
+        .iter()
+        .find(|e| text(e, "script_noteworthy") == "bus_buyable_weapon1");
+    if let Some(gun) = sold {
+        let hung = of(text(gun, "target"));
+        pieces.extend(
+            hung.iter()
+                .filter(|e| text(e, "classname") == "script_model")
+                .map(|e| piece(e, Motion::Vanish)),
+        );
+    }
+    let inside = |spot: [f32; 3]| {
+        let y = (spot[1] - rest[1]).clamp(-24.0, 24.0);
+        let x = (spot[0] - rest[0]).clamp(-10.0, 334.0);
+        [rest[0] + x, rest[1] + y, rest[2] + 38.0]
+    };
+    let mut entries: Vec<Entry> = (1..=9)
+        .flat_map(|n| of(&format!("tag_entry_point{n}")))
+        .filter(|e| text(e, "script_noteworthy") == "zombie")
+        .map(|e| {
+            let outside = at(e, "origin");
+            Entry {
+                outside,
+                inside: inside(outside),
+                door: false,
+            }
+        })
+        .collect();
+    for side in of("bus_door_blocker") {
+        let [x, y, z] = at(side, "origin");
+        let outside = [x, y - 24.0, z - 46.0];
+        entries.push(Entry {
+            outside,
+            inside: inside(outside),
+            door: true,
+        });
+    }
+    Some(Bus {
+        pieces,
+        doors: of("bus_door_blocker")
+            .iter()
+            .map(|e| piece(e, Motion::Vanish))
+            .collect(),
+        way_in: way(of, "BUS_OPENING"),
+        round: way(of, "BUS_START"),
+        entries,
+        waits_for: doors
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| d.flag.starts_with("OnPriDoorYar"))
+            .map(|(i, _)| i)
+            .collect(),
+    })
+}
