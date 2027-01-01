@@ -122,6 +122,8 @@ pub enum SandboxOp {
 
 pub const GIVE_PRIMARY: u8 = 1;
 pub const GIVE_SECONDARY: u8 = 2;
+/// It joins them, however many they are (Mule Kick).
+pub(crate) const GIVE_ANOTHER: u8 = 3;
 
 /// A player's chosen soldier: model names as [`skin_name_hash`]es, which the
 /// renderer looks up in the map's soldier models. `head` 0 picks the head

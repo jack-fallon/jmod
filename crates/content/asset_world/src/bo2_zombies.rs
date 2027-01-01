@@ -102,8 +102,21 @@ fn quest_shows(out: &mut String, e: &Fields<'_>) -> bool {
     true
 }
 
+/// Buried's last machine, which opens once all three quests are one side's.
+const MACHINE: &str = "sq_endgame_machine";
+const MACHINE_PLAYS: &str =
+    "plays|o_zombie_end_game_close||0;o_zombie_end_game_open|endgame_open|0";
+/// The navigation cards, by something only their map has: TranZit's, Die
+/// Rise's and Buried's.
+const CARDS: [(&str, &str, &str); 3] = [
+    ("the_bus", "-6245 5479.5 -55.35", "0 0 0"),
+    ("elevator_bldg1b_body", "1743 1070 3244.5", "0 0 0"),
+    ("maze_blocker", "2990 287.75 123.75", "0 0 71.99"),
+];
+
 /// What Mob of the Dead's quests show that the map only has the places of.
-const QUEST_STANDS: [&str; 4] = [
+const QUEST_STANDS: [&str; 5] = [
+    MACHINE,
     "struct_sq_bg_macguffin",
     "sq_bg_reward",
     "sq_at_",
@@ -813,8 +826,28 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
             let mut shown = e.clone();
             shown.retain(|(key, _)| *key != "classname");
             shown.push(("classname", "script_model"));
+            if name == MACHINE {
+                shown.push(("script_fxid", MACHINE_PLAYS));
+            }
             write(&mut out, &shown);
             continue;
+        }
+        // The card for another map's table is somewhere on each.
+        if name == "sq_common_key" {
+            let has = |own: &str| all.iter().any(|e| get(e, "targetname") == own);
+            for (i, (_, origin, angles)) in CARDS.iter().enumerate().filter(|(_, c)| has(c.0)) {
+                write(
+                    &mut out,
+                    &[
+                        ("classname", "script_model"),
+                        ("targetname", "navcard"),
+                        ("script_noteworthy", ["0", "1", "2"][i]),
+                        ("model", "p6_zm_keycard"),
+                        ("origin", origin),
+                        ("angles", angles),
+                    ],
+                );
+            }
         }
         if quest_shows(&mut out, e) {
             continue;

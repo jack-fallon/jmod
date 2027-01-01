@@ -2164,7 +2164,11 @@ fn loadout_gun_in_slot(world: &FrameWorld, ps: &PlayerState, slot: u8) -> u32 {
                 && !world.weapon_script_name(w).starts_with("killstreak_")
         })
         .collect();
-    let index = if slot == crate::sandbox::GIVE_SECONDARY { 1 } else { 0 };
+    let index = match slot {
+        crate::sandbox::GIVE_ANOTHER => return 0,
+        crate::sandbox::GIVE_SECONDARY => 1,
+        _ => 0,
+    };
     guns.get(index).copied().unwrap_or(0)
 }
 
@@ -3494,7 +3498,7 @@ fn apply_cheats(world: &mut FrameWorld) {
 /// Hand a weapon to a live player outside an action (custom modes).
 /// The same, `beside` the gun held instead of in its place.
 pub(crate) fn give_weapon_beside(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32, beside: bool) {
-    apply_give_weapon(world, tick, id, 0, weapon, beside.then_some(crate::sandbox::GIVE_SECONDARY));
+    apply_give_weapon(world, tick, id, 0, weapon, beside.then_some(crate::sandbox::GIVE_ANOTHER));
 }
 
 pub(crate) fn give_weapon_now(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32) {

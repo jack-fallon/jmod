@@ -134,6 +134,18 @@ impl Drawing<'_> {
     }
 }
 
+/// Which of Black Ops 2's pictures `map` has with it.
+fn picture_set(map: &str) -> &'static str {
+    match map {
+        "zm_prison" => "hell",
+        "zm_tomb" => "tomb",
+        "zm_buried" => "buried",
+        "zm_highrise" => "highrise",
+        "zm_transit" => "transit",
+        _ => "shared",
+    }
+}
+
 fn perk_picture(perk: ZombiePerk) -> &'static str {
     match perk {
         ZombiePerk::Juggernog => "specialty_juggernaut_zombies",
@@ -495,8 +507,17 @@ pub(crate) fn update(
     }
     // What a quest has them carry.
     let carried = own.and_then(|p| sim::CARRIED_PICTURES.get(usize::from(p.carries).checked_sub(1)?));
-    if let Some(name) = carried.filter(|name| draw.has(name)) {
-        draw.picture(name, [-257.0, -32.0, 32.0, 32.0], side, WHITE);
+    if let Some(name) = carried {
+        // The navigation cards are the second game's.
+        if !draw.has(name) {
+            draw.game = assets::AssetNamespace::T6;
+        }
+        if draw.has(name) {
+            draw.picture(name, [-257.0, -32.0, 32.0, 32.0], side, WHITE);
+        } else if draw.game == assets::AssetNamespace::T6 {
+            assets::want_bo2_zombies_hud(picture_set(zone.rsplit(':').next().unwrap_or(&zone)));
+        }
+        draw.game = game;
     }
     if look != Look::Jmod {
         pass.weaponbar = TessJob::Hide;
@@ -537,14 +558,7 @@ pub(crate) fn update(
         let all = icons.len();
         icons.retain(|name| draw.has(name));
         if icons.len() < all {
-            assets::want_bo2_zombies_hud(match map {
-                "zm_prison" => "hell",
-                "zm_tomb" => "tomb",
-                "zm_buried" => "buried",
-                "zm_highrise" => "highrise",
-                "zm_transit" => "transit",
-                _ => "shared",
-            });
+            assets::want_bo2_zombies_hud(picture_set(map));
         }
         for (i, name) in icons.iter().enumerate() {
             // Origins has so many that they would hide the gun.

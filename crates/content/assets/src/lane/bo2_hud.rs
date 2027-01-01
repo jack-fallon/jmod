@@ -51,7 +51,10 @@ fn load(set: &str) -> Result<Vec<(String, ZoneUiRgba)>, String> {
     let common = path.with_file_name("common_zm.ff");
     let own = (set != "shared").then(|| path.clone());
     let beside = (set == "transit").then(|| path.with_file_name("so_zclassic_zm_transit.ff"));
-    for path in own.into_iter().chain(beside).chain([common]) {
+    // Die Rise's and Buried's navigation cards are in here.
+    let patch = path.with_file_name("patch_zm.ff");
+    let patch = Some(patch).filter(|path| path.is_file());
+    for path in own.into_iter().chain(beside).chain([common]).chain(patch) {
         let image = asset_transport::open_t6_zone(&path).map_err(|error| format!("{error:?}"))?;
         zones.push(fastfile_t6::load_zone(super::schema()?, &image.bytes, |_, _| true).0);
     }

@@ -44,6 +44,8 @@ pub enum Gives {
     Drone,
     /// Buried's quest goes on from that one of its towers.
     Tower(u8),
+    /// Takes the navigation card of another map.
+    Table,
     /// It is only to be had.
     Nothing,
 }
@@ -350,7 +352,7 @@ pub const THINGS: &[Thing] = &[
         ],
         place: Where::At("sq_common_buildable_trigger"),
         shown: "buildable_sq_common",
-        gives: Gives::Nothing,
+        gives: Gives::Table,
     },
     Thing {
         maps: &["zm_highrise", "zm_buried"],

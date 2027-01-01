@@ -3274,6 +3274,7 @@ fn encode_zombies(out: &mut WireWriter, view: Option<&sim::ZombiesView>) {
     out.put_u8(view.alert);
     out.put_u8(u8::from(view.eclipse) | u8::from(view.blue_eyes) << 1 | view.ending << 2);
     out.put_u32(view.cues);
+    out.put_u32(view.possessed);
     out.put_u8(view.generators.len() as u8);
     for g in &view.generators {
         out.put_u8(g.full);
@@ -3389,6 +3390,7 @@ fn decode_zombies(input: &mut WireReader<'_>) -> Result<Option<sim::ZombiesView>
     view.ending = flags >> 2 & 3;
     view.blue_eyes = flags & 2 != 0;
     view.cues = input.get_u32()?;
+    view.possessed = input.get_u32()?;
     for _ in 0..input.get_u8()? {
         let (full, is) = (input.get_u8()?, input.get_u8()?);
         view.generators.push(sim::GeneratorView { full, ours: is & 1 != 0, busy: is & 2 != 0, falling: is & 4 != 0, raided: is & 8 != 0 });

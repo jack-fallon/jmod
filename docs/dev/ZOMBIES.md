@@ -204,7 +204,11 @@ Different from Black Ops 2 on purpose, until the real thing is built:
 - Buried has no Time Bomb: Richtofen's minute in the dark starts at the guillotine.
 - An EMP grenade stuns the dead, sends the Avogadro off and puts out TranZit's lights. It does not stop perk machines.
 - A Jet Gun that has flown apart is taken from its bench again, not put together from parts.
-- Not there: both sides' shared finale (the navigation cards and Buried's last switch).
+- What goes from map to map (`cards.rs`): each of TranZit, Die Rise and Buried has a navigation card for another's table, and remembers
+  which side its quest was last done for. With all three for one side and all three cards used, the machine in Buried's courthouse
+  turns round; its button plays that side's ending. Kept by the host in `Settings/Profile/navcards.txt` (beside the settings file when
+  `JMOD_SETTINGS_PATH` is set). Black Ops 2 wants four players who have each done it; here everybody in the match shares the host's record.
+- Mule Kick: a third gun joins the two (`GIVE_ANOTHER`), and is lost with the perk.
 - The bus's ladder and hatch, and the diner's hatch, are climbed with the use key; Black Ops 2 has one mantle up.
 - Mule Kick on Origins stands in the closed crypt.
 

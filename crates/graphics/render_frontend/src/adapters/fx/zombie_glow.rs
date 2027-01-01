@@ -270,6 +270,11 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> Worn {
         CreatureKind::PowerUp if look == 160 => {
             &[("maps/zombie/fx_zmb_tranzit_light_safety_max", None)]
         }
+        CreatureKind::PowerUp if look == 161 => &[("maps/zombie_buried/fx_buried_eg_blu", None)],
+        CreatureKind::PowerUp if look == 162 => &[("maps/zombie_buried/fx_buried_eg_orng", None)],
+        CreatureKind::PowerUp if look == 163 => {
+            &[("maps/zombie_buried/fx_buried_sq_bulb_yellow", None)]
+        }
         CreatureKind::PowerUp if look == 147 => &[("maps/zombie_tomb/fx_tomb_ee_vortex", None)],
         CreatureKind::PowerUp if look == 148 => &[("maps/zombie_tomb/fx_tomb_ee_beam", None)],
         CreatureKind::PowerUp if look == 149 => {
@@ -475,7 +480,8 @@ pub(crate) fn pin_zombie_glows(
                 .map_or(burns, |c| worn(c.kind, c.anim, c.look))
                 .to_vec();
             // On the Moon they come to burn blue.
-            if blue && creature.is_some_and(|c| c.kind == CreatureKind::Zombie) {
+            let his = creature.is_some_and(|c| view.is_some_and(|z| z.possessed == c.id));
+            if (blue || his) && creature.is_some_and(|c| c.kind == CreatureKind::Zombie) {
                 for (effect, _) in &mut effects {
                     *effect = if snapshot
                         .meta

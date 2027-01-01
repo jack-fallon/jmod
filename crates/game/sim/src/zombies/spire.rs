@@ -148,6 +148,16 @@ fn jams(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, quest: &Spire, now:
     }
 }
 
+/// The sides it has been done for.
+pub(super) fn done_for(z: &Zombies) -> Vec<u8> {
+    let (rich, max) = (
+        z.host.spire.rich == Rich::Done,
+        z.host.spire.max == Max::Done,
+    );
+    let all = [(rich, cards::RICHTOFEN), (max, cards::MAXIS)];
+    all.into_iter().filter(|d| d.0).map(|d| d.1).collect()
+}
+
 fn darkens(z: &mut Zombies, light: usize, now: i32) {
     if z.host.spire.rich != Rich::Lights || !z.view.power {
         if z.host.spire.rich != Rich::Done {

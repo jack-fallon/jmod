@@ -125,6 +125,28 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
     }
 }
 
+/// What gives `what` was built in another match, and stands.
+pub(super) fn stands_already(world: &mut FrameWorld, z: &mut Zombies, what: Gives) {
+    let map = Arc::clone(&z.map);
+    let benches = &map.second.benches;
+    for (b, bench) in benches.benches.iter().enumerate() {
+        let found = bench.things.iter().find(|(t, _)| THINGS[*t].gives == what);
+        let Some((thing, shown)) = found else {
+            continue;
+        };
+        z.host.benches.done[b] = Some(*thing);
+        if let Some(shown) = shown {
+            place(world, shown, shown.origin, shown.angles);
+        }
+        for (i, part) in benches.parts.iter().enumerate() {
+            if part.thing == *thing {
+                z.host.benches.parts[i] = Part::Built;
+                place(world, &part.piece, sunk(&part.piece), part.piece.angles);
+            }
+        }
+    }
+}
+
 fn stand_pack(world: &mut FrameWorld, z: &Zombies, up: bool) {
     let map = Arc::clone(&z.map);
     for piece in &map.second.benches.pack {
@@ -372,6 +394,7 @@ pub(super) fn offers(
                 Gives::Plane
                 | Gives::Fuel
                 | Gives::Nothing
+                | Gives::Table
                 | Gives::Tower(_)
                 | Gives::Power
                 | Gives::Pack

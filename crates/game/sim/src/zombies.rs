@@ -50,6 +50,7 @@ mod benches;
 pub(crate) mod darts;
 mod brutus;
 mod cabs;
+mod cards;
 mod chalk;
 mod escape;
 mod reckoning;
@@ -463,7 +464,7 @@ pub struct ZombiePlayer {
 }
 
 /// What a player can carry for a quest, as the corner shows it.
-pub const CARRIED_PICTURES: [&str; 10] = [
+pub const CARRIED_PICTURES: [&str; 13] = [
     "zom_hud_icon_fuse",
     "zom_hud_icon_bottle",
     "zom_hud_icon_vril",
@@ -474,6 +475,9 @@ pub const CARRIED_PICTURES: [&str; 10] = [
     "zom_icon_theater_reel",
     "zm_hud_icon_oneinch_dirty",
     "zm_hud_icon_oneinch_clean",
+    "zm_hud_icon_sq_keycard",
+    "zm_hud_icon_sq_keycard_2",
+    "zm_hud_icon_sq_keycard_buried",
 ];
 
 /// A space suit: none, one that hangs ready, or one that is worn.
@@ -533,6 +537,8 @@ pub struct ZombiesView {
     pub ending: u8,
     /// On the Moon somebody else has come to command the dead.
     pub blue_eyes: bool,
+    /// The one of the dead whose eyes are not like the rest's, or 0.
+    pub possessed: u32,
     pub insta_kill_until_ms: i32,
     pub double_points_until_ms: i32,
     /// Which of `PROP_CUES` have been given.
@@ -664,6 +670,8 @@ enum Place {
 #[derive(Clone, Debug, Default)]
 struct PlayerHost {
     id: ClientId,
+    /// They have had Mule Kick, and what it gives.
+    kicked: bool,
     use_since_ms: Option<i32>,
     use_spent: bool,
     reload_since_ms: Option<i32>,
@@ -818,6 +826,7 @@ struct Host {
     heights: heights::HeightsHost,
     spire: spire::SpireHost,
     hedges: hedges::HedgesHost,
+    cards: cards::CardsHost,
     jet: jet::JetHost,
     trials: trials::TrialHost,
     staffs: staffs::StaffHost,
@@ -908,7 +917,7 @@ impl Zombies {
 
     /// How many guns `id` can carry.
     fn room(&self, id: ClientId) -> usize {
-        if self.has(id, ZombiePerk::MuleKick) { 3 } else { 2 }
+        if self.has(id, ZombiePerk::MuleKick) { cards::most_guns(self) } else { 2 }
     }
 
     fn doubled(&self, now: i32) -> i32 {
@@ -1218,6 +1227,7 @@ pub(crate) fn on_hurt(
         mined::fell(z, victim.origin, false);
         heights::fell(z, victim.origin);
         spire::fell(z, victim.origin);
+        cards::fell(z, attacker, victim);
         soda::fell(z, attacker, victim, found);
         if head && hit != plan::Hit::Knife {
             boxes::headshot(z, attacker);
@@ -1273,7 +1283,7 @@ fn next_power_up(world: &mut FrameWorld, torn: bool) -> PowerUp {
         let fits = match kind {
             PowerUp::Carpenter => torn,
             PowerUp::Nuke => z.view.round > 1,
-            PowerUp::FireSale => z.view.round > 1 && z.host.chest_moves > 0,
+            PowerUp::FireSale => z.view.round > 1 && z.host.chest_moves > 0 && !cards::sells_forever(z),
             _ => true,
         };
         if fits {
@@ -2419,6 +2429,7 @@ enum Use {
     Tablet(beacons::TabletUse),
     Ascent(ascent::AscentUse),
     Mined(mined::MinedUse),
+    Card(cards::CardUse),
     Heights(heights::HeightsUse),
     Trial(trials::TrialUse),
     /// Out of a robot's head, by one of its tubes.
@@ -2689,6 +2700,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     for (at, reach, what) in mined::offers(world, z, id) {
         offer(at, reach, Use::Mined(what));
     }
+    for (at, reach, what) in cards::offers(z) {
+        offer(at, reach, Use::Card(what));
+    }
     for (at, reach, what) in ascent::offers(world, z, id) {
         offer(at, reach, Use::Ascent(what));
     }
@@ -2801,6 +2815,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Tablet(what) => what.hint(),
         Use::Ascent(what) => what.hint(),
         Use::Mined(what) => what.hint(),
+        Use::Card(what) => what.hint(),
         Use::Heights(what) => what.hint(),
         Use::Reward(what) => boxes::hint(z, ClientId(u32::MAX), what),
         Use::Tube(_) => ZombieHint::Lift { cost: 0, what: 55 },
@@ -2853,6 +2868,34 @@ fn pay(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, cost: 
     can
 }
 
+/// The guns `id` has, the first had first: no grenades, shields or knives.
+fn guns_of(world: &FrameWorld, id: ClientId) -> Vec<u32> {
+    let all = world.player(id).map_or_else(Vec::new, |ps| ps.weapons.to_vec());
+    all.into_iter()
+        .filter(|w| *w > 0)
+        .map(|w| w as u32)
+        .filter(|w| world.combat_facts_for(*w).is_some_and(|f| f.inventory_type == 0 && f.clip_size > 0))
+        .filter(|w| !world.equipment_facts_for(*w).is_some_and(|e| e.is_offhand()))
+        .collect()
+}
+
+/// Without Mule Kick (any more) what it was good for is gone: the last gun.
+fn without_kick(world: &mut FrameWorld, z: &mut Zombies, id: ClientId) {
+    let (has, room) = (z.has(id, ZombiePerk::MuleKick), z.room(id));
+    let down = z.player(id).is_none_or(|p| p.down) || cards::sells_forever(z);
+    let Some(host) = z.host_mut(id) else {
+        return;
+    };
+    if has || down || !std::mem::replace(&mut host.kicked, false) {
+        host.kicked |= has;
+        return;
+    }
+    for weapon in guns_of(world, id).into_iter().skip(room) {
+        diag::info!(Sim, "zombies: client {} loses {} with Mule Kick", id.0, world.weapon_script_name(weapon));
+        crate::item::lose_weapon(world, id, weapon);
+    }
+}
+
 /// Puts a gun in `id`'s hands: beside the first, or in place of the one held.
 /// `room` is how many guns `id` can carry.
 fn hand_gun(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32, room: usize) {
@@ -2870,15 +2913,7 @@ fn hand_gun(world: &mut FrameWorld, tick: Tick, id: ClientId, weapon: u32, room:
         hand_claymores(world, id, weapon);
         return;
     }
-    let guns = world.player(id).map_or(0, |ps| {
-        ps.weapons
-            .iter()
-            .filter(|&&w| {
-                w > 0 && world.combat_facts_for(w as u32).is_some_and(|f| f.inventory_type == 0 && f.clip_size > 0)
-                    && !world.equipment_facts_for(w as u32).is_some_and(|e| e.is_offhand())
-            })
-            .count()
-    });
+    let guns = guns_of(world, id).len();
     crate::step::give_weapon_beside(world, tick, id, weapon, guns < room);
     fill_ammo(world, id, Some(weapon));
     let carried: Vec<String> = world.player(id).map_or_else(Vec::new, |ps| {
@@ -3098,6 +3133,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Tablet(what) => beacons::use_it(world, tick, z, id, what, now),
         Use::Ascent(what) => ascent::use_it(world, tick, z, id, what, now),
         Use::Mined(what) => mined::use_it(world, tick, z, id, what, now),
+        Use::Card(what) => cards::use_it(world, tick, z, id, what, now),
         Use::Heights(what) => heights::use_it(world, tick, z, id, what, now),
         Use::Tube(tube) => robots::leaves(world, tick, z, id, tube, now),
         Use::Calls => {
@@ -4262,7 +4298,9 @@ fn sync_players(world: &mut FrameWorld, z: &mut Zombies) {
         if alive && !host.dealt {
             host.dealt = true;
             wear_perks(world, z, id, true);
-        } else if !alive && host.dealt {
+        } else if alive {
+            without_kick(world, z, id);
+        } else if host.dealt {
             // Dead: the next life starts over, points kept.
             host.dealt = false;
             host.packed.clear();
@@ -4802,6 +4840,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         mined::place_all(world, &mut z, now);
         heights::place_all(world, &mut z);
         spire::place_all(&mut z);
+        cards::place_all(world, &mut z);
         staffs::place_all(&mut z);
         trials::place_all(world, &mut z);
         chalk::place_all(world, &mut z, now);
@@ -4887,6 +4926,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     shrine::advance(world, tick, &mut z, now);
     hazards::advance(world, tick, &mut z, now);
     hedges::advance(world, tick, &mut z, now);
+    cards::advance(world, tick, &mut z, now);
     special::advance(world, tick, &mut z, now);
     vacuum::advance(world, tick, &mut z, now);
     astronaut::advance(world, tick, &mut z, now);

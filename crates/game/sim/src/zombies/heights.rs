@@ -171,6 +171,15 @@ pub(super) fn keeps_perks(z: &Zombies) -> bool {
     z.host.heights.step == Step::Done
 }
 
+/// The side it was done for.
+pub(super) fn done_for(z: &Zombies) -> Option<u8> {
+    let side = match z.host.heights.side {
+        MAXIS => cards::MAXIS,
+        _ => cards::RICHTOFEN,
+    };
+    (z.host.heights.step == Step::Done).then_some(side)
+}
+
 pub(super) fn fell(z: &mut Zombies, at: [f32; 3]) {
     let host = &mut z.host.heights;
     if host.step == Step::Sides && host.bodies < BODIES {

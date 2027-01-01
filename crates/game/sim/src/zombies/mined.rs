@@ -532,6 +532,20 @@ pub(super) fn keeps_perks(z: &Zombies) -> bool {
     z.host.mined.step == Step::Done
 }
 
+/// The side it was done for.
+pub(super) fn done_for(z: &Zombies) -> Option<u8> {
+    let side = match z.host.mined.side {
+        MAXIS => cards::MAXIS,
+        _ => cards::RICHTOFEN,
+    };
+    (z.host.mined.step == Step::Done).then_some(side)
+}
+
+/// Whether it has begun and is not done.
+pub(super) fn is_under_way(z: &Zombies) -> bool {
+    !matches!(z.host.mined.step, Step::Tower | Step::Done)
+}
+
 /// A zombie, or one of the lady's ghosts, fell there.
 pub(super) fn fell(z: &mut Zombies, at: [f32; 3], ghost: bool) {
     if z.host.mined.step == Step::Fill {

@@ -5,6 +5,7 @@ use super::benches::{self, Benches};
 use super::boxes::{self, Boxes};
 use super::bus::{self, Bus};
 use super::cabs::{self, Cab};
+use super::cards::{self, Cards};
 use super::escape::{self, Escape};
 use super::giant::{self, Giant};
 use super::hedges::{self, Hedges};
@@ -66,6 +67,7 @@ pub struct Second {
     pub trials: Option<Trials>,
     /// Buried's maze and its fountains.
     pub hedges: Option<Hedges>,
+    pub cards: Option<Cards>,
 }
 
 impl Second {
@@ -100,12 +102,9 @@ impl Second {
             .chain(self.ascent.iter_mut().flat_map(Ascent::pieces_mut))
             .chain(self.heights.iter_mut().flat_map(Heights::pieces_mut))
             .chain(self.hedges.iter_mut().flat_map(Hedges::pieces_mut))
+            .chain(self.cards.iter_mut().map(|c| &mut c.card))
             .chain(self.cabs.iter_mut().flat_map(|c| c.pieces.iter_mut()))
-            .chain(
-                self.bus
-                    .iter_mut()
-                    .flat_map(Bus::pieces_mut),
-            )
+            .chain(self.bus.iter_mut().flat_map(Bus::pieces_mut))
     }
 }
 
@@ -142,6 +141,7 @@ pub(super) fn read<'a>(
         heights: heights::read(of),
         spire: spire::read(of),
         hedges: hedges::read(of, all, doors),
+        cards: cards::read(of),
         trials: trials::read(of, &|noted| {
             let noted = |e: &&Entity<'_>| super::text(e, "script_noteworthy") == noted;
             all.iter().filter(noted).collect()
