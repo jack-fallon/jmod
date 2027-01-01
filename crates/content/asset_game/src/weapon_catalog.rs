@@ -8326,6 +8326,9 @@ impl WeaponBuild {
             if own.name.ends_with("_tomahawk_zm") {
                 facts.offhand_class = 2;
                 facts.retrievable = true;
+            } else if matches!(own.name.as_str(), "beacon_zm" | "cymbal_monkey_zm") {
+                // So do the lures, beside the lethal ones.
+                facts.offhand_class = 2;
             } else if facts.offhand_class != 0 && stand_in_facts.offhand_class != 0 {
                 facts.offhand_class = stand_in_facts.offhand_class;
             }

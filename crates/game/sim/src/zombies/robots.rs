@@ -135,6 +135,20 @@ pub(super) fn leaves(
 }
 
 /// Testing: the next one is at the map's edge now.
+/// Where each giant that is about stands.
+pub(super) fn walking(world: &FrameWorld, z: &Zombies) -> Vec<[f32; 3]> {
+    let bodies = z.host.robots.walks.iter().filter_map(|w| w.body);
+    let at = |id: u32| {
+        world
+            .creatures
+            .list
+            .iter()
+            .find(|c| c.view.id == id)
+            .map(|c| c.view.origin)
+    };
+    bodies.filter_map(at).collect()
+}
+
 pub(super) fn hurry(z: &mut Zombies, now: i32) -> bool {
     if z.map.second.robots.is_none() {
         return false;

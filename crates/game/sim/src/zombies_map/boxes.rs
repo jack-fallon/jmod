@@ -19,7 +19,17 @@ pub struct Boxes {
     /// Where each cart burns, and what three put out at once bring.
     pub carts: Vec<[f32; 3]>,
     pub prize: [f32; 3],
+    /// Where the four tablets lie in the bunker, and in the church's basin.
+    pub table: Vec<Lying>,
+    pub bath: Vec<Lying>,
+    /// Where blows count for them, and where they get dirty.
+    pub church: Option<Volume>,
+    pub bunker: Option<Volume>,
+    pub mud: Option<Volume>,
 }
+
+/// Where something lies, and its pitch and yaw.
+pub type Lying = ([f32; 3], [f32; 2]);
 
 pub(super) fn read<'a>(
     of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>,
@@ -45,7 +55,24 @@ pub(super) fn read<'a>(
         let name = format!("wagon_{n}_fire");
         of(&name).first().map(|e| at(e, "origin"))
     });
+    let lying = |place: &str| -> Vec<Lying> {
+        let named = (1..=4).filter_map(|n| {
+            let name = format!("oneinchpunch_{place}_tablet_{n}");
+            of(&name).first().copied()
+        });
+        let turned = |e: &Entity<'_>| {
+            let a = at(e, "angles");
+            (at(e, "origin"), [a[0], a[1] + a[2]])
+        };
+        named.map(turned).collect()
+    };
+    let over = |name: &str| of(name).first().map(|e| volume(e));
     Some(Boxes {
+        table: lying("bunker"),
+        bath: lying("church"),
+        church: over("oneinchpunch_church_volume"),
+        bunker: over("oneinchpunch_bunker_volume"),
+        mud: over("player_slow_area"),
         souls: souls.collect(),
         rewards,
         carts: carts.collect(),
@@ -62,6 +89,8 @@ impl Boxes {
     }
 
     pub(super) fn volumes_mut(&mut self) -> impl Iterator<Item = &mut Volume> {
-        self.souls.iter_mut().map(|s| &mut s.over)
+        let tablets = [&mut self.church, &mut self.bunker, &mut self.mud];
+        let souls = self.souls.iter_mut().map(|s| &mut s.over);
+        souls.chain(tablets.into_iter().flatten())
     }
 }

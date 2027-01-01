@@ -244,6 +244,9 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> Worn {
         CreatureKind::PowerUp if matches!(look, 94..=102 | 112 | 115..=117) => {
             &[("misc/fx_zombie_powerup_on", None)]
         }
+        CreatureKind::PowerUp if look == 121 => {
+            &[("maps/zombie_tomb/fx_tomb_beacon_trail", None)]
+        }
         CreatureKind::PowerUp if look == 118 => &[
             ("maps/zombie_tomb/fx_tomb_ee_fists", None),
             ("misc/fx_zombie_powerup_on", None),

@@ -128,6 +128,8 @@ pub(super) struct BoxHost {
     out: Vec<Out>,
     fists: Vec<(ClientId, Fist)>,
     swings: Vec<ClientId>,
+    /// Whom a punch hit this tick.
+    punched: Vec<u32>,
     /// Which carts still burn, since when they are being put out, and the
     /// round after which they burn again.
     carts: [bool; 3],
@@ -253,8 +255,13 @@ pub(super) fn swings(z: &mut Zombies, id: ClientId) {
     }
 }
 
+pub(super) fn was_punched(z: &Zombies, body: u32) -> bool {
+    z.host.boxes.punched.contains(&body)
+}
+
 /// Everyone close by feels it, and whoever is ahead a little farther off.
 fn punches(world: &mut FrameWorld, tick: Tick, z: &mut Zombies) {
+    z.host.boxes.punched.clear();
     for id in std::mem::take(&mut z.host.boxes.swings) {
         let (Some(fist), Some(ps)) = (fist_of(z, id), world.player(id)) else {
             continue;
@@ -287,6 +294,7 @@ fn punches(world: &mut FrameWorld, tick: Tick, z: &mut Zombies) {
                 _ => continue,
             };
             z.host.turned.hits.push((body, id, harm));
+            z.host.boxes.punched.push(body);
         }
     }
 }
