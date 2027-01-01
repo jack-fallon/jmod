@@ -24,6 +24,8 @@ pub(crate) struct FlashWhiteoutLatch {
     last_w: Option<f32>,
     last_h: Option<f32>,
     last_start: Option<i32>,
+    /// On the way out of their body, or back: since when.
+    passage: Option<(bool, i32)>,
     pub(crate) save_sequence: u64,
 }
 
@@ -50,8 +52,14 @@ fn skip_rewrite(latch: &FlashWhiteoutLatch, alpha: (f32, f32), win_w: f32, win_h
 
 /// The electric blue between a teleporter's two ends.
 const RIDE_TINT: [f32; 3] = [0.42, 0.68, 1.0];
-/// How much of it lies over what a ghost sees.
-const GHOST_HAZE: f32 = 0.13;
+/// How a fade takes the picture away, leaves it gone and gives it back.
+const WHITE_OUT_MS: [i32; 3] = [500, 1_000, 500];
+const BLACK_OUT_MS: [i32; 3] = [500, 500, 500];
+
+fn fade(ms: i32, [comes, stays, goes]: [i32; 3]) -> f32 {
+    let (ms, comes, stays, goes) = (ms as f32, comes as f32, stays as f32, goes as f32);
+    (ms / comes).min((comes + stays + goes - ms) / goes).clamp(0.0, 1.0)
+}
 /// Zombie Blood's.
 const BLOOD_TINT: [f32; 3] = [0.8, 0.16, 0.05];
 const BLOOD_HAZE: f32 = 0.16;
@@ -104,20 +112,39 @@ pub(crate) fn update_flash_whiteout(
         .snapshot()
         .and_then(|s| s.meta.zombies.as_ref())
         .is_some_and(|z| z.players.iter().any(|p| p.id == local.0 && p.riding));
-    let ghost = presented
+    let spirit = presented
         .snapshot()
         .and_then(|s| s.meta.zombies.as_ref())
-        .is_some_and(|z| z.players.iter().any(|p| p.id == local.0 && p.spirit > 0));
+        .and_then(|z| z.players.iter().find(|p| p.id == local.0))
+        .map_or(0, |p| p.spirit);
     let bloody = presented
         .snapshot()
         .and_then(|s| s.meta.zombies.as_ref())
         .is_some_and(|z| z.players.iter().any(|p| p.id == local.0 && p.blood > 0));
-    let blend = if riding {
+    let starts = match spirit {
+        sim::SPIRIT_WHITE => Some(true),
+        sim::SPIRIT_BLACK => Some(false),
+        _ => None,
+    };
+    let clock = cg_clock.time();
+    let span = |white: bool| if white { WHITE_OUT_MS } else { BLACK_OUT_MS };
+    if let Some(white) = starts
+        && latch.passage.is_none_or(|(was, _)| was != white)
+    {
+        latch.passage = Some((white, clock));
+    }
+    if starts.is_none()
+        && latch.passage.is_some_and(|(white, since)| !(0..span(white).iter().sum()).contains(&(clock - since)))
+    {
+        latch.passage = None;
+    }
+    let passage = latch.passage;
+    let blend = if let Some((white, since)) = passage {
+        Some((fade(clock - since, span(white)), 0.0))
+    } else if riding {
         let t = cg_clock.time() as f32 / 1_000.0;
         let flicker = (t * 37.0).sin() * (t * 23.0).sin();
         Some((0.88 + 0.1 * flicker, 0.0))
-    } else if ghost && remaining <= 0 {
-        Some((GHOST_HAZE, 0.0))
     } else if bloody && remaining <= 0 {
         Some((BLOOD_HAZE, 0.0))
     } else if gassed {
@@ -126,7 +153,8 @@ pub(crate) fn update_flash_whiteout(
         cg_shellshock_flash_blend(remaining, FLASHBANG_WHITE_FADE_MS, FLASHBANG_SHOT_FADE_MS)
     };
     let tint = match () {
-        () if riding || ghost => RIDE_TINT,
+        () if passage.is_some() => [f32::from(u8::from(passage.is_some_and(|p| p.0))); 3],
+        () if riding => RIDE_TINT,
         () if gassed => GAS_TINT,
         () if bloody && remaining <= 0 => BLOOD_TINT,
         () => [1.0; 3],

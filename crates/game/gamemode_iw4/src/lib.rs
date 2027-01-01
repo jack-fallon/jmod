@@ -190,7 +190,7 @@ pub use globallogic::{
 };
 pub use health_regen::{
     BREATHING_BETTER_ALIAS, BREATHING_HURT_ALIAS, BREATHING_HURT_HEALTH_FRAC,
-    HEALTH_OVERLAY_CUTOFF, HealthRegenSound, HealthRegenTick, PLAYER_HEALTH_REGULAR_REGEN_DELAY_MS,
+    HEALTH_OVERLAY_CUTOFF, HealthRegenRules, HealthRegenSound, HealthRegenTick, PLAYER_HEALTH_REGULAR_REGEN_DELAY_MS,
     PlayerHealthRegenState, REGEN_RATE, VERY_HURT_REGEN_EXTRA_MS, player_health_regen_tick,
     set_normal_health,
 };

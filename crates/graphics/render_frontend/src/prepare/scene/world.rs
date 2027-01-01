@@ -238,6 +238,7 @@ pub struct WorldScene {
 
     pub film_vision: Option<assets::FilmVision>,
     pub t6_film_grade: Option<assets::T6FilmGrade>,
+    pub t6_ghost_grade: Option<assets::T6FilmGrade>,
     pub film_visions: std::collections::BTreeMap<
         String,
         Result<assets::FilmVision, assets::FilmVisionParseError>,
@@ -731,6 +732,7 @@ impl WorldScene {
             exp_fog: None,
             film_vision: None,
             t6_film_grade: None,
+            t6_ghost_grade: None,
             film_visions: Default::default(),
             createart_name: None,
             dir_primary_light: None,
@@ -829,6 +831,7 @@ impl WorldScene {
             exp_fog: None,
             film_vision: None,
             t6_film_grade: None,
+            t6_ghost_grade: None,
             film_visions: Default::default(),
             createart_name: None,
             dir_primary_light: None,
@@ -1605,6 +1608,7 @@ pub fn world_scene_from_draw(
     scene.exp_fog = world.exp_fog;
     scene.film_vision = world.film_vision;
     scene.t6_film_grade = world.t6_film_grade;
+    scene.t6_ghost_grade = world.t6_ghost_grade;
     scene.film_visions = world.film_visions;
     scene.createart_name = world.createart_name;
     scene.dir_primary_light = dir_primary_light;

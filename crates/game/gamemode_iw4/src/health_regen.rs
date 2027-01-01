@@ -12,6 +12,26 @@ pub const BREATHING_BETTER_ALIAS: &str = "breathing_better";
 
 pub const BREATHING_HURT_ALIAS: &str = "breathing_hurt";
 
+/// When and how fast the hurt heal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HealthRegenRules {
+    /// At this share of it or less, one is very hurt.
+    pub very_hurt_at: f32,
+    pub delay_ms: i32,
+    /// The very hurt wait this long, then heal bit by bit.
+    pub very_hurt_ms: i32,
+}
+
+impl HealthRegenRules {
+    pub const MULTIPLAYER: Self = Self {
+        very_hurt_at: HEALTH_OVERLAY_CUTOFF,
+        delay_ms: PLAYER_HEALTH_REGULAR_REGEN_DELAY_MS,
+        very_hurt_ms: VERY_HURT_REGEN_EXTRA_MS,
+    };
+    /// Whole again in two seconds and a bit, unless at death's door.
+    pub const ZOMBIES: Self = Self { very_hurt_at: 0.2, delay_ms: 2_400, very_hurt_ms: 5_000 };
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlayerHealthRegenState {
     pub old_health: i32,
@@ -70,6 +90,7 @@ pub fn player_health_regen_tick(
     max_health: i32,
     now_ms: i32,
     state: &mut PlayerHealthRegenState,
+    rules: HealthRegenRules,
 ) -> HealthRegenTick {
     if max_health <= 0 {
         return HealthRegenTick {
@@ -94,7 +115,7 @@ pub fn player_health_regen_tick(
     }
 
     let ratio = health as f32 / max_health as f32;
-    if ratio <= HEALTH_OVERLAY_CUTOFF {
+    if ratio <= rules.very_hurt_at {
         if !state.very_hurt {
             state.hurt_time_ms = now_ms;
         }
@@ -103,7 +124,7 @@ pub fn player_health_regen_tick(
     }
 
     if health >= state.old_health {
-        if now_ms.saturating_sub(state.hurt_time_ms) < PLAYER_HEALTH_REGULAR_REGEN_DELAY_MS {
+        if now_ms.saturating_sub(state.hurt_time_ms) < rules.delay_ms {
             return HealthRegenTick {
                 health: None,
                 sound: HealthRegenSound::None,
@@ -112,7 +133,7 @@ pub fn player_health_regen_tick(
 
         let mut sound = HealthRegenSound::None;
         if now_ms.saturating_sub(state.last_sound_time_recover_ms)
-            > PLAYER_HEALTH_REGULAR_REGEN_DELAY_MS
+            > rules.delay_ms
         {
             state.last_sound_time_recover_ms = now_ms;
             sound = HealthRegenSound::BreathingBetter;
@@ -120,7 +141,7 @@ pub fn player_health_regen_tick(
 
         let mut new_health = if state.very_hurt {
             let mut next = ratio;
-            if now_ms > state.hurt_time_ms.saturating_add(VERY_HURT_REGEN_EXTRA_MS) {
+            if now_ms > state.hurt_time_ms.saturating_add(rules.very_hurt_ms) {
                 next += REGEN_RATE;
             }
             next
@@ -149,5 +170,31 @@ pub fn player_health_regen_tick(
             health: None,
             sound: HealthRegenSound::None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn whole_after(hit: i32, rules: HealthRegenRules) -> i32 {
+        let mut state = PlayerHealthRegenState::spawned(100);
+        let mut health = 100 - hit;
+        for now in (0..20_000).step_by(50) {
+            if let Some(next) = player_health_regen_tick(health, 100, now, &mut state, rules).health {
+                health = next;
+            }
+            if health == 100 {
+                return now;
+            }
+        }
+        i32::MAX
+    }
+
+    #[test]
+    fn one_blow_of_a_zombie_heals_sooner_than_a_wound_of_a_match() {
+        assert_eq!(whole_after(60, HealthRegenRules::ZOMBIES), 2_400);
+        assert!(whole_after(85, HealthRegenRules::ZOMBIES) > 5_000);
+        assert!(whole_after(60, HealthRegenRules::MULTIPLAYER) > 5_000);
     }
 }

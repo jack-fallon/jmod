@@ -449,6 +449,11 @@ fn phase_stuck_in_client(world: &mut FrameWorld) {
 }
 
 fn phase_health_regen(world: &mut FrameWorld, tick: Tick) {
+    let rules = if crate::zombies::on(world) {
+        gamemode_iw4::HealthRegenRules::ZOMBIES
+    } else {
+        gamemode_iw4::HealthRegenRules::MULTIPLAYER
+    };
     let now_ms = crate::corpse::level_time_ms(tick);
     let ids: Vec<ClientId> = world.client_ids_sorted();
     for id in ids {
@@ -470,7 +475,7 @@ fn phase_health_regen(world: &mut FrameWorld, tick: Tick) {
             .client_meta(id)
             .map(|m| m.health_regen)
             .unwrap_or_default();
-        let step = gamemode_iw4::player_health_regen_tick(health, max_health, now_ms, &mut regen);
+        let step = gamemode_iw4::player_health_regen_tick(health, max_health, now_ms, &mut regen, rules);
         {
             let meta = world.client_meta_mut(id);
             meta.health_regen = regen;

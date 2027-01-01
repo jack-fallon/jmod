@@ -5,6 +5,8 @@ use super::dof::GlowDvars;
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct FilmVisionView {
     pub current: Option<assets::FilmVision>,
+    /// Out of their body: the world is graded as the dead see it.
+    pub ghost: bool,
     from: hud_iw4::VisionSetVars,
     to: hud_iw4::VisionSetVars,
     result: hud_iw4::VisionSetVars,
@@ -17,6 +19,7 @@ impl Default for FilmVisionView {
     fn default() -> Self {
         Self {
             current: None,
+            ghost: false,
             from: hud_iw4::VisionSetVars::default(),
             to: hud_iw4::VisionSetVars::default(),
             result: hud_iw4::VisionSetVars::default(),
@@ -325,6 +328,10 @@ fn update_film_vision_view(
     local: Res<net::LocalPresentClient>,
     weapons: Option<Res<assets::PreparedWeapons>>,
 ) {
+    let ghost = presented
+        .snapshot()
+        .and_then(|s| s.meta.zombies.as_ref())
+        .is_some_and(|z| z.players.iter().any(|p| p.id == local.0 && p.is_ghost()));
     if !view.ready {
         intro.stage = None;
     } else {
@@ -434,4 +441,5 @@ fn update_film_vision_view(
         glow.allowed_script_forced,
     );
     film.current = mixed;
+    film.ghost = ghost;
 }

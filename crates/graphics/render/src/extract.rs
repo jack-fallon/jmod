@@ -787,7 +787,9 @@ pub fn extract_postfx(
                 **draw_method,
                 render_frontend::assemble::drawsurf::ColourDrawMethod::Standard
             );
-    extracted.t6_film_grade = world.as_ref().and_then(|world| world.t6_film_grade);
+    extracted.t6_film_grade = world
+        .as_ref()
+        .and_then(|world| world.t6_ghost_grade.filter(|_| film.ghost).or(world.t6_film_grade));
     extracted.frame = render_gpu::DofFrame {
         dof: render_gpu::DepthOfField {
             view_model_start: frame.dof.view_model_start,

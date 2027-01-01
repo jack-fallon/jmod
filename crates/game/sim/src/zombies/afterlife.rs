@@ -25,6 +25,24 @@ const HANDS: &str = "lightning_hands_zm";
 /// Stunned this many times over.
 const STUNS: i32 = 3;
 const FAR: f32 = 700.0;
+/// Whoever falls lies there, then all turns white, and under it they are out
+/// of their body; the white wears off again before they can move.
+const LIES_MS: i32 = 4_000;
+const WHITENS_MS: i32 = 500;
+const DAZED_MS: i32 = 1_500;
+const BLACKENS_MS: i32 = 500;
+/// A ghost comes to no farther from its body than this, where it can.
+const WAKES_WITHIN: f32 = 500.0;
+
+/// On the floor, and not yet out of their body.
+#[derive(Clone, Debug)]
+struct Fall {
+    id: ClientId,
+    /// As they were, guns and all.
+    held: playerstate_iw4::PlayerState,
+    since_ms: i32,
+    keeps: bool,
+}
 
 #[derive(Clone, Debug)]
 struct Ghost {
@@ -38,11 +56,16 @@ struct Ghost {
     lies: i32,
     since_ms: i32,
     shot_ms: i32,
+    /// Cannot move until then.
+    dazed_ms: i32,
+    /// Its strength is spent, and it goes then.
+    ends_ms: Option<i32>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct AfterlifeHost {
     ghosts: Vec<Ghost>,
+    falls: Vec<Fall>,
     /// Who the match has let begin, and everyone's deaths of this round.
     begun: Vec<ClientId>,
     deaths: Vec<(ClientId, u8)>,
@@ -66,13 +89,13 @@ pub(crate) fn is_ghost(world: &FrameWorld, id: ClientId) -> bool {
     world
         .zombies
         .as_ref()
-        .is_some_and(|z| z.player(id).is_some_and(|p| p.spirit > 0))
+        .is_some_and(|z| z.player(id).is_some_and(ZombiePlayer::is_ghost))
 }
 
 /// The brushes `id` walks through.
 pub(crate) fn passes(world: &FrameWorld, id: ClientId) -> Vec<u32> {
     match &world.zombies {
-        Some(z) if z.player(id).is_some_and(|p| p.spirit > 0) => {
+        Some(z) if z.player(id).is_some_and(ZombiePlayer::is_ghost) => {
             let walls = z.map.second.afterlife.walls.iter();
             let walls = walls.map(|w| w.cmodel).filter(|c| *c != 0);
             walls.chain(reckoning::nook(z)).collect()
@@ -190,6 +213,113 @@ pub(super) fn lie_down(world: &mut FrameWorld, tick: Tick, id: ClientId, at: [f3
     lies.entnum
 }
 
+/// `id` falls where they are, and will be out of their body once they have
+/// lain there.
+fn fall(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, keeps: bool) {
+    if let Some(busy) = z.host_mut(id).and_then(|h| h.busy.take())
+        && let Some(before) = busy.before
+    {
+        crate::item::put_away(world, id, &before);
+    }
+    let Some(ps) = world.player_mut(id) else {
+        return;
+    };
+    let held = *ps;
+    ps.weapons = Default::default();
+    ps.weapon = 0;
+    ps.velocity = [0.0, 0.0, ps.velocity[2].min(0.0)];
+    ps.pm_type = playerstate_iw4::PM_TYPE_LAST_STAND;
+    ps.view_height_target = movement_iw4::view_height::LAST_STAND;
+    ps.pm_flags |= playerstate_iw4::pm_flags::LAST_STAND;
+    ps.move_speed_scale_multiplier = 0.0;
+    ps.health = ps.max_health.max(1);
+    if let Some(player) = z.player_mut(id) {
+        player.spirit = SPIRIT_FALLS;
+    }
+    let since_ms = crate::level_time_ms(tick);
+    z.host.after.falls.push(Fall { id, held, since_ms, keeps });
+    let at = held.origin;
+    effect(world, tick, "maps/zombie_alcatraz/fx_alcatraz_afterlife_start", at);
+    play(world, tick, "zmb_afterlife_death", 2046, at);
+}
+
+/// Up again, with all they had.
+fn stand_up(world: &mut FrameWorld, z: &mut Zombies, fell: &Fall) {
+    if let Some(player) = z.player_mut(fell.id) {
+        player.spirit = 0;
+    }
+    if let Some(ps) = world.player_mut(fell.id) {
+        ps.pm_type = 0;
+        ps.pm_flags &= !(playerstate_iw4::pm_flags::LAST_STAND | movement_iw4::PMF_PRONE);
+        ps.view_height_target = movement_iw4::view_height::STAND;
+        ps.view_height_lerp_time = 0;
+        ps.move_speed_scale_multiplier = 1.0;
+        ps.weapons = fell.held.weapons;
+        ps.weapon_data = fell.held.weapon_data;
+        ps.weapon = fell.held.weapon;
+        ps.ammo = fell.held.ammo;
+        ps.ammoclip = fell.held.ammoclip;
+    }
+}
+
+/// Those who have lain long enough leave their bodies.
+fn rise(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    let here = world.client_ids_sorted();
+    z.host.after.falls.retain(|f| here.contains(&f.id));
+    for fell in z.host.after.falls.clone() {
+        let lain = now - fell.since_ms;
+        if lain >= LIES_MS
+            && let Some(player) = z.player_mut(fell.id)
+        {
+            player.spirit = SPIRIT_WHITE;
+        }
+        if lain < LIES_MS + WHITENS_MS {
+            continue;
+        }
+        z.host.after.falls.retain(|f| f.id != fell.id);
+        stand_up(world, z, &fell);
+        let Some(body) = world.player(fell.id).map(|ps| ps.origin) else {
+            continue;
+        };
+        step_out(world, tick, z, fell.id, None, fell.keeps);
+        if let Some(to) = comes_to(world, z, fell.id, body) {
+            world.set_origin(fell.id, [to[0], to[1], to[2] + 4.0]);
+        }
+        if let Some(ghost) = z.host.after.ghosts.iter_mut().find(|g| g.id == fell.id) {
+            ghost.dazed_ms = now + DAZED_MS;
+        }
+        if let Some(ps) = world.player_mut(fell.id) {
+            ps.pm_type = playerstate_iw4::PM_TYPE_NORMAL_LINKED;
+        }
+        if let Some(player) = z.player_mut(fell.id) {
+            player.spirit = 101;
+        }
+    }
+}
+
+/// The spot by `body` where its ghost comes to: the nearest of its room, or
+/// the farthest when none is near. On a moving floor it stays.
+fn comes_to(world: &FrameWorld, z: &Zombies, id: ClientId, body: [f32; 3]) -> Option<[f32; 3]> {
+    if z.player(id).is_some_and(|p| p.deck != 0) {
+        return None;
+    }
+    let room = z.map.zone_at(body)?;
+    let taken = world.alive_origins();
+    let free = |at: &[f32; 3]| taken.iter().all(|t| flat(*t, *at) > 40.0);
+    let mut spots: Vec<(f32, [f32; 3])> = z
+        .map
+        .second
+        .afterlife
+        .wakes_at
+        .iter()
+        .filter(|at| z.map.zone_at(**at) == Some(room) && free(at))
+        .map(|at| (dist2(*at, body).sqrt(), *at))
+        .collect();
+    spots.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let near = spots.first().filter(|s| s.0 < WAKES_WITHIN);
+    near.or(spots.last()).map(|s| s.1)
+}
+
 /// `id` steps out of their body, which lies at `body`.
 fn step_out(
     world: &mut FrameWorld,
@@ -266,13 +396,9 @@ fn step_out(
         lies,
         since_ms: now,
         shot_ms: 0,
+        dazed_ms: 0,
+        ends_ms: None,
     });
-    effect(
-        world,
-        tick,
-        "maps/zombie_alcatraz/fx_alcatraz_afterlife_start",
-        at,
-    );
     play(world, tick, "zmb_afterlife_spawn_enter", 2046, at);
     diag::info!(Sim, "zombies: client {} leaves their body", id.0);
 }
@@ -287,7 +413,7 @@ pub(crate) fn outlives(world: &mut FrameWorld, tick: Tick, id: ClientId) -> bool
         && z.player(id)
             .is_some_and(|p| p.lives > 0 && p.spirit == 0 && !p.down);
     if can {
-        step_out(world, tick, &mut z, id, None, false);
+        fall(world, tick, &mut z, id, false);
     }
     world.zombies = Some(z);
     can
@@ -353,6 +479,7 @@ fn step_back(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, 
     if let Some(ps) = world.player_mut(id) {
         ps.velocity = [0.0; 3];
         ps.move_speed_scale_multiplier = 1.0;
+        ps.pm_type = 0;
     }
     if let Some(player) = z.player_mut(id) {
         player.spirit = 0;
@@ -364,7 +491,7 @@ fn step_back(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, 
     wear_perks(world, z, id, true);
     if whole {
         if let Some(host) = z.host_mut(id) {
-            host.safe_until_ms = now + 3_000;
+            host.safe_until_ms = now + 2_000;
         }
     } else {
         z.host.harm.push((id, 1_000, ghost.body));
@@ -397,6 +524,9 @@ pub(super) fn sent_back(
 
 /// Testing: everybody is themselves again.
 pub(super) fn all_back(world: &mut FrameWorld, tick: Tick, z: &mut Zombies) {
+    for fell in std::mem::take(&mut z.host.after.falls) {
+        stand_up(world, z, &fell);
+    }
     for ghost in z.host.after.ghosts.clone() {
         step_back(world, tick, z, ghost.id, true);
     }
@@ -405,7 +535,7 @@ pub(super) fn all_back(world: &mut FrameWorld, tick: Tick, z: &mut Zombies) {
 /// Testing: `id` leaves their body where they stand, a life or not.
 pub(super) fn try_out(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId) {
     if is_here(z) && z.player(id).is_some_and(|p| p.spirit == 0) {
-        step_out(world, tick, z, id, None, true);
+        fall(world, tick, z, id, true);
     }
 }
 
@@ -422,13 +552,16 @@ pub(super) fn offers(z: &Zombies, id: ClientId) -> Vec<([f32; 3], Use)> {
         return Vec::new();
     }
     let me = z.player(id).copied();
-    let ghost = me.is_some_and(|p| p.spirit > 0);
+    let ghost = me.is_some_and(|p| p.is_ghost());
+    if me.is_some_and(|p| p.spirit > 101) {
+        return Vec::new();
+    }
     let mut out: Vec<([f32; 3], Use)> = z
         .host
         .after
         .ghosts
         .iter()
-        .filter(|g| z.host.now_ms - g.since_ms > 1_000 && (!ghost || g.id == id))
+        .filter(|g| z.host.now_ms - g.since_ms > 1_000 && g.ends_ms.is_none() && (!ghost || g.id == id))
         .map(|g| ([g.body[0], g.body[1], g.body[2] + 24.0], Use::Body(g.id)))
         .collect();
     if !ghost && me.is_some_and(|p| p.lives > 0) {
@@ -468,7 +601,7 @@ pub(super) fn leave_by(
         at,
     );
     play(world, tick, "zmb_afterlife_trigger_activate", 2046, at);
-    step_out(world, tick, z, id, None, true);
+    fall(world, tick, z, id, true);
 }
 
 /// How long `id` has to hold on to that body.
@@ -744,6 +877,7 @@ pub(super) fn advance(
         crate::item::refill_held_weapon(world, id);
     }
     strike(world, tick, z, now);
+    rise(world, tick, z, now);
     for id in std::mem::take(&mut z.host.after.blows) {
         if let Some(ghost) = z.host.after.ghosts.iter_mut().find(|g| g.id == id) {
             ghost.strength -= BLOW_COSTS;
@@ -766,15 +900,27 @@ pub(super) fn advance(
             .iter()
             .any(|(c, cmd)| *c == id && cmd.buttons & buttons::JUMP != 0);
         let ghost = &mut z.host.after.ghosts[i];
-        if !held && ghost.fades > 0.0 {
+        let dazed = now < ghost.dazed_ms;
+        if !dazed
+            && ghost.dazed_ms != 0
+            && let Some(ps) = world.player_mut(id)
+        {
+            ghost.dazed_ms = 0;
+            ps.pm_type = 0;
+        }
+        if !held && !dazed && ghost.fades > 0.0 {
             ghost.strength -= step * (FADES * ghost.fades + if leaps { LEAP_COSTS } else { 0.0 });
         }
         let left = (ghost.strength / STRENGTH * 100.0).ceil().clamp(0.0, 100.0) as u8;
         if ghost.strength <= 0.0 && ghost.fades > 0.0 && !held {
+            ghost.ends_ms.get_or_insert(now + BLACKENS_MS);
+        }
+        let ends = ghost.ends_ms;
+        if ends.is_some_and(|at| now >= at) {
             spent.push(id);
         }
         if let Some(player) = z.player_mut(id) {
-            player.spirit = left + 1;
+            player.spirit = if ends.is_some() { SPIRIT_BLACK } else { left + 1 };
         }
         if let Some(ps) = world.player_mut(id) {
             ps.health = ps.max_health;

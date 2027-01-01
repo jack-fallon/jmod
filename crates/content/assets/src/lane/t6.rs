@@ -3071,7 +3071,14 @@ impl ZoneLane for T6Lane {
                 ).ok()?;
                 asset_world::parse_t6_film_grade(std::str::from_utf8(data).ok()?)
             });
+            let t6_ghost_grade = path
+                .file_stem()
+                .filter(|stem| *stem == "zm_prison")
+                .and_then(|_| ghost_grade(path));
             report.push(format!("T6 film grade: {}", if t6_film_grade.is_some() { "ready" } else { "none" }));
+            if t6_ghost_grade.is_some() {
+                report.push("T6 ghost grade: ready".to_owned());
+            }
             let mut world = crate::session_load::PreparedWorld {
                 min: draw.stats.min,
                 max: draw.stats.max,
@@ -3097,6 +3104,7 @@ impl ZoneLane for T6Lane {
                 },
                 exp_fog,
                 t6_film_grade,
+                t6_ghost_grade,
                 map_use_triggers: {
                     let flags = super::iw3::dom_flag_triggers(entities);
                     report.push(format!("dom flag triggers: {}", flags.len()));
@@ -3774,4 +3782,24 @@ mod raw_dump {
             }
         }
     }
+}
+
+/// How the dead see Mob of the Dead, from the zone of its full game.
+fn ghost_grade(map: &Path) -> Option<asset_world::T6FilmGrade> {
+    let image = asset_transport::open_t6_zone(map.with_file_name("so_zclassic_zm_prison.ff")).ok()?;
+    let (load, _) = fastfile_t6::load_zone(schema().ok()?, &image.bytes, |_, ty| {
+        ty != fastfile_t6::AssetType::SoundBank
+    });
+    let asset = load.assets.iter().find(|asset| {
+        asset.ty == fastfile_t6::AssetType::RawFile
+            && header_str(&load, &asset.header, 0) == Some("vision/zm_afterlife.vision")
+    })?;
+    let data = load
+        .blocks
+        .bytes(
+            decode_ptr(header_u32(&asset.header, 8)?)?,
+            header_u32(&asset.header, 4)? as usize,
+        )
+        .ok()?;
+    asset_world::parse_t6_film_grade(std::str::from_utf8(data).ok()?)
 }

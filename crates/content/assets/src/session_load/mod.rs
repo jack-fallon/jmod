@@ -154,6 +154,8 @@ pub struct PreparedWorld {
 
     pub film_vision: Option<crate::FilmVision>,
     pub t6_film_grade: Option<asset_world::T6FilmGrade>,
+    /// What a ghost of Mob of the Dead sees by instead.
+    pub t6_ghost_grade: Option<asset_world::T6FilmGrade>,
     pub film_visions:
         std::collections::BTreeMap<String, Result<crate::FilmVision, crate::FilmVisionParseError>>,
 

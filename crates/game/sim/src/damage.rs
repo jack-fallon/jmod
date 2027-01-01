@@ -745,6 +745,10 @@ pub(crate) fn apply_damage_attempt(
         return DamageOutcome::Refused(DamageRefusal::StaleLife);
     }
 
+    if let Some(amount) = crate::zombies::own_blast(world, intent) {
+        let own = DamageAttempt { source: crate::DamageSource::Fall, amount, ..*intent };
+        return apply_damage_attempt(world, tick, &own);
+    }
     if !crate::zombies::lets_hurt(world, intent.target, intent.source) {
         if !matches!(intent.source, crate::DamageSource::Fall) {
             crate::zombies::afterlife::drains(world, intent.target);

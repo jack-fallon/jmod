@@ -624,6 +624,7 @@ impl ZoneLane for T5Lane {
                         exp_fog,
                         film_vision: zombies_film(path),
                         t6_film_grade: None,
+                        t6_ghost_grade: None,
                         film_visions: Default::default(),
                         createart_name,
                         min,

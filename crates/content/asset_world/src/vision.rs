@@ -53,7 +53,8 @@ pub const T6_FILM_ROWS: usize = 23;
 
 pub fn parse_t6_film_grade(text: &str) -> Option<T6FilmGrade> {
     let mut rows = [None; T6_FILM_ROWS];
-    let mut enabled = false;
+    // The Zombies maps' never say so, and are on.
+    let mut enabled = true;
     let keys = [
         "vc_RS", "vc_RE", "vc_SMR", "vc_SMG", "vc_SMB", "vc_MMR", "vc_MMG", "vc_MMB", "vc_HMR",
         "vc_HMG", "vc_HMB", "vc_FGM", "vc_FSM", "vc_FBM", "vc_RGBH", "vc_RGBL", "vc_YH",

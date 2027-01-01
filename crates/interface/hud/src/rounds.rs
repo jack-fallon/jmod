@@ -313,7 +313,8 @@ fn afterlife_meter(draw: &mut Drawing, lives: u8, spirit: u8) {
         return;
     }
     let left = match spirit {
-        0 => 1.0,
+        0 | sim::SPIRIT_FALLS | sim::SPIRIT_WHITE => 1.0,
+        sim::SPIRIT_BLACK => 0.0,
         some => f32::from(some - 1) / 100.0,
     };
     draw.picture(EMBLEM, RECT, side, [1.0, 1.0, 1.0, 0.25]);
@@ -535,7 +536,8 @@ pub(crate) fn update(
             .into_iter()
             .chain(others)
             .map(|p| Points {
-                amount: p.points,
+                // A ghost has none to spend.
+                amount: if p.is_ghost() { 0 } else { p.points },
                 seat: view.players.iter().position(|q| q.id == p.id).unwrap_or(0) % 4,
                 down: p.down,
             })

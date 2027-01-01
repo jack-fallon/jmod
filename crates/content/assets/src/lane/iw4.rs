@@ -874,6 +874,7 @@ impl ZoneLane for Iw4Lane {
                         exp_fog,
                         film_vision,
                         t6_film_grade: None,
+                        t6_ghost_grade: None,
                         film_visions,
                         createart_name,
                         min,

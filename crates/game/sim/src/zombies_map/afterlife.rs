@@ -45,6 +45,8 @@ pub struct Afterlife {
     pub walls: Vec<Piece>,
     /// Seen only by a ghost.
     pub signs: Vec<Piece>,
+    /// Where a ghost may come to.
+    pub wakes_at: Vec<[f32; 3]>,
 }
 
 impl Afterlife {
@@ -200,6 +202,11 @@ pub(super) fn read<'a>(
             .collect(),
         walls: both("afterlife_door"),
         signs: both("afterlife_show"),
+        wakes_at: of("player_respawn_point")
+            .iter()
+            .flat_map(|e| of(text(e, "target")))
+            .map(|e| at(e, "origin"))
+            .collect(),
     }
 }
 

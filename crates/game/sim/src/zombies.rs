@@ -463,6 +463,19 @@ pub struct ZombiePlayer {
     pub gear: u8,
 }
 
+/// `spirit` while they fall, while white takes them out of their body, and
+/// while black takes back a ghost whose strength is spent.
+pub const SPIRIT_FALLS: u8 = 102;
+pub const SPIRIT_WHITE: u8 = 103;
+pub const SPIRIT_BLACK: u8 = 104;
+
+impl ZombiePlayer {
+    /// Out of their body, and not only on the way.
+    pub const fn is_ghost(&self) -> bool {
+        matches!(self.spirit, 1..=101 | SPIRIT_BLACK)
+    }
+}
+
 /// What a player can carry for a quest, as the corner shows it.
 pub const CARRIED_PICTURES: [&str; 13] = [
     "zom_hud_icon_fuse",
@@ -1005,6 +1018,26 @@ pub(crate) fn lets_hurt(world: &FrameWorld, target: ClientId, source: crate::Dam
         && !z.player(target).is_some_and(|p| p.down || p.spirit > 0)
 }
 
+/// What Black Ops' players take of their own grenades, rockets and ray guns:
+/// no more than three quarters of a healthy one, and nothing with PhD Flopper.
+pub(crate) fn own_blast(world: &FrameWorld, hit: &crate::DamageAttempt) -> Option<i32> {
+    const MOST: i32 = 75;
+    let z = world.zombies.as_ref().filter(|z| z.map.rules.black_ops())?;
+    if hit.attacker != hit.target
+        || !matches!(hit.source, crate::DamageSource::Projectile(_) | crate::DamageSource::Radius(_))
+        || z.has(hit.target, ZombiePerk::PhdFlopper)
+    {
+        return None;
+    }
+    let gun = world.weapon_script_name(hit.weapon);
+    let blows = ["frag_grenade", "sticky_grenade", "stielhandgranate", "claymore", "ray_gun", "raygun", "china_lake", "m72_law", "usrpg", "m32", "m1911_upgraded"];
+    if !blows.iter().any(|name| gun.starts_with(name)) {
+        return None;
+    }
+    let health = world.player(hit.target)?.health;
+    Some(if health > MOST { MOST } else { hit.amount })
+}
+
 /// A fall of `height`: PhD Flopper takes none of it, and passes it on.
 pub(crate) fn flops(world: &mut FrameWorld, tick: Tick, id: ClientId, height: f32) -> bool {
     // The second game's maps drop players a long way on purpose, and no fall
@@ -1083,7 +1116,7 @@ pub(crate) fn goes_down(world: &mut FrameWorld, id: ClientId, now: i32) -> Optio
 /// A player zombies go after.
 pub(crate) fn is_prey(world: &FrameWorld, id: ClientId) -> bool {
     world.zombies.as_ref().is_none_or(|z| {
-        !z.player(id).is_some_and(|p| p.down)
+        !z.player(id).is_some_and(|p| p.down || p.spirit > 101)
             && !z.host.ignored.contains(&id)
             && !soda::is_hidden(z, id)
             && !boxes::is_hidden(z, id)

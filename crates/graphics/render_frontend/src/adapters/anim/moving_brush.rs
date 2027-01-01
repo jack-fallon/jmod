@@ -91,7 +91,7 @@ pub(crate) fn move_brushes(
         .and_then(|(p, id)| p.carried_ahead(id.0));
     let ghost = local.as_ref().is_some_and(|id| {
         let zombies = snapshot.meta.zombies.as_ref();
-        zombies.is_some_and(|z| z.players.iter().any(|p| p.id == id.0 && p.spirit > 0))
+        zombies.is_some_and(|z| z.players.iter().any(|p| p.id == id.0 && p.is_ghost()))
     });
     let mut changed = std::mem::replace(&mut moved.ghost, ghost) != ghost;
     let glide = presented.as_ref().map(|p| p.glide());

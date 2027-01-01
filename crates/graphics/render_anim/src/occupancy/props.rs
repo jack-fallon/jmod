@@ -349,7 +349,7 @@ pub(crate) fn other_side(
     let (Some(view), Some(local)) = (zombies, local) else {
         return;
     };
-    let ghost = view.players.iter().any(|p| p.id == local.0 && p.spirit > 0);
+    let ghost = view.players.iter().any(|p| p.id == local.0 && p.is_ghost());
     for (fixture, mut place) in &mut fixtures {
         if !sim::zombies_map::is_shown(fixture.id.source_ordinal(), ghost) {
             place.translation.z = -50_000.0;
