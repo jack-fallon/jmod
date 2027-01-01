@@ -2287,7 +2287,10 @@ pub fn t6_fx_elem(
     looks: Vec<u8>,
     children: [Option<String>; 3],
 ) -> Option<OwnedFxElemDef> {
-    let (view, atlas) = leftover_t5_elem_view(raw)?;
+    let (view, mut atlas) = leftover_t5_elem_view(raw)?;
+    // How many pictures it goes through is a byte there; the one after it
+    // says something else.
+    atlas[7] = 0;
     let count = view.vel_interval_count as usize + 1;
     let [impact, death, emitted] = children.map(|name| capture_named_child(name.unwrap_or_default()));
     Some(OwnedFxElemDef {

@@ -13,7 +13,7 @@ use fastfile_t6::{AssetType, LoadedAsset, Ptr, ZoneLoad};
 use super::{
     COLOR_SAMPLERS, FX_EFFECT_DEF_ELEMS, FX_ELEM_CHILDREN, FX_ELEM_DEF, FX_ELEM_LAST_SPRITE,
     FX_ELEM_RUNNER, FX_ELEM_TYPE, FX_ELEM_VEL_SAMPLE, FX_ELEM_VEL_SAMPLES, FX_ELEM_VIS_SAMPLE,
-    FX_ELEM_VIS_SAMPLES, FX_ELEM_VISUALS, decode_ptr, header_str, header_u32, read_texture,
+    FX_ELEM_VIS_SAMPLES, FX_ELEM_VISUALS, decode_ptr, header_str, header_u32, read_texture_among,
 };
 
 /// The effects a match of Zombies plays, by how their names begin.
@@ -160,12 +160,19 @@ fn elem(
         let name = std::str::from_utf8(zone.blocks.cstr(name).ok()?).ok()?;
         Some(name.trim_start_matches(',').to_owned()).filter(|name| !name.is_empty())
     };
-    let velocity = table(
+    let mut velocity = table(
         FX_ELEM_VEL_SAMPLES,
         FX_ELEM_VEL_SAMPLE,
         raw[FX_ELEM_TYPE + 2],
     )
     .unwrap_or_default();
+    // One that hardly moves is a jet, and reaches ahead of where it is.
+    let barely = |v: &[u8]| f32::from_le_bytes([v[0], v[1], v[2], v[3]]).abs() < 0.002;
+    if kind == TAIL && velocity.chunks_exact(4).all(barely) {
+        for v in velocity.chunks_exact_mut(4) {
+            v[3] ^= 0x80;
+        }
+    }
     let mut looks = table(
         FX_ELEM_VIS_SAMPLES,
         FX_ELEM_VIS_SAMPLE,
@@ -280,7 +287,7 @@ impl Bo2Effects {
                 }
                 let (Some(blend), Ok(Some(texels))) = (
                     blend_of(zone, material),
-                    read_texture(zone, material, ipaks, &COLOR_SAMPLERS),
+                    read_texture_among(zone, zones, material, ipaks, &COLOR_SAMPLERS),
                 ) else {
                     continue;
                 };

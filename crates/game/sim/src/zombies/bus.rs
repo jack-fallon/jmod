@@ -94,7 +94,8 @@ fn rest(bus: &Bus) -> decks::DeckView {
 fn inside(bus: &Bus, at: [f32; 3]) -> bool {
     let of = bus.pieces[0].origin;
     let d: [f32; 3] = std::array::from_fn(|a| at[a] - of[a]);
-    (-80.0..385.0).contains(&d[0]) && d[1].abs() < 62.0 && (18.0..260.0).contains(&d[2])
+    let [lo, hi] = bus.hold;
+    (0..3).all(|a| (lo[a]..hi[a]).contains(&d[a]))
 }
 
 fn now_deck(z: &Zombies) -> Option<(&Bus, decks::DeckView)> {
@@ -224,7 +225,13 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
         deck: z.view.decks.len(),
         ..BusHost::default()
     };
-    let at = stands(world, &bus.way_in, 0.0, rest(bus));
+    let at = match bus.tank {
+        Some(_) => {
+            let along = tank::first(z);
+            stands(world, bus, &bus.round, along, rest(bus))
+        }
+        None => stands(world, bus, &bus.way_in, 0.0, rest(bus)),
+    };
     z.view.decks.push(at);
     floors::set_cue(z, DOORS_CUE, false);
     pose(world, bus, at);
@@ -263,12 +270,19 @@ fn ground(world: &FrameWorld, p: [f32; 3]) -> f32 {
 }
 
 /// How the bus stands with its back axle `along` the way.
-fn stands(world: &FrameWorld, way: &Way, along: f32, was: decks::DeckView) -> decks::DeckView {
+fn stands(
+    world: &FrameWorld,
+    bus: &Bus,
+    way: &Way,
+    along: f32,
+    was: decks::DeckView,
+) -> decks::DeckView {
+    let [axles, behind] = bus.axles;
     let back = way.spot(along);
-    let front = way.spot(along + AXLES);
+    let front = way.spot(along + axles);
     let d = [front[0] - back[0], front[1] - back[1]];
     let far = d[0].hypot(d[1]);
-    let yaw = if far < AXLES * 0.3 {
+    let yaw = if far < axles * 0.3 {
         was.yaw
     } else {
         d[1].atan2(d[0]).to_degrees()
@@ -276,14 +290,18 @@ fn stands(world: &FrameWorld, way: &Way, along: f32, was: decks::DeckView) -> de
     let (sin, cos) = yaw.to_radians().sin_cos();
     let under = ground(world, back);
     let ahead = [
-        back[0] + cos * AXLES,
-        back[1] + sin * AXLES,
-        if far < AXLES * 0.3 { back[2] } else { front[2] },
+        back[0] + cos * axles,
+        back[1] + sin * axles,
+        if far < axles * 0.3 { back[2] } else { front[2] },
     ];
     let rise = ground(world, ahead) - under;
-    let pitch = -rise.clamp(-90.0, 90.0).atan2(AXLES).to_degrees();
+    let pitch = -rise.clamp(-90.0, 90.0).atan2(axles).to_degrees();
     decks::DeckView {
-        at: [back[0], back[1], under],
+        at: [
+            back[0] + cos * behind,
+            back[1] + sin * behind,
+            under + rise * behind / axles,
+        ],
         yaw,
         pitch,
     }
@@ -314,6 +332,20 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
     let Some((_, was)) = now_deck(z) else {
         return;
     };
+    if bus.tank.is_some() {
+        let along = tank::drives(world, tick, z, now);
+        let to = stands(world, bus, &bus.round, along, was);
+        let moves = flat(to.at, was.at) > 0.01;
+        let to = if moves { eased(was, to) } else { was };
+        let deck = z.host.bus.deck;
+        decks::go(world, z, deck, rest(bus), to, &|at| inside(bus, at));
+        if to != was {
+            pose(world, bus, to);
+            runs_over(world, z, bus, to);
+        }
+        climb_about(world, tick, z, bus, to, (false, 0.0), now);
+        return;
+    }
     let mut host = std::mem::take(&mut z.host.bus);
     let dt = crate::MATCH_TICK_MS as f32 * 0.001;
     match host.stage {
@@ -355,7 +387,7 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         &bus.round
     };
     let to = if host.speed > 0.0 {
-        eased(was, stands(world, way, host.along, was))
+        eased(was, stands(world, bus, way, host.along, was))
     } else {
         was
     };
@@ -499,6 +531,51 @@ fn speaks(
     }
 }
 
+/// The tank does not stop for anybody: whoever is before it goes down, and
+/// lies beside it.
+fn runs_over(world: &mut FrameWorld, z: &mut Zombies, bus: &Bus, to: decks::DeckView) {
+    let rest = rest(bus);
+    let mut under = Vec::new();
+    for (id, at) in world.players_on_foot() {
+        let p = to.carry(&rest, at);
+        let d: [f32; 3] = std::array::from_fn(|a| p[a] - rest.at[a]);
+        let hit =
+            (-165.0..279.0).contains(&d[0]) && d[1].abs() < 122.0 && (-40.0..40.0).contains(&d[2]);
+        if hit {
+            let side = if d[1] < 0.0 { -140.0 } else { 140.0 };
+            let beside = rest.carry(&to, [p[0], rest.at[1] + side, p[2]]);
+            under.push((id, at, beside, d[0] > 129.0));
+        }
+    }
+    for (id, at, beside, before) in under {
+        let beside = standing_room(world, beside).unwrap_or(beside);
+        if let Some(ps) = world.player_mut(id) {
+            ps.origin = beside;
+        }
+        if before {
+            z.host.harm.push((id, 1_000, at));
+        }
+    }
+}
+
+/// On its roof, as near as may be to `at`.
+pub(super) fn onto(z: &Zombies, at: [f32; 3], up: f32) -> Option<[f32; 3]> {
+    let (bus, now) = now_deck(z)?;
+    let rest = rest(bus);
+    let p = now.carry(&rest, at);
+    let [lo, hi] = bus.hold;
+    let on = [
+        p[0].clamp(rest.at[0] + lo[0] + 70.0, rest.at[0] + hi[0] - 60.0),
+        p[1].clamp(rest.at[1] + lo[1] + 35.0, rest.at[1] + hi[1] - 35.0),
+        rest.at[2] + up,
+    ];
+    Some(rest.carry(&now, on))
+}
+
+pub(super) fn middle(z: &Zombies) -> [f32; 3] {
+    now_deck(z).map_or([0.0; 3], |(_, now)| now.at)
+}
+
 /// Whoever stands in its way is moved aside.
 fn shove(world: &mut FrameWorld, bus: &Bus, to: decks::DeckView) {
     let rest = rest(bus);
@@ -605,7 +682,7 @@ fn climb_about(
     for (id, goal) in sends {
         crate::creatures::head_for(world, id, goal);
     }
-    if !starts.is_empty() {
+    if !starts.is_empty() && bus.tank.is_none() {
         let mut host = std::mem::take(&mut z.host.bus);
         speaks(world, tick, &mut host, to.at, "zombie_enter", now);
         z.host.bus = host;
@@ -713,7 +790,8 @@ pub(super) fn is_near(z: &Zombies, at: [f32; 3], reach: f32) -> bool {
     let p = now.carry(&rest(bus), at);
     let of = bus.pieces[0].origin;
     let d: [f32; 3] = std::array::from_fn(|a| p[a] - of[a]);
-    (-90.0 - reach..385.0 + reach).contains(&d[0]) && d[1].abs() < 75.0 + reach
+    let [lo, hi] = bus.hold;
+    (lo[0] - 10.0 - reach..hi[0] + reach).contains(&d[0]) && d[1].abs() < hi[1] + 13.0 + reach
 }
 
 /// Outside its back window, and which way that looks in.

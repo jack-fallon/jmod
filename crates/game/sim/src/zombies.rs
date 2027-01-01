@@ -41,6 +41,7 @@ pub(crate) mod screechers;
 pub(crate) mod haunt;
 pub(crate) mod panzer;
 pub(crate) mod soda;
+mod tank;
 mod jail_traps;
 pub(crate) mod shields;
 mod benches;
@@ -772,6 +773,7 @@ struct Host {
     haunt: haunt::HauntHost,
     giant: giant::GiantHost,
     bus: bus::BusHost,
+    tank: tank::TankHost,
     avogadro: avogadro::AvogadroHost,
     screechers: screechers::ScreecherHost,
     leapers: leapers::LeaperHost,
@@ -2288,6 +2290,7 @@ enum Use {
     /// What they put down.
     Gear(plan::Gear),
     Chalk(chalk::ChalkUse),
+    Tank(tank::TankUse),
     /// A lift, with the key.
     Calls,
     /// Something the warden shut.
@@ -2538,6 +2541,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     for (at, reach, what) in benches::offers(world, z, id) {
         offer(at, reach, Use::Bench(what));
     }
+    for (at, reach, what) in tank::offers(world, z, id) {
+        offer(at, reach, Use::Tank(what));
+    }
     for (at, reach, what) in chalk::offers(z, id) {
         offer(at, reach, Use::Chalk(what));
     }
@@ -2614,6 +2620,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Tomahawk => ZombieHint::Lift { cost: 0, what: 10 },
         Use::Reckon(what) => what.hint(),
         Use::Chalk(what) => what.hint(z),
+        Use::Tank(what) => what.hint(),
         Use::Calls => ZombieHint::Lift { cost: 0, what: 32 },
         Use::Gear(what) => ZombieHint::Lift { cost: 0, what: 33 + what as u8 },
         Use::Generator(_) => ZombieHint::Lift { cost: generators::cost(z), what: 9 },
@@ -2899,6 +2906,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Reckon(what) => reckoning::use_it(world, tick, z, id, what, now),
         Use::Gear(_) => gear::pick_up(world, tick, z, id),
         Use::Chalk(what) => chalk::use_it(world, tick, z, id, what, now),
+        Use::Tank(what) => tank::use_it(world, tick, z, id, what),
         Use::Calls => {
             if let Some(at) = world.player(id).map(|ps| ps.origin) {
                 let comes = cabs::call(z, at, now);
@@ -4828,6 +4836,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
                 );
             }
         }
+        ZombiesCheat::Astronaut if tank::hurry(world, tick, &mut z) => {}
         ZombiesCheat::Astronaut if bus::hurry(&mut z, now) => {}
         ZombiesCheat::Astronaut if !z.view.wolves.is_empty() => afterlife::try_out(world, tick, &mut z, id),
         ZombiesCheat::Director if z.map.second.bus.is_some() => {

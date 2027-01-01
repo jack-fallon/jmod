@@ -139,7 +139,8 @@ fn floats(text: &str) -> [f32; 3] {
 }
 
 /// What moves with people on or against it, by name.
-const MOVING: [&str; 16] = [
+const MOVING: [&str; 17] = [
+    "tank",
     "the_bus",
     "elevator_bldg1b_body",
     "elevator_bldg1c_body",
@@ -402,6 +403,17 @@ fn arrange(out: &mut Vec<Vec<(String, String)>>, at: Bo2ZombiesPlace) {
         bus(out, at.mode == "zclassic");
     }
     match at.place {
+        "tomb" => {
+            // The tank is a vehicle there; here it is a model that moves, and
+            // lies as its own numbers have it.
+            out.retain(|e| !has(e, "targetname", "tank_path_blocker"));
+            for e in out.iter_mut().filter(|e| has(e, "targetname", "tank")) {
+                if has(e, "classname", "script_vehicle") {
+                    set(e, "classname", "script_model".to_owned());
+                }
+                set(e, "angles", "0 0 0".to_owned());
+            }
+        }
         "rooftop" => {
             out.retain(|e| {
                 !has(e, "targetname", "zm_perk_machine")
@@ -834,7 +846,7 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
             }
         }
         // The game takes a model's own shape to be solid as it moves.
-        if class == "script_model" && MOVING.contains(&name) {
+        if matches!(class, "script_model" | "script_vehicle") && MOVING.contains(&name) {
             let panels = if name == "the_bus" { BUS_PANELS } else { "" };
             let solid = format!("{BO2_MOVING_SOLID}{}{panels}", get(e, "model"));
             let mut twin = e.clone();

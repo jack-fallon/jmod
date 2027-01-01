@@ -67,6 +67,85 @@ pub struct Bus {
     pub entries: Vec<Entry>,
     /// Doors of the depot: it waits until one is open.
     pub waits_for: Vec<usize>,
+    /// Whoever is between these, from its middle, is aboard.
+    pub hold: [[f32; 3]; 2],
+    /// How far its axles are apart, and the hind one behind its middle.
+    pub axles: [f32; 2],
+    /// It is Origins' tank.
+    pub tank: Option<Tank>,
+}
+
+/// What a bus does not have.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tank {
+    /// Where along its round it stops, and the box that calls it to each.
+    pub stops: Vec<f32>,
+    pub calls: Vec<[f32; 3]>,
+    /// What it passes, and where something drops then.
+    pub drops: Vec<([f32; 3], [f32; 3])>,
+}
+
+fn tank<'a>(all: &'a [Entity<'a>], of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>) -> Option<Bus> {
+    let bodies = of("tank");
+    let body = bodies
+        .iter()
+        .find(|e| text(e, "classname") == "script_model")?;
+    let rest = at(body, "origin");
+    let start = of("tank_start");
+    let round = way(of, text(start.first()?, "target"));
+    let axles = [297.0, 145.0];
+    let noted = |name: &str| -> Vec<[f32; 3]> {
+        all.iter()
+            .filter(|e| text(e, "script_noteworthy") == name)
+            .filter(|e| text(e, "classname") == "info_vehicle_node")
+            .map(|e| at(e, "origin"))
+            .collect()
+    };
+    let halts = noted("tank_stop");
+    let along: Vec<&WayNode> = round
+        .nodes
+        .iter()
+        .filter(|n| halts.contains(&n.at))
+        .collect();
+    let calls = of("trig_tank_station_call");
+    // The one by the church first, where it stands at the start.
+    let mut stops: Vec<(f32, [f32; 3])> = along
+        .iter()
+        .filter_map(|n| {
+            let far = |e: &&&Entity<'_>| super::flat2(at(e, "origin"), n.at);
+            let call = calls.iter().min_by(|a, b| far(a).total_cmp(&far(b)))?;
+            let back = (n.along - axles[1]).rem_euclid(round.long.max(1.0));
+            Some((back, at(call, "origin")))
+        })
+        .collect();
+    let first = at(start.first()?, "origin");
+    stops.sort_by(|a, b| super::flat2(a.1, first).total_cmp(&super::flat2(b.1, first)));
+    // Up over its tracks.
+    let sides = [-64.0, 26.0, 119.0].into_iter();
+    let entries = sides.flat_map(|x| {
+        [-1.0, 1.0].map(|side| Entry {
+            outside: [rest[0] + x, rest[1] + side * 141.0, rest[2]],
+            inside: [rest[0] + x, rest[1] + side * 70.0, rest[2] + 96.0],
+            door: false,
+        })
+    });
+    let drops = (1..=3).filter_map(|i| {
+        let name = format!("tank_powerup_drop_{i}");
+        Some((*noted(&name).first()?, at(of(&name).first()?, "origin")))
+    });
+    Some(Bus {
+        pieces: bodies.iter().map(|e| piece(e, Motion::Vanish)).collect(),
+        entries: entries.collect(),
+        hold: [[-135.0, -112.0, 45.0], [262.0, 112.0, 260.0]],
+        axles,
+        tank: Some(Tank {
+            stops: stops.iter().map(|s| s.0).collect(),
+            calls: stops.iter().map(|s| s.1).collect(),
+            drops: drops.collect(),
+        }),
+        round,
+        ..Bus::default()
+    })
 }
 
 pub const STOPS: [&str; 5] = ["depot", "diner", "farm", "power", "town"];
@@ -133,6 +212,9 @@ pub(super) fn read<'a>(
     of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>,
     doors: &[super::Door],
 ) -> Option<Bus> {
+    if let Some(tank) = tank(all, of) {
+        return Some(tank);
+    }
     let mut bodies = of("the_bus");
     bodies.sort_by_key(|e| text(e, "classname") != "script_model");
     let rest = at(bodies.first()?, "origin");
@@ -197,5 +279,8 @@ pub(super) fn read<'a>(
             .filter(|(_, d)| d.flag.starts_with("OnPriDoorYar"))
             .map(|(i, _)| i)
             .collect(),
+        hold: [[-80.0, -62.0, 18.0], [385.0, 62.0, 260.0]],
+        axles: [290.0, 0.0],
+        tank: None,
     })
 }

@@ -23,7 +23,7 @@ pub use cabs::Cab;
 mod giant;
 pub use giant::Giant;
 mod bus;
-pub use bus::{Bus, Entry, LEAVES_AT, STOPS, Way, WayNode};
+pub use bus::{Bus, Entry, LEAVES_AT, STOPS, Tank, Way, WayNode};
 mod second;
 mod outpost;
 mod lighthouse;

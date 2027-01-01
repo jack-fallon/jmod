@@ -474,6 +474,18 @@ fn read_texture(
     ipaks: &[asset_transport::IPak],
     samplers: &[u32],
 ) -> Result<Option<T6Texels>, String> {
+    read_texture_among(load, &[], material, ipaks, samplers)
+}
+
+/// The same for a zone that may only name a picture, which one of `others`
+/// then has.
+fn read_texture_among(
+    load: &fastfile_t6::ZoneLoad,
+    others: &[&fastfile_t6::ZoneLoad],
+    material: &fastfile_t6::LoadedAsset,
+    ipaks: &[asset_transport::IPak],
+    samplers: &[u32],
+) -> Result<Option<T6Texels>, String> {
     let header = &material.header;
     let count = u32::from(*header.get(MATERIAL_TEXTURE_COUNT).ok_or("short material")?);
     let raw = header_u32(header, MATERIAL_TEXTURE_TABLE).ok_or("short material")?;
@@ -498,6 +510,18 @@ fn read_texture(
         let Some(image) = load.asset_in(material, def.at(12)) else {
             return Ok(None);
         };
+        let elsewhere = header_str(load, &image.header, IMAGE_NAME)
+            .and_then(|name| name.strip_prefix(','))
+            .and_then(|name| {
+                others.iter().find_map(|zone| {
+                    let has = |a: &&fastfile_t6::LoadedAsset| {
+                        a.ty == fastfile_t6::AssetType::Image
+                            && header_str(zone, &a.header, IMAGE_NAME) == Some(name)
+                    };
+                    Some((*zone, zone.assets.iter().find(has)?))
+                })
+            });
+        let (load, image) = elsewhere.unwrap_or((load, image));
         let (name, iwi) = read_streamed_image(load, image, ipaks)?;
         return Ok(Some(T6Texels {
             name,
