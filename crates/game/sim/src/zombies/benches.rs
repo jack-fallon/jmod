@@ -202,6 +202,20 @@ pub(super) fn release(
     z.host.benches.parts[i] = Part::Lies(origin, angles);
 }
 
+/// Whether it is still out of reach.
+pub(super) fn is_away(z: &Zombies, name: &str) -> bool {
+    part_named(z, name).is_some_and(|i| z.host.benches.parts[i] == Part::Away)
+}
+
+pub(super) fn piece_of(z: &Zombies, name: &str) -> Option<Piece> {
+    part_named(z, name).map(|i| z.map.second.benches.parts[i].piece.clone())
+}
+
+/// Where the map has it.
+pub(super) fn home_of(z: &Zombies, name: &str) -> Option<[f32; 3]> {
+    part_named(z, name).map(|i| z.map.second.benches.parts[i].spots[0].0)
+}
+
 pub(super) fn is_found(z: &Zombies, name: &str) -> bool {
     part_named(z, name).is_some_and(|i| z.host.benches.parts[i] == Part::Found)
 }
@@ -317,6 +331,12 @@ pub(super) fn offers(
                 | Gives::Pack
                 | Gives::Plow
                 | Gives::Key => continue,
+                Gives::Staff(name) => {
+                    if staffs::carried(world, id).is_some() || staffs::is_out(world, z, name) {
+                        continue;
+                    }
+                    BenchUse::Take(b)
+                }
                 Gives::Gear(what) if gear::has(z, id, what) => continue,
                 Gives::Gear(_) => BenchUse::Take(b),
                 Gives::Gun(name) if carries_gun(world, id, name) => continue,
@@ -416,6 +436,10 @@ pub(super) fn hold(
         BenchUse::Take(b) => {
             let name = match z.host.benches.done[b].map(|t| THINGS[t].gives) {
                 Some(Gives::Gun(name)) => name,
+                Some(Gives::Staff(name)) => {
+                    staffs::hand(world, tick, z, id, name);
+                    return;
+                }
                 Some(Gives::Gear(what)) => {
                     gear::hand(world, tick, z, id, what);
                     return;
@@ -664,14 +688,24 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
     };
     for i in 0..z.view.players.len() {
         let id = z.view.players[i].id;
-        z.view.players[i].parts = bits(z, id);
+        z.view.players[i].parts = bits(z, id) | relics::shovel_bits(z, id);
     }
 }
 
 /// The pictures of the parts `bits` names on `map`, in the map's order.
 pub fn part_pictures(map: &str, bits: u32) -> impl Iterator<Item = &'static str> + use<'_> {
     let all = THINGS.iter().filter(move |t| t.maps.contains(&map));
+    let shovels = [
+        (1 << 31, "zom_hud_craftable_tank_shovel"),
+        (1 << 30, "zom_hud_shovel_gold"),
+    ];
+    let digs = map == "zm_tomb";
+    let shovels = shovels
+        .into_iter()
+        .filter_map(move |(bit, icon)| (digs && bits & bit != 0).then_some(icon));
+    let bits = if digs { bits & !(3 << 30) } else { bits };
     all.flat_map(|t| t.parts.iter().map(|(_, icon)| *icon))
         .enumerate()
         .filter_map(move |(i, icon)| (bits >> i.min(31) & 1 != 0).then_some(icon))
+        .chain(shovels)
 }

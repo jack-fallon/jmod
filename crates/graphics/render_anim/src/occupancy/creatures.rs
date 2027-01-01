@@ -275,6 +275,18 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         LIGHT,
         LIGHT,
         LIGHT,
+        plain("veh_t6_dlc_zm_biplane"),
+        plain("p6_zm_tm_shovel"),
+        plain("p6_zm_tm_dig_mound"),
+        plain("t6_wpn_sniper_ballista_world"),
+        plain("t6_wpn_zmb_mc96_world"),
+        plain("t6_wpn_shotty_870mcs_world"),
+        plain("t6_wpn_sniper_dsr50_world"),
+        plain("t6_wpn_shotty_srm1216_world"),
+        plain("t6_wpn_smg_ak74u_world"),
+        plain("t6_wpn_shotty_ksg_world"),
+        plain("t6_wpn_smg_mp40_world"),
+        plain("t6_wpn_ar_stg44_world"),
     ];
     const CRAWLER: &[Look] =
         &[Look { body: "c_zom_quad_body", head: Some("c_zom_quad_head"), scale: 1.0 }];

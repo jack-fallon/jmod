@@ -167,7 +167,8 @@ pub(crate) fn stabbed(world: &mut FrameWorld, by: ClientId, from: [f32; 3], dir:
 
 /// How far along `dir` it enters the box.
 fn enters(from: [f32; 3], dir: [f32; 3], (lo, hi): Corners) -> Option<f32> {
-    let (mut near, mut far) = (0.0_f32, 4_000.0_f32);
+    // As far as a bullet goes.
+    let (mut near, mut far) = (0.0_f32, 10_000.0_f32);
     for i in 0..3 {
         if dir[i].abs() < 1e-5 {
             if from[i] < lo[i] || from[i] > hi[i] {
@@ -180,6 +181,17 @@ fn enters(from: [f32; 3], dir: [f32; 3], (lo, hi): Corners) -> Option<f32> {
         far = far.min(a.max(b));
     }
     (near <= far).then_some(near)
+}
+
+/// The same for what is up in the sky, past the map's own lid.
+pub(super) fn strikes_high(world: &FrameWorld, what: &Heard, bounds: Corners) -> bool {
+    let Heard::Shot(from, dir) = what else {
+        return strikes(world, what, bounds);
+    };
+    enters(*from, *dir, bounds).is_some_and(|far| {
+        let at = std::array::from_fn(|i| from[i] + dir[i] * far.min(1_000.0));
+        crate::creatures::clear_line(world, *from, at, 0.0)
+    })
 }
 
 pub(super) fn strikes(world: &FrameWorld, what: &Heard, bounds: Corners) -> bool {

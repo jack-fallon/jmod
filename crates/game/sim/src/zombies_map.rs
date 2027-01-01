@@ -14,6 +14,7 @@ mod generators;
 mod wolves;
 mod escape;
 mod reckoning;
+mod portals;
 mod robots;
 pub use reckoning::Reckoning;
 mod benches;
@@ -24,6 +25,7 @@ pub use cabs::Cab;
 mod giant;
 pub use giant::Giant;
 mod bus;
+pub use portals::{CRAZY, CRYPT, Portals, Stand};
 pub use robots::{Robot, Robots, Tread};
 pub use bus::{Bus, Entry, LEAVES_AT, STOPS, Tank, Way, WayNode};
 mod second;
@@ -382,6 +384,11 @@ pub struct Door {
 }
 
 impl Door {
+    /// Whether the map calls its being open `flag`.
+    pub fn opens(&self, flag: &str) -> bool {
+        self.flag.split(',').any(|f| f.trim() == flag)
+    }
+
     /// Either end of Shangri-La's water slide.
     pub fn leads_to_slide(&self) -> bool {
         matches!(self.flag.as_str(), "cave01_to_cave02" | "pressure_to_cave01")
@@ -1388,6 +1395,7 @@ impl ZombieMap {
             }
         }
         map.doors.extend(giant::doors(&|name| of(name).to_vec()));
+        map.doors.extend(portals::doors(&|name| of(name).to_vec()));
         // Moon's airlocks: buying one lets every door of it slide.
         for e in of("zombie_airlock_buy") {
             let target = text(e, "target");

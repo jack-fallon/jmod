@@ -361,6 +361,7 @@ fn hurt(
     world.client_meta_mut(by).kills += 1;
     let kind = PowerUp::COMMON[world.combat_rng_mut().next_index(PowerUp::COMMON.len())];
     drop_power_up(world, tick, kind, at);
+    relics::panzer_falls(world, z, at);
     diag::info!(Sim, "zombies: the Panzersoldat is beaten");
 }
 

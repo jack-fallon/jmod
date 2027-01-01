@@ -32,6 +32,9 @@ pub enum Gives {
     Pack,
     /// The plow on the front of TranZit's bus.
     Plow,
+    /// One of Origins' staffs, whose guns' names begin so. There is only
+    /// one of each, and nobody carries two.
+    Staff(&'static str),
     /// It calls lifts, and is kept beside another part.
     Key,
     /// It is only to be had.
@@ -434,6 +437,109 @@ pub const THINGS: &[Thing] = &[
         shown: "",
         gives: Gives::Plow,
     },
+    Thing {
+        maps: &["zm_tomb"],
+        title: "Staff of Fire",
+        parts: &[
+            ("elemental_staff_fire_gem", "zom_hud_craftable_element_fire"),
+            (
+                "elemental_staff_fire_upper_staff",
+                "zom_hud_craftable_staff",
+            ),
+            (
+                "elemental_staff_fire_middle_staff",
+                "zom_hud_craftable_staff",
+            ),
+            (
+                "elemental_staff_fire_lower_staff",
+                "zom_hud_craftable_staff",
+            ),
+        ],
+        place: Where::At("staff_fire_craftable_trigger"),
+        shown: "craftable_staff_fire_zm",
+        gives: Gives::Staff("staff_fire"),
+    },
+    Thing {
+        maps: &["zm_tomb"],
+        title: "Staff of Wind",
+        parts: &[
+            ("elemental_staff_air_gem", "zom_hud_craftable_element_wind"),
+            ("elemental_staff_air_upper_staff", "zom_hud_craftable_staff"),
+            (
+                "elemental_staff_air_middle_staff",
+                "zom_hud_craftable_staff",
+            ),
+            ("elemental_staff_air_lower_staff", "zom_hud_craftable_staff"),
+        ],
+        place: Where::At("staff_air_craftable_trigger"),
+        shown: "craftable_staff_air_zm",
+        gives: Gives::Staff("staff_air"),
+    },
+    Thing {
+        maps: &["zm_tomb"],
+        title: "Staff of Lightning",
+        parts: &[
+            (
+                "elemental_staff_lightning_gem",
+                "zom_hud_craftable_element_lightning",
+            ),
+            (
+                "elemental_staff_lightning_upper_staff",
+                "zom_hud_craftable_staff",
+            ),
+            (
+                "elemental_staff_lightning_middle_staff",
+                "zom_hud_craftable_staff",
+            ),
+            (
+                "elemental_staff_lightning_lower_staff",
+                "zom_hud_craftable_staff",
+            ),
+        ],
+        place: Where::At("staff_lightning_craftable_trigger"),
+        shown: "craftable_staff_lightning_zm",
+        gives: Gives::Staff("staff_lightning"),
+    },
+    Thing {
+        maps: &["zm_tomb"],
+        title: "Staff of Ice",
+        parts: &[
+            (
+                "elemental_staff_water_gem",
+                "zom_hud_craftable_element_water",
+            ),
+            (
+                "elemental_staff_water_upper_staff",
+                "zom_hud_craftable_staff",
+            ),
+            (
+                "elemental_staff_water_middle_staff",
+                "zom_hud_craftable_staff",
+            ),
+            (
+                "elemental_staff_water_lower_staff",
+                "zom_hud_craftable_staff",
+            ),
+        ],
+        place: Where::At("staff_water_craftable_trigger"),
+        shown: "craftable_staff_water_zm",
+        gives: Gives::Staff("staff_water"),
+    },
+    Thing {
+        maps: &["zm_tomb"],
+        title: "Gramophone",
+        parts: &[
+            ("gramophone_vinyl_player", "zom_hud_craftable_gramophone"),
+            ("gramophone_vinyl_master", "zom_hud_craftable_record"),
+            ("gramophone_vinyl_fire", "zom_hud_craftable_record"),
+            ("gramophone_vinyl_air", "zom_hud_craftable_record"),
+            ("gramophone_vinyl_elec", "zom_hud_craftable_record"),
+            ("gramophone_vinyl_ice", "zom_hud_craftable_record"),
+        ],
+        place: Where::Nowhere,
+        shown: "",
+        gives: Gives::Nothing,
+    },
 ];
 
 pub const KEY: &str = "keys_zm_P6_zm_hr_key";
@@ -489,8 +595,10 @@ pub(super) fn read<'a>(of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>) -> Benches {
         }
         for (part, (name, _)) in thing.parts.iter().enumerate() {
             let all = of(name);
+            let others = of(&format!("{name}_alt"));
             let lie = all
                 .iter()
+                .chain(&others)
                 .filter(|e| text(e, "classname") == "script_struct");
             let spots: Vec<_> = lie.map(|e| (at(e, "origin"), at(e, "angles"))).collect();
             if let Some(piece) = model(name).filter(|_| !spots.is_empty()) {

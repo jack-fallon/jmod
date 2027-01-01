@@ -547,7 +547,10 @@ pub(crate) fn update(
             });
         }
         for (i, name) in icons.iter().enumerate() {
-            let at = [-150.0 - 26.0 * (i % 8) as f32, -150.0 - 26.0 * (i / 8) as f32, 24.0, 24.0];
+            // Origins has so many that they would hide the gun.
+            let (size, row) = if all > 8 { (15.0, 10) } else { (24.0, 8) };
+            let step = size + 2.0;
+            let at = [-150.0 - step * (i % row) as f32, -150.0 - step * (i / row) as f32, size, size];
             draw.picture(name, at, side, WHITE);
         }
         draw.game = game;

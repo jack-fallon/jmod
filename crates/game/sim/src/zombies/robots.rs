@@ -437,7 +437,7 @@ fn falls_on(
     }
 }
 
-fn sends(world: &mut FrameWorld, id: ClientId, at: [f32; 3], yaw: Option<f32>) {
+pub(super) fn sends(world: &mut FrameWorld, id: ClientId, at: [f32; 3], yaw: Option<f32>) {
     if let Some(ps) = world.player_mut(id) {
         ps.origin = at;
         ps.velocity = [0.0; 3];

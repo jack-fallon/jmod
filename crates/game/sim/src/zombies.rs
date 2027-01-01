@@ -52,6 +52,8 @@ mod cabs;
 mod chalk;
 mod escape;
 mod reckoning;
+mod portals;
+mod relics;
 mod robots;
 pub use benches::{part_pictures, step as bench_step};
 mod turned;
@@ -777,6 +779,8 @@ struct Host {
     bus: bus::BusHost,
     tank: tank::TankHost,
     robots: robots::RobotsHost,
+    portals: portals::PortalHost,
+    relics: relics::RelicHost,
     staffs: staffs::StaffHost,
     avogadro: avogadro::AvogadroHost,
     screechers: screechers::ScreecherHost,
@@ -959,7 +963,7 @@ pub(crate) fn flops(world: &mut FrameWorld, tick: Tick, id: ClientId, height: f3
     if height < 700.0 && world.zombies.as_ref().is_some_and(|z| z.map.rules.black_ops_2() && !z.has(id, ZombiePerk::PhdFlopper)) {
         return true;
     }
-    if world.zombies.as_ref().is_some_and(|z| vacuum::lands_softly(z, id) || coast::lands_softly(z, id) || minecart::lands_softly(z, id) || hazards::lands_softly(z, id) || robots::is_away(z, id)) {
+    if world.zombies.as_ref().is_some_and(|z| vacuum::lands_softly(z, id) || coast::lands_softly(z, id) || minecart::lands_softly(z, id) || hazards::lands_softly(z, id) || robots::is_away(z, id) || portals::is_away(z, id)) {
         return true;
     }
     if !world.zombies.as_ref().is_some_and(|z| z.has(id, ZombiePerk::PhdFlopper)) {
@@ -2295,6 +2299,8 @@ enum Use {
     Gear(plan::Gear),
     Chalk(chalk::ChalkUse),
     Tank(tank::TankUse),
+    Portal(portals::PortalUse),
+    Relic(relics::RelicUse),
     /// Out of a robot's head, by one of its tubes.
     Tube(usize),
     /// A lift, with the key.
@@ -2547,6 +2553,12 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     for (at, reach, what) in benches::offers(world, z, id) {
         offer(at, reach, Use::Bench(what));
     }
+    for (at, reach, what) in portals::offers(z) {
+        offer(at, reach, Use::Portal(what));
+    }
+    for (at, reach, what) in relics::offers(z, id) {
+        offer(at, reach, Use::Relic(what));
+    }
     for (at, tube) in robots::offers(z, id) {
         offer(at, USE_REACH, Use::Tube(tube));
     }
@@ -2630,6 +2642,9 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Reckon(what) => what.hint(),
         Use::Chalk(what) => what.hint(z),
         Use::Tank(what) => what.hint(),
+        Use::Relic(relics::RelicUse::Gun(_, body)) => ZombieHint::TakeGun { weapon: relics::gun_of(z, body) },
+        Use::Relic(what) => what.hint(),
+        Use::Portal(what) => what.hint(),
         Use::Tube(_) => ZombieHint::Lift { cost: 0, what: 55 },
         Use::Calls => ZombieHint::Lift { cost: 0, what: 32 },
         Use::Gear(what) => ZombieHint::Lift { cost: 0, what: 33 + what as u8 },
@@ -2917,6 +2932,8 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Gear(_) => gear::pick_up(world, tick, z, id),
         Use::Chalk(what) => chalk::use_it(world, tick, z, id, what, now),
         Use::Tank(what) => tank::use_it(world, tick, z, id, what),
+        Use::Portal(what) => portals::use_it(world, tick, z, id, what, now),
+        Use::Relic(what) => relics::use_it(world, tick, z, id, what, now),
         Use::Tube(tube) => robots::leaves(world, tick, z, id, tube, now),
         Use::Calls => {
             if let Some(at) = world.player(id).map(|ps| ps.origin) {
@@ -4596,6 +4613,9 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         afterlife::place_all(world, &mut z);
         jail_traps::place_all(world, &z);
         benches::place_all(world, &mut z);
+        portals::place_all(world, &mut z);
+        relics::place_all(world, &mut z, now);
+        staffs::place_all(&mut z);
         chalk::place_all(world, &mut z, now);
         escape::place_all(world, &mut z);
         reckoning::place_all(world, &mut z);
@@ -4659,6 +4679,9 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     lifts::advance(world, tick, &mut z, now);
     cabs::advance(world, tick, &mut z, now);
     bus::advance(world, tick, &mut z, now);
+    portals::advance(world, tick, &mut z, now);
+    let heard = if z.map.second.portals.is_some() { z.host.secrets.heard.clone() } else { Vec::new() };
+    relics::advance(world, tick, &mut z, &heard, now);
     robots::advance(world, tick, &mut z, now);
     avogadro::advance(world, tick, &mut z, now);
     screechers::advance(world, tick, &mut z, now);
@@ -4854,6 +4877,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
         ZombiesCheat::Astronaut if tank::hurry(world, tick, &mut z) => {}
         ZombiesCheat::Astronaut if bus::hurry(&mut z, now) => {}
         ZombiesCheat::Astronaut if !z.view.wolves.is_empty() => afterlife::try_out(world, tick, &mut z, id),
+        ZombiesCheat::Digger if z.map.second.portals.is_some() => relics::hurry(world, tick, &mut z, id, now),
         ZombiesCheat::Director if robots::hurry(&mut z, now) => {}
         ZombiesCheat::Director if z.map.second.bus.is_some() => {
             let at = in_front(world, id).map(|spot| spot.0);

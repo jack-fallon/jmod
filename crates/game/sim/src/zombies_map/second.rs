@@ -6,6 +6,7 @@ use super::cabs::{self, Cab};
 use super::escape::{self, Escape};
 use super::giant::{self, Giant};
 use super::reckoning::{self, Reckoning};
+use super::portals::{self, Portals};
 use super::robots::{self, Robots};
 use super::{
     Afterlife, Chest, Door, Entity, Floor, Generator, Piece, Wolves, afterlife, floors, generators,
@@ -46,6 +47,7 @@ pub struct Second {
     /// Die Rise's consoles a key calls the lifts at.
     pub consoles: Vec<[f32; 3]>,
     pub robots: Option<Robots>,
+    pub portals: Option<Portals>,
 }
 
 impl Second {
@@ -69,6 +71,7 @@ impl Second {
             .chain(self.escape.iter_mut().flat_map(Escape::pieces_mut))
             .chain(self.reckoning.iter_mut().flat_map(Reckoning::pieces_mut))
             .chain(self.robots.iter_mut().flat_map(Robots::pieces_mut))
+            .chain(self.portals.iter_mut().flat_map(Portals::pieces_mut))
             .chain(self.cabs.iter_mut().flat_map(|c| c.pieces.iter_mut()))
             .chain(
                 self.bus
@@ -104,6 +107,7 @@ pub(super) fn read<'a>(
         cabs: cabs::read(of),
         bus: bus::read(all, of, doors),
         robots: robots::read(of),
+        portals: portals::read(of),
         storms: spots(all, "avogadro_location"),
         burrows: spots(all, "screecher_location"),
         lights: of("screecher_escape")

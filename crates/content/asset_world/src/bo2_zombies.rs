@@ -128,6 +128,9 @@ fn is_part(name: &str) -> bool {
         "sq_common_p6_",
         "keys_zm_P6_zm_hr_",
         "cattlecatcher_",
+        "elemental_staff_",
+        "gramophone_vinyl_",
+        "equip_dieseldrone_zm_",
     ]
     .iter()
     .any(|start| name.starts_with(start))

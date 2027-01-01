@@ -96,6 +96,80 @@ pub(super) struct StaffHost {
     charging: Vec<(ClientId, Element, i32, i32)>,
     /// What lands once the match is whole again, so that it pays.
     hits: Vec<(u32, ClientId, i32)>,
+    /// Whether the fire, wind, lightning and ice staffs are finished.
+    better: [bool; 4],
+    /// The staffs on their stands whose place is empty.
+    out: Vec<&'static str>,
+}
+
+/// In the order the gramophone's portals have.
+pub(super) const STAFFS: [&str; 4] = ["staff_fire", "staff_air", "staff_lightning", "staff_water"];
+
+pub(super) fn place_all(z: &mut Zombies) {
+    z.host.staffs = StaffHost::default();
+}
+
+/// The staff `id` has, by the beginning of its name.
+pub(super) fn carried(world: &FrameWorld, id: ClientId) -> Option<&'static str> {
+    let ps = world.player(id)?;
+    let guns = ps.weapons.iter().filter(|w| **w > 0);
+    let names = guns.map(|w| world.weapon_script_name(*w as u32));
+    names
+        .filter_map(|name| STAFFS.into_iter().find(|staff| name.starts_with(staff)))
+        .next()
+}
+
+/// Whether somebody has the staff `name`, or a stand in the Crazy Place.
+pub(super) fn is_out(world: &FrameWorld, z: &Zombies, name: &str) -> bool {
+    let mut all = z.view.players.iter();
+    all.any(|p| carried(world, p.id) == Some(name))
+}
+
+/// Gives `id` the staff `name`, as far as it has come.
+pub(super) fn hand(
+    world: &mut FrameWorld,
+    tick: Tick,
+    z: &mut Zombies,
+    id: ClientId,
+    name: &'static str,
+) {
+    let better = STAFFS
+        .iter()
+        .position(|staff| *staff == name)
+        .is_some_and(|i| z.host.staffs.better[i]);
+    let full = if better {
+        format!("{name}_upgraded_zm")
+    } else {
+        format!("{name}_zm")
+    };
+    if let Some(weapon) = first_of(world, &[&full]) {
+        hand_gun(world, tick, id, weapon, z.room(id));
+    }
+}
+
+/// Each stands on its stand in the crypt while nobody has it.
+fn stands_there(world: &mut FrameWorld, z: &mut Zombies) {
+    let map = Arc::clone(&z.map);
+    for name in STAFFS {
+        let out = is_out(world, z, name);
+        let was = z.host.staffs.out.contains(&name);
+        if out == was {
+            continue;
+        }
+        if out {
+            z.host.staffs.out.push(name);
+        } else {
+            z.host.staffs.out.retain(|n| *n != name);
+        }
+        for (thing, shown) in map.second.benches.benches.iter().flat_map(|b| &b.things) {
+            if let Some(shown) = shown
+                && plan::THINGS[*thing].gives == plan::Gives::Staff(name)
+            {
+                let at = if out { sunk(shown) } else { shown.origin };
+                place(world, shown, at, shown.angles);
+            }
+        }
+    }
 }
 
 /// A light, or a model, that only stands there.
@@ -479,6 +553,9 @@ fn on_ground(world: &FrameWorld, at: [f32; 3]) -> [f32; 3] {
 }
 
 pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    if z.map.second.portals.is_some() {
+        stands_there(world, z);
+    }
     let mut host = std::mem::take(&mut z.host.staffs);
     let mut hits = std::mem::take(&mut host.hits);
     host.burning.retain_mut(|b| {

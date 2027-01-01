@@ -38,6 +38,14 @@ fn pick(world: &mut FrameWorld, was: &WeatherHost, round: u16) -> Falls {
     }
 }
 
+pub(super) fn snows(z: &Zombies) -> bool {
+    z.host.weather.falls == Falls::Snow
+}
+
+pub(super) fn rains(z: &Zombies) -> bool {
+    z.host.weather.falls == Falls::Rain
+}
+
 /// Testing: rain, then snow, then none.
 pub(super) fn change(z: &mut Zombies) {
     let weather = &mut z.host.weather;

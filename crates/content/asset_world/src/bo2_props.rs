@@ -164,6 +164,17 @@ pub(crate) fn scenes(get: impl Fn(&str) -> String) -> Option<String> {
         let which = GENERATORS.iter().position(|g| *g == name)?;
         return Some(format!("generator|{which}"));
     }
+    if get("model") == "fxanim_zom_tomb_portal_mod" {
+        let side = if get("targetname") == "teleport_model" {
+            "way"
+        } else {
+            "back"
+        };
+        return Some(format!(
+            "plays|fxanim_zom_tomb_portal_collapse_anim||0;fxanim_zom_tomb_portal_open_anim|portal_{side}_{}|0",
+            get("script_int")
+        ));
+    }
     for (start, tag) in [("wolfhead_", "wolf"), ("wolfrune_body_", "eaten")] {
         let name = get("targetname");
         if let Some(which) = name.strip_prefix(start) {
