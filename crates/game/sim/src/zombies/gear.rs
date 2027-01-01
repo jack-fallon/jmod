@@ -377,6 +377,12 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
     for (own, powered) in all.iter_mut().zip(powered) {
         if own.what != Gear::Turbine {
             run(world, tick, own, powered, now);
+            if let Some(placed) = own.placed
+                && own.what == Gear::Subwoofer
+                && placed.next_ms == now + BLAST_MS
+            {
+                mined::blasted(z, placed.at, placed.yaw);
+            }
         } else if let Some(placed) = own.placed.as_mut().filter(|p| p.on && now >= p.hums_ms) {
             placed.hums_ms = now + 2_500;
             play(world, tick, "zmb_turbine_pulse", 2046, placed.at);

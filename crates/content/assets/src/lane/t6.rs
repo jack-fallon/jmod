@@ -2474,7 +2474,7 @@ impl ZoneLane for T6Lane {
             // What a match of Zombies puts there itself.
             let zombies_model = |name: &str| {
                 zombies_text.is_some()
-                    && ["c_zom", "zombie_", "p6_anim_zm_", "p6_zm_screecher_hole", "t6_wpn_", "p6_zm_vending", "p6_zm_tm_vending", "p6_zm_perk_vulture", "ch_tombstone1", "veh_t6_dlc_zm_robot_", "veh_t6_dlc_zm_biplane", "veh_t6_dlc_zm_quadrotor", "p6_zm_tm_quadrotor_stand", "p6_zm_tm_shovel", "p6_zm_tm_dig_mound", "p6_zm_tm_orb_", "p6_zm_tm_note_rock_01_anim", "p6_zm_tm_blood_power_up", "p6_zm_tm_soul_box", "p6_zm_tm_challenge_box", "p6_zm_tm_tablet", "p6_zm_tm_staff_holder", "p_rus_alarm_button"]
+                    && ["c_zom", "zombie_", "p6_anim_zm_", "p6_zm_screecher_hole", "t6_wpn_", "p6_zm_vending", "p6_zm_tm_vending", "p6_zm_perk_vulture", "ch_tombstone1", "veh_t6_dlc_zm_robot_", "veh_t6_dlc_zm_biplane", "veh_t6_dlc_zm_quadrotor", "p6_zm_tm_quadrotor_stand", "p6_zm_tm_shovel", "p6_zm_tm_dig_mound", "p6_zm_tm_orb_", "p6_zm_tm_note_rock_01_anim", "p6_zm_tm_blood_power_up", "p6_zm_tm_soul_box", "p6_zm_tm_challenge_box", "p6_zm_tm_tablet", "p6_zm_tm_staff_holder", "p_rus_alarm_button", "p6_zm_bu_gallows", "p6_zm_bu_guillotine", "p6_zm_bu_ether_amplifier", "p6_zm_bu_lantern_silver_on", "p6_zm_bu_sign_tunnel_", "p6_zm_bu_bulb_puzzle_machine", "p6_zm_bu_button", "p6_zm_bu_maze_switch_", "p6_zm_bu_target"]
                         .iter()
                         .any(|kind| name.starts_with(kind))
                     && !name.ends_with("_view")

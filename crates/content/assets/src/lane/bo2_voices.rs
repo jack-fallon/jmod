@@ -35,7 +35,9 @@ pub fn zones(
 }
 
 /// Heard by name.
-const ALONE: [&str; 10] = [
+const ALONE: [&str; 12] = [
+    "vox_maxi_sidequest_",
+    "vox_zmba_sidequest_",
     "vox_maxi_robot_",
     "vox_sam_",
     "vox_zmba_event_",

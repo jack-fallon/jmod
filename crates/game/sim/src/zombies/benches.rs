@@ -144,7 +144,13 @@ pub(super) fn stands(z: &Zombies, what: Gives) -> bool {
 
 /// The bench on which `what` was built, and its piece there.
 fn done_piece(z: &Zombies, what: Gives) -> Option<&Piece> {
-    let mut all = z.map.second.benches.benches.iter().zip(&z.host.benches.done);
+    let mut all = z
+        .map
+        .second
+        .benches
+        .benches
+        .iter()
+        .zip(&z.host.benches.done);
     all.find_map(|(bench, done)| {
         let thing = done.filter(|t| THINGS[*t].gives == what)?;
         let (_, piece) = bench.things.iter().find(|(t, _)| *t == thing)?;
@@ -350,6 +356,7 @@ pub(super) fn offers(
                 Gives::Plane
                 | Gives::Fuel
                 | Gives::Nothing
+                | Gives::Tower(_)
                 | Gives::Power
                 | Gives::Pack
                 | Gives::Plow

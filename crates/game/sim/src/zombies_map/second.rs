@@ -1,6 +1,7 @@
 //! What only Black Ops 2's maps have.
 
 use super::ascent::{self, Ascent};
+use super::mined::{self, Mined};
 use super::benches::{self, Benches};
 use super::boxes::{self, Boxes};
 use super::bus::{self, Bus};
@@ -53,6 +54,8 @@ pub struct Second {
     pub portals: Option<Portals>,
     pub boxes: Option<Boxes>,
     pub ascent: Option<Ascent>,
+    /// Buried's great quest.
+    pub mined: Option<Mined>,
     pub trials: Option<Trials>,
 }
 
@@ -121,6 +124,7 @@ pub(super) fn read<'a>(
         portals: portals::read(of),
         boxes: boxes::read(of, all),
         ascent: ascent::read(of, all),
+        mined: mined::read(of, all),
         trials: trials::read(of, &|noted| {
             let noted = |e: &&Entity<'_>| super::text(e, "script_noteworthy") == noted;
             all.iter().filter(noted).collect()

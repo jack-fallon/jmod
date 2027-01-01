@@ -9,7 +9,10 @@ const HOLDER: u8 = 122;
 const BUTTON: u8 = 123;
 const PLANE: u8 = 124;
 const TABLET: u8 = 120;
-const LIGHT: u8 = 118;
+/// The way out above the Crazy Place, open and shut, and the beam up to it.
+const OPEN: u8 = 147;
+const BEAM: u8 = 148;
+const SHUT: u8 = 149;
 
 /// The giants listen that long for a beacon; longer to one who has to get
 /// out of the head alone.
@@ -25,7 +28,7 @@ const PILOT: i32 = 10;
 const FISTS: u32 = 20;
 const SOULS: u32 = 100;
 const WHITE_MS: i32 = 3_000;
-const NORTH: [f32; 3] = [0.0, 1.0, 0.0];
+const NORTH: f32 = 90.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 enum Step {
@@ -461,6 +464,7 @@ fn gives_way(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, quest: &Ascent
         quest.seal,
     );
     z.host.beacons.seal = None;
+    shines_no_more(world, z);
     goes_on(world, tick, z, Step::Hole, now);
 }
 
@@ -571,9 +575,8 @@ pub(super) fn advance(
                 announce(world, tick, cheer);
                 diag::info!(Sim, "zombies: {} of {SOULS} souls", z.host.ascent.souls);
             }
-            if now % 1_000 < crate::MATCH_TICK_MS as i32 {
-                let glow = "maps/zombie_tomb/fx_tomb_challenge_fire";
-                effect(world, tick, glow, quest.portal);
+            if z.host.ascent.stands.is_empty() {
+                shines(world, z, SHUT, quest.portal, now);
             }
             if z.host.ascent.souls >= SOULS {
                 play(
@@ -583,11 +586,12 @@ pub(super) fn advance(
                     2046,
                     quest.portal,
                 );
+                shines_no_more(world, z);
+                shines(world, z, OPEN, quest.portal, now);
                 goes_on(world, tick, z, Step::Portal, now);
             }
         }
         Step::Portal => {
-            vortex(world, tick, quest, now);
             if drone::is_near(z, quest.drone_to, NEAR) {
                 let [x, y, up] = quest.drone_to;
                 play(
@@ -600,20 +604,11 @@ pub(super) fn advance(
                 let over = [x, y, up + 560.0];
                 drone::sent(z, vec![quest.drone_to, over]);
             } else if drone::is_lost(z) {
-                let low = [quest.last[0], quest.last[1], quest.last[2] + 20.0];
-                let body = staffs::stands(world, LIGHT, low, 0.0, now);
-                z.host.ascent.stands.push(body);
+                let [x, y, up] = quest.last;
+                shines(world, z, BEAM, [x, y, up - 300.0], now);
                 let sound = "zmb_squest_crystal_sky_pillar_start";
                 play(world, tick, sound, 2046, quest.last);
                 goes_on(world, tick, z, Step::Open, now);
-            }
-        }
-        Step::Open => {
-            vortex(world, tick, quest, now);
-            if now % 1_000 < crate::MATCH_TICK_MS as i32 {
-                let beam = "maps/zombie_tomb/fx_tomb_ee_beam";
-                let [x, y, up] = quest.last;
-                effect_facing(world, tick, beam, [x, y, up - 300.0], NORTH);
             }
         }
         Step::Leaves if now - z.host.ascent.since_ms > WHITE_MS => {
@@ -622,14 +617,19 @@ pub(super) fn advance(
             z.host.phase_until_ms = now + GAME_OVER_MS;
             goes_on(world, tick, z, Step::Over, now);
         }
-        Step::Leaves | Step::Over => {}
+        Step::Open | Step::Leaves | Step::Over => {}
     }
 }
 
-fn vortex(world: &mut FrameWorld, tick: Tick, quest: &Ascent, now: i32) {
-    if now % 3_000 < crate::MATCH_TICK_MS as i32 {
-        let name = "maps/zombie_tomb/fx_tomb_ee_vortex";
-        effect_facing(world, tick, name, quest.portal, NORTH);
+/// Lets that shine from a body, which has all its directions.
+fn shines(world: &mut FrameWorld, z: &mut Zombies, look: u8, at: [f32; 3], now: i32) {
+    let body = staffs::stands(world, look, at, NORTH, now);
+    z.host.ascent.stands.push(body);
+}
+
+fn shines_no_more(world: &mut FrameWorld, z: &mut Zombies) {
+    for body in std::mem::take(&mut z.host.ascent.stands) {
+        crate::creatures::take_away(world, body);
     }
 }
 

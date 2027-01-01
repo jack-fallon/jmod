@@ -39,6 +39,8 @@ pub enum Gives {
     Key,
     /// Flies beside whoever lets it go.
     Drone,
+    /// Buried's quest goes on from that one of its towers.
+    Tower(u8),
     /// It is only to be had.
     Nothing,
 }
@@ -421,6 +423,57 @@ pub const THINGS: &[Thing] = &[
         gives: Gives::Gear(Gear::Chopper),
     },
     Thing {
+        maps: &["zm_buried"],
+        title: "Gallows",
+        parts: &[
+            (
+                "buried_sq_bt_m_tower_p6_zm_bu_sq_buildable_battery",
+                "zm_hud_icon_battery",
+            ),
+            (
+                "buried_sq_bt_m_tower_p6_zm_bu_sq_vaccume_tube",
+                "zm_hud_icon_sq_powerbox",
+            ),
+        ],
+        place: Where::At("sq_m_tower_buildable_trigger"),
+        shown: "",
+        gives: Gives::Tower(0),
+    },
+    Thing {
+        maps: &["zm_buried"],
+        title: "Guillotine",
+        parts: &[
+            (
+                "buried_sq_bt_r_tower_p6_zm_bu_sq_crystal",
+                "zm_hud_icon_sq_powerbox",
+            ),
+            (
+                "buried_sq_bt_r_tower_p6_zm_bu_sq_satellite_dish",
+                "zm_hud_icon_sq_powerbox",
+            ),
+        ],
+        place: Where::At("sq_r_tower_buildable_trigger"),
+        shown: "",
+        gives: Gives::Tower(1),
+    },
+    Thing {
+        maps: &["zm_buried"],
+        title: "Tower",
+        parts: &[
+            (
+                "buried_sq_bt_m_tower_p6_zm_bu_sq_antenna",
+                "zm_hud_icon_sq_powerbox",
+            ),
+            (
+                "buried_sq_bt_m_tower_p6_zm_bu_sq_wire_spool",
+                "zm_hud_icon_sq_powerbox",
+            ),
+        ],
+        place: Where::Nowhere,
+        shown: "",
+        gives: Gives::Nothing,
+    },
+    Thing {
         maps: &["zm_highrise"],
         title: "Elevator Key",
         parts: &[("keys_zm_P6_zm_hr_key", "zom_hud_icon_epod_key")],
@@ -444,7 +497,10 @@ pub const THINGS: &[Thing] = &[
         title: "Maxis Drone",
         parts: &[
             ("equip_dieseldrone_zm_body", "zom_hud_craftable_zquad_body"),
-            ("equip_dieseldrone_zm_brain", "zom_hud_craftable_zquad_brain"),
+            (
+                "equip_dieseldrone_zm_brain",
+                "zom_hud_craftable_zquad_brain",
+            ),
             (
                 "equip_dieseldrone_zm_engine",
                 "zom_hud_craftable_zquad_engine",

@@ -286,6 +286,7 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         play(world, tick, "zmb_ai_ghost_death", 2046, at);
         z.host.haunt.here.retain(|g| g.id != id);
         z.host.haunt.last_at = at;
+        mined::fell(z, at, true);
         world.client_meta_mut(by).kills += 1;
         crate::item::find_grenade(world, by);
     }
