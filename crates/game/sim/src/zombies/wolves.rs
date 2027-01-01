@@ -107,6 +107,11 @@ pub(super) fn offers(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<[f
     Some(z.map.second.wolves.take)
 }
 
+/// Whether anybody ever had it.
+pub(super) fn is_held(z: &Zombies) -> bool {
+    !z.host.wolves.holders.is_empty()
+}
+
 fn axe_of(world: &FrameWorld, id: ClientId) -> Option<u32> {
     let guns = world.player(id)?.weapons;
     let mut guns = guns.iter().filter(|w| **w > 0).map(|w| *w as u32);
@@ -328,6 +333,11 @@ fn fly(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
             return false;
         };
         let at = p.origin_at(now);
+        let (still, flies) = (
+            math_iw4::vec3_length(p.velocity_at(now)) < 40.0,
+            flight.by,
+        );
+        reckoning::axe_at(world, tick, z, flies, at);
         let holder = z.host.wolves.holders.iter_mut().find(|h| h.id == flight.by);
         // Into the pit with it.
         if let Some(holder) = holder.filter(|h| {
@@ -358,7 +368,6 @@ fn fly(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
         dead.sort_by(|a, b| a.1.total_cmp(&b.1));
         if !flight.turned {
             let hit = dead.first().is_some_and(|d| d.1 < 70.0 * 70.0);
-            let still = math_iw4::vec3_length(p.velocity_at(now)) < 40.0;
             if !hit && !still && now < flight.turns_ms {
                 return true;
             }

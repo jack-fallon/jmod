@@ -74,7 +74,8 @@ pub(crate) fn passes(world: &FrameWorld, id: ClientId) -> Vec<u32> {
     match &world.zombies {
         Some(z) if z.player(id).is_some_and(|p| p.spirit > 0) => {
             let walls = z.map.second.afterlife.walls.iter();
-            walls.map(|w| w.cmodel).filter(|c| *c != 0).collect()
+            let walls = walls.map(|w| w.cmodel).filter(|c| *c != 0);
+            walls.chain(reckoning::nook(z)).collect()
         }
         _ => Vec::new(),
     }
@@ -108,7 +109,8 @@ pub(super) fn feeds(z: &Zombies, perk: ZombiePerk) -> bool {
 }
 
 fn bare(z: &Zombies, this: &crate::zombies_map::ShockBox) -> bool {
-    !named(this, jail_traps::TOWER_BOX) || jail_traps::panel_open(z)
+    (!named(this, jail_traps::TOWER_BOX) || jail_traps::panel_open(z))
+        && (!named(this, reckoning::SEEN) || reckoning::is_bared(z))
 }
 
 fn named(this: &crate::zombies_map::ShockBox, name: &str) -> bool {

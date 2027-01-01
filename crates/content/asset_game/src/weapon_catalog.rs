@@ -9031,10 +9031,15 @@ impl WeaponBuild {
             });
             // Only Black Ops' Zombies maps load the Bowie knife, or a sickle.
             let better = if self.registry.sells_sickle { "t5_sickle_viewmodel" } else { "viewmodel_knife_bowie" };
-            let bowie_model = knife_model.filter(|_| row.namespace == crate::AssetNamespace::T5).and_then(|_| {
-                fpv.index_by_name(row.namespace.content(), better)
-                    .map(crate::FpvMeshIndex::from_order)
-            });
+            // Black Ops 2's: Mob of the Dead's fork, or the same Bowie.
+            let bowie_model = match row.namespace {
+                crate::AssetNamespace::T5 => knife_model.and_then(|_| fpv.index_by_name(row.namespace.content(), better)),
+                crate::AssetNamespace::T6 => ["t6_wpn_zmb_spork_view", "viewmodel_knife_bowie"]
+                    .iter()
+                    .find_map(|name| fpv.index_by_name(row.namespace.content(), name)),
+                _ => None,
+            }
+            .map(crate::FpvMeshIndex::from_order);
             let mut assemble = |hands: crate::FpvMeshIndex,
                                 mounts: &asset_model::FpvMountPlan,
                                 rocket: bool,

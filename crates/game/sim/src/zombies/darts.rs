@@ -170,6 +170,7 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
             let far = math_iw4::vec3_length([o[0] - at[0], o[1] - at[1], o[2] + 40.0 - at[2]]);
             if Some(id) == dart.of {
                 z.host.turned.hits.push((id, dart.by, CERTAIN));
+                reckoning::melts(world, tick, z, o);
             } else if far < BURST_REACH {
                 let damage = 1_000.0 * (1.0 - far / BURST_REACH);
                 z.host.turned.hits.push((id, dart.by, damage as i32));

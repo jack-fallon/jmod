@@ -20,6 +20,7 @@ const DRYER_MS: i32 = 30_000;
 const DRYER_SENDS: u32 = 20;
 const ELEVATOR_FALLS: f32 = 768.0;
 const COUNTDOWN_MS: i32 = 10_000;
+const LAST_MS: i32 = 3_000;
 const FALLS_MS: i32 = 2_250;
 const CHAIRS_MS: i32 = 60_000;
 const ELECTRIC_MS: i32 = 8_150;
@@ -89,6 +90,8 @@ pub(super) enum EscapeUse {
     Laundry,
     Board,
     Chair(usize),
+    /// A ghost's, and nobody comes back from it.
+    Last,
 }
 
 impl EscapeUse {
@@ -97,7 +100,7 @@ impl EscapeUse {
             Self::Unlock(_) => 15,
             Self::Locked => 16,
             Self::Laundry => 17,
-            Self::Board => 18,
+            Self::Board | Self::Last => 18,
             Self::Chair(_) => 19,
         };
         ZombieHint::Lift { cost: 0, what }
@@ -189,6 +192,10 @@ pub(super) fn offers(z: &Zombies, id: ClientId) -> Vec<([f32; 3], EscapeUse)> {
     };
     let host = &z.host.escape;
     if z.player(id).is_none_or(|p| p.spirit > 0) {
+        let ready = matches!(host.stage, Stage::Grounded | Stage::Ready);
+        if ready && reckoning::boards(z) && z.view.players.iter().all(|p| !p.down) {
+            out.push((escape.board, EscapeUse::Last));
+        }
         return out;
     }
     let key = benches::is_found(z, KEY);
@@ -255,6 +262,17 @@ pub(super) fn use_it(
                 z.host.escape.stage = Stage::Counting(now + COUNTDOWN_MS);
             }
             diag::info!(Sim, "zombies: client {} boards the plane", id.0);
+        }
+        EscapeUse::Last => {
+            afterlife::all_back(world, tick, z);
+            for (seat, (id, _)) in world.players_on_foot().into_iter().enumerate() {
+                z.host.escape.riders.push((id, seat % SEATS.len()));
+                world.carried.push(id);
+            }
+            is_whole(world, z);
+            z.host.escape.stage = Stage::Counting(now + LAST_MS);
+            reckoning::departs(z);
+            diag::info!(Sim, "zombies: the last flight");
         }
         EscapeUse::Chair(i) => {
             z.host.escape.sat.push((id, i, now + ELECTRIC_MS));
@@ -406,6 +424,9 @@ fn advance_tubes(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, escape: &E
             continue;
         }
         afterlife::darken(world, z, &name);
+        if reckoning::tube(world, tick, z, i, now) {
+            continue;
+        }
         if z.host.escape.solved || !z.host.escape.opened[2] {
             continue;
         }
@@ -425,6 +446,40 @@ fn advance_tubes(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, escape: &E
             solve(world, tick, z, escape, now);
         }
     }
+}
+
+/// Tube `i` shows `digit`, or its next one; what all three show then.
+pub(super) fn turn(
+    world: &mut FrameWorld,
+    tick: Tick,
+    z: &mut Zombies,
+    i: usize,
+    digit: Option<u8>,
+) -> [u8; 3] {
+    let map = Arc::clone(&z.map);
+    let digit = digit.unwrap_or((z.host.escape.tubes[i] + 1) % 10);
+    z.host.escape.tubes[i] = digit;
+    if let Some(escape) = &map.second.escape {
+        if let Some(digits) = escape.tubes.get(i) {
+            show_digit(world, digits, digit);
+        }
+        let at = escape.doors[2].origin;
+        play(world, tick, "zmb_quest_nixie_count", 2046, at);
+    }
+    z.host.escape.tubes
+}
+
+pub(super) fn flights(z: &Zombies) -> u32 {
+    z.host.escape.flights
+}
+
+/// No warden is still to come at the bridge.
+pub(super) fn calm(z: &Zombies) -> bool {
+    z.host.escape.wardens == 0
+}
+
+pub(super) fn board_at(z: &Zombies) -> [f32; 3] {
+    z.map.second.escape.as_ref().map_or([0.0; 3], |e| e.board)
 }
 
 /// The elevator comes down with what stands on it.
@@ -580,10 +635,11 @@ fn land(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, escape: &Escape, no
     }
     let crash = escape.crash.last().copied().unwrap_or_default();
     play(world, tick, "zmb_plane_crash", 2046, crash);
+    let last = reckoning::lands(z, now);
     let host = &mut z.host.escape;
     host.stage = Stage::Bridge(now);
     host.flights += 1;
-    host.wardens = host.flights.min(4);
+    host.wardens = last.unwrap_or(host.flights.min(4));
 }
 
 fn advance_bridge(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, escape: &Escape, now: i32) {
@@ -605,7 +661,7 @@ fn advance_bridge(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, escape: &
             brutus::send(world, tick, z, Some(at), now);
         }
     }
-    if !z.host.escape.chairs && now - since >= CHAIRS_MS {
+    if !z.host.escape.chairs && !reckoning::is_last(z) && now - since >= CHAIRS_MS {
         z.host.escape.chairs = true;
         for (at, chair) in &escape.chairs {
             show(world, chair, true);

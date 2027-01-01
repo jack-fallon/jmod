@@ -624,7 +624,12 @@ pub(crate) fn update(
     }
     let center = [MIDDLE, MIDDLE];
     if view.phase == ZombiesPhase::Over {
-        draw.text("GAME OVER", [0.0, -40.0], center, 1.0, 0.5, WHITE);
+        let over = match view.ending {
+            1 => "THE CYCLE IS BROKEN",
+            2 => "THE CYCLE CONTINUES",
+            _ => "GAME OVER",
+        };
+        draw.text(over, [0.0, -40.0], center, 1.0, 0.5, WHITE);
         let rounds = if view.round == 1 { "round" } else { "rounds" };
         draw.text(
             &format!("You survived {} {rounds}", view.round),

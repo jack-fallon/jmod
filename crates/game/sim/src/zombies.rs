@@ -47,6 +47,7 @@ pub(crate) mod darts;
 mod brutus;
 mod cabs;
 mod escape;
+mod reckoning;
 pub use benches::{part_pictures, step as bench_step};
 mod turned;
 mod vacuum;
@@ -90,7 +91,10 @@ const TAZER_COST: i32 = 6_000;
 pub(crate) fn knife_damage(world: &FrameWorld, id: ClientId) -> i32 {
     let bowie = world.zombies.as_ref().is_some_and(|z| z.host.players.iter().any(|p| p.id == id && p.bowie));
     let tazer = world.zombies.as_ref().is_some_and(|z| z.host.players.iter().any(|p| p.id == id && p.tazer));
-    if tazer {
+    let fork = world.zombies.as_ref().is_some_and(|z| reckoning::has_fork(z, id));
+    if fork {
+        reckoning::fork_damage(world)
+    } else if tazer {
         TAZER_DAMAGE
     } else if bowie {
         BOWIE_DAMAGE
@@ -485,6 +489,8 @@ pub struct ZombiesView {
     pub alert: u8,
     /// Shangri-La is under its eclipse.
     pub eclipse: bool,
+    /// How Mob of the Dead's last flight ended: 1 well, 2 badly.
+    pub ending: u8,
     /// On the Moon somebody else has come to command the dead.
     pub blue_eyes: bool,
     pub insta_kill_until_ms: i32,
@@ -766,6 +772,7 @@ struct Host {
     leapers: leapers::LeaperHost,
     benches: benches::BenchHost,
     escape: escape::EscapeHost,
+    reckoning: reckoning::ReckoningHost,
     darts: darts::DartHost,
     brutus: brutus::BrutusHost,
     cabs: cabs::CabsHost,
@@ -781,7 +788,7 @@ pub struct Zombies {
 
 impl Zombies {
     pub fn new(map: ZombieMap) -> Self {
-        plan::tell_sides(&map.second.afterlife);
+        plan::tell_sides(&map.second.afterlife, map.second.reckoning.as_ref());
         let mut out = Self { map: Arc::new(map), view: ZombiesView::default(), host: Host::default() };
         out.restart();
         out
@@ -2239,6 +2246,7 @@ enum Use {
     Tomahawk,
     Bench(benches::BenchUse),
     Escape(escape::EscapeUse),
+    Reckon(reckoning::ReckonUse),
     /// Something the warden shut.
     Shut(brutus::Shut),
     Giant(giant::GiantUse),
@@ -2310,6 +2318,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     }
     // Nothing else is for a ghost.
     if z.player(id).is_some_and(|p| p.spirit > 0) {
+        for (at, what) in escape::offers(z, id) {
+            offer(at, 100.0, Use::Escape(what));
+        }
         return best.map(|(_, what)| what);
     }
     for other in &z.view.players {
@@ -2471,6 +2482,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     for (at, reach, what) in benches::offers(world, z, id) {
         offer(at, reach, Use::Bench(what));
     }
+    for (at, what) in reckoning::offers(z, id) {
+        offer(at, 90.0, Use::Reckon(what));
+    }
     for (at, what) in escape::offers(z, id) {
         offer(at, 100.0, Use::Escape(what));
     }
@@ -2532,6 +2546,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::BusDoors(open) => ZombieHint::Lift { cost: 0, what: 25 + u8::from(open) },
         Use::Shut(what) => ZombieHint::Lift { cost: brutus::cost(z, what).unwrap_or(0), what: 20 },
         Use::Tomahawk => ZombieHint::Lift { cost: 0, what: 10 },
+        Use::Reckon(what) => what.hint(),
         Use::Generator(_) => ZombieHint::Lift { cost: generators::cost(z), what: 9 },
         Use::Lift(i, call) => {
             let zip = z.map.lifts[i].kind == plan::LiftKind::Zip;
@@ -2812,6 +2827,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Lift(i, call) => lifts::use_it(world, tick, z, id, i, call, now),
         Use::Lander(what) => lander::use_it(world, tick, z, id, what, now),
         Use::Escape(what) => escape::use_it(world, tick, z, id, what, now),
+        Use::Reckon(what) => reckoning::use_it(world, tick, z, id, what, now),
         Use::Shut(what) => brutus::open(world, tick, z, id, what),
         Use::Giant(what) => giant::use_it(world, tick, z, id, what, now),
         Use::Held => {}
@@ -4333,7 +4349,9 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
         z.view.phase = ZombiesPhase::Over;
         z.host.phase_until_ms = now + GAME_OVER_MS;
         let at = z.map.starts.first().map_or([0.0; 3], |s| s.0);
-        play(world, tick, "mus_zombie_game_over", 2046, at);
+        if !reckoning::lost(world, tick, z) {
+            play(world, tick, "mus_zombie_game_over", 2046, at);
+        }
         diag::info!(Sim, "zombies: game over in round {}", z.view.round);
         return;
     }
@@ -4480,6 +4498,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         jail_traps::place_all(world, &z);
         benches::place_all(world, &mut z);
         escape::place_all(world, &mut z);
+        reckoning::place_all(world, &mut z);
         match z.map.name.as_str() {
             "zombie_cod5_sumpf" | "zm_nuked" => shuffle_perks(world, &mut z, &ZombiePerk::ALL),
             "zombie_temple" => {
@@ -4514,6 +4533,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     afterlife::advance(world, tick, &mut z, cmds, now);
     benches::advance(world, tick, &mut z, now);
     escape::advance(world, tick, &mut z, now);
+    reckoning::advance(world, tick, &mut z, now);
     darts::advance(world, tick, &mut z, now);
     brutus::advance(world, tick, &mut z, now);
     panzer::advance(world, tick, &mut z, now);
@@ -4567,7 +4587,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
             (_, Some(trip)) => trip.stage == 1 && trip.riders.contains(&id),
             _ => false,
         };
-        z.view.players[i].bowie = z.host.players.iter().any(|p| p.id == id && p.bowie);
+        z.view.players[i].bowie = z.host.players.iter().any(|p| p.id == id && p.bowie) || reckoning::has_fork(&z, id);
     }
     advance_pieces(world, &mut z, now);
     call_back(world, &mut z, now);
@@ -4754,7 +4774,10 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
             let now = crate::level_time_ms(tick);
             diggers::hurry(world, &mut z, now);
         }
-        ZombiesCheat::Secret if !z.view.wolves.is_empty() => wolves::enough(&mut z),
+        ZombiesCheat::Secret if z.map.second.reckoning.is_some() => {
+            wolves::enough(&mut z);
+            reckoning::hurry(world, tick, &mut z, id, now);
+        }
         ZombiesCheat::Secret => secrets::hurry(world, tick, &mut z, now),
         ZombiesCheat::Special(here) if z.map.second.bus.is_some() => {
             let at = in_front(world, id).filter(|_| here).map(|spot| spot.0);

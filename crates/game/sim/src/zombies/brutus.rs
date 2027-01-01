@@ -76,6 +76,11 @@ fn is_here(z: &Zombies) -> bool {
     !z.map.second.wardens.is_empty()
 }
 
+/// Nobody of his kind is here or on his way.
+pub(super) fn are_gone(z: &Zombies) -> bool {
+    z.host.brutus.here.is_empty() && z.host.brutus.coming.is_empty()
+}
+
 pub(super) fn cost(z: &Zombies, what: Shut) -> Option<i32> {
     let mut shut = z.host.brutus.shut.iter();
     shut.find(|s| s.0 == what).map(|s| s.1)

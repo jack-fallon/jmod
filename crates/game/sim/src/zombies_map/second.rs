@@ -5,6 +5,7 @@ use super::bus::{self, Bus};
 use super::cabs::{self, Cab};
 use super::escape::{self, Escape};
 use super::giant::{self, Giant};
+use super::reckoning::{self, Reckoning};
 use super::{
     Afterlife, Chest, Door, Entity, Floor, Generator, Piece, Wolves, afterlife, floors, generators,
     shrine::Volume, wolves,
@@ -20,6 +21,7 @@ pub struct Second {
     pub afterlife: Afterlife,
     pub benches: Benches,
     pub escape: Option<Escape>,
+    pub reckoning: Option<Reckoning>,
     /// Where Mob of the Dead's warden comes in.
     pub wardens: Vec<[f32; 3]>,
     pub giant: Option<Giant>,
@@ -55,6 +57,7 @@ impl Second {
             .chain(self.afterlife.pieces_mut())
             .chain(self.benches.pieces_mut())
             .chain(self.escape.iter_mut().flat_map(Escape::pieces_mut))
+            .chain(self.reckoning.iter_mut().flat_map(Reckoning::pieces_mut))
             .chain(self.cabs.iter_mut().flat_map(|c| c.pieces.iter_mut()))
             .chain(
                 self.bus
@@ -86,6 +89,7 @@ pub(super) fn read<'a>(
         afterlife: afterlife::read(all, of, doors),
         benches: benches::read(of),
         escape: escape::read(all, of),
+        reckoning: reckoning::read(of),
         cabs: cabs::read(of),
         bus: bus::read(all, of, doors),
         storms: spots(all, "avogadro_location"),

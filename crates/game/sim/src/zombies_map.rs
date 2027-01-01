@@ -13,6 +13,8 @@ mod floors;
 mod generators;
 mod wolves;
 mod escape;
+mod reckoning;
+pub use reckoning::Reckoning;
 mod benches;
 pub use benches::{Gives, THINGS, Thing, Where};
 mod afterlife;

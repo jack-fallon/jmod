@@ -553,6 +553,10 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
             25 => "Hold ^3&&1^7 to Open Door",
             26 => "Hold ^3&&1^7 to Close Door",
             27 => "Knife It to Get Free",
+            28 => "Hold ^3&&1^7 for Blundergat",
+            29 => "Hold ^3&&1^7 to Sink the Spoon",
+            30 => "Hold ^3&&1^7 to Stir the Tub",
+            31 => "Hold ^3&&1^7 to Take the Golden Spork",
             _ => "Hold ^3&&1^7 to Call the Elevator",
         })
         .to_owned(),

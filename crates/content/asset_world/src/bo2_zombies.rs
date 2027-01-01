@@ -95,6 +95,9 @@ fn quest_shows(out: &mut String, e: &Fields<'_>) -> bool {
     true
 }
 
+/// What Mob of the Dead's quests show that the map only has the places of.
+const QUEST_STANDS: [&str; 4] = ["struct_sq_bg_macguffin", "sq_bg_reward", "sq_at_", "s_rising_spork"];
+
 /// Parts players find to build things of.
 fn is_part(name: &str) -> bool {
     [
@@ -705,6 +708,13 @@ pub fn bo2_zombies_text(text: &str, at: Bo2ZombiesPlace) -> String {
                 shown.push(("classname", "script_model"));
                 write(&mut out, &shown);
             }
+            continue;
+        }
+        if class == "script_struct" && QUEST_STANDS.iter().any(|start| name.starts_with(start)) && !get(e, "model").is_empty() {
+            let mut shown = e.clone();
+            shown.retain(|(key, _)| *key != "classname");
+            shown.push(("classname", "script_model"));
+            write(&mut out, &shown);
             continue;
         }
         if quest_shows(&mut out, e) {

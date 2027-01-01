@@ -171,6 +171,15 @@ pub(super) fn read<'a>(
             boxes.push(made(e, Wakes::Other(text(e, "script_string").to_owned())));
         }
     }
+    // A spoon lies lower than a box's lamp is.
+    if let Some(e) = of("zap_spoon").first() {
+        let [x, y, z] = at(e, "origin");
+        boxes.push(ShockBox {
+            origin: [x, y, z - 46.0],
+            shown: [None, None],
+            wakes: Wakes::Other("zap_spoon".to_owned()),
+        });
+    }
     let both = |name: &str| {
         of(name)
             .iter()
@@ -204,13 +213,16 @@ pub enum Side {
 /// Whose each piece of the map being played is, for whoever draws it.
 static SIDES: std::sync::RwLock<Vec<(u32, Side)>> = std::sync::RwLock::new(Vec::new());
 
-pub(crate) fn tell_sides(after: &Afterlife) {
+pub(crate) fn tell_sides(after: &Afterlife, quest: Option<&super::Reckoning>) {
     let of = |pieces: &[Piece], side| {
         let all = pieces.iter().filter_map(move |p| Some((p.ordinal?, side)));
         all.collect::<Vec<_>>()
     };
     let mut all = of(&after.walls, Side::Living);
     all.extend(of(&after.signs, Side::Ghosts));
+    for sign in quest.iter().flat_map(|q| q.signs()) {
+        all.extend(sign.ordinal.map(|at| (at, Side::Ghosts)));
+    }
     all.sort_unstable_by_key(|s| s.0);
     if let Ok(mut sides) = SIDES.write() {
         *sides = all;
