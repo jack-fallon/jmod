@@ -571,7 +571,7 @@ const DRESSED_ARMS: &[(&[&str], &str)] = &[
     (&["cia_combat_masonjr"], "c_usa_cia_masonjr_viewhands"),
     (&["unioninsp"], "c_usa_mp_seal6_longsleeve_viewhands"),
     (&["usa_cia_combat"], "c_usa_mp_seal6_longsleeve_viewhands"),
-    // Karma has none of her own: a dark sleeve and bare hands, as she wears.
+    // The bones of hers, which are cut from her body ([`own_arms_name`]).
     (&["chloe"], "c_zom_suit_viewhands"),
     (&["hudson"], "c_usa_seal80s_mason_viewhands"),
     (&["nicaragua_mason"], "c_usa_seal80s_mason_viewhands"),
@@ -694,6 +694,13 @@ const STAND_IN_ARMS: &[(&[&str], &[&str])] = &[
     ),
     (&["civ", "male", "female", "farmer", "villager", "vip"], &["viewhands_black_kit"]),
 ];
+
+/// The name of the arms cut from `body` itself ([`crate::arms_from_body`]),
+/// for the ones no pair of their game suits.
+pub fn own_arms_name(body: &str) -> Option<String> {
+    // Karma: a woman's hands out of a leather jacket.
+    body.contains("chloe").then(|| format!("{body}_viewhands"))
+}
 
 fn stand_in_arms(body: &str, arms: &[&str]) -> Option<String> {
     STAND_IN_ARMS
