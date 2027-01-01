@@ -54,6 +54,7 @@ mod chalk;
 mod escape;
 mod reckoning;
 mod ascent;
+mod heights;
 mod mined;
 mod beacons;
 mod boxes;
@@ -798,6 +799,7 @@ struct Host {
     beacons: beacons::BeaconHost,
     ascent: ascent::AscentHost,
     mined: mined::MinedHost,
+    heights: heights::HeightsHost,
     trials: trials::TrialHost,
     staffs: staffs::StaffHost,
     avogadro: avogadro::AvogadroHost,
@@ -1195,6 +1197,7 @@ pub(crate) fn on_hurt(
         trials::fell(z, victim.origin);
         ascent::fell(z, victim.origin);
         mined::fell(z, victim.origin, false);
+        heights::fell(z, victim.origin);
         soda::fell(z, attacker, victim, found);
         if head && hit != plan::Hit::Knife {
             boxes::headshot(z, attacker);
@@ -2386,6 +2389,7 @@ enum Use {
     Tablet(beacons::TabletUse),
     Ascent(ascent::AscentUse),
     Mined(mined::MinedUse),
+    Heights(heights::HeightsUse),
     Trial(trials::TrialUse),
     /// Out of a robot's head, by one of its tubes.
     Tube(usize),
@@ -2645,6 +2649,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     for (at, reach, what) in relics::offers(z, id) {
         offer(at, reach, Use::Relic(what));
     }
+    for (at, reach, what) in heights::offers(z, id) {
+        offer(at, reach, Use::Heights(what));
+    }
     for (at, reach, what) in mined::offers(world, z, id) {
         offer(at, reach, Use::Mined(what));
     }
@@ -2750,6 +2757,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Tablet(what) => what.hint(),
         Use::Ascent(what) => what.hint(),
         Use::Mined(what) => what.hint(),
+        Use::Heights(what) => what.hint(),
         Use::Reward(what) => boxes::hint(z, ClientId(u32::MAX), what),
         Use::Tube(_) => ZombieHint::Lift { cost: 0, what: 55 },
         Use::Calls => ZombieHint::Lift { cost: 0, what: 32 },
@@ -3045,6 +3053,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Tablet(what) => beacons::use_it(world, tick, z, id, what, now),
         Use::Ascent(what) => ascent::use_it(world, tick, z, id, what, now),
         Use::Mined(what) => mined::use_it(world, tick, z, id, what, now),
+        Use::Heights(what) => heights::use_it(world, tick, z, id, what, now),
         Use::Tube(tube) => robots::leaves(world, tick, z, id, tube, now),
         Use::Calls => {
             if let Some(at) = world.player(id).map(|ps| ps.origin) {
@@ -4734,6 +4743,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         beacons::place_all(world, &mut z, now);
         ascent::place_all(&mut z);
         mined::place_all(world, &mut z, now);
+        heights::place_all(world, &mut z);
         staffs::place_all(&mut z);
         trials::place_all(world, &mut z);
         chalk::place_all(world, &mut z, now);
@@ -4802,12 +4812,13 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     cabs::advance(world, tick, &mut z, now);
     bus::advance(world, tick, &mut z, now);
     portals::advance(world, tick, &mut z, now);
-    let heard = if z.map.second.portals.is_some() || z.map.second.mined.is_some() { z.host.secrets.heard.clone() } else { Vec::new() };
+    let heard = if z.map.second.portals.is_some() || z.map.second.mined.is_some() || z.map.second.heights.is_some() { z.host.secrets.heard.clone() } else { Vec::new() };
     relics::advance(world, tick, &mut z, &heard, now);
     boxes::advance(world, tick, &mut z, now);
     beacons::advance(world, tick, &mut z, now);
     ascent::advance(world, tick, &mut z, &heard, now);
     mined::advance(world, tick, &mut z, &heard, now);
+    heights::advance(world, tick, &mut z, &heard, now);
     trials::advance(world, tick, &mut z, &heard, now);
     robots::advance(world, tick, &mut z, now);
     avogadro::advance(world, tick, &mut z, now);
@@ -5041,6 +5052,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
         }
         ZombiesCheat::Secret if z.map.second.trials.is_some() => trials::hurry(world, tick, &mut z, now),
         ZombiesCheat::Boxes => boxes::hurry(world, tick, &mut z, id, now),
+        ZombiesCheat::Ascent if z.map.second.heights.is_some() => heights::hurry(world, tick, &mut z, id, now),
         ZombiesCheat::Ascent if z.map.second.mined.is_some() => mined::hurry(world, tick, &mut z, id, now),
         ZombiesCheat::Ascent => ascent::hurry(world, tick, &mut z, id, now),
         ZombiesCheat::Tablet => beacons::hurry(world, tick, &mut z, id, now),

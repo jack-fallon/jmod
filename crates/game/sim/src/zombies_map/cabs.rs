@@ -17,7 +17,7 @@ pub struct Cab {
     pub last: usize,
 }
 
-const NAMES: [&str; 7] = ["1b", "1c", "1d", "3", "3b", "3c", "3d"];
+pub(super) const NAMES: [&str; 7] = ["1b", "1c", "1d", "3", "3b", "3c", "3d"];
 
 pub(super) fn read<'a>(of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>) -> Vec<Cab> {
     let cab = |name: &&str| -> Option<Cab> {

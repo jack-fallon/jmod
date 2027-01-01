@@ -248,6 +248,13 @@ fn put_down(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, n
     );
 }
 
+/// The steam tramples that are down, and the way they face.
+pub(super) fn tramples(z: &Zombies) -> Vec<([f32; 3], f32)> {
+    let all = z.host.gear.own.iter().filter(|o| o.what == Gear::Trample);
+    all.filter_map(|o| o.placed.map(|p| (p.at, p.yaw)))
+        .collect()
+}
+
 /// A wall's has its own way to lie, which spawning leaves out.
 fn turn_to(world: &mut FrameWorld, body: u32, angles: [f32; 3]) {
     if let Some(c) = world.creatures.list.iter_mut().find(|c| c.view.id == body) {
@@ -376,7 +383,14 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         .collect();
     for (own, powered) in all.iter_mut().zip(powered) {
         if own.what != Gear::Turbine {
+            let had = own.left;
             run(world, tick, own, powered, now);
+            if let Some(placed) = own.placed
+                && own.what == Gear::Trample
+                && own.left < had
+            {
+                heights::flung(z, placed.at, (had - own.left) as usize);
+            }
             if let Some(placed) = own.placed
                 && own.what == Gear::Subwoofer
                 && placed.next_ms == now + BLAST_MS
@@ -469,7 +483,9 @@ fn run(world: &mut FrameWorld, tick: Tick, own: &mut Own, powered: bool, now: i3
             placed.next_ms = now + BLAST_MS;
             own.left -= blast(world, tick, placed, now);
         }
-        Gear::Trample => own.left -= trample(world, tick, placed, now),
+        Gear::Trample => {
+            own.left -= trample(world, tick, placed, now);
+        }
         Gear::Chopper => own.left -= chop(world, tick, placed, now),
         _ => {}
     }

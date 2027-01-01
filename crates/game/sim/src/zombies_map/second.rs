@@ -1,15 +1,16 @@
 //! What only Black Ops 2's maps have.
 
 use super::ascent::{self, Ascent};
-use super::mined::{self, Mined};
 use super::benches::{self, Benches};
 use super::boxes::{self, Boxes};
 use super::bus::{self, Bus};
 use super::cabs::{self, Cab};
 use super::escape::{self, Escape};
 use super::giant::{self, Giant};
-use super::reckoning::{self, Reckoning};
+use super::heights::{self, Heights};
+use super::mined::{self, Mined};
 use super::portals::{self, Portals};
+use super::reckoning::{self, Reckoning};
 use super::robots::{self, Robots};
 use super::trials::{self, Trials};
 use super::{
@@ -56,6 +57,8 @@ pub struct Second {
     pub ascent: Option<Ascent>,
     /// Buried's great quest.
     pub mined: Option<Mined>,
+    /// Die Rise's.
+    pub heights: Option<Heights>,
     pub trials: Option<Trials>,
 }
 
@@ -70,6 +73,7 @@ impl Second {
             .chain(self.robots.iter_mut().flat_map(Robots::volumes_mut))
             .chain(self.trials.iter_mut().flat_map(Trials::volumes_mut))
             .chain(self.boxes.iter_mut().flat_map(Boxes::volumes_mut))
+            .chain(self.heights.iter_mut().map(|h| &mut h.room))
     }
 
     pub(super) fn pieces_mut(&mut self) -> impl Iterator<Item = &mut Piece> {
@@ -86,6 +90,7 @@ impl Second {
             .chain(self.trials.iter_mut().flat_map(Trials::pieces_mut))
             .chain(self.boxes.iter_mut().flat_map(Boxes::pieces_mut))
             .chain(self.ascent.iter_mut().flat_map(Ascent::pieces_mut))
+            .chain(self.heights.iter_mut().flat_map(Heights::pieces_mut))
             .chain(self.cabs.iter_mut().flat_map(|c| c.pieces.iter_mut()))
             .chain(
                 self.bus
@@ -125,6 +130,7 @@ pub(super) fn read<'a>(
         boxes: boxes::read(of, all),
         ascent: ascent::read(of, all),
         mined: mined::read(of, all),
+        heights: heights::read(of),
         trials: trials::read(of, &|noted| {
             let noted = |e: &&Entity<'_>| super::text(e, "script_noteworthy") == noted;
             all.iter().filter(noted).collect()

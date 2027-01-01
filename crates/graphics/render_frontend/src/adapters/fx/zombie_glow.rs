@@ -244,6 +244,21 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> Worn {
         CreatureKind::PowerUp if matches!(look, 94..=102 | 112 | 115..=117) => {
             &[("misc/fx_zombie_powerup_on", None)]
         }
+        CreatureKind::PowerUp if look == 152 => &[(
+            "maps/zombie_highrise/fx_highrise_dragon_tower_glow_ric",
+            None,
+        )],
+        CreatureKind::PowerUp if look == 153 => &[(
+            "maps/zombie_highrise/fx_highrise_dragon_tower_glow_max",
+            None,
+        )],
+        CreatureKind::PowerUp if look == 154 => &[(
+            "maps/zombie_highrise/fx_highrise_sidequest_complete_ric",
+            None,
+        )],
+        CreatureKind::PowerUp if look == 155 => {
+            &[("maps/zombie_highrise/fx_highrise_sidequest_complete", None)]
+        }
         CreatureKind::PowerUp if look == 147 => &[("maps/zombie_tomb/fx_tomb_ee_vortex", None)],
         CreatureKind::PowerUp if look == 148 => &[("maps/zombie_tomb/fx_tomb_ee_beam", None)],
         CreatureKind::PowerUp if look == 149 => {
@@ -252,9 +267,7 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> Worn {
         CreatureKind::PowerUp if look == 124 => {
             &[("maps/zombie_tomb/fx_tomb_pwr_up_zmb_blood_trail", None)]
         }
-        CreatureKind::PowerUp if look == 121 => {
-            &[("maps/zombie_tomb/fx_tomb_beacon_trail", None)]
-        }
+        CreatureKind::PowerUp if look == 121 => &[("maps/zombie_tomb/fx_tomb_beacon_trail", None)],
         CreatureKind::PowerUp if look == 118 => &[
             ("maps/zombie_tomb/fx_tomb_ee_fists", None),
             ("misc/fx_zombie_powerup_on", None),

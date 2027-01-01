@@ -70,6 +70,13 @@ pub(super) fn now_at(z: &Zombies, p: [f32; 3]) -> [f32; 3] {
         .unwrap_or(p)
 }
 
+/// Where `p`, that goes with that lift, is now.
+pub(super) fn carried(z: &Zombies, cab: usize, p: [f32; 3]) -> [f32; 3] {
+    let deck = z.view.decks.get(first_deck(z) + cab);
+    let of = z.map.second.cabs.get(cab);
+    of.zip(deck).map_or(p, |(of, deck)| rest(of).carry(deck, p))
+}
+
 /// Whether `p` is in the shaft of a lift, where no path is.
 pub(super) fn in_shaft(z: &Zombies, p: [f32; 3]) -> bool {
     z.map.second.cabs.iter().any(|cab| {

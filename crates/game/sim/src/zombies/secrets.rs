@@ -111,7 +111,10 @@ struct CasimirHost {
 /// Whether `id` keeps every perk, whatever happens.
 pub(super) fn keeps_perks(z: &Zombies, id: ClientId) -> bool {
     let host = &z.host.secrets;
-    host.sundial.keeps || host.countdown.kept.contains(&id) || mined::keeps_perks(z)
+    host.sundial.keeps
+        || host.countdown.kept.contains(&id)
+        || mined::keeps_perks(z)
+        || heights::keeps_perks(z)
 }
 
 /// Somebody shot one of the dead here.
@@ -148,7 +151,8 @@ pub(crate) fn note(world: &mut FrameWorld, name: &str, (from, dir): ([f32; 3], O
         || secrets.trap.is_some()
         || secrets.has_quest()
         || z.map.second.robots.is_some()
-        || z.map.second.mined.is_some();
+        || z.map.second.mined.is_some()
+        || z.map.second.heights.is_some();
     if listens && z.host.secrets.heard.len() < 64 {
         let what = dir.map_or(Heard::Blast(from), |dir| Heard::Shot(from, dir));
         z.host.secrets.heard.push((name.to_owned(), what));
@@ -158,7 +162,9 @@ pub(crate) fn note(world: &mut FrameWorld, name: &str, (from, dir): ([f32; 3], O
 /// A knife swung at whatever is there.
 pub(crate) fn stabbed(world: &mut FrameWorld, by: ClientId, from: [f32; 3], dir: [f32; 3]) {
     if let Some(z) = world.zombies.as_mut()
-        && (z.map.secrets.has_quest() || z.map.second.mined.is_some())
+        && (z.map.secrets.has_quest()
+            || z.map.second.mined.is_some()
+            || z.map.second.heights.is_some())
         && z.host.secrets.heard.len() < 64
     {
         let what = Heard::Stab(from, dir, by);
