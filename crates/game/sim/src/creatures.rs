@@ -415,18 +415,41 @@ pub struct CreatureNav {
     incoming: Vec<Vec<(u16, f32)>>,
     /// Climbs through windows: from, to, which window.
     climbs: Vec<(u16, u16, u16)>,
+    /// How many nodes each hangs together with, itself among them.
+    kin: Vec<u16>,
 }
+
+/// So few nodes together are no part of the way anywhere.
+const ISLAND: u16 = 6;
 
 impl CreatureNav {
     /// `edges` yields every link: from, to, cost.
     pub fn new(digest: u64, nodes: Vec<[f32; 3]>, edges: impl Iterator<Item = (u16, u16, f32)>) -> Self {
+        fn root(of: &mut [usize], mut i: usize) -> usize {
+            while of[i] != i {
+                of[i] = of[of[i]];
+                i = of[i];
+            }
+            i
+        }
         let mut incoming = vec![Vec::new(); nodes.len()];
+        let mut of: Vec<usize> = (0..nodes.len()).collect();
         for (from, to, cost) in edges {
             if let Some(row) = incoming.get_mut(usize::from(to)) {
                 row.push((from, cost));
+                if usize::from(from) < nodes.len() {
+                    let (a, b) = (root(&mut of, from.into()), root(&mut of, to.into()));
+                    of[a] = b;
+                }
             }
         }
-        Self { digest, nodes, incoming, climbs: Vec::new() }
+        let roots: Vec<usize> = (0..nodes.len()).map(|i| root(&mut of, i)).collect();
+        let mut sizes = vec![0u16; nodes.len()];
+        for root in &roots {
+            sizes[*root] = sizes[*root].saturating_add(1);
+        }
+        let kin = roots.iter().map(|root| sizes[*root]).collect();
+        Self { digest, nodes, incoming, climbs: Vec::new(), kin }
     }
 
     pub(crate) fn with_climbs(mut self, climbs: Vec<(u16, u16, u16)>) -> Self {
@@ -460,9 +483,20 @@ impl CreatureNav {
 
     /// The node standing closest to `at`, on about the same floor.
     pub fn nearest(&self, at: [f32; 3]) -> Option<u16> {
+        self.nearest_of(at, |_| true)
+    }
+
+    /// The closest to `at` that any way leads to: some stand alone, or with
+    /// a few others.
+    pub(crate) fn nearest_led_to(&self, at: [f32; 3]) -> Option<u16> {
+        self.nearest_of(at, |i| !self.incoming[i].is_empty() && self.kin[i] >= ISLAND).or_else(|| self.nearest(at))
+    }
+
+    fn nearest_of(&self, at: [f32; 3], counts: impl Fn(usize) -> bool) -> Option<u16> {
         self.nodes
             .iter()
             .enumerate()
+            .filter(|(i, _)| counts(*i))
             .map(|(i, n)| {
                 let up = (n[2] - at[2]).abs();
                 // A node a floor away is as good as far away.
@@ -717,7 +751,7 @@ fn field_to(world: &mut FrameWorld, target: ClientId, now: i32) -> Option<Arc<Ve
         }
     }
     let nav = Arc::clone(&world.creatures.nav);
-    let goal = nav.nearest(feet)?;
+    let goal = nav.nearest_led_to(feet)?;
     if let Some(at) = held {
         let field = &mut world.creatures.fields[at];
         field.built_ms = now;

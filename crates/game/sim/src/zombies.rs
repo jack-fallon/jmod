@@ -1587,6 +1587,40 @@ fn build_paths(world: &mut FrameWorld, z: &mut Zombies) {
     );
 }
 
+/// Testing: the parts of the map nobody comes to, with every door that is
+/// open now: how many of the spots tried there have a spawner that leads to
+/// them.
+fn report_zones(world: &FrameWorld, z: &Zombies) {
+    let nav = Arc::clone(&world.creatures.nav);
+    for zone in &z.map.zones {
+        let within = |at: &[f32; 3]| {
+            let mid = [at[0], at[1], at[2] + 30.0];
+            zone.boxes.iter().any(|(lo, hi)| (0..3).all(|i| mid[i] >= lo[i] && mid[i] <= hi[i]))
+        };
+        let spots: Vec<[f32; 3]> = z.host.nodes.iter().copied().filter(within).collect();
+        let step = (spots.len() / 8).max(1);
+        let (mut tried, mut good, mut bad) = (0, 0, None);
+        for at in spots.iter().step_by(step) {
+            let Some(goal) = nav.nearest_led_to(*at) else { continue };
+            let far = nav.distances(goal);
+            let live = z.map.live_zones(&[*at], &z.view.open, true);
+            let comes = z.map.spawners.iter().enumerate().any(|(i, s)| {
+                s.kind == plan::SpawnKind::Zombie
+                    && s.zone.is_some_and(|zone| live[zone])
+                    && z.host.doorstep.get(i).copied().flatten().is_some_and(|n| far[usize::from(n)] != u32::MAX)
+            });
+            tried += 1;
+            good += u32::from(comes);
+            if !comes {
+                bad = Some(*at);
+            }
+        }
+        if good < tried || tried == 0 {
+            diag::info!(Sim, "zombies: ZONE {}: {good} of {tried} spots are come to, not {bad:.0?}", zone.name);
+        }
+    }
+}
+
 /// Whether something of the map's own is shut between `a` and `b`, which the
 /// paths do not know of.
 pub(crate) fn shut_between(world: &FrameWorld, a: [f32; 3], b: [f32; 3]) -> bool {
@@ -4242,7 +4276,7 @@ fn send_one(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) -> bo
     }
     let after = prey[world.combat_rng_mut().next_index(prey.len())];
     let nav = Arc::clone(&world.creatures.nav);
-    let Some(goal) = nav.nearest(after) else {
+    let Some(goal) = nav.nearest_led_to(after) else {
         return false;
     };
     let far = nav.distances(goal);
@@ -4877,6 +4911,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
         }
         ZombiesCheat::Status => {
             bus::report(world, &z, id);
+            report_zones(world, &z);
             diag::info!(
                 Sim,
                 "zombies: round {} {:?}, {} out, {} to come, box {} {:?}, pack {:?}, boards {:?}",
