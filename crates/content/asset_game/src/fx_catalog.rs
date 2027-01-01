@@ -2287,7 +2287,11 @@ pub fn t6_fx_elem(
     looks: Vec<u8>,
     children: [Option<String>; 3],
 ) -> Option<OwnedFxElemDef> {
-    let (view, mut atlas) = leftover_t5_elem_view(raw)?;
+    let (mut view, mut atlas) = leftover_t5_elem_view(raw)?;
+    // Judged by eye: with these maps' exposure on top, smoke that is only
+    // half as the place it is in glares.
+    let own = 1.0 - f32::from(view.lighting_frac) / 255.0;
+    view.lighting_frac = ((1.0 - own * own) * 255.0) as u8;
     // How many pictures it goes through is a byte there; the one after it
     // says something else.
     atlas[7] = 0;
@@ -2313,11 +2317,16 @@ pub fn t6_fx_elem(
     })
 }
 
+/// Set on an effect that asks for the light around it.
+const NEEDS_LIGHT: i32 = 1;
+
 /// A Black Ops 2 effect of `elems`, `counts` of them looping, once only and
 /// emitted along the way.
 pub fn t6_fx_effect(name: String, looping_ms: i32, counts: [i32; 3], elems: Vec<OwnedFxElemDef>) -> OwnedFxEffectDef {
+    // Smoke is as bright as the place it is in.
+    let lit = elems.iter().any(|elem| elem.view.lighting_frac != 0);
     let view = FxEffectDefView {
-        flags: 0,
+        flags: if lit { NEEDS_LIGHT } else { 0 },
         msec_looping_life: looping_ms,
         looping_count: counts[0],
         one_shot_count: counts[1],

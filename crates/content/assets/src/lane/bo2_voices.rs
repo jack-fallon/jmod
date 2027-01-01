@@ -46,7 +46,16 @@ const ALONE: [&str; 7] = [
 ];
 
 /// A line the game asks for, and what the maps have for it, the best first.
-const LINES: [(&str, &[&str]); 47] = [
+const LINES: [(&str, &[&str]); 56] = [
+    ("enter_robot", &[]),
+    ("exit_robot", &[]),
+    ("air_chute_landing", &[]),
+    ("robot_crush_player", &[]),
+    ("robot_crush_zombie", &[]),
+    ("robot_crush_mech", &[]),
+    ("see_robots", &[]),
+    ("warn_robot_foot", &[]),
+    ("shoot_robot", &[]),
     ("ammo_low", &[]),
     ("ammo_out", &[]),
     ("box_move", &[]),

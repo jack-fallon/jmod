@@ -143,7 +143,9 @@ fn plows(world: &mut FrameWorld, tick: Tick, bus: &Bus, to: decks::DeckView, now
         let d: [f32; 3] = std::array::from_fn(|a| p[a] - rest.at[a]);
         (340.0..455.0).contains(&d[0]) && d[1].abs() < 80.0 && (-70.0..90.0).contains(&d[2])
     };
-    let fell = crate::creatures::kill_where(world, tick, now, |c| ahead(c.origin));
+    let fell = crate::creatures::kill_where(world, tick, now, |c| {
+        c.kind != CreatureKind::Panzer && ahead(c.origin)
+    });
     if fell > 0 {
         diag::info!(Sim, "zombies: the plow fells {fell}");
     }
@@ -341,7 +343,7 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         decks::go(world, z, deck, rest(bus), to, &|at| inside(bus, at));
         if to != was {
             pose(world, bus, to);
-            runs_over(world, z, bus, to);
+            runs_over(world, z, bus, to, now);
         }
         climb_about(world, tick, z, bus, to, (false, 0.0), now);
         return;
@@ -533,15 +535,24 @@ fn speaks(
 
 /// The tank does not stop for anybody: whoever is before it goes down, and
 /// lies beside it.
-fn runs_over(world: &mut FrameWorld, z: &mut Zombies, bus: &Bus, to: decks::DeckView) {
+fn runs_over(world: &mut FrameWorld, z: &mut Zombies, bus: &Bus, to: decks::DeckView, now: i32) {
     let rest = rest(bus);
+    let hits = |d: [f32; 3]| {
+        (-165.0..279.0).contains(&d[0]) && d[1].abs() < 122.0 && (-40.0..40.0).contains(&d[2])
+    };
+    let off = |p: [f32; 3]| -> [f32; 3] { std::array::from_fn(|a| p[a] - rest.at[a]) };
+    panzer::knocks(
+        world,
+        z,
+        |at| hits(off(to.carry(&rest, at))),
+        now,
+        now + 5_000,
+    );
     let mut under = Vec::new();
     for (id, at) in world.players_on_foot() {
         let p = to.carry(&rest, at);
-        let d: [f32; 3] = std::array::from_fn(|a| p[a] - rest.at[a]);
-        let hit =
-            (-165.0..279.0).contains(&d[0]) && d[1].abs() < 122.0 && (-40.0..40.0).contains(&d[2]);
-        if hit {
+        let d = off(p);
+        if hits(d) {
             let side = if d[1] < 0.0 { -140.0 } else { 140.0 };
             let beside = rest.carry(&to, [p[0], rest.at[1] + side, p[2]]);
             under.push((id, at, beside, d[0] > 129.0));

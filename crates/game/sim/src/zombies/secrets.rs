@@ -144,7 +144,10 @@ pub(crate) fn note(world: &mut FrameWorld, name: &str, (from, dir): ([f32; 3], O
         return;
     };
     let secrets = &z.map.secrets;
-    let listens = !secrets.songs.is_empty() || secrets.trap.is_some() || secrets.has_quest();
+    let listens = !secrets.songs.is_empty()
+        || secrets.trap.is_some()
+        || secrets.has_quest()
+        || z.map.second.robots.is_some();
     if listens && z.host.secrets.heard.len() < 64 {
         let what = dir.map_or(Heard::Blast(from), |dir| Heard::Shot(from, dir));
         z.host.secrets.heard.push((name.to_owned(), what));

@@ -222,6 +222,14 @@ fn elem(
             ))
         })
         .collect::<Option<Vec<_>>>()?;
+    // Puffs of smoke that add up would end as a white wall. By eye.
+    let adds =
+        |s: &Shown| matches!(s, Shown::Material(m) if m.contains("_smk_") && m.ends_with("_add"));
+    if !shown.is_empty() && shown.iter().all(adds) {
+        for colour in looks.chunks_exact_mut(FX_ELEM_VIS_SAMPLE / 2) {
+            colour[3] = (u16::from(colour[3]) * 2 / 5) as u8;
+        }
+    }
     Some((
         asset_game::t6_fx_elem(raw, velocity, looks, children)?,
         shown,

@@ -692,6 +692,24 @@ fn gear(look: u8, anim: CreatureAnim) -> Option<&'static Clip> {
         go("o_zombie_buildable_tramplesteam_compressed_idle", 1967, 0.0),
         act("o_zombie_buildable_tramplesteam_launch", 467, [0, 0]),
     ];
+    // Each robot's own way: over the hills, across, and off.
+    const ROBOTS: [[Clip; 3]; 3] = [
+        [
+            act("ai_zombie_giant_robot_walk_nml_intro", 18_333, [0, 0]),
+            act("ai_zombie_giant_robot_walk_nml", 67_167, [0, 0]),
+            act("ai_zombie_giant_robot_walk_nml_outtro", 21_100, [0, 0]),
+        ],
+        [
+            act("ai_zombie_giant_robot_walk_trenches_intro", 18_333, [0, 0]),
+            act("ai_zombie_giant_robot_walk_trenches", 67_167, [0, 0]),
+            act("ai_zombie_giant_robot_walk_trenches_outtro", 21_100, [0, 0]),
+        ],
+        [
+            act("ai_zombie_giant_robot_walk_village_intro", 18_333, [0, 0]),
+            act("ai_zombie_giant_robot_walk_village", 67_167, [0, 0]),
+            act("ai_zombie_giant_robot_walk_village_outtro", 21_100, [0, 0]),
+        ],
+    ];
     const CHOPPER: Clip = act("o_zmb_chopper_slice_slow", 6567, [0, 0]);
     match (look, anim) {
         (47, A::Idle) => Some(&TURBINE[0]),
@@ -701,6 +719,9 @@ fn gear(look: u8, anim: CreatureAnim) -> Option<&'static Clip> {
         (50, A::Idle) => Some(&TRAMPLE[1]),
         (50, A::Attack) => Some(&TRAMPLE[2]),
         (52, A::Attack) => Some(&CHOPPER),
+        (60..=74, A::Rise) => Some(&ROBOTS[usize::from(look - 60) / 5][0]),
+        (60..=74, A::Climb) => Some(&ROBOTS[usize::from(look - 60) / 5][1]),
+        (60..=74, A::Leap) => Some(&ROBOTS[usize::from(look - 60) / 5][2]),
         _ => None,
     }
 }

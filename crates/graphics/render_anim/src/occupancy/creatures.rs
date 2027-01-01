@@ -242,6 +242,22 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         LIGHT,
         LIGHT,
         LIGHT,
+        // Origins' giant robots, by what their soles are like.
+        plain("veh_t6_dlc_zm_robot_0"),
+        plain("veh_t6_dlc_zm_robot_0"),
+        plain("veh_t6_dlc_zm_robot_0"),
+        plain("veh_t6_dlc_zm_robot_0"),
+        plain("veh_t6_dlc_zm_robot_0"),
+        plain("veh_t6_dlc_zm_robot_1"),
+        plain("veh_t6_dlc_zm_robot_1"),
+        plain("veh_t6_dlc_zm_robot_1"),
+        plain("veh_t6_dlc_zm_robot_1"),
+        plain("veh_t6_dlc_zm_robot_1"),
+        plain("veh_t6_dlc_zm_robot_2"),
+        plain("veh_t6_dlc_zm_robot_2"),
+        plain("veh_t6_dlc_zm_robot_2"),
+        plain("veh_t6_dlc_zm_robot_2"),
+        plain("veh_t6_dlc_zm_robot_2"),
     ];
     const CRAWLER: &[Look] =
         &[Look { body: "c_zom_quad_body", head: Some("c_zom_quad_head"), scale: 1.0 }];
@@ -557,6 +573,9 @@ fn look_of(assets: &assets::MapXModelSceneCatalog, creature: &Creature) -> Optio
     Some((look, look.head.is_some_and(|head| loaded(assets, head))))
 }
 
+/// The first of the giant robots' looks.
+const ROBOTS: u8 = 60;
+
 /// What Origins' machine wears, and the bit that says it is off.
 const PLATES: [(u8, &str, &str); 7] = [
     (1, "c_zom_mech_faceplate", "j_helmet"),
@@ -589,6 +608,30 @@ fn state_of(
             attach_tag: Some(if head == "c_zom_cellbreaker_helmet" { "j_head" } else { "j_spine4" }.to_owned()),
             ignore_collision: true,
         });
+    }
+    if look.body.starts_with("veh_t6_dlc_zm_robot_") {
+        let (hatch, open) = match worn.wrapping_sub(ROBOTS) % 5 {
+            0 => (None, false),
+            n => (Some("le").filter(|_| n % 2 == 1).or(Some("ri")), n > 2),
+        };
+        for side in ["le", "ri"] {
+            let own = hatch == Some(side);
+            let tag = format!("tag_attach_hatch_{side}");
+            let mut wears = |model: &str| {
+                state.composition.models.push(DObjModelDescriptor {
+                    model: model.to_owned(),
+                    parent_model: Some(0),
+                    attach_tag: Some(tag.clone()),
+                    ignore_collision: true,
+                });
+            };
+            if !(own && open) {
+                wears("veh_t6_dlc_zm_robot_foot_hatch");
+            }
+            if own {
+                wears("veh_t6_dlc_zm_robot_foot_hatch_lights");
+            }
+        }
     }
     if look.body == "c_zom_mech_body" {
         let on = PLATES.iter().filter(|(bit, ..)| worn & bit == 0);
@@ -672,6 +715,11 @@ pub(crate) fn sync_creatures(
         };
         let travel = |at: f32| {
             let info = info.as_ref()?;
+            let share = (at / info.duration().max(0.01)).min(0.999);
+            // The robots' clips have their whole way in them.
+            if creature.kind == CreatureKind::PowerUp && creature.look >= ROBOTS {
+                return Some(Vec3::from_array(info.abs_delta_trans(share)));
+            }
             Some(carried(info, creature.anim, (at / info.duration().max(0.01)).min(0.999)))
         };
         let pos = Vec3::from_array(creature.origin);

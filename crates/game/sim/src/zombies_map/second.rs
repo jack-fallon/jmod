@@ -6,6 +6,7 @@ use super::cabs::{self, Cab};
 use super::escape::{self, Escape};
 use super::giant::{self, Giant};
 use super::reckoning::{self, Reckoning};
+use super::robots::{self, Robots};
 use super::{
     Afterlife, Chest, Door, Entity, Floor, Generator, Piece, Wolves, afterlife, floors, generators,
     shrine::Volume, wolves,
@@ -44,6 +45,7 @@ pub struct Second {
     pub slates: Vec<([f32; 3], f32)>,
     /// Die Rise's consoles a key calls the lifts at.
     pub consoles: Vec<[f32; 3]>,
+    pub robots: Option<Robots>,
 }
 
 impl Second {
@@ -54,6 +56,7 @@ impl Second {
             .chain(self.wolves.volumes_mut())
             .chain(self.escape.iter_mut().flat_map(Escape::volumes_mut))
             .chain(&mut self.havens)
+            .chain(self.robots.iter_mut().flat_map(Robots::volumes_mut))
     }
 
     pub(super) fn pieces_mut(&mut self) -> impl Iterator<Item = &mut Piece> {
@@ -65,6 +68,7 @@ impl Second {
             .chain(self.benches.pieces_mut())
             .chain(self.escape.iter_mut().flat_map(Escape::pieces_mut))
             .chain(self.reckoning.iter_mut().flat_map(Reckoning::pieces_mut))
+            .chain(self.robots.iter_mut().flat_map(Robots::pieces_mut))
             .chain(self.cabs.iter_mut().flat_map(|c| c.pieces.iter_mut()))
             .chain(
                 self.bus
@@ -99,6 +103,7 @@ pub(super) fn read<'a>(
         reckoning: reckoning::read(of),
         cabs: cabs::read(of),
         bus: bus::read(all, of, doors),
+        robots: robots::read(of),
         storms: spots(all, "avogadro_location"),
         burrows: spots(all, "screecher_location"),
         lights: of("screecher_escape")

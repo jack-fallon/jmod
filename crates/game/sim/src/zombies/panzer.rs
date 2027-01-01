@@ -77,6 +77,7 @@ struct Panzer {
     doing: Doing,
     burnt_ms: i32,
     hauled_ms: i32,
+    stunned_ms: i32,
     /// Whom he burns while he holds them.
     holds: Option<ClientId>,
 }
@@ -564,6 +565,33 @@ fn act(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, this: &mut Panzer, n
         crate::creatures::goes_by(world, id, gait);
     }
     true
+}
+
+/// What is far too heavy comes down on those at `under`: they are only
+/// stunned, until then.
+pub(super) fn knocks(
+    world: &mut FrameWorld,
+    z: &mut Zombies,
+    under: impl Fn([f32; 3]) -> bool,
+    now: i32,
+    until: i32,
+) -> usize {
+    let mut here = std::mem::take(&mut z.host.panzer.here);
+    let mut many = 0;
+    for this in &mut here {
+        let Some((at, _)) = crate::creatures::whole(world, this.id) else {
+            continue;
+        };
+        if now >= this.stunned_ms && under(at) && !matches!(this.doing, Doing::Leaves(_)) {
+            this.stunned_ms = until;
+            lets_go(world, this);
+            crate::creatures::does(world, this.id, CreatureAnim::Calm, now);
+            crate::creatures::busy_until(world, this.id, until);
+            many += 1;
+        }
+    }
+    z.host.panzer.here = here;
+    many
 }
 
 pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {

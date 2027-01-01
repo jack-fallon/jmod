@@ -573,6 +573,7 @@ fn zombie_text(hint: sim::ZombieHint, bind: &str, gun: impl Fn(u32) -> String) -
             51 => "Hold ^3&&1^7 to Climb onto the Tank",
             52 => "Hold ^3&&1^7 to Start the Tank",
             53 => "The Tank is Cooling Down",
+            55 => "Hold ^3&&1^7 to Leave the Robot",
             54 => "Hold ^3&&1^7 to Call the Tank",
             33 => "Hold ^3&&1^7 to Pick Up the Turbine",
             34 => "Hold ^3&&1^7 to Pick Up the Turret",
