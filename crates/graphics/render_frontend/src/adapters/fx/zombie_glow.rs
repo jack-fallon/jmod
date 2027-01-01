@@ -200,6 +200,44 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> Worn {
         CreatureKind::PowerUp if look == 57 => &[("maps/zombie/fx_zmb_wall_buy_taseknuck", None)],
         CreatureKind::PowerUp if look == 58 => &[("maps/zombie/fx_zmb_wall_buy_ak74u", None)],
         CreatureKind::PowerUp if look == 59 => &[("maps/zombie/fx_zmb_wall_buy_pdw57", None)],
+        CreatureKind::PowerUp if look == 75 => {
+            &[("weapon/zmb_staff/fx_zmb_staff_air_ug_impact_miss", None)]
+        }
+        CreatureKind::PowerUp if look == 76 => {
+            &[("weapon/zmb_staff/fx_zmb_staff_elec_ug_impact_miss", None)]
+        }
+        CreatureKind::PowerUp if look == 77 => {
+            &[("weapon/zmb_staff/fx_zmb_staff_ice_ug_impact_miss", None)]
+        }
+        CreatureKind::PowerUp if look == 78 => {
+            &[("weapon/zmb_staff/fx_zmb_staff_fire_ug_impact_miss", None)]
+        }
+        CreatureKind::PowerUp if look == 79 => &[("maps/zombie_tomb/fx_tomb_portal_fire", None)],
+        CreatureKind::PowerUp if look == 80 => &[("maps/zombie_tomb/fx_tomb_portal_air", None)],
+        CreatureKind::PowerUp if look == 81 => &[("maps/zombie_tomb/fx_tomb_portal_elec", None)],
+        CreatureKind::PowerUp if look == 82 => &[("maps/zombie_tomb/fx_tomb_portal_ice", None)],
+        CreatureKind::PowerUp if look == 83 => {
+            &[("maps/zombie_tomb/fx_tomb_elem_reveal_fire_glow", None)]
+        }
+        CreatureKind::PowerUp if look == 84 => {
+            &[("maps/zombie_tomb/fx_tomb_elem_reveal_air_glow", None)]
+        }
+        CreatureKind::PowerUp if look == 85 => {
+            &[("maps/zombie_tomb/fx_tomb_elem_reveal_elec_glow", None)]
+        }
+        CreatureKind::PowerUp if look == 86 => {
+            &[("maps/zombie_tomb/fx_tomb_elem_reveal_ice_glow", None)]
+        }
+        CreatureKind::PowerUp if look == 87 => {
+            &[("maps/zombie_tomb/fx_tomb_puzzle_air_smoke", None)]
+        }
+        CreatureKind::PowerUp if look == 88 => {
+            &[("maps/zombie_tomb/fx_tomb_puzzle_fire_torch", None)]
+        }
+        CreatureKind::PowerUp if look == 89 => {
+            &[("maps/zombie_tomb/fx_tomb_elem_reveal_glow", None)]
+        }
+        CreatureKind::PowerUp if look == 90 => &[("weapon/zmb_staff/fx_zmb_staff_charge", None)],
         CreatureKind::PowerUp if look > 8 => &[],
         CreatureKind::PowerUp => &[("misc/fx_zombie_powerup_on", None)],
         _ => &[],

@@ -24,6 +24,7 @@ pub(crate) mod secrets;
 mod shrine;
 mod hazards;
 mod special;
+mod staffs;
 mod strays;
 mod floors;
 mod generators;
@@ -776,6 +777,7 @@ struct Host {
     bus: bus::BusHost,
     tank: tank::TankHost,
     robots: robots::RobotsHost,
+    staffs: staffs::StaffHost,
     avogadro: avogadro::AvogadroHost,
     screechers: screechers::ScreecherHost,
     leapers: leapers::LeaperHost,
@@ -4631,6 +4633,8 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     afterlife::advance(world, tick, &mut z, cmds, now);
     benches::advance(world, tick, &mut z, now);
     gear::buttons(world, tick, &mut z, cmds, now);
+    staffs::buttons(world, tick, &mut z, cmds, now);
+    staffs::advance(world, tick, &mut z, now);
     gear::advance(world, tick, &mut z, now);
     escape::advance(world, tick, &mut z, now);
     reckoning::advance(world, tick, &mut z, now);

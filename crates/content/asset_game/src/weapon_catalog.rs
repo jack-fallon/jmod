@@ -1077,6 +1077,9 @@ pub struct WeaponCombatFx {
 
     pub namespace: crate::AssetNamespace,
 
+    /// Whose the two flashes, the burst and the trail are, when not the rest's.
+    own: [Option<crate::AssetNamespace>; 4],
+
     last_shot_eject_pair_authored: bool,
 }
 
@@ -1093,12 +1096,23 @@ impl WeaponCombatFx {
             .map(|name| crate::FxName::new(self.namespace, name))
     }
 
+    fn present_own<'a>(
+        &self,
+        which: usize,
+        edge: AssetEdge<FxSpace>,
+        hint: &'a Option<String>,
+    ) -> Option<crate::FxName<'a>> {
+        let mut name = self.present_bound(edge, hint)?;
+        name.namespace = self.own[which].unwrap_or(name.namespace);
+        Some(name)
+    }
+
     pub fn view_flash_present(&self) -> Option<crate::FxName<'_>> {
-        self.present_bound(self.view_flash, &self.view_flash_hint)
+        self.present_own(0, self.view_flash, &self.view_flash_hint)
     }
 
     pub fn world_flash_present(&self) -> Option<crate::FxName<'_>> {
-        self.present_bound(self.world_flash, &self.world_flash_hint)
+        self.present_own(1, self.world_flash, &self.world_flash_hint)
     }
 
     pub fn flash_present(&self, player_view: bool) -> Option<crate::FxName<'_>> {
@@ -1178,7 +1192,7 @@ impl WeaponCombatFx {
     }
 
     pub fn explosion_present(&self) -> Option<crate::FxName<'_>> {
-        self.present_bound(self.explosion, &self.explosion_hint)
+        self.present_own(2, self.explosion, &self.explosion_hint)
     }
 
     pub fn fx_edges(&self) -> [AssetEdge<FxSpace>; 7] {
@@ -3868,6 +3882,33 @@ pub fn t6_reticle_names(w: fastfile_t6::weapon::WeaponView<'_>) -> impl Iterator
         .filter(|name| !name.is_empty())
 }
 
+/// The effects a Black Ops 2 wonder weapon names: its flash in the first person and for
+/// others, what it bursts into, and the trail of what it throws.
+#[derive(Clone, Debug)]
+pub struct T6GunEffects {
+    gun: String,
+    effects: [Option<String>; 4],
+}
+
+impl T6GunEffects {
+    pub fn of(w: fastfile_t6::weapon::WeaponView<'_>) -> Option<Self> {
+        use fastfile_t6::weapon::def as d;
+        let effects = [d::VIEW_FLASH_EFFECT, d::WORLD_FLASH_EFFECT, d::PROJ_EXPLOSION_EFFECT, d::PROJ_TRAIL_EFFECT]
+            .map(|off| w.def_loaded_asset_name(off).map(t6_model_name));
+        let gun = w.name()?.to_ascii_lowercase();
+        // The flash of an ordinary gun comes out as a white ball; those keep
+        // what they have.
+        effects[2].is_some().then_some(Self { gun, effects })
+    }
+
+    pub fn names(&self, effect: &str) -> bool {
+        self.effects.iter().flatten().any(|own| own == effect)
+    }
+}
+
+/// How Black Ops 2 numbers a trigger that is held for a stronger shot.
+const CHARGED: i32 = 8;
+
 fn capture_t6_body_facts(w: fastfile_t6::weapon::WeaponView<'_>) -> WeaponBodyFacts {
     use fastfile_t6::weapon::{def as d, variant as v};
     let ads_in_ms = w.variant_i32(v::ADS_TRANS_IN_TIME);
@@ -3885,7 +3926,13 @@ fn capture_t6_body_facts(w: fastfile_t6::weapon::WeaponView<'_>) -> WeaponBodyFa
         weap_type: remap_t6_weap_type(w.def_i32(d::WEAP_TYPE)),
         weap_class: remap_t6_weap_class(w.def_i32(d::WEAP_CLASS)),
         player_anim_type: w.def_i32(d::PLAYER_ANIM_TYPE),
-        fire_type: w.def_i32(d::FIRE_TYPE),
+        // Spinning up, charging and blowing came with this game: a charged
+        // one goes off by itself first, the others go on as long as held.
+        fire_type: match w.def_i32(d::FIRE_TYPE) {
+            known @ 0..=5 => known,
+            CHARGED => 1,
+            _ => 0,
+        },
         inventory_type: w.def_i32(d::INVENTORY_TYPE),
         penetrate_type: w.def_i32(d::PENETRATE_TYPE),
         impact_type: w.def_i32(d::IMPACT_TYPE),
@@ -11328,11 +11375,50 @@ impl WeaponRegistry {
             .and_then(|row| row.kill_icon_image.as_deref())
     }
 
+    /// Gives Black Ops 2's wonder weapons their own effects, where the match has them.
+    /// Returns how many got any.
+    pub fn wear_t6_effects(&mut self, fx: &crate::FxDefinitions, guns: &[T6GunEffects]) -> usize {
+        let t6 = crate::AssetNamespace::T6;
+        let by_name: HashMap<&str, &T6GunEffects> = guns.iter().rev().map(|gun| (gun.gun.as_str(), gun)).collect();
+        let mut worn = 0;
+        for row in self.rows.iter_mut().filter(|row| row.namespace == t6) {
+            let name = row.name.to_ascii_lowercase();
+            let Some(gun) = by_name.get(name.as_str()).or_else(|| by_name.get(name.trim_end_matches("_mp"))) else {
+                continue;
+            };
+            let own: [Option<(AssetEdge<FxSpace>, &String)>; 4] = std::array::from_fn(|i| {
+                let name = gun.effects[i].as_ref()?;
+                let index = fx.index_in(t6, name)?;
+                Some((AssetEdge::bind_order(index, fx.zone_of(index)), name))
+            });
+            worn += usize::from(own.iter().any(Option::is_some));
+            let [view, world, burst, trail] = own;
+            let combat = &mut row.combat_fx;
+            combat.own = own.map(|own| own.map(|_| t6));
+            for (edge, hint, own) in [
+                (&mut combat.view_flash, &mut combat.view_flash_hint, view),
+                (&mut combat.world_flash, &mut combat.world_flash_hint, world),
+                (&mut combat.explosion, &mut combat.explosion_hint, burst),
+                (&mut row.projectile_fx.trail, &mut row.proj_trail, trail),
+            ] {
+                if let Some((own, name)) = own {
+                    *edge = own;
+                    *hint = Some(name.clone());
+                }
+            }
+            if burst.is_some() {
+                // Not the blast of a rocket on top of it.
+                row.facts.impact_type = 0;
+            }
+        }
+        worn
+    }
+
     pub fn proj_trail_of(&self, index: u32) -> Option<crate::FxName<'_>> {
         let row = self.rows.get(index as usize)?;
         row.projectile_fx.trail.is_bound().then_some(())?;
         Some(crate::FxName::new(
-            row.namespace.content(),
+            row.combat_fx.own[3].unwrap_or(row.namespace.content()),
             row.proj_trail.as_deref()?,
         ))
     }

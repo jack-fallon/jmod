@@ -60,7 +60,9 @@ pub(crate) fn fired(
     secrets::note(world, name, (from, Some(dir)));
     let now = crate::level_time_ms(tick);
     diag::info!(Sim, "zombies: {name} fired from {from:.0?} along {dir:.2?}");
-    if name.starts_with("thundergun") {
+    if name.starts_with("staff_") {
+        staffs::fired(world, tick, (by, name), from, dir, now);
+    } else if name.starts_with("thundergun") {
         for (id, far) in in_tube(world, from, dir, 180.0, 1_200.0) {
             // Close by it sends them flying, farther off it only shoves.
             let damage = if far < 480.0 {
@@ -142,7 +144,9 @@ pub(crate) fn landed(world: &mut FrameWorld, tick: Tick, by: ClientId, name: &st
     diag::info!(Sim, "zombies: {name} comes down at {at:.0?}");
     bombs::went_off(world, tick, by, name, at);
     secrets::note(world, name, (at, None));
-    if name.starts_with("tesla_gun") {
+    if name.starts_with("staff_") {
+        staffs::landed(world, tick, (by, name), at, now);
+    } else if name.starts_with("tesla_gun") {
         const MOST: usize = 10;
         let mut hit: Vec<u32> = Vec::new();
         let (mut from, mut reach) = (at, 100.0);

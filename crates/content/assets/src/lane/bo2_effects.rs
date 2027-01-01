@@ -17,9 +17,10 @@ use super::{
 };
 
 /// The effects a match of Zombies plays, by how their names begin.
-const WANTED: [&str; 3] = [
+const WANTED: [&str; 4] = [
     "misc/fx_zombie",
     "maps/zombie",
+    "weapon/zmb_staff",
     "weapon/quantum_bomb/fx_player_position",
 ];
 const FX_LOOPING_LIFE: usize = 20;
@@ -58,6 +59,7 @@ struct Look {
 pub struct Bo2Effects {
     effects: Vec<(String, i32, Vec<(usize, OwnedFxElemDef, Vec<Shown>)>)>,
     looks: BTreeMap<String, Look>,
+    guns: Vec<asset_game::T6GunEffects>,
 }
 
 fn blend_of(zone: &ZoneLoad, material: &LoadedAsset) -> Option<u32> {
@@ -241,11 +243,18 @@ impl Bo2Effects {
         let mut out = Self::default();
         let mut pictures: HashMap<String, Arc<crate::Picture>> = HashMap::new();
         for &zone in zones {
+            let guns = zone.assets.iter().filter(|a| a.ty == AssetType::Weapon);
+            let guns = guns.filter_map(|a| fastfile_t6::weapon::WeaponView::new(zone, a));
+            out.guns
+                .extend(guns.filter_map(asset_game::T6GunEffects::of));
+        }
+        for &zone in zones {
             for fx in zone.assets.iter().filter(|a| a.ty == AssetType::Fx) {
                 let Some(name) = header_str(zone, &fx.header, 0) else {
                     continue;
                 };
-                if !WANTED.iter().any(|start| name.starts_with(start))
+                if !(WANTED.iter().any(|start| name.starts_with(start))
+                    || out.guns.iter().any(|gun| gun.names(name)))
                     || out.effects.iter().any(|(n, ..)| n == name)
                 {
                     continue;
@@ -473,8 +482,9 @@ impl Bo2Effects {
             }
         }
         match_.fx.resolve_nested_edges();
+        let own = Arc::make_mut(&mut match_.weapons).wear_t6_effects(&match_.fx, &self.guns);
         match_.report.push(format!(
-            "BO2 zombies effects: {effects} read, {} of {} pictures' materials made; no match for {unmatched:?}",
+            "BO2 zombies effects: {effects} read, {} of {} pictures' materials made; {own} guns with their own; no match for {unmatched:?}",
             made.len(),
             self.looks.len()
         ));

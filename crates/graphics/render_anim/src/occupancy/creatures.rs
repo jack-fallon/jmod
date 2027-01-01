@@ -258,6 +258,23 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         plain("veh_t6_dlc_zm_robot_2"),
         plain("veh_t6_dlc_zm_robot_2"),
         plain("veh_t6_dlc_zm_robot_2"),
+        // What the staffs leave, and the lights of their quest.
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
     ];
     const CRAWLER: &[Look] =
         &[Look { body: "c_zom_quad_body", head: Some("c_zom_quad_head"), scale: 1.0 }];
@@ -717,7 +734,7 @@ pub(crate) fn sync_creatures(
             let info = info.as_ref()?;
             let share = (at / info.duration().max(0.01)).min(0.999);
             // The robots' clips have their whole way in them.
-            if creature.kind == CreatureKind::PowerUp && creature.look >= ROBOTS {
+            if creature.kind == CreatureKind::PowerUp && (ROBOTS..ROBOTS + 15).contains(&creature.look) {
                 return Some(Vec3::from_array(info.abs_delta_trans(share)));
             }
             Some(carried(info, creature.anim, (at / info.duration().max(0.01)).min(0.999)))
