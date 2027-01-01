@@ -47,6 +47,7 @@ mod benches;
 pub(crate) mod darts;
 mod brutus;
 mod cabs;
+mod chalk;
 mod escape;
 mod reckoning;
 pub use benches::{part_pictures, step as bench_step};
@@ -777,6 +778,7 @@ struct Host {
     benches: benches::BenchHost,
     escape: escape::EscapeHost,
     gear: gear::GearHost,
+    chalk: chalk::ChalkHost,
     reckoning: reckoning::ReckoningHost,
     darts: darts::DartHost,
     brutus: brutus::BrutusHost,
@@ -2285,6 +2287,7 @@ enum Use {
     Reckon(reckoning::ReckonUse),
     /// What they put down.
     Gear(plan::Gear),
+    Chalk(chalk::ChalkUse),
     /// A lift, with the key.
     Calls,
     /// Something the warden shut.
@@ -2386,6 +2389,19 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
                 continue;
             }
             offer(bus::now_at(z, gun.origin), USE_REACH, Use::Gun(weapon, if owned { ammo } else { price }, owned));
+        }
+    }
+    for (at, gun) in chalk::sold(z) {
+        if gun == TAZER {
+            if !z.host.players.iter().any(|p| p.id == id && p.tazer)
+                && let Some(knife) = first_of(world, &[TAZER])
+            {
+                offer(at, USE_REACH, Use::Bowie(knife));
+            }
+        } else if let Some(weapon) = wall_gun(world, gun) {
+            let price = z.map.rules.wall_price(gun);
+            let owned = ps.weapons.contains(&(weapon as i32));
+            offer(at, USE_REACH, Use::Gun(weapon, if owned { price / 2 } else { price }, owned));
         }
     }
     if let Some(at) = z.map.bowie
@@ -2522,6 +2538,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     for (at, reach, what) in benches::offers(world, z, id) {
         offer(at, reach, Use::Bench(what));
     }
+    for (at, reach, what) in chalk::offers(z, id) {
+        offer(at, reach, Use::Chalk(what));
+    }
     for at in cabs::offers(z, id) {
         offer(at, USE_REACH, Use::Calls);
     }
@@ -2594,6 +2613,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Shut(what) => ZombieHint::Lift { cost: brutus::cost(z, what).unwrap_or(0), what: 20 },
         Use::Tomahawk => ZombieHint::Lift { cost: 0, what: 10 },
         Use::Reckon(what) => what.hint(),
+        Use::Chalk(what) => what.hint(z),
         Use::Calls => ZombieHint::Lift { cost: 0, what: 32 },
         Use::Gear(what) => ZombieHint::Lift { cost: 0, what: 33 + what as u8 },
         Use::Generator(_) => ZombieHint::Lift { cost: generators::cost(z), what: 9 },
@@ -2878,6 +2898,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Escape(what) => escape::use_it(world, tick, z, id, what, now),
         Use::Reckon(what) => reckoning::use_it(world, tick, z, id, what, now),
         Use::Gear(_) => gear::pick_up(world, tick, z, id),
+        Use::Chalk(what) => chalk::use_it(world, tick, z, id, what, now),
         Use::Calls => {
             if let Some(at) = world.player(id).map(|ps| ps.origin) {
                 let comes = cabs::call(z, at, now);
@@ -4555,6 +4576,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         afterlife::place_all(world, &mut z);
         jail_traps::place_all(world, &z);
         benches::place_all(world, &mut z);
+        chalk::place_all(world, &mut z, now);
         escape::place_all(world, &mut z);
         reckoning::place_all(world, &mut z);
         match z.map.name.as_str() {

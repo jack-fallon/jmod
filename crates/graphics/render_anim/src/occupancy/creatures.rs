@@ -235,6 +235,13 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         plain("t6_wpn_zmb_chopper"),
         // Where a screecher dug under a green light.
         plain("p6_zm_screecher_hole"),
+        // The drawings of guns on Buried.
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
+        LIGHT,
     ];
     const CRAWLER: &[Look] =
         &[Look { body: "c_zom_quad_body", head: Some("c_zom_quad_head"), scale: 1.0 }];

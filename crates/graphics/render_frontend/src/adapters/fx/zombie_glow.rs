@@ -194,6 +194,12 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> Worn {
             &[("maps/zombie/fx_zmb_tranzit_electric_trap_on", None)]
         }
         CreatureKind::PowerUp if look == 53 => &[("maps/zombie/fx_zmb_screecher_vortex", None)],
+        CreatureKind::PowerUp if look == 54 => &[("maps/zombie/fx_zmb_wall_buy_870mcs", None)],
+        CreatureKind::PowerUp if look == 55 => &[("maps/zombie/fx_zmb_wall_buy_an94", None)],
+        CreatureKind::PowerUp if look == 56 => &[("maps/zombie/fx_zmb_wall_buy_svuas", None)],
+        CreatureKind::PowerUp if look == 57 => &[("maps/zombie/fx_zmb_wall_buy_taseknuck", None)],
+        CreatureKind::PowerUp if look == 58 => &[("maps/zombie/fx_zmb_wall_buy_ak74u", None)],
+        CreatureKind::PowerUp if look == 59 => &[("maps/zombie/fx_zmb_wall_buy_pdw57", None)],
         CreatureKind::PowerUp if look > 8 => &[],
         CreatureKind::PowerUp => &[("misc/fx_zombie_powerup_on", None)],
         _ => &[],

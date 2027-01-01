@@ -39,6 +39,9 @@ pub struct Second {
     pub havens: Vec<Volume>,
     /// The green lights a screecher digs under.
     pub lights: Vec<[f32; 3]>,
+    /// Buried's drawings of guns, and the walls that sell what is drawn there.
+    pub chalks: Vec<(String, [f32; 3], f32)>,
+    pub slates: Vec<([f32; 3], f32)>,
     /// Die Rise's consoles a key calls the lifts at.
     pub consoles: Vec<[f32; 3]>,
 }
@@ -101,6 +104,18 @@ pub(super) fn read<'a>(
         lights: of("screecher_escape")
             .iter()
             .map(|e| super::at(e, "origin"))
+            .collect(),
+        chalks: of("chalk_p6_zm_bu_chalk")
+            .iter()
+            .map(|e| {
+                let gun = super::text(e, "script_noteworthy").to_owned();
+                (gun, super::at(e, "origin"), super::at(e, "angles")[1])
+            })
+            .collect(),
+        slates: of("chalk_buildable_trigger")
+            .iter()
+            .filter_map(|e| of(super::text(e, "target")).first().copied())
+            .map(|e| (super::at(e, "origin"), super::at(e, "angles")[1]))
             .collect(),
         consoles: of("elevator_key_console_trigger")
             .iter()
