@@ -654,6 +654,8 @@ pub struct Part {
     pub piece: Piece,
     /// Where it may lie, and how.
     pub spots: Vec<([f32; 3], [f32; 3])>,
+    /// The first match always has it at the first of them.
+    pub sure: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -702,13 +704,18 @@ pub(super) fn read<'a>(of: &dyn Fn(&str) -> Vec<&'a Entity<'a>>) -> Benches {
                 .iter()
                 .chain(&others)
                 .filter(|e| text(e, "classname") == "script_struct");
-            let spots: Vec<_> = lie.map(|e| (at(e, "origin"), at(e, "angles"))).collect();
+            let mut lie: Vec<_> = lie.collect();
+            let always = |e: &&&Entity<'_>| !matches!(text(e, "script_forcespawn"), "" | "0");
+            let sure = lie.iter().any(always);
+            lie.sort_by_key(|e| !always(e));
+            let spots: Vec<_> = lie.iter().map(|e| (at(e, "origin"), at(e, "angles"))).collect();
             if let Some(piece) = model(name).filter(|_| !spots.is_empty()) {
                 out.parts.push(Part {
                     thing: i,
                     part,
                     piece,
                     spots,
+                    sure,
                 });
             }
         }

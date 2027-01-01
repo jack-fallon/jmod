@@ -236,12 +236,12 @@ fn looks(kind: CreatureKind) -> &'static [Look] {
         // Where a screecher dug under a green light.
         plain("p6_zm_screecher_hole"),
         // The drawings of guns on Buried.
-        LIGHT,
-        LIGHT,
-        LIGHT,
-        LIGHT,
-        LIGHT,
-        LIGHT,
+        plain("zombie_chalk_870mcs_zm"),
+        plain("zombie_chalk_an94_zm"),
+        plain("zombie_chalk_svu_zm"),
+        plain("zombie_chalk_tazer_knuckles_zm"),
+        plain("zombie_chalk_ak74u_zm"),
+        plain("zombie_chalk_pdw57_zm"),
         // Origins' giant robots, by what their soles are like.
         plain("veh_t6_dlc_zm_robot_0"),
         plain("veh_t6_dlc_zm_robot_0"),

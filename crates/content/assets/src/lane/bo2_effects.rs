@@ -26,7 +26,7 @@ const WANTED: [&str; 6] = [
     "weapon/quantum_bomb/fx_player_position",
 ];
 const FX_LOOPING_LIFE: usize = 20;
-const FX_COUNTS: usize = 8;
+pub(super) const FX_COUNTS: usize = 8;
 /// A trail's points, which nothing here draws.
 const TRAIL: u8 = 5;
 /// A tail; those of an eye would hang behind the head.

@@ -527,24 +527,9 @@ fn arrange(out: &mut Vec<Vec<(String, String)>>, at: Bo2ZombiesPlace) {
                 );
             }
         }
-        // The machine at the bridge is a flight away; the other modes have
-        // theirs up on the roof.
+        // The island has machines of its own make. The one that packs guns is
+        // at the bridge.
         "prison" => {
-            for e in out
-                .iter_mut()
-                .filter(|e| has(e, "script_noteworthy", "specialty_weapupgrade"))
-            {
-                let far = e
-                    .iter()
-                    .any(|(k, v)| k == "script_string" && v.contains("zclassic"));
-                let sorted = if far {
-                    "elsewhere"
-                } else {
-                    "zclassic_perks_prison"
-                };
-                set(e, "script_string", sorted.to_owned());
-            }
-            // The island has machines of its own make.
             for e in out
                 .iter_mut()
                 .filter(|e| has(e, "targetname", "zm_perk_machine"))
@@ -609,6 +594,18 @@ fn write(out: &mut String, e: &[(&str, &str)]) {
     }
     out.push_str("}\n");
 }
+
+/// What the drawings that lie about in Buried go by.
+pub const BO2_DRAWING: &str = "chalk_p6_zm_bu_chalk";
+/// The guns on them: `zombie_chalk_<gun>` is the model of each.
+pub const BO2_DRAWN_GUNS: [&str; 6] = [
+    "870mcs_zm",
+    "an94_zm",
+    "svu_zm",
+    "tazer_knuckles_zm",
+    "ak74u_zm",
+    "pdw57_zm",
+];
 
 /// What each wall sells, where, and facing where.
 pub fn bo2_wall_guns(text: &str) -> Vec<(String, [f32; 3], [f32; 3])> {

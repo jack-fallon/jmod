@@ -2515,12 +2515,17 @@ impl ZoneLane for T6Lane {
                     smodels.extend(found);
                 }
             }
+            let map_has_drawings = zombies_text.as_deref().is_some_and(|text| text.contains(asset_world::BO2_DRAWING));
             let chalks: Vec<_> = zombies_text
                 .as_deref()
                 .map(asset_world::bo2_wall_guns)
                 .unwrap_or_default()
                 .into_iter()
-                .filter_map(|(gun, origin, angles)| Some((bo2_chalk::find(&image_loads, &gun)?, origin, angles)))
+                .filter_map(|(gun, origin, angles)| Some((bo2_chalk::find(&image_loads, &gun)?, Some((origin, angles)), gun)))
+                // Buried's drawings lie about, for the players to put up.
+                .chain(asset_world::BO2_DRAWN_GUNS.iter().filter(|_| map_has_drawings).filter_map(|gun| {
+                    Some((bo2_chalk::find(&image_loads, gun)?, None, (*gun).to_owned()))
+                }))
                 .collect();
             let smodel_materials: Vec<_> = smodels
                 .iter()
@@ -3118,9 +3123,9 @@ impl ZoneLane for T6Lane {
                 }
                 crate::nx1_map::place_script_model(&mut world, placement, "not in the map's zone");
             }
-            for (i, (chalk, origin, angles)) in chalks.iter().enumerate() {
+            for (i, (chalk, hangs, gun)) in chalks.iter().enumerate() {
                 let row = header_str(chalk.zone, &chalk.material.header, 0).and_then(|name| material_rows.get(name));
-                bo2_chalk::draw(&mut world, i, chalk, row.copied(), *origin, *angles);
+                bo2_chalk::draw(&mut world, i, gun, chalk, row.copied(), *hangs);
             }
             let mut xanims = asset_anim::XAnimBuild::default();
             if zombies_text.is_some() {

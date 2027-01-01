@@ -75,6 +75,9 @@ pub fn pm_walk_move<C: CollisionBackend>(
     }
 
     clip_to_ground_plane(&mut ps.velocity, &pml.ground_trace[1..4]);
+    if (pml.ground_trace[4] & 2) != 0 {
+        keep_sliding(ps, &pml.ground_trace[1..4]);
+    }
     if ps.velocity[0] != 0.0 || ps.velocity[1] != 0.0 {
         pm_step_slide_move(
             ps,
@@ -85,6 +88,23 @@ pub fn pm_walk_move<C: CollisionBackend>(
             bounds.tracemask,
             None,
         );
+    }
+}
+
+/// Nobody stands still on a slide, not even where two of its faces meet.
+fn keep_sliding(ps: &mut PlayerState, ground: &[u32]) {
+    const LEAST: f32 = 80.0;
+    let [nx, ny, nz] = [ground[0], ground[1], ground[2]].map(f32::from_bits);
+    let steep = libm::sqrtf(nx * nx + ny * ny);
+    if nz >= crate::slide::SLIDE_NORMAL_Z || nz <= 0.0 {
+        return;
+    }
+    let (x, y) = (nx / steep, ny / steep);
+    let lacks = LEAST - (ps.velocity[0] * x + ps.velocity[1] * y);
+    if lacks > 0.0 {
+        ps.velocity[0] += x * lacks;
+        ps.velocity[1] += y * lacks;
+        ps.velocity[2] -= steep / nz * lacks;
     }
 }
 

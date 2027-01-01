@@ -31,6 +31,45 @@ const DUPLICATE_PLANE_DOT: f64 = 0.999_000_012_874_603_3;
 
 const PLANE_INTO: f32 = 0.1;
 
+const SURF_SLICK: u32 = 2;
+/// Steeper than this, slippery ground takes people down it.
+pub(crate) const SLIDE_NORMAL_Z: f32 = 0.97;
+
+/// Where someone sliding down goes on past the corner they ran into, if it
+/// only just stands in their way: a slide takes them all the way.
+fn past_corner<C: CollisionBackend>(
+    ps: &PlayerState,
+    collision: &C,
+    mins: [f32; 3],
+    maxs: [f32; 3],
+    tracemask: u32,
+    normal: &[f32; 3],
+) -> Option<[f32; 3]> {
+    let [x, y, z] = ps.velocity;
+    let speed = libm::sqrtf(x * x + y * y);
+    let (x, y) = (x / speed.max(1.0), y / speed.max(1.0));
+    // A wall along the way only turns them.
+    if speed < 50.0 || libm::fabsf(normal[2]) > 0.3 || normal[0] * x + normal[1] * y > -0.5 {
+        return None;
+    }
+    let clear = |start: [f32; 3], end: [f32; 3]| {
+        let input = GroundTraceInput { start, end, mins, maxs, tracemask };
+        let trace = collision.trace(input);
+        trace.fraction >= 1.0 && trace.startsolid == 0
+    };
+    for off in [1.0_f32, 2.0, 4.0, 8.0, 12.0] {
+        for side in [-off, off] {
+            let up = 0.5 + off * 0.3;
+            let beside = [ps.origin[0] - y * side, ps.origin[1] + x * side, ps.origin[2] + up];
+            let ahead = [beside[0] + x * 4.0, beside[1] + y * 4.0, beside[2] + (z / speed * 4.0).max(-up)];
+            if clear(ps.origin, beside) && clear(beside, ahead) {
+                return Some(beside);
+            }
+        }
+    }
+    None
+}
+
 pub fn pm_slide_move<C: CollisionBackend>(
     ps: &mut PlayerState,
     pml: &Pml,
@@ -55,6 +94,9 @@ pub fn pm_slide_move<C: CollisionBackend>(
         }
     }
 
+    let slides = pml.ground_plane != 0
+        && (pml.ground_trace[4] & SURF_SLICK) != 0
+        && f32::from_bits(pml.ground_trace[3]) < SLIDE_NORMAL_Z;
     let mut planes = [[0.0_f32; 3]; MAX_CLIP_PLANES];
     let mut plane_count = 0usize;
     if pml.ground_plane != 0 {
@@ -106,6 +148,10 @@ pub fn pm_slide_move<C: CollisionBackend>(
         }
         bumped = true;
         time_left *= 1.0 - trace.fraction;
+        if slides && let Some(past) = past_corner(ps, collision, mins, maxs, tracemask, &trace.normal) {
+            ps.origin = past;
+            continue;
+        }
         if plane_count >= MAX_CLIP_PLANES {
             ps.velocity = [0.0; 3];
             return true;

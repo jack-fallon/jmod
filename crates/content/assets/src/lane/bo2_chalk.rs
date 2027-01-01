@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use fastfile_t6::{AssetType, LoadedAsset, ZoneLoad};
 
+use super::bo2_effects::FX_COUNTS;
 use super::{
     FX_EFFECT_DEF_ELEMS, FX_ELEM_DEF, FX_ELEM_TYPE, FX_ELEM_VIS_SAMPLES, FX_ELEM_VISUALS,
     decode_ptr, header_str, header_u32,
@@ -17,6 +18,8 @@ const ELEM_AT: [usize; 3] = [56, 64, 72];
 const ELEM_CELL: usize = 173;
 const ELEM_COLUMNS: usize = 176;
 const ELEM_ROWS: usize = 177;
+/// More elements than any of these effects has.
+const MOST: u32 = 12;
 const SAMPLE_SIZE: usize = 12;
 /// Script models of these begin here, clear of the map's own.
 const FIRST_ORDINAL: u32 = 62_000;
@@ -52,11 +55,21 @@ pub(super) fn find<'z>(zones: &[&'z ZoneLoad], gun: &str) -> Option<Chalk<'z>> {
         let fx = zone.assets.iter().find(|a| {
             a.ty == AssetType::Fx && header_str(zone, &a.header, 0) == Some(wanted.as_str())
         })?;
-        let elem = decode_ptr(header_u32(&fx.header, FX_EFFECT_DEF_ELEMS)?)?;
-        let bytes = zone.blocks.bytes(elem, FX_ELEM_DEF as usize).ok()?;
-        if bytes[FX_ELEM_TYPE] != FLAT {
-            return None;
-        }
+        // The picture, not the glow some have before it.
+        let first = decode_ptr(header_u32(&fx.header, FX_EFFECT_DEF_ELEMS)?)?;
+        let many: u32 = (0..3)
+            .map(|group| FX_COUNTS + group * 2)
+            .map(|at| u32::from(fx.header[at]))
+            .sum();
+        let drawn = |elem| {
+            let bytes = zone.blocks.bytes(elem, FX_ELEM_DEF as usize).ok()?;
+            let material = zone.asset_in(fx, elem.at(FX_ELEM_VISUALS));
+            let material = material.filter(|m| m.ty == AssetType::Material)?;
+            let name = header_str(zone, &material.header, 0)?;
+            (bytes[FX_ELEM_TYPE] == FLAT && name.contains("_wallbuy_")).then_some((elem, bytes))
+        };
+        let (elem, bytes) =
+            (0..many.min(MOST)).find_map(|i| drawn(first.at(i * FX_ELEM_DEF)))?;
         let float = |b: &[u8], at: usize| Some(f32::from_bits(header_u32(b, at)?));
         let sample = decode_ptr(header_u32(bytes, FX_ELEM_VIS_SAMPLES)?)?;
         let sample = zone.blocks.bytes(sample, 48).ok()?;
@@ -86,14 +99,15 @@ pub(super) fn find<'z>(zones: &[&'z ZoneLoad], gun: &str) -> Option<Chalk<'z>> {
     })
 }
 
-/// Hangs `chalk` at `origin`, to be seen from before the wall.
+/// Makes a model of `chalk`, and has it where `hangs` says, to be seen from
+/// before the wall.
 pub(super) fn draw(
     world: &mut crate::session_load::PreparedWorld,
     index: usize,
+    gun: &str,
     chalk: &Chalk<'_>,
     material: Option<usize>,
-    origin: [f32; 3],
-    angles: [f32; 3],
+    hangs: Option<([f32; 3], [f32; 3])>,
 ) {
     let Some(material) = material else {
         return;
@@ -109,7 +123,7 @@ pub(super) fn draw(
     let ([along, off, up], [wide, high]) = (chalk.at, chalk.half);
     let [[left, top], [right, bottom]] = chalk.sheet;
     for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-        let point = [along + x * wide, off + 0.2, up + z * high];
+        let point = [along + x * wide, off + 0.5, up + z * high];
         let uv = [
             if x > 0.0 { right } else { left },
             if z > 0.0 { top } else { bottom },
@@ -123,8 +137,12 @@ pub(super) fn draw(
         packed[16..20].copy_from_slice(&[255, 255, 255, 161]);
         surface.packed.push(packed);
     }
-    surface.indices.extend([0, 2, 1, 0, 3, 2]);
-    let name = format!("zombie_chalk_{index}");
+    // Wound as the models are: seen from before the wall, clockwise.
+    surface.indices.extend([0, 1, 2, 0, 2, 3]);
+    let name = match hangs {
+        Some(_) => format!("zombie_chalk_{index}"),
+        None => format!("zombie_chalk_{gun}"),
+    };
     let Some(skel) = asset_world::rigid_skel_from_surfaces(&name, &[surface]) else {
         return;
     };
@@ -132,6 +150,9 @@ pub(super) fn draw(
     world
         .map_xmodel_scene_assets
         .insert(key.clone(), crate::MapXModelSceneAsset::T5(Arc::new(skel)));
+    let Some((origin, angles)) = hangs else {
+        return;
+    };
     let [pitch, yaw, roll] = angles.map(f32::to_radians);
     world
         .script_model_instances

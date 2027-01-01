@@ -101,7 +101,7 @@ pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies) {
     z.host.benches = BenchHost::default();
     z.host.benches.done = vec![None; benches.benches.len()];
     for part in &benches.parts {
-        let pick = world.combat_rng_mut().next_index(part.spots.len());
+        let pick = if part.sure { 0 } else { world.combat_rng_mut().next_index(part.spots.len()) };
         let (origin, angles) = part.spots[pick];
         place(world, &part.piece, origin, angles);
         z.host.benches.parts.push(Part::Lies(origin, angles));
