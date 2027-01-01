@@ -363,6 +363,12 @@ fn sets_out_ms(i: usize) -> i32 {
     if i == 0 { 0 } else { 750 + 250 * i as i32 }
 }
 
+/// Whether the giants fire on the seal.
+pub(super) fn is_answered(z: &Zombies) -> bool {
+    let mut all = z.host.beacons.calls.iter();
+    all.any(|c| c.answered_ms.is_some() && is_sealed(z, c.at)) || !z.host.beacons.shells.is_empty()
+}
+
 fn is_sealed(z: &Zombies, at: [f32; 3]) -> bool {
     z.host
         .beacons

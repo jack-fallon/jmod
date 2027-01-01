@@ -21,6 +21,7 @@ const SIGHT: f32 = 1_200.0;
 /// Too near to shoot.
 const CLOSE: f32 = 96.0;
 const DAMAGE: i32 = 3_000;
+const BETTER: i32 = 10_000;
 /// The gun fires faster than this, at one zombie after another.
 const SHOT_MS: i32 = 150;
 const SEES_TO: f32 = 500.0;
@@ -35,6 +36,8 @@ enum State {
     Carried(ClientId),
     Flies(Flight),
     Cools(i32),
+    /// The quest has it.
+    Lost,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -67,6 +70,40 @@ pub(super) struct DroneHost {
     brings: Option<u32>,
     pressed: Vec<ClientId>,
     stand: Option<u32>,
+    /// Where the quest has it fly, one after another.
+    errand: Vec<[f32; 3]>,
+    /// As it comes back from that it shoots harder.
+    better: bool,
+}
+
+pub(super) fn is_near(z: &Zombies, at: [f32; 3], reach: f32) -> bool {
+    z.host.drone.errand.is_empty()
+        && matches!(z.host.drone.state, State::Flies(f) if f.leaves_ms.is_none() && dist2(f.at, at) < reach * reach)
+}
+
+/// It leaves its owner, by these places, and does not come back.
+pub(super) fn sent(z: &mut Zombies, by: Vec<[f32; 3]>) {
+    z.host.drone.errand = by;
+    diag::info!(Sim, "zombies: the drone goes its own way");
+}
+
+pub(super) fn is_lost(z: &Zombies) -> bool {
+    z.host.drone.state == State::Lost
+}
+
+/// `id` has it back, better than it was.
+pub(super) fn found(z: &mut Zombies, id: ClientId) {
+    (z.host.drone.state, z.host.drone.better) = (State::Carried(id), true);
+}
+
+/// Testing: as if it had gone where it was sent.
+pub(super) fn gone(world: &mut FrameWorld, z: &mut Zombies) {
+    if let State::Flies(f) = z.host.drone.state {
+        crate::creatures::take_away(world, f.body);
+    }
+    z.host.drone.errand.clear();
+    z.host.drone.state = State::Lost;
+    benches::shows(world, z, Gives::Drone, false);
 }
 
 /// Whether it waits on its bench, ready to go.
@@ -212,13 +249,31 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
         z.host.drone.stand = Some(body);
     }
     match z.host.drone.state {
-        State::Home => {}
+        State::Home | State::Lost => {}
         State::Carried(id) => {
             if z.player(id).is_none() {
                 comes_home(world, tick, z, now);
             }
         }
         State::Flies(flight) => {
+            if let Some(to) = z.host.drone.errand.first().copied() {
+                let mut f = flight;
+                let most = SPEED * crate::MATCH_TICK_MS as f32 / 1_000.0;
+                f.at = step(f.at, to, most);
+                crate::creatures::moves_to(world, f.body, f.at);
+                crate::creatures::faces(world, f.body, to);
+                z.host.drone.state = State::Flies(f);
+                if f.at == to {
+                    z.host.drone.errand.remove(0);
+                }
+                if z.host.drone.errand.is_empty() {
+                    crate::creatures::take_away(world, f.body);
+                    effect(world, tick, KILLS, f.at);
+                    play(world, tick, "zmb_qrdrone_leave", 2046, f.at);
+                    z.host.drone.state = State::Lost;
+                }
+                return;
+            }
             let on = flies(world, tick, z, flight, now);
             match on {
                 Some(on) => z.host.drone.state = State::Flies(on),
@@ -392,14 +447,21 @@ fn flies(
         }
     }
     crate::creatures::moves_to(world, f.body, f.at);
-    let mark = shoots(world, tick, &mut f, now);
+    let harm = if z.host.drone.better { BETTER } else { DAMAGE };
+    let mark = shoots(world, tick, &mut f, harm, now);
     let looks = mark.unwrap_or([feet[0] + cos * 600.0, feet[1] + sin * 600.0, feet[2]]);
     crate::creatures::faces(world, f.body, looks);
     Some(f)
 }
 
 /// In bursts, at the nearest it sees. Where that stands.
-fn shoots(world: &mut FrameWorld, tick: Tick, f: &mut Flight, now: i32) -> Option<[f32; 3]> {
+fn shoots(
+    world: &mut FrameWorld,
+    tick: Tick,
+    f: &mut Flight,
+    harm: i32,
+    now: i32,
+) -> Option<[f32; 3]> {
     let (mark, at) = crate::creatures::standing(world)
         .into_iter()
         .map(|(id, o)| (id, [o[0], o[1], o[2] + 45.0]))
@@ -428,7 +490,7 @@ fn shoots(world: &mut FrameWorld, tick: Tick, f: &mut Flight, now: i32) -> Optio
     let flash = "weapon/muzzleflashes/fx_muz_smg_flash_3p";
     effect_facing(world, tick, flash, muzzle, way);
     play(world, tick, "wpn_qrdrone_fire_loop", 2046, f.at);
-    if crate::creatures::wear_down(world, mark, DAMAGE) <= 0 {
+    if crate::creatures::wear_down(world, mark, harm) <= 0 {
         crate::creatures::kill_where(world, tick, now, |c| c.id == mark);
         diag::info!(Sim, "zombies: the drone fells one");
     }

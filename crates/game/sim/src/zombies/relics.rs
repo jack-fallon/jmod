@@ -430,14 +430,14 @@ pub(super) fn hurry(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: Cli
 }
 
 /// How far round each leg of the flight is, and altogether.
-fn round_trip(flight: &[[f32; 3]]) -> f32 {
+pub(super) fn round_trip(flight: &[[f32; 3]]) -> f32 {
     (0..flight.len())
         .map(|i| dist2(flight[i], flight[(i + 1) % flight.len()]).sqrt())
         .sum()
 }
 
 /// Where the plane is that far along, in a smooth line by its marks.
-fn flown(flight: &[[f32; 3]], mut along: f32) -> [f32; 3] {
+pub(super) fn flown(flight: &[[f32; 3]], mut along: f32) -> [f32; 3] {
     let n = flight.len();
     let mut i = 0;
     loop {

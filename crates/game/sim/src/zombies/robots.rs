@@ -134,7 +134,6 @@ pub(super) fn leaves(
     }
 }
 
-/// Testing: the next one is at the map's edge now.
 /// Where each giant that is about stands.
 pub(super) fn walking(world: &FrameWorld, z: &Zombies) -> Vec<[f32; 3]> {
     let bodies = z.host.robots.walks.iter().filter_map(|w| w.body);
@@ -149,6 +148,12 @@ pub(super) fn walking(world: &FrameWorld, z: &Zombies) -> Vec<[f32; 3]> {
     bodies.filter_map(at).collect()
 }
 
+/// Whether this is a round of all three, and one is still about.
+pub(super) fn are_all_out(z: &Zombies) -> bool {
+    z.host.robots.all_round == z.view.round && !z.host.robots.walks.is_empty()
+}
+
+/// Testing: the next one is at the map's edge now.
 pub(super) fn hurry(z: &mut Zombies, now: i32) -> bool {
     if z.map.second.robots.is_none() {
         return false;

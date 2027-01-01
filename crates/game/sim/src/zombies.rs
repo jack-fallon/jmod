@@ -53,6 +53,7 @@ mod cabs;
 mod chalk;
 mod escape;
 mod reckoning;
+mod ascent;
 mod beacons;
 mod boxes;
 mod portals;
@@ -794,6 +795,7 @@ struct Host {
     relics: relics::RelicHost,
     boxes: boxes::BoxHost,
     beacons: beacons::BeaconHost,
+    ascent: ascent::AscentHost,
     trials: trials::TrialHost,
     staffs: staffs::StaffHost,
     avogadro: avogadro::AvogadroHost,
@@ -1189,6 +1191,7 @@ pub(crate) fn on_hurt(
         secrets::fell(z, victim.origin);
         wolves::fell(z, victim);
         trials::fell(z, victim.origin);
+        ascent::fell(z, victim.origin);
         soda::fell(z, attacker, victim, found);
         if head && hit != plan::Hit::Knife {
             boxes::headshot(z, attacker);
@@ -2378,6 +2381,7 @@ enum Use {
     Relic(relics::RelicUse),
     Reward(boxes::BoxUse),
     Tablet(beacons::TabletUse),
+    Ascent(ascent::AscentUse),
     Trial(trials::TrialUse),
     /// Out of a robot's head, by one of its tubes.
     Tube(usize),
@@ -2637,6 +2641,9 @@ fn find_use(world: &FrameWorld, z: &Zombies, id: ClientId) -> Option<Use> {
     for (at, reach, what) in relics::offers(z, id) {
         offer(at, reach, Use::Relic(what));
     }
+    for (at, reach, what) in ascent::offers(world, z, id) {
+        offer(at, reach, Use::Ascent(what));
+    }
     if let Some((at, reach, what)) = beacons::offers(z, id) {
         offer(at, reach, Use::Tablet(what));
     }
@@ -2734,6 +2741,7 @@ fn hint_of(z: &Zombies, what: Use, tazer: Option<u32>) -> ZombieHint {
         Use::Portal(what) => what.hint(),
         Use::Trial(what) => what.hint(),
         Use::Tablet(what) => what.hint(),
+        Use::Ascent(what) => what.hint(),
         Use::Reward(what) => boxes::hint(z, ClientId(u32::MAX), what),
         Use::Tube(_) => ZombieHint::Lift { cost: 0, what: 55 },
         Use::Calls => ZombieHint::Lift { cost: 0, what: 32 },
@@ -3027,6 +3035,7 @@ fn use_it(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, wha
         Use::Trial(what) => trials::use_it(world, tick, z, id, what, now),
         Use::Reward(what) => boxes::use_it(world, tick, z, id, what, now),
         Use::Tablet(what) => beacons::use_it(world, tick, z, id, what, now),
+        Use::Ascent(what) => ascent::use_it(world, tick, z, id, what, now),
         Use::Tube(tube) => robots::leaves(world, tick, z, id, tube, now),
         Use::Calls => {
             if let Some(at) = world.player(id).map(|ps| ps.origin) {
@@ -4555,7 +4564,7 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
             matches!(m.lifecycle, ClientLifecycle::SpawnPending | ClientLifecycle::RespawnPending)
         })
     });
-    let living = (living_zombies(world) + z.host.coming.len() + monkeys::coming(z)).saturating_sub(generators::apart(z));
+    let living = (living_zombies(world) + z.host.coming.len() + monkeys::coming(z)).saturating_sub(generators::apart(z) + ascent::apart(z));
     z.view.left = (z.host.to_spawn as usize + living).min(usize::from(u16::MAX)) as u16;
     if z.view.round > 0 && z.view.phase != ZombiesPhase::Over && !standing && !waiting {
         z.view.phase = ZombiesPhase::Over;
@@ -4714,6 +4723,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
         relics::place_all(world, &mut z, now);
         boxes::place_all(world, &mut z, now);
         beacons::place_all(world, &mut z, now);
+        ascent::place_all(&mut z);
         staffs::place_all(&mut z);
         trials::place_all(world, &mut z);
         chalk::place_all(world, &mut z, now);
@@ -4786,6 +4796,7 @@ pub(crate) fn advance(world: &mut FrameWorld, tick: Tick, cmds: &[(ClientId, pla
     relics::advance(world, tick, &mut z, &heard, now);
     boxes::advance(world, tick, &mut z, now);
     beacons::advance(world, tick, &mut z, now);
+    ascent::advance(world, tick, &mut z, &heard, now);
     trials::advance(world, tick, &mut z, &heard, now);
     robots::advance(world, tick, &mut z, now);
     avogadro::advance(world, tick, &mut z, now);
@@ -5019,6 +5030,7 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
         }
         ZombiesCheat::Secret if z.map.second.trials.is_some() => trials::hurry(world, tick, &mut z, now),
         ZombiesCheat::Boxes => boxes::hurry(world, tick, &mut z, id, now),
+        ZombiesCheat::Ascent => ascent::hurry(world, tick, &mut z, id, now),
         ZombiesCheat::Tablet => beacons::hurry(world, tick, &mut z, id, now),
         ZombiesCheat::Secret => secrets::hurry(world, tick, &mut z, now),
         ZombiesCheat::Special(here) if z.map.second.bus.as_ref().is_some_and(|b| b.tank.is_none()) => {
@@ -5075,6 +5087,8 @@ pub enum ZombiesCheat {
     Boxes,
     /// The next step of its tablets, then a G-Strike.
     Tablet,
+    /// The next step of its great quest.
+    Ascent,
     Perk(u8),
     /// Upgrades the gun held, for nothing.
     Pack,
@@ -5135,6 +5149,7 @@ impl ZombiesCheat {
             Self::Gear(n) => (25, i32::from(n)),
             Self::Boxes => (26, 0),
             Self::Tablet => (27, 0),
+            Self::Ascent => (28, 0),
         }
     }
 
@@ -5168,6 +5183,7 @@ impl ZombiesCheat {
             25 => Self::Gear(n as u8),
             26 => Self::Boxes,
             27 => Self::Tablet,
+            28 => Self::Ascent,
             _ => return None,
         })
     }

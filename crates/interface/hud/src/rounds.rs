@@ -669,6 +669,7 @@ pub(crate) fn update(
         let over = match view.ending {
             1 => "THE CYCLE IS BROKEN",
             2 => "THE CYCLE CONTINUES",
+            3 => "SAMANTHA IS FREE",
             _ => "GAME OVER",
         };
         draw.text(over, [0.0, -40.0], center, 1.0, 0.5, WHITE);

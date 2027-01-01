@@ -100,6 +100,8 @@ pub(super) struct StaffHost {
     better: [bool; 4],
     /// Which stand on their plinths in the Crazy Place.
     pub(super) rests: [bool; 4],
+    /// Which the quest has in its holders.
+    pub(super) held: [bool; 4],
     /// Who fell to one of those, and where.
     pub(super) souls: Vec<(usize, [f32; 3])>,
     /// Rounds each had when it was last in somebody's hands.
@@ -112,6 +114,7 @@ pub(super) struct StaffHost {
 enum Shown {
     Crypt,
     Plinth,
+    Holder,
     Nowhere,
 }
 
@@ -136,7 +139,8 @@ pub(super) fn carried(world: &FrameWorld, id: ClientId) -> Option<&'static str> 
 pub(super) fn is_out(world: &FrameWorld, z: &Zombies, name: &str) -> bool {
     let rests = STAFFS.iter().position(|staff| *staff == name);
     let mut all = z.view.players.iter();
-    rests.is_some_and(|i| z.host.staffs.rests[i]) || all.any(|p| carried(world, p.id) == Some(name))
+    rests.is_some_and(|i| z.host.staffs.rests[i] || z.host.staffs.held[i])
+        || all.any(|p| carried(world, p.id) == Some(name))
 }
 
 /// `id` puts staff `i` on its plinth.
@@ -156,6 +160,18 @@ pub(super) fn rests(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: Cli
         hand_gun(world, tick, id, pistol, z.room(id));
     }
     z.host.staffs.rests[i] = true;
+}
+
+/// `id` puts staff `i` in the quest's holder for it.
+pub(super) fn held(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, i: usize) {
+    rests(world, tick, z, id, i);
+    if std::mem::take(&mut z.host.staffs.rests[i]) {
+        z.host.staffs.held[i] = true;
+    }
+}
+
+pub(super) fn is_finished(z: &Zombies, i: usize) -> bool {
+    z.host.staffs.better[i]
 }
 
 /// Staff `i` is as good as it gets, and full.
@@ -225,6 +241,7 @@ fn stands_there(world: &mut FrameWorld, z: &mut Zombies) {
     }
     for (i, name) in STAFFS.into_iter().enumerate() {
         let to = match z.host.staffs.rests[i] {
+            _ if z.host.staffs.held[i] => Shown::Holder,
             true => Shown::Plinth,
             false if is_out(world, z, name) => Shown::Nowhere,
             false => Shown::Crypt,
@@ -246,6 +263,15 @@ fn stands_there(world: &mut FrameWorld, z: &mut Zombies) {
         let (at, angles) = match (to, plinth) {
             (Shown::Crypt, _) => (shown.origin, shown.angles),
             (Shown::Plinth, Some(plinth)) => plinth,
+            (Shown::Holder, _) => {
+                map.second
+                    .ascent
+                    .as_ref()
+                    .map_or((sunk(shown), shown.angles), |a| {
+                        let ([x, y, up], yaw) = a.holders[i];
+                        ([x, y, up + 10.0], [0.0, yaw, 0.0])
+                    })
+            }
             _ => (sunk(shown), shown.angles),
         };
         place(world, shown, at, angles);

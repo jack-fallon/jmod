@@ -1,5 +1,6 @@
 //! What only Black Ops 2's maps have.
 
+use super::ascent::{self, Ascent};
 use super::benches::{self, Benches};
 use super::boxes::{self, Boxes};
 use super::bus::{self, Bus};
@@ -51,6 +52,7 @@ pub struct Second {
     pub robots: Option<Robots>,
     pub portals: Option<Portals>,
     pub boxes: Option<Boxes>,
+    pub ascent: Option<Ascent>,
     pub trials: Option<Trials>,
 }
 
@@ -80,6 +82,7 @@ impl Second {
             .chain(self.portals.iter_mut().flat_map(Portals::pieces_mut))
             .chain(self.trials.iter_mut().flat_map(Trials::pieces_mut))
             .chain(self.boxes.iter_mut().flat_map(Boxes::pieces_mut))
+            .chain(self.ascent.iter_mut().flat_map(Ascent::pieces_mut))
             .chain(self.cabs.iter_mut().flat_map(|c| c.pieces.iter_mut()))
             .chain(
                 self.bus
@@ -117,6 +120,7 @@ pub(super) fn read<'a>(
         robots: robots::read(of),
         portals: portals::read(of),
         boxes: boxes::read(of, all),
+        ascent: ascent::read(of, all),
         trials: trials::read(of, &|noted| {
             let noted = |e: &&Entity<'_>| super::text(e, "script_noteworthy") == noted;
             all.iter().filter(noted).collect()

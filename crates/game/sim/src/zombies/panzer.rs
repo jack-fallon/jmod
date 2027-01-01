@@ -144,6 +144,26 @@ fn place_for(world: &mut FrameWorld, z: &Zombies) -> Option<[f32; 3]> {
     (n > 0).then(|| spots[world.combat_rng_mut().next_index(n)])
 }
 
+/// How many are about, or about to be.
+pub(super) fn about(world: &FrameWorld, z: &Zombies) -> usize {
+    let list = world.creatures.list.iter();
+    let here = list.filter(|c| c.alive() && c.view.kind == CreatureKind::Panzer);
+    here.count() + z.host.panzer.coming.len()
+}
+
+/// Testing: all that are about fall, and none is on its way.
+pub(super) fn all_fall(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
+    z.host.panzer.coming.clear();
+    for mut this in std::mem::take(&mut z.host.panzer.here) {
+        lets_go(world, &mut this);
+        let id = this.id;
+        let found = world.creatures.list.iter().find(|c| c.view.id == id);
+        let at = found.map_or([0.0; 3], |c| c.view.origin);
+        crate::creatures::falls(world, id, now);
+        ascent::beast_fell(world, tick, z, at);
+    }
+}
+
 /// Has one come now.
 pub(super) fn send(z: &mut Zombies, at: Option<[f32; 3]>, now: i32) {
     z.host.panzer.count += 1;
@@ -362,6 +382,7 @@ fn hurt(
     let kind = PowerUp::COMMON[world.combat_rng_mut().next_index(PowerUp::COMMON.len())];
     drop_power_up(world, tick, kind, at);
     relics::panzer_falls(world, z, at);
+    ascent::beast_fell(world, tick, z, at);
     diag::info!(Sim, "zombies: the Panzersoldat is beaten");
 }
 

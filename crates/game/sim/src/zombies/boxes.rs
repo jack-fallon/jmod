@@ -129,7 +129,7 @@ pub(super) struct BoxHost {
     fists: Vec<(ClientId, Fist)>,
     swings: Vec<ClientId>,
     /// Whom a punch hit this tick.
-    punched: Vec<u32>,
+    punched: Vec<(u32, [f32; 3])>,
     /// Which carts still burn, since when they are being put out, and the
     /// round after which they burn again.
     carts: [bool; 3],
@@ -142,6 +142,11 @@ pub(super) struct BoxHost {
 pub(super) fn is_hidden(z: &Zombies, id: ClientId) -> bool {
     let mut all = z.host.boxes.blood.iter();
     all.any(|b| b.0 == id && z.host.now_ms < b.1)
+}
+
+/// Somebody is hidden so.
+pub(super) fn blood_is_on(z: &Zombies) -> bool {
+    z.host.boxes.blood.iter().any(|b| z.host.now_ms < b.1)
 }
 
 pub(super) fn place_all(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
@@ -187,6 +192,8 @@ fn drink(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, now:
     z.host.boxes.blood.push((id, now + BLOOD_MS));
     announce(world, tick, "vox_zmba_powerup_zombie_blood_0");
     say(world, tick, id, "powerup_zombie_blood", 100);
+    let at = world.player(id).map_or([0.0; 3], |ps| ps.origin);
+    play(world, tick, "zmb_zombieblood_start", id.0 as i32, at);
     diag::info!(Sim, "zombies: client {} has Zombie Blood", id.0);
 }
 
@@ -255,8 +262,13 @@ pub(super) fn swings(z: &mut Zombies, id: ClientId) {
     }
 }
 
+/// Whom punches hit this tick, and where they stood.
+pub(super) fn punches_of(z: &Zombies) -> Vec<(u32, [f32; 3])> {
+    z.host.boxes.punched.clone()
+}
+
 pub(super) fn was_punched(z: &Zombies, body: u32) -> bool {
-    z.host.boxes.punched.contains(&body)
+    z.host.boxes.punched.iter().any(|p| p.0 == body)
 }
 
 /// Everyone close by feels it, and whoever is ahead a little farther off.
@@ -267,6 +279,14 @@ fn punches(world: &mut FrameWorld, tick: Tick, z: &mut Zombies) {
             continue;
         };
         let (from, yaw) = (ps.origin, ps.viewangles[1]);
+        // A better one is as the staff in hand is.
+        let fist = match (fist, staffs::carried(world, id)) {
+            (Fist::Better, Some("staff_fire")) => Fist::Fire,
+            (Fist::Better, Some("staff_air")) => Fist::Air,
+            (Fist::Better, Some("staff_lightning")) => Fist::Lightning,
+            (Fist::Better, Some("staff_water")) => Fist::Ice,
+            _ => fist,
+        };
         let (sin, cos) = yaw.to_radians().sin_cos();
         let mid = [from[0] + cos * 50.0, from[1] + sin * 50.0, from[2] + 45.0];
         effect_facing(world, tick, fist.hit(), mid, [cos, sin, 0.0]);
@@ -294,7 +314,7 @@ fn punches(world: &mut FrameWorld, tick: Tick, z: &mut Zombies) {
                 _ => continue,
             };
             z.host.turned.hits.push((body, id, harm));
-            z.host.boxes.punched.push(body);
+            z.host.boxes.punched.push((body, at));
         }
     }
 }
