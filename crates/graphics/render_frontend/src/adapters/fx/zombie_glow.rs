@@ -259,6 +259,17 @@ fn worn(kind: CreatureKind, anim: CreatureAnim, look: u8) -> Worn {
         CreatureKind::PowerUp if look == 155 => {
             &[("maps/zombie_highrise/fx_highrise_sidequest_complete", None)]
         }
+        CreatureKind::PowerUp if look == 156 => {
+            &[("maps/zombie/fx_zmb_tranzit_sq_lightning_orb", None)]
+        }
+        CreatureKind::PowerUp if look == 157 => &[("maps/zombie/fx_zmb_race_trail_neutral", None)],
+        CreatureKind::PowerUp if look == 158 => &[("maps/zombie/fx_zmb_race_trail_grief", None)],
+        CreatureKind::PowerUp if look == 159 => {
+            &[("maps/zombie/fx_zmb_tranzit_light_safety_ric", None)]
+        }
+        CreatureKind::PowerUp if look == 160 => {
+            &[("maps/zombie/fx_zmb_tranzit_light_safety_max", None)]
+        }
         CreatureKind::PowerUp if look == 147 => &[("maps/zombie_tomb/fx_tomb_ee_vortex", None)],
         CreatureKind::PowerUp if look == 148 => &[("maps/zombie_tomb/fx_tomb_ee_beam", None)],
         CreatureKind::PowerUp if look == 149 => {

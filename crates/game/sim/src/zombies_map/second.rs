@@ -12,6 +12,7 @@ use super::mined::{self, Mined};
 use super::portals::{self, Portals};
 use super::reckoning::{self, Reckoning};
 use super::robots::{self, Robots};
+use super::spire::{self, Spire};
 use super::trials::{self, Trials};
 use super::{
     Afterlife, Chest, Door, Entity, Floor, Generator, Piece, Wolves, afterlife, floors, generators,
@@ -59,6 +60,8 @@ pub struct Second {
     pub mined: Option<Mined>,
     /// Die Rise's.
     pub heights: Option<Heights>,
+    /// TranZit's.
+    pub spire: Option<Spire>,
     pub trials: Option<Trials>,
 }
 
@@ -74,6 +77,7 @@ impl Second {
             .chain(self.trials.iter_mut().flat_map(Trials::volumes_mut))
             .chain(self.boxes.iter_mut().flat_map(Boxes::volumes_mut))
             .chain(self.heights.iter_mut().map(|h| &mut h.room))
+            .chain(self.spire.iter_mut().map(|s| &mut s.area))
     }
 
     pub(super) fn pieces_mut(&mut self) -> impl Iterator<Item = &mut Piece> {
@@ -131,6 +135,7 @@ pub(super) fn read<'a>(
         ascent: ascent::read(of, all),
         mined: mined::read(of, all),
         heights: heights::read(of),
+        spire: spire::read(of),
         trials: trials::read(of, &|noted| {
             let noted = |e: &&Entity<'_>| super::text(e, "script_noteworthy") == noted;
             all.iter().filter(noted).collect()

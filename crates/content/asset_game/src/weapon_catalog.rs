@@ -8326,7 +8326,7 @@ impl WeaponBuild {
             if own.name.ends_with("_tomahawk_zm") {
                 facts.offhand_class = 2;
                 facts.retrievable = true;
-            } else if matches!(own.name.as_str(), "beacon_zm" | "cymbal_monkey_zm") {
+            } else if matches!(own.name.as_str(), "beacon_zm" | "cymbal_monkey_zm" | "emp_grenade_zm") {
                 // So do the lures, beside the lethal ones.
                 facts.offhand_class = 2;
             } else if facts.offhand_class != 0 && stand_in_facts.offhand_class != 0 {
@@ -11386,6 +11386,12 @@ impl WeaponRegistry {
         let mut worn = 0;
         for row in self.rows.iter_mut().filter(|row| row.namespace == t6) {
             let name = row.name.to_ascii_lowercase();
+            // The Jet Gun draws air in: no grenade launcher's smoke for it.
+            if name.starts_with("jetgun_") {
+                row.combat_fx = WeaponCombatFx::default();
+                row.facts.impact_type = 0;
+                continue;
+            }
             let Some(gun) = by_name.get(name.as_str()).or_else(|| by_name.get(name.trim_end_matches("_mp"))) else {
                 continue;
             };

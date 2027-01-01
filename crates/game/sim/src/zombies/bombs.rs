@@ -269,6 +269,10 @@ pub(super) fn went_off(world: &mut FrameWorld, tick: Tick, by: ClientId, name: &
                 at_ms: now,
             });
         }
+    } else if name.contains("emp_grenade") {
+        if let Some(z) = world.zombies.as_mut() {
+            spire::burst(z, at);
+        }
     } else if name.contains("quantum_bomb") {
         qed(world, tick, by, at);
     }

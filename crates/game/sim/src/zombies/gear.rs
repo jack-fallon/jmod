@@ -248,6 +248,13 @@ fn put_down(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, n
     );
 }
 
+/// Where a turbine runs.
+pub(super) fn turbines(z: &Zombies) -> Vec<[f32; 3]> {
+    let all = z.host.gear.own.iter().filter(|o| o.what == Gear::Turbine);
+    all.filter_map(|o| o.placed.filter(|p| p.on).map(|p| p.at))
+        .collect()
+}
+
 /// The steam tramples that are down, and the way they face.
 pub(super) fn tramples(z: &Zombies) -> Vec<([f32; 3], f32)> {
     let all = z.host.gear.own.iter().filter(|o| o.what == Gear::Trample);

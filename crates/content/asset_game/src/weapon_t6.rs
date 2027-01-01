@@ -222,6 +222,7 @@ const ZM_MATCH_STAND_INS: &[(&str, &str)] = &[
     ("jetgun_zm", "m79_mp"),
     ("cymbal_monkey_zm", "semtex_mp"),
     ("beacon_zm", "semtex_mp"),
+    ("emp_grenade_zm", "semtex_mp"),
     ("lightning_hands_zm", "usp_mp"),
     ("bouncing_tomahawk_zm", "throwingknife_mp"),
     ("upgraded_tomahawk_zm", "throwingknife_mp"),

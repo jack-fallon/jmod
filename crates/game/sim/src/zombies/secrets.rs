@@ -152,7 +152,8 @@ pub(crate) fn note(world: &mut FrameWorld, name: &str, (from, dir): ([f32; 3], O
         || secrets.has_quest()
         || z.map.second.robots.is_some()
         || z.map.second.mined.is_some()
-        || z.map.second.heights.is_some();
+        || z.map.second.heights.is_some()
+        || z.map.second.spire.is_some();
     if listens && z.host.secrets.heard.len() < 64 {
         let what = dir.map_or(Heard::Blast(from), |dir| Heard::Shot(from, dir));
         z.host.secrets.heard.push((name.to_owned(), what));

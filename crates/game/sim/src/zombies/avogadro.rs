@@ -181,6 +181,26 @@ fn leaves(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: u32, at: [f32
     );
 }
 
+/// A jammer that went off at `from` sends him away from where he was.
+pub(super) fn jammed(
+    world: &mut FrameWorld,
+    tick: Tick,
+    z: &mut Zombies,
+    from: [f32; 3],
+    reach: f32,
+    now: i32,
+) -> Option<[f32; 3]> {
+    let id = z.host.avogadro.here?;
+    let (at, _) = crate::creatures::whole(world, id)?;
+    let leaving = matches!(z.host.avogadro.doing, Doing::Leaves(_));
+    if leaving || dist2(at, from) > reach * reach {
+        return None;
+    }
+    play(world, tick, "zmb_avogadro_pain", 2046, at);
+    leaves(world, tick, z, id, at, now);
+    Some(at)
+}
+
 fn hops(world: &mut FrameWorld, tick: Tick, id: u32, from: [f32; 3], to: [f32; 3]) {
     effect(world, tick, "maps/zombie/fx_zmb_avog_phasing", eye(from));
     play(world, tick, "zmb_avogadro_warp_out", 2046, from);

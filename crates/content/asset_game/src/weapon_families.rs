@@ -1584,6 +1584,7 @@ pub fn extra_weapon_caption(namespace: AssetNamespace, name: &str) -> Option<&'s
         (N::T6, "fnfal_zm") => "FAL",
         (N::T6, "galil_zm") => "Galil",
         (N::T6, "jetgun_zm") => "Jet Gun",
+        (N::T6, "emp_grenade_zm") => "EMP Grenade",
         (N::T6, "m14_zm") => "M14",
         (N::T6, "m16_zm") => "M16",
         (N::T6, "m1911_zm") => "M1911",

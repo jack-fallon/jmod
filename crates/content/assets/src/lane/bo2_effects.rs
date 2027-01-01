@@ -17,10 +17,12 @@ use super::{
 };
 
 /// The effects a match of Zombies plays, by how their names begin.
-const WANTED: [&str; 4] = [
+const WANTED: [&str; 6] = [
     "misc/fx_zombie",
     "maps/zombie",
     "weapon/zmb_staff",
+    "weapon/jet_gun/",
+    "weapon/emp/fx_emp_explosion",
     "weapon/quantum_bomb/fx_player_position",
 ];
 const FX_LOOPING_LIFE: usize = 20;
