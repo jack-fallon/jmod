@@ -84,6 +84,8 @@ pub(super) struct ExactTextureTable {
     samplers: Vec<Sampler>,
     sampler_index: HashMap<SamplerKey, u16>,
     placeholders: Option<Placeholders>,
+    /// The longest each list has been, the samplers last.
+    longest: [usize; 4],
     binds: Option<TextureTableBinds>,
 
     pub rebuild_n: u32,
@@ -196,6 +198,10 @@ impl ExactTextureTable {
     ) -> &TextureTableBinds {
         self.ensure_placeholders(device);
         if self.binds.is_none() {
+            for (longest, lane) in self.longest.iter_mut().zip(&self.views) {
+                *longest = (*longest).max(lane.len());
+            }
+            self.longest[3] = self.longest[3].max(self.samplers.len());
             let bgl = registry.bind_group_layout(device, layout);
             let placeholder_2d = self.views[0][0].clone();
             let scene = self.create_bind_group(device, &bgl, "iw4_texture_table_scene", None);
@@ -258,15 +264,23 @@ impl ExactTextureTable {
         label: &'static str,
         mask_sun_shadow_with: Option<&TextureView>,
     ) -> BindGroup {
-        let mut views_2d: Vec<&WgpuTextureView> = self.views[0].iter().map(|v| &**v).collect();
+        // The GPU does not check a slot, and one past the end stops it for good
+        // (a frozen picture): so the lists never get shorter.
+        let placeholders = self.placeholders.as_ref().expect("built before");
+        let lane = |i: usize| -> Vec<&WgpuTextureView> {
+            let rest = std::iter::repeat(&placeholders.views[i]);
+            let all = self.views[i].iter().chain(rest);
+            all.take(self.longest[i]).map(|v| &**v).collect()
+        };
+        let mut views_2d = lane(0);
         if let Some(placeholder) = mask_sun_shadow_with {
             for &index in &self.sun_shadow_indices {
                 views_2d[usize::from(index)] = &**placeholder;
             }
         }
-        let views_cube: Vec<&WgpuTextureView> = self.views[1].iter().map(|v| &**v).collect();
-        let views_3d: Vec<&WgpuTextureView> = self.views[2].iter().map(|v| &**v).collect();
-        let samplers: Vec<&WgpuSampler> = self.samplers.iter().map(|s| &**s).collect();
+        let (views_cube, views_3d) = (lane(1), lane(2));
+        let rest = std::iter::repeat(&placeholders.sampler);
+        let samplers: Vec<&WgpuSampler> = self.samplers.iter().chain(rest).take(self.longest[3]).map(|s| &**s).collect();
         device.create_bind_group(
             label,
             bgl,

@@ -3932,7 +3932,7 @@ fn replace_static_shadow_owners(
 
 #[derive(Resource, Default)]
 struct ResidentShadowStaticDraws {
-    generation: Option<u64>,
+    generation: Option<TableEpoch>,
     world: [Vec<Option<ShadowmapSunFlushGpu>>; 2],
     smodel: [Vec<Option<ShadowmapSunFlushGpu>>; 2],
     world_owners: [Vec<Option<ShadowStaticOwner>>; 2],
@@ -3945,7 +3945,7 @@ struct ResidentShadowStaticDraws {
 impl ResidentShadowStaticDraws {
     fn reset_unless_answering(
         &mut self,
-        generation: u64,
+        generation: TableEpoch,
         partition: usize,
         world_n: usize,
         smodel_n: usize,
@@ -4025,7 +4025,7 @@ struct SunArenaSlot {
 
 #[derive(Default)]
 struct ResidentSunCommands {
-    generation: Option<u64>,
+    generation: Option<TableEpoch>,
     world_n: usize,
     smodel_n: usize,
     world_draws: Vec<PreparedExactDraw>,
@@ -4048,7 +4048,7 @@ struct ResidentSunCommands {
 impl ResidentSunCommands {
     fn rebuild(
         &mut self,
-        generation: u64,
+        generation: TableEpoch,
         world: &[Option<ShadowmapSunFlushGpu>],
         smodel: &[Option<ShadowmapSunFlushGpu>],
     ) {
@@ -5278,7 +5278,9 @@ fn prepare_shadowmap_sun(
     if r_draw_sun_shadow_map_forced(0, None).is_none() {
         return PreparedSunWork::done(SunShadowSubmit::refused("ShadowmapSunPartitionMissing"));
     }
-    let generation = extracted.world.generation.0;
+    // The kept draws carry slots of the shadow table: as it is numbered anew,
+    // they go too, or they would read past its end.
+    let generation = texture_table.epoch();
 
     let ShadowExecScratch {
         executor: shadow_exec_executor,
@@ -6557,8 +6559,13 @@ fn placed_pack_key(
     }
 }
 
-fn placed_span_version(code: u64, overlay: &[PackedCodeConstantLane]) -> u64 {
-    code ^ PackedCodeConstants::hash_lanes(overlay)
+/// The slots count by what they say: their list's address, which the key goes
+/// by, may be another list's after the texture table is numbered anew.
+fn placed_span_version(code: u64, overlay: &[PackedCodeConstantLane], slots: &[u32]) -> u64 {
+    let slots = slots.iter().fold(0u64, |hash, &slot| {
+        (hash.rotate_left(5) ^ u64::from(slot)).wrapping_mul(0x517c_c1b7_2722_0a95)
+    });
+    code ^ PackedCodeConstants::hash_lanes(overlay) ^ slots
 }
 
 fn take_exact_free(free: &mut Vec<(u32, usize)>, need: usize) -> Option<u32> {
@@ -6801,7 +6808,7 @@ impl ArenaPack {
             drawsurf_key,
             pass_index,
         );
-        let version = placed_span_version(executable.code_constant_id, overlay);
+        let version = placed_span_version(executable.code_constant_id, overlay, slots);
         let Some(banks) = executable.local_banks else {
             return Err(ConstantPackRefusal::MissingLocalBanks);
         };
