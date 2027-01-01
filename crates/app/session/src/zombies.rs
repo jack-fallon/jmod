@@ -101,14 +101,17 @@ fn find(world: &assets::PreparedWorld, piece: &Piece) -> Option<u32> {
             .map(|b| b.source_ordinal);
     }
     let at = bevy::math::Vec3::from(piece.origin);
+    let [pitch, yaw, roll] = piece.angles.map(f32::to_radians);
+    let turned = bevy::math::Quat::from_euler(bevy::math::EulerRot::ZYX, yaw, pitch, roll);
     world
         .script_model_instances
         .iter()
         .filter(|m| m.current_model.0 == piece.model)
-        .map(|m| (m.transform.translation.distance(at), m.id.source_ordinal()))
-        .filter(|(d, _)| *d < 1.0)
+        .filter(|m| m.transform.translation.distance(at) < 1.0)
+        // Two may stand back to back in one place, as the doors of Origins.
+        .map(|m| (m.transform.translation.distance(at).round() + m.transform.rotation.angle_between(turned), m))
         .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, ordinal)| ordinal)
+        .map(|(_, m)| m.id.source_ordinal())
 }
 
 pub(crate) fn install(
