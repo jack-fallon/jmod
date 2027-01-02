@@ -7,6 +7,8 @@ const SQUARE_PIXELS: f32 = 1.0;
 pub struct Hud2dSurface {
     width: f32,
     height: f32,
+    /// Screen pixels to a HUD pixel (2 on a Retina display).
+    density: f32,
     place: ScreenPlacement,
 }
 
@@ -45,8 +47,13 @@ impl Hud2dSurface {
         Self {
             width,
             height,
+            density: 1.0,
             place,
         }
+    }
+
+    pub fn density(&self) -> f32 {
+        self.density
     }
 
     pub fn is_ready(&self) -> bool {
@@ -108,7 +115,10 @@ pub(crate) fn update_hud_surface(
     crate::presentation_scale::set_hud_scale(settings.hud_scale);
     crate::presentation_scale::set_hud_safe_area(settings.hud_safe_area());
     let next = match windows.single() {
-        Ok(window) => Hud2dSurface::new(window.width(), window.height()),
+        Ok(window) => Hud2dSurface {
+            density: window.scale_factor().max(0.1),
+            ..Hud2dSurface::new(window.width(), window.height())
+        },
         Err(_) => Hud2dSurface::new(0.0, 0.0),
     };
     *surface = next;

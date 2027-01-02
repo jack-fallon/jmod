@@ -736,6 +736,14 @@ impl MaterialRunExecutor {
                 .get(placement as usize)
                 .copied()
                 .unwrap_or(u8::MAX),
+            // BO2 lights a character with the sun even where its light grid
+            // names no light, and counts on this to take the sun away there:
+            // hands in a dark barn were white.
+            RetainedDrawKind::XModel { .. }
+                if (dpvs_iw4::GfxDrawSurf { packed: draw.key }).scene_light_index() == 0 =>
+            {
+                0
+            }
             _ => u8::MAX,
         };
         let overlay_key = overlay_keep_key(draw, t6_probe, t6_sun_visibility);

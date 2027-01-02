@@ -440,6 +440,16 @@ pub(crate) fn update_reticle(
         return;
     }
 
+    // A tight gun under a wide view and Steady Aim closed the lines up to a
+    // dot no game shows: never nearer than MW2's rifles come.
+    let nearest = if cone.min > 0.0 { NEAREST_LINES * trans_scale } else { 0.0 };
+    let gap = gap_v[0].max(nearest) * factor;
+    let density = surface.density();
+    let lines = side_handle
+        .as_ref()
+        .and_then(|handle| images.get(handle))
+        .and_then(line_of)
+        .map(|line| SmallLines::new(line, [cx, cy], side_size_v[0] * factor, gap, density));
     for (quad, mut node, mut image_node, mut xform) in quads.iter_mut() {
         let (handle, size_v, offset) = match *quad {
             ReticleQuad::Center => (center_handle.clone(), center_size_v, None),
@@ -462,14 +472,120 @@ pub(crate) fn update_reticle(
             Some(2) => (0.0, gap_v[1] * factor, 2),
             Some(_) => (-(gap_v[0] * factor), 0.0, 3),
         };
+        let ([left, top], size) = match (offset, &lines) {
+            (Some(_), Some(lines)) => (lines.corner(turns), lines.size),
+            _ => ([cx + dx - size * 0.5, cy + dy - size * 0.5], size),
+        };
         adopt_display(&mut node, Display::Flex);
-        node.left = Val::Px(cx + dx - size * 0.5);
-        node.top = Val::Px(cy + dy - size * 0.5);
+        node.left = Val::Px(left);
+        node.top = Val::Px(top);
         node.width = Val::Px(size);
         node.height = Val::Px(size);
         xform.rotation = Rot2::degrees(f32::from(turns) * 90.0);
         image_node.image = handle;
         image_node.color = Color::srgba(1.0, 1.0, 1.0, alpha);
+    }
+}
+
+/// The least distance of the crosshair's lines from its centre, in 480ths of
+/// the screen's height.
+const NEAREST_LINES: f32 = 10.9;
+
+/// A small line picture's width in texels, and how far its line stands right
+/// of the middle.
+fn line_of(image: &Image) -> Option<(f32, f32)> {
+    use bevy::render::render_resource::TextureFormat::{Rgba8Unorm, Rgba8UnormSrgb};
+    let (width, height) = (image.width() as usize, image.height() as usize);
+    if width != height
+        || !(4..=16).contains(&width)
+        || !matches!(image.texture_descriptor.format, Rgba8Unorm | Rgba8UnormSrgb)
+    {
+        return None;
+    }
+    let data = image.data.as_ref()?.get(..width * height * 4)?;
+    let (mut sum, mut at) = (0.0, 0.0);
+    for (i, texel) in data.chunks_exact(4).enumerate() {
+        let alpha = f32::from(texel[3]);
+        sum += alpha;
+        at += alpha * ((i % width) as f32 + 0.5);
+    }
+    if sum <= 0.0 {
+        return None;
+    }
+    // Shading moves the mean a little; lines stand on half texels.
+    let off = ((at / sum - width as f32 * 0.5) * 2.0).round() * 0.5;
+    (off.abs() <= 1.0).then_some((width as f32, off))
+}
+
+/// The four lines of a small crosshair on whole screen pixels, the same on
+/// every side. Every game's picture has its line half a texel off the middle,
+/// so turned to the four sides the lines missed each other like a pinwheel.
+struct SmallLines {
+    centre: [f32; 2],
+    size: f32,
+    gap: f32,
+    /// How far the picture moves to put its line on the middle.
+    shift: f32,
+}
+
+impl SmallLines {
+    fn new((width, off): (f32, f32), centre: [f32; 2], size: f32, gap: f32, density: f32) -> Self {
+        // In screen pixels, a whole number to a texel.
+        let texel = (size * density / width).round().max(1.0);
+        let size = texel * width;
+        let shift = -off * texel;
+        // What puts every corner on a pixel: the centre takes the half the
+        // shift has, and the distance the same.
+        let half = (size * 0.5 + shift).rem_euclid(1.0);
+        let centre = centre.map(|at| (at * density).floor() + half);
+        let along = (size * 0.5 + half).rem_euclid(1.0);
+        let gap = (gap * density - along).round() + along;
+        Self {
+            centre: centre.map(|at| at / density),
+            size: size / density,
+            gap: gap / density,
+            shift: shift / density,
+        }
+    }
+
+    /// The top left corner of the picture turned `turns` quarters from the top.
+    fn corner(&self, turns: u8) -> [f32; 2] {
+        let (x, y) = match turns {
+            0 => (self.shift, -self.gap),
+            1 => (self.gap, self.shift),
+            2 => (-self.shift, self.gap),
+            _ => (-self.gap, -self.shift),
+        };
+        [self.centre[0] + x - self.size * 0.5, self.centre[1] + y - self.size * 0.5]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SmallLines;
+
+    /// Whatever the window, each corner is on a pixel and opposite lines face
+    /// each other at the same distance.
+    #[test]
+    fn small_crosshairs_are_even() {
+        for (height, density) in [(480.0, 1.0), (720.0, 1.0), (1080.0, 1.0), (1085.0, 2.0), (900.0, 2.0), (1440.0, 1.0)] {
+            for gap in [3.3, 7.26, 10.9, 17.5] {
+                let f = height / 480.0;
+                let lines = SmallLines::new((8.0, -0.5), [height, height * 0.5], 8.0 * f, gap * f, density);
+                let corners = [0, 1, 2, 3].map(|turn| lines.corner(turn).map(|at| at * density));
+                for at in corners.iter().flatten() {
+                    assert!((at - at.round()).abs() < 1e-2, "{height} {density} {gap}: {at}");
+                }
+                let middle = |turn: usize| corners[turn].map(|at| at + lines.size * density * 0.5);
+                let (top, right, bottom, left) = (middle(0), middle(1), middle(2), middle(3));
+                let shift = lines.shift * density;
+                assert!((top[0] - shift - (bottom[0] + shift)).abs() < 1e-2);
+                assert!((right[1] - shift - (left[1] + shift)).abs() < 1e-2);
+                let c = lines.centre.map(|at| at * density);
+                let reach = [c[1] - top[1], right[0] - c[0], bottom[1] - c[1], c[0] - left[0]];
+                assert!(reach.iter().all(|r| (r - reach[0]).abs() < 1e-2), "{reach:?}");
+            }
+        }
     }
 }
 
