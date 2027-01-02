@@ -213,6 +213,13 @@ Different from Black Ops 2 on purpose, until the real thing is built:
 - The bus's ladder and hatch, and the diner's hatch, are climbed with the use key; Black Ops 2 has one mantle up.
 - Mule Kick on Origins stands in the closed crypt.
 
+### Guns from other games
+
+Game Setup's PISTOL and MYSTERY BOX rows open one window (`console/src/zombies_guns.rs`) with every installed game's guns. The picks
+are `ui::ZombiesGuns`, kept in `Settings/zombies_guns.txt` (`JMOD_ZOMBIES_GUNS=<file>` for a test run), and reach the match as
+`sim::ZombiesPicks`. The box holds the map's own, those and the picks, or only the picks. A gun made for multiplayer hits three
+times as hard here and carries eight clips (`GUEST_DAMAGE`, `guest_stock`). `JMOD_MENU_SHOT_TOUR=zguns` photographs the window.
+
 ### Special bombs in multiplayer
 
 `sim/src/strange_bombs.rs`: Monkey Bombs, Gersh Device, Matryoshka Dolls and QED as lethal grenades in any match. Bots
