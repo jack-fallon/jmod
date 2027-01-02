@@ -221,6 +221,12 @@ fn capture_xanims(
             wanted.extend(asset_game::t6_attachment_xanim_names(weapon));
         }
     }
+    // A ghost's hands are a weapon of Mob of the Dead's mode, and move by
+    // clips of its map.
+    wanted.extend(load.assets.iter().filter(|a| a.ty == fastfile_t6::AssetType::XAnimParts).filter_map(|a| {
+        let name = header_str(load, &a.header, 0)?;
+        name.starts_with("viewmodel_afterlife_").then(|| name.to_ascii_lowercase())
+    }));
     let (total, mut captured) = (wanted.len(), 0usize);
     let assets = std::iter::once(load)
         .chain(others)
@@ -2515,12 +2521,14 @@ impl ZoneLane for T6Lane {
                     smodels.extend(found);
                 }
             }
+            let painted = world_materials.iter().any(|m| header_str(&load, &m.header, 0).is_some_and(bo2_chalk::is_painted));
             let map_has_drawings = zombies_text.as_deref().is_some_and(|text| text.contains(asset_world::BO2_DRAWING));
             let chalks: Vec<_> = zombies_text
                 .as_deref()
                 .map(asset_world::bo2_wall_guns)
                 .unwrap_or_default()
                 .into_iter()
+                .filter(|_| !painted)
                 .filter_map(|(gun, origin, angles)| Some((bo2_chalk::find(&image_loads, &gun)?, Some((origin, angles)), gun)))
                 // Buried's drawings lie about, for the players to put up.
                 .chain(asset_world::BO2_DRAWN_GUNS.iter().filter(|_| map_has_drawings).filter_map(|gun| {

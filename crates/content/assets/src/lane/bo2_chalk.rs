@@ -68,8 +68,7 @@ pub(super) fn find<'z>(zones: &[&'z ZoneLoad], gun: &str) -> Option<Chalk<'z>> {
             let name = header_str(zone, &material.header, 0)?;
             (bytes[FX_ELEM_TYPE] == FLAT && name.contains("_wallbuy_")).then_some((elem, bytes))
         };
-        let (elem, bytes) =
-            (0..many.min(MOST)).find_map(|i| drawn(first.at(i * FX_ELEM_DEF)))?;
+        let (elem, bytes) = (0..many.min(MOST)).find_map(|i| drawn(first.at(i * FX_ELEM_DEF)))?;
         let float = |b: &[u8], at: usize| Some(f32::from_bits(header_u32(b, at)?));
         let sample = decode_ptr(header_u32(bytes, FX_ELEM_VIS_SAMPLES)?)?;
         let sample = zone.blocks.bytes(sample, 48).ok()?;
@@ -99,6 +98,12 @@ pub(super) fn find<'z>(zones: &[&'z ZoneLoad], gun: &str) -> Option<Chalk<'z>> {
     })
 }
 
+/// What a map's walls are painted with where it has the outlines of its own,
+/// as Origins does.
+pub(super) fn is_painted(material: &str) -> bool {
+    material.contains("_wallbuy_") && material.starts_with("wpc/")
+}
+
 /// Makes a model of `chalk`, and has it where `hangs` says, to be seen from
 /// before the wall.
 pub(super) fn draw(
@@ -125,7 +130,8 @@ pub(super) fn draw(
     for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
         let point = [along + x * wide, off + 0.5, up + z * high];
         let uv = [
-            if x > 0.0 { right } else { left },
+            // Who looks at the wall has its left at their right hand.
+            if x > 0.0 { left } else { right },
             if z > 0.0 { top } else { bottom },
         ];
         // Out of the wall.
