@@ -20,7 +20,7 @@ const SHOCK_REACH: f32 = 256.0;
 const SHOTS_APART_MS: i32 = 150;
 /// How a ghost gets about.
 const PACE: f32 = 1.35;
-const PULL: i32 = 420;
+const PULL: i32 = playerstate_iw4::GHOST_GRAVITY;
 const HANDS: &str = "lightning_hands_zm";
 /// Stunned this many times over.
 const STUNS: i32 = 3;
@@ -31,6 +31,8 @@ const LIES_MS: i32 = 4_000;
 const WHITENS_MS: i32 = 500;
 const DAZED_MS: i32 = 1_500;
 const BLACKENS_MS: i32 = 500;
+const WANDERS: f32 = 1_200.0;
+const WANDERS_MS: i32 = 9_000;
 /// A ghost comes to no farther from its body than this, where it can.
 const WAKES_WITHIN: f32 = 500.0;
 
@@ -60,6 +62,8 @@ struct Ghost {
     dazed_ms: i32,
     /// Its strength is spent, and it goes then.
     ends_ms: Option<i32>,
+    /// Where the dead wander while nobody living is left to hunt.
+    around: Vec<[f32; 3]>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -191,7 +195,13 @@ pub(super) fn new_round(z: &mut Zombies) {
 }
 
 /// The body stays behind, as if it had fallen.
-pub(super) fn lie_down(world: &mut FrameWorld, tick: Tick, id: ClientId, at: [f32; 3], yaw: f32) -> i32 {
+pub(super) fn lie_down(
+    world: &mut FrameWorld,
+    tick: Tick,
+    id: ClientId,
+    at: [f32; 3],
+    yaw: f32,
+) -> i32 {
     let Some(mut ps) = world.player(id).copied() else {
         return 0;
     };
@@ -237,9 +247,19 @@ fn fall(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, id: ClientId, keeps
         player.spirit = SPIRIT_FALLS;
     }
     let since_ms = crate::level_time_ms(tick);
-    z.host.after.falls.push(Fall { id, held, since_ms, keeps });
+    z.host.after.falls.push(Fall {
+        id,
+        held,
+        since_ms,
+        keeps,
+    });
     let at = held.origin;
-    effect(world, tick, "maps/zombie_alcatraz/fx_alcatraz_afterlife_start", at);
+    effect(
+        world,
+        tick,
+        "maps/zombie_alcatraz/fx_alcatraz_afterlife_start",
+        at,
+    );
     play(world, tick, "zmb_afterlife_death", 2046, at);
 }
 
@@ -398,9 +418,41 @@ fn step_out(
         shot_ms: 0,
         dazed_ms: 0,
         ends_ms: None,
+        around: places_by(world, lies_at),
     });
     play(world, tick, "zmb_afterlife_spawn_enter", 2046, at);
     diag::info!(Sim, "zombies: client {} leaves their body", id.0);
+}
+
+/// Up to two dozen places the dead can walk to about a body.
+fn places_by(world: &mut FrameWorld, body: [f32; 3]) -> Vec<[f32; 3]> {
+    let nav = Arc::clone(&world.creatures.nav);
+    let Some(goal) = nav.nearest_led_to(body) else {
+        return Vec::new();
+    };
+    let far = nav.distances(goal);
+    let mut near: Vec<[f32; 3]> = nav
+        .nodes
+        .iter()
+        .zip(&far)
+        .filter(|(at, far)| **far != u32::MAX && dist2(**at, body) < WANDERS * WANDERS)
+        .map(|(at, _)| *at)
+        .collect();
+    while near.len() > 24 {
+        let i = world.combat_rng_mut().next_index(near.len());
+        near.swap_remove(i);
+    }
+    near
+}
+
+/// Where one of the dead goes with only ghosts about, which it cannot see.
+pub(crate) fn wanders_to(world: &FrameWorld, who: u32, now: i32) -> Option<[f32; 3]> {
+    let ghosts = &world.zombies.as_ref()?.host.after.ghosts;
+    let places = &ghosts.get(who as usize % ghosts.len().max(1))?.around;
+    let turn = (now / WANDERS_MS) as usize;
+    places
+        .get((who as usize * 7 + turn * 5) % places.len().max(1))
+        .copied()
 }
 
 /// Whether the blow that would fell `id` only drives them out of their body.
@@ -561,7 +613,9 @@ pub(super) fn offers(z: &Zombies, id: ClientId) -> Vec<([f32; 3], Use)> {
         .after
         .ghosts
         .iter()
-        .filter(|g| z.host.now_ms - g.since_ms > 1_000 && g.ends_ms.is_none() && (!ghost || g.id == id))
+        .filter(|g| {
+            z.host.now_ms - g.since_ms > 1_000 && g.ends_ms.is_none() && (!ghost || g.id == id)
+        })
         .map(|g| ([g.body[0], g.body[1], g.body[2] + 24.0], Use::Body(g.id)))
         .collect();
     if !ghost && me.is_some_and(|p| p.lives > 0) {
@@ -708,6 +762,7 @@ fn strike(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
         }
         ghost.shot_ms = now;
         ghost.strength -= SHOT_COSTS;
+        lightning(world, tick, from, dir);
         let aimed = |at: [f32; 3], wide: f32| {
             let to: [f32; 3] = std::array::from_fn(|a| at[a] - from[a]);
             let along = (0..3).map(|a| to[a] * dir[a]).sum::<f32>();
@@ -748,6 +803,37 @@ fn strike(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
         if let Some((at, _)) = first {
             zap(world, tick, z, at, now);
         }
+    }
+}
+
+/// A bolt from each hand, and where they meet something, a burst.
+fn lightning(world: &mut FrameWorld, tick: Tick, from: [f32; 3], dir: [f32; 3]) {
+    let side = [dir[1], -dir[0], 0.0];
+    for hand in [-1.0, 1.0] {
+        let palm: [f32; 3] =
+            std::array::from_fn(|a| from[a] + dir[a] * 26.0 + side[a] * hand * 9.0);
+        let palm = [palm[0], palm[1], palm[2] - 5.0];
+        super::effect_facing(
+            world,
+            tick,
+            "weapon/lightning_hands/lightning_hands_muzzleflash",
+            palm,
+            dir,
+        );
+    }
+    play(world, tick, "zmb_elec_jib_zombie", 2046, from);
+    let end: [f32; 3] = std::array::from_fn(|a| from[a] + dir[a] * SHOCK_REACH);
+    let hit = world.trace_world(from, end, [0.0; 3], [0.0; 3], crate::MASK_SHOT);
+    if hit.fraction < 1.0 {
+        let at =
+            std::array::from_fn(|a| from[a] + (end[a] - from[a]) * hit.fraction - dir[a] * 2.0);
+        super::effect_facing(
+            world,
+            tick,
+            "weapon/lightning_hands/lightning_hands_impact",
+            at,
+            dir.map(|d| -d),
+        );
     }
 }
 
@@ -920,7 +1006,11 @@ pub(super) fn advance(
             spent.push(id);
         }
         if let Some(player) = z.player_mut(id) {
-            player.spirit = if ends.is_some() { SPIRIT_BLACK } else { left + 1 };
+            player.spirit = if ends.is_some() {
+                SPIRIT_BLACK
+            } else {
+                left + 1
+            };
         }
         if let Some(ps) = world.player_mut(id) {
             ps.health = ps.max_health;

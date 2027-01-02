@@ -70,6 +70,22 @@ pub struct JumpLaunchContext {
 
 /// How high one leaps on Zombies' Moon.
 const MOON_JUMP: f32 = 100.0;
+/// How high a ghost leaps with a tap, and how fast and for how long it goes
+/// on up while the jump is held.
+const GHOST_JUMP: f32 = 70.0;
+const GHOST_RISE: f32 = 242.0;
+const GHOST_RISES_MS: i32 = 550;
+
+/// Carries a ghost on up.
+pub(crate) fn ghost_rise(ps: &mut PlayerState, cmd: &UserCmd) {
+    let rises = ps.gravity == playerstate_iw4::GHOST_GRAVITY
+        && cmd.buttons & playerstate_iw4::buttons::JUMP != 0
+        && ps.velocity[2] > 0.0
+        && (0..GHOST_RISES_MS).contains(&cmd.server_time.saturating_sub(ps.jump_time));
+    if rises {
+        ps.velocity[2] = ps.velocity[2].max(GHOST_RISE);
+    }
+}
 
 pub fn pm_jump_start(
     ps: &mut PlayerState,
@@ -77,10 +93,10 @@ pub fn pm_jump_start(
     cmd: &UserCmd,
     context: JumpLaunchContext,
 ) {
-    let height = if ps.gravity == playerstate_iw4::MOON_GRAVITY {
-        MOON_JUMP
-    } else {
-        context.jump_height
+    let height = match ps.gravity {
+        playerstate_iw4::MOON_GRAVITY => MOON_JUMP,
+        playerstate_iw4::GHOST_GRAVITY => GHOST_JUMP,
+        _ => context.jump_height,
     };
     let mut energy = (ps.gravity as f32) * (height + height);
     if (ps.pm_flags & PMF_MOVEMENT_TIMER) != 0 && ps.pm_time <= 0x708 && !context.dive {

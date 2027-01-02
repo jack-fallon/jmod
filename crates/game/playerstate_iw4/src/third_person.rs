@@ -19,6 +19,9 @@ pub const PM_TYPE_NOCLIP: i32 = 2;
 
 /// What pulls players down on Zombies' Moon.
 pub const MOON_GRAVITY: i32 = 136;
+/// What pulls at a ghost on Mob of the Dead: it leaps high, and higher for
+/// as long as it holds the jump.
+pub const GHOST_GRAVITY: i32 = 420;
 
 pub const MAX_CLIENT_CORPSES: i32 = 8;
 

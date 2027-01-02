@@ -50,6 +50,7 @@ pub fn pm_air_move<C: CollisionBackend>(
         );
     }
 
+    crate::jump::ghost_rise(ps, cmd);
     let effective_gravity = adjusted_gravity(ps, context);
     pm_step_slide_move(
         ps,

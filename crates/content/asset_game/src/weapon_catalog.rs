@@ -8364,7 +8364,9 @@ impl WeaponBuild {
                     .cloned()
                     .collect();
             }
-            let own_anims = own_gun
+            // A ghost holds nothing at all, and has clips for just that.
+            let bare = own.name == crate::weapon_t6::GHOST_WEAPON;
+            let own_anims = (own_gun || bare)
                 && own.sz_xanims[weap_anim::IDLE]
                     .as_deref()
                     .is_some_and(&own_anim);
@@ -8436,6 +8438,19 @@ impl WeaponBuild {
                 sounds.notetrack_convention = dressed.sounds.notetrack_convention;
             }
             dressed.sounds = sounds;
+            if bare {
+                // No shot, no flash, no case and no hole in the wall: the
+                // lightning is played where it leaves and lands.
+                let silent = &mut dressed.sounds;
+                silent.fire = None;
+                silent.fire_player = None;
+                silent.fire_last = None;
+                silent.fire_last_player = None;
+                silent.empty_fire = None;
+                silent.empty_fire_player = None;
+                dressed.combat_fx = WeaponCombatFx::default();
+                dressed.facts.impact_type = 0;
+            }
             // A gun of its own hides what T6's bare weapon hides (a
             // sniper's iron sights under its scope), not the stand-in's tags.
             if own_gun {
