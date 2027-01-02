@@ -301,6 +301,10 @@ Earlier, looks only: USP (iron sights, suppressor), M4
   crosshair, so it carries the material inside itself and its slot holds no
   pointer to follow. The loader now keeps those names
   (`WeaponGeometry::inline_reticle_names`).
+- **Co-op walls (2027-01-01):** multiplayer maps also hold their co-op
+  mission's pieces, marked `script_specialops 1` (83 solid ones on
+  `mp_crash_tropical`). `map_entities.rs` leaves them out of a match; they
+  were invisible walls around some spawns.
 - **Crosshair off centre (all editions, 2026-12-22):** the hip crosshair
   followed `CgViewweaponAim`, the gun's own direction while aiming, so it
   jumped with the gun's sway as each aim began and ended. It now stays at

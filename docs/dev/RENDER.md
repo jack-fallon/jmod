@@ -87,3 +87,11 @@ Known issues, still open:
   ("atlas full" in the log). A big atlas is not cached per vertex, at about 3% CPU on Jardin.
 - CoD Online's vision files name settings by number (`vision.rs`, `numbered_setting`).
 - Not read yet: the ground light colour saved with some of Jardin's plants.
+
+## BO2 characters in the shade
+
+T6 character materials have no technique without a light: their `lit` pass is
+the `lit sun` shader, and `gridLightingCoordsAndVis.w` says how much sun the
+spot gets. `render_backend/src/material_exec.rs` sends 0 for a model whose
+light grid names no primary light. It used to send 1 always, which blew hands
+and sleeves out to white in dark rooms on any game's map.
