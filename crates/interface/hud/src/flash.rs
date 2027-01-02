@@ -26,6 +26,8 @@ pub(crate) struct FlashWhiteoutLatch {
     last_start: Option<i32>,
     /// On the way out of their body, or back: since when.
     passage: Option<(bool, i32)>,
+    /// The last blow felt, and when.
+    blow: Option<(u32, i32)>,
     pub(crate) save_sequence: u64,
 }
 
@@ -60,6 +62,10 @@ fn fade(ms: i32, [comes, stays, goes]: [i32; 3]) -> f32 {
     let (ms, comes, stays, goes) = (ms as f32, comes as f32, stays as f32, goes as f32);
     (ms / comes).min((comes + stays + goes - ms) / goes).clamp(0.0, 1.0)
 }
+/// A zombie's blow: a red flash that is gone again at once.
+const BLOW_TINT: [f32; 3] = [0.62, 0.02, 0.0];
+const BLOW_ALPHA: f32 = 0.3;
+const BLOW_MS: i32 = 420;
 /// Zombie Blood's.
 const BLOOD_TINT: [f32; 3] = [0.8, 0.16, 0.05];
 const BLOOD_HAZE: f32 = 0.16;
@@ -139,8 +145,19 @@ pub(crate) fn update_flash_whiteout(
         latch.passage = None;
     }
     let passage = latch.passage;
+    let zombies = presented.snapshot().is_some_and(|s| s.meta.zombies.is_some());
+    if latch.blow.is_none_or(|(was, _)| was != ps.damage_event) {
+        let felt = latch.blow.is_some() && ps.health < ps.max_health;
+        latch.blow = Some((ps.damage_event, if felt { clock } else { clock - BLOW_MS }));
+    }
+    let blow = latch
+        .blow
+        .map(|(_, since)| 1.0 - (clock - since) as f32 / BLOW_MS as f32)
+        .filter(|left| zombies && passage.is_none() && !riding && remaining <= 0 && (0.0..=1.0).contains(left) && *left > 0.0);
     let blend = if let Some((white, since)) = passage {
         Some((fade(clock - since, span(white)), 0.0))
+    } else if let Some(left) = blow {
+        Some((left * BLOW_ALPHA, 0.0))
     } else if riding {
         let t = cg_clock.time() as f32 / 1_000.0;
         let flicker = (t * 37.0).sin() * (t * 23.0).sin();
@@ -154,6 +171,7 @@ pub(crate) fn update_flash_whiteout(
     };
     let tint = match () {
         () if passage.is_some() => [f32::from(u8::from(passage.is_some_and(|p| p.0))); 3],
+        () if blow.is_some() => BLOW_TINT,
         () if riding => RIDE_TINT,
         () if gassed => GAS_TINT,
         () if bloody && remaining <= 0 => BLOOD_TINT,

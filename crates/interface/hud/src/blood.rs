@@ -21,7 +21,15 @@ pub(crate) struct BloodOverlayLatch {
     last_gpu_intensity: Option<f32>,
     last_w: Option<f32>,
     last_h: Option<f32>,
+    /// The last blow felt.
+    blow: Option<u32>,
 }
+
+/// How bloody a zombie's blow leaves the view, however much health is left,
+/// and how little health makes it throb.
+const BLOW: f32 = 0.6;
+const NEARLY_DOWN: f32 = 0.25;
+const THROB_MS: f32 = 800.0;
 
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BloodGpuJob {
@@ -119,6 +127,15 @@ pub(crate) fn update_blood_overlay(
         frametime_ms,
         HUD_BLOOD_OVERLAY_LERP_RATE_DEFAULT,
     );
+    let zombies = presented.snapshot().is_some_and(|s| s.meta.zombies.is_some());
+    let fresh = latch.blow.replace(ps.damage_event).is_some_and(|was| was != ps.damage_event);
+    if zombies && fresh && health_frac < 1.0 {
+        latch.intensity = latch.intensity.max(BLOW);
+    }
+    if zombies && health_frac > 0.0 && health_frac <= NEARLY_DOWN {
+        let beat = (cg_clock.time() as f32 / THROB_MS * std::f32::consts::TAU).sin();
+        latch.intensity = (1.0 - health_frac) * (0.85 + 0.15 * beat);
+    }
 
     if latch.intensity == 0.0 {
         gaps.clear(HudGap::BloodOverlay);
