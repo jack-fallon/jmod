@@ -547,6 +547,15 @@ impl AuthorityDObjState {
         Some(angles)
     }
 
+    /// Has it at `origin`, turned to `angles`.
+    pub fn stand_at(&mut self, origin: [f32; 3], angles: [f32; 3]) {
+        let to = iw_angles_to_mat4(glam::Vec3::from(origin), angles);
+        if to != self.world_from_model {
+            self.world_from_model = to;
+            self.materialized_pose_revision = None;
+        }
+    }
+
     pub fn materialize(&mut self) {
         if self.materialized_model_revision == Some(self.model_revision)
             && self.materialized_pose_revision == Some(self.pose_revision)

@@ -968,6 +968,8 @@ fn hurt_player(world: &mut FrameWorld, tick: Tick, body: &CreatureBody, target: 
     } else {
         crate::DamageSource::Shot(world.alloc_shot_id())
     };
+    let amount = if body.view.kind == CreatureKind::Small { 5 } else { body.damage };
+    let felt = world.player(target).map(|ps| ps.damage_event);
     let _ = crate::damage::apply_damage_attempt(
         world,
         tick,
@@ -979,12 +981,25 @@ fn hurt_player(world: &mut FrameWorld, tick: Tick, body: &CreatureBody, target: 
             target,
             target_life,
             weapon,
-            amount: if body.view.kind == CreatureKind::Small { 5 } else { body.damage },
+            amount,
             killcam_entity_start_time: crate::level_time_ms(tick),
             inflictor_origin: Some(body.view.origin),
             hitloc: 0,
         },
     );
+    // The view is thrown the way the blow went, and by how hard it was.
+    let from = body.view.origin;
+    if let Some(ps) = world.player_mut(target)
+        && felt != Some(ps.damage_event)
+    {
+        let yaw = (ps.origin[1] - from[1]).atan2(ps.origin[0] - from[0]).to_degrees().rem_euclid(360.0);
+        ps.damage_yaw = ((yaw / 360.0 * 255.0) as u32).min(254);
+        ps.damage_pitch = 0;
+        ps.damage_count = amount;
+        if world.zombies.is_some() && world.creatures.black_ops {
+            sound(world, tick, &body.view, "evt_player_swiped");
+        }
+    }
 }
 
 pub(crate) fn sound(world: &mut FrameWorld, tick: Tick, body: &Creature, alias: &str) {
@@ -1085,6 +1100,11 @@ fn advance_walker(world: &mut FrameWorld, tick: Tick, body: &mut CreatureBody, n
         None if body.view.kind == CreatureKind::Turned => None,
         None => body.target.map(|t| if lured { LURE } else { t }),
     };
+    let sent = sent.or_else(|| {
+        let roams = body.view.owner == NO_OWNER && body.view.kind == CreatureKind::Zombie && body.heads_for.is_none();
+        let to = crate::zombies::afterlife::wanders_to(world, body.view.id, now).filter(|_| roams)?;
+        (dist2_xy(to, body.view.origin) > 40.0 * 40.0).then(|| goal(world, to))
+    });
     let Some(target) = sent else {
         body.play(CreatureAnim::Idle);
         settle(world, body, dt);

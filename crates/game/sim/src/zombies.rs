@@ -1116,7 +1116,8 @@ pub(crate) fn goes_down(world: &mut FrameWorld, id: ClientId, now: i32) -> Optio
 /// A player zombies go after.
 pub(crate) fn is_prey(world: &FrameWorld, id: ClientId) -> bool {
     world.zombies.as_ref().is_none_or(|z| {
-        !z.player(id).is_some_and(|p| p.down || p.spirit > 101)
+        // They do not see a ghost, nor whoever is about to be one.
+        !z.player(id).is_some_and(|p| p.down || p.spirit > 0)
             && !z.host.ignored.contains(&id)
             && !soda::is_hidden(z, id)
             && !boxes::is_hidden(z, id)
@@ -1704,6 +1705,8 @@ fn report_zones(world: &FrameWorld, z: &Zombies) {
         let spots: Vec<[f32; 3]> = z.host.nodes.iter().copied().filter(within).collect();
         let step = (spots.len() / 8).max(1);
         let (mut tried, mut good, mut bad) = (0, 0, None);
+        // The fewest spawners any spot has, and how far apart those are.
+        let mut fewest = (usize::MAX, 0.0_f32, [0.0; 3]);
         for at in spots.iter().step_by(step) {
             let Some(goal) = nav.nearest_led_to(*at) else { continue };
             let far = nav.distances(goal);
@@ -1715,9 +1718,25 @@ fn report_zones(world: &FrameWorld, z: &Zombies) {
             });
             tried += 1;
             good += u32::from(comes);
+            let ways = ways_to(world, z, *at, &[*at], true).map_or(Vec::new(), |w| w.2);
+            let from: Vec<[f32; 3]> = ways.iter().map(|w| z.map.spawners[w.1].origin).collect();
+            let wide = from.iter().flat_map(|a| from.iter().map(|b| flat(*a, *b))).fold(0.0, f32::max);
+            if (from.len(), wide) < (fewest.0, fewest.1) {
+                fewest = (from.len(), wide, *at);
+            }
             if !comes {
                 bad = Some(*at);
             }
+        }
+        if fewest.0 != usize::MAX && (fewest.0 < 4 || fewest.1 < 300.0) {
+            diag::info!(
+                Sim,
+                "zombies: FEW in {}: {} spawners within {:.0}, at {:.0?}",
+                zone.name,
+                fewest.0,
+                fewest.1,
+                fewest.2
+            );
         }
         if good < tried || tried == 0 {
             let own = z.map.spawners.iter().enumerate();
@@ -1787,6 +1806,15 @@ fn place(world: &mut FrameWorld, piece: &Piece, origin: [f32; 3], angles: [f32; 
     if let Some(mover) = mover_of(world, piece) {
         mover.state.tr_base = origin;
         mover.state.apos_tr_base = angles;
+        let id = mover.id;
+        // What bullets hit of it goes along.
+        for cap in world.entity_collision_capabilities_mut() {
+            if cap.owner.script_model() == Some(id)
+                && let Some(dobj) = cap.dobj.as_mut()
+            {
+                dobj.stand_at(origin, angles);
+            }
+        }
     }
 }
 
@@ -4465,29 +4493,24 @@ fn living_zombies(world: &FrameWorld) -> usize {
         .count()
 }
 
-fn send_one(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) -> bool {
-    let prey: Vec<[f32; 3]> = z
-        .view
-        .players
-        .iter()
-        .filter(|p| !p.down && world.client_meta(p.id).is_some_and(|m| m.lifecycle == ClientLifecycle::Alive))
-        .filter_map(|p| world.player(p.id).map(|ps| ps.origin))
-        .collect();
-    if prey.is_empty() {
-        return false;
-    }
-    let after = prey[world.combat_rng_mut().next_index(prey.len())];
+/// The spawners one can come from to get at `after`, nearest first by the way
+/// they must walk; where they must get to; and whether the map's zones chose
+/// them.
+fn ways_to(
+    world: &FrameWorld,
+    z: &Zombies,
+    after: [f32; 3],
+    prey: &[[f32; 3]],
+    power: bool,
+) -> Option<(u16, bool, Vec<(u32, usize, u16)>)> {
     let nav = Arc::clone(&world.creatures.nav);
-    let Some(goal) = nav.nearest_led_to(after) else {
-        return false;
-    };
+    let goal = nav.nearest_led_to(after)?;
     let far = nav.distances(goal);
-    // The spawners one can come from, nearest by the way they must walk.
     let map = Arc::clone(&z.map);
-    let live = map.live_zones(&prey, &z.view.open, z.view.power);
-    let zoned = live.iter().any(|on| *on);
+    let live = map.live_zones(prey, &z.view.open, power);
     let black_ops = map.rules.black_ops();
-    let mut ways: Vec<(u32, usize, u16)> = map
+    let ways = |zoned: bool| {
+        let mut ways: Vec<(u32, usize, u16)> = map
         .spawners
         .iter()
         .enumerate()
@@ -4502,7 +4525,7 @@ fn send_one(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) -> bo
             }
             // Crawlers come through the ceilings once the power is on.
             (s.kind == plan::SpawnKind::Dog) == z.host.dog_round
-                && (s.kind != plan::SpawnKind::Crawler || (black_ops && z.view.power))
+                && (s.kind != plan::SpawnKind::Crawler || (black_ops && power))
         })
         .filter_map(|(i, _)| {
             // A map divided up sends them only where someone is near.
@@ -4514,7 +4537,35 @@ fn send_one(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) -> bo
             (d != u32::MAX).then_some((d, i, node))
         })
         .collect();
-    ways.sort_unstable();
+        ways.sort_unstable();
+        ways
+    };
+    let zoned = live.iter().any(|on| *on);
+    let chosen = ways(zoned);
+    // A part of the map with none that lead there gets the nearest.
+    if zoned && chosen.is_empty() {
+        return Some((goal, false, ways(false)));
+    }
+    Some((goal, zoned, chosen))
+}
+
+fn send_one(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) -> bool {
+    let prey: Vec<[f32; 3]> = z
+        .view
+        .players
+        .iter()
+        .filter(|p| !p.down && world.client_meta(p.id).is_some_and(|m| m.lifecycle == ClientLifecycle::Alive))
+        .filter_map(|p| world.player(p.id).map(|ps| ps.origin))
+        .collect();
+    if prey.is_empty() {
+        return false;
+    }
+    let after = prey[world.combat_rng_mut().next_index(prey.len())];
+    let map = Arc::clone(&z.map);
+    let black_ops = map.rules.black_ops();
+    let Some((goal, zoned, mut ways)) = ways_to(world, z, after, &prey, z.view.power) else {
+        return false;
+    };
     let Some(&(nearest, ..)) = ways.first() else {
         return false;
     };
@@ -4780,8 +4831,54 @@ fn advance_rounds(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32)
     }
 }
 
+/// How near somebody has to be for one of Black Ops 2's zombies to stay: as
+/// far across, and as far up or down; and how often that is looked at.
+fn stays_within(map: &str) -> Option<(f32, f32, i32)> {
+    Some(match map {
+        "zm_tomb" => (1_520.0, 1_000.0, 10_000),
+        "zm_prison" => (1_500.0, 600.0, 10_000),
+        "zm_highrise" => (1_000.0, 500.0, 10_000),
+        "zm_buried" => (1_600.0, 600.0, 1_000),
+        "zm_transit" | "zm_transit_dr" => (1_500.0, f32::MAX, 10_000),
+        _ => return None,
+    })
+}
+
 /// Zombies left behind come round again nearer to the players.
 fn call_back(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
+    if let Some((across, high, every)) = stays_within(&z.map.name) {
+        if now % every >= 50 {
+            return;
+        }
+        let eyes: Vec<([f32; 3], f32)> =
+            z.view.players.iter().filter_map(|p| world.player(p.id).map(|ps| (ps.origin, ps.viewangles[1]))).collect();
+        let holds = |at: [f32; 3], lost: bool| {
+            let (across, high) = if lost { (800.0, 500.0) } else { (across, high) };
+            eyes.iter().any(|(feet, yaw)| {
+                let d2 = dist2(*feet, at);
+                let (sin, cos) = yaw.to_radians().sin_cos();
+                let (x, y) = (at[0] - feet[0], at[1] - feet[1]);
+                let before = x * cos + y * sin > 0.6 * (x * x + y * y).sqrt();
+                (d2 < across * across && (at[2] - feet[2]).abs() < high)
+                    || (!lost && before && d2 < across * across * 3.0)
+            })
+        };
+        let gone: Vec<u32> = world
+            .creatures
+            .list
+            .iter()
+            .filter(|c| c.alive() && c.view.owner == NO_OWNER && c.view.kind == CreatureKind::Zombie)
+            .filter(|c| now - c.started_ms > 3_000 && now >= c.busy_until_ms && c.climb.is_none())
+            .filter(|c| c.heads_for.is_none() && !c.shut_in && !generators::is_soldier(z, c.view.id))
+            .filter(|c| !holds(c.view.origin, c.lost))
+            .map(|c| c.view.id)
+            .collect();
+        for id in gone {
+            crate::creatures::take_away(world, id);
+            z.host.to_spawn += 1;
+        }
+        return;
+    }
     let players: Vec<[f32; 3]> =
         z.view.players.iter().filter_map(|p| world.player(p.id).map(|ps| ps.origin)).collect();
     let lost: Vec<u32> = world
@@ -5133,6 +5230,13 @@ pub(crate) fn cheat(world: &mut FrameWorld, tick: Tick, id: ClientId, op: Zombie
         ZombiesCheat::Status => {
             bus::report(world, &z, id);
             report_zones(world, &z);
+            let feet = world.player(id).map_or([0.0; 3], |ps| ps.origin);
+            for c in world.creatures.list.iter().filter(|c| c.alive() && c.view.kind != CreatureKind::PowerUp) {
+                let v = &c.view;
+                let (o, far) = (v.origin, dist2(v.origin, feet).sqrt());
+                let (pace, lost, shut) = (c.speed, c.lost, c.shut_in);
+                diag::info!(Sim, "zombies: OUT {:?} {} at {o:.0?}, {far:.0} off, {:?}, {pace:.0} a second, lost {lost}, shut in {shut}, climbs {}", v.kind, v.id, v.anim, c.climb.is_some());
+            }
             diag::info!(
                 Sim,
                 "zombies: round {} {:?}, {} out, {} to come, box {} {:?}, pack {:?}, boards {:?}",
