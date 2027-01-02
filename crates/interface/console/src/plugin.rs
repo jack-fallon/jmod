@@ -413,6 +413,7 @@ impl Plugin for ConsolePlugin {
                     crate::studio::route_studio_commands.after(ConsoleDispatchSet),
                     crate::gungame::route_gungame_commands.after(ConsoleDispatchSet),
                     crate::gungame::apply_gun_game_ladder,
+                    crate::zombies_guns::apply_zombies_guns,
                     crate::mczombies::route_mczombies_commands.after(ConsoleDispatchSet),
                     crate::mczombies::update_zombies_hud,
                     crate::studio::drive_photo_mode
@@ -433,6 +434,7 @@ impl Plugin for ConsolePlugin {
                     crate::map_editor::editor_ui,
                     crate::studio::studio_ui,
                     crate::gungame::gungame_ui,
+                    crate::zombies_guns::zombies_guns_ui,
                 ),
             )
             .add_systems(

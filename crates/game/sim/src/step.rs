@@ -2861,8 +2861,9 @@ fn resolve_pending_spawns(world: &mut FrameWorld, tick: Tick) {
         // giveMaxAmmo).
         let extra_ammo =
             crate::match_state::class_catalog_has(loadout.perks, crate::match_state::CLASS_CATALOG_SCAVENGER);
-        let stock = if extra_ammo && loadout.primary != 0 {
-            let full = stock.max(facts.max_ammo);
+        let guest = crate::zombies::guest_stock(world, loadout.primary);
+        let stock = if (extra_ammo || guest.is_some()) && loadout.primary != 0 {
+            let full = stock.max(facts.max_ammo).max(guest.unwrap_or(0));
             if let Some(ps_mut) = world.player_mut(id) {
                 let key = weapon_iw4::bg_ammo_table_key(facts.ammo_index, loadout.primary);
                 if key != 0 {

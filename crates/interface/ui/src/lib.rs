@@ -8,6 +8,7 @@ mod equip_txn;
 mod font_choice;
 mod gap_hud;
 mod gungame_setup;
+mod zombies_guns;
 mod match_presets;
 mod launch_report;
 mod layers;
@@ -35,6 +36,7 @@ pub use class_icons::{
     ClassSelectIconCache, UiAssetRoot, cac_attachment_image, cac_material_iwd_stem,
     cac_weapon_image, pretty_weapon_name,
 };
+pub use zombies_guns::{BoxGuns, PickedGun, ZombiesGuns, ZombiesGunsPage};
 pub use gungame_setup::{
     DEFAULT_GUN_COUNT, GUN_COUNT_STEPS, GunGameGame, GunGameSetup, GunOrder, MAX_GUNS,
 };

@@ -414,6 +414,8 @@ pub struct SimState {
     /// empty means the built-in MW2 ladder.
     gun_game_ladder: Arc<[u32]>,
 
+    zombies_picks: Arc<crate::ZombiesPicks>,
+
     prediction_remote_bodies: Vec<PredictionRemoteBody>,
 
     area_entity_world: Option<clipmap_iw4::AreaEntityWorld>,
@@ -671,6 +673,7 @@ impl Default for SimState {
             physics: crate::PhysicsTweaks::default(),
             mode: crate::CustomMode::Normal,
             gun_game_ladder: Arc::from(Vec::new()),
+            zombies_picks: Arc::default(),
             prediction_remote_bodies: Vec::new(),
             area_entity_world: None,
             entity_collision_capabilities: Vec::new(),
@@ -3345,6 +3348,15 @@ impl SimState {
 
     pub fn gun_game_ladder(&self) -> &[u32] {
         &self.gun_game_ladder
+    }
+
+    /// The guns the host picked for Zombies.
+    pub fn set_zombies_picks(&mut self, picks: crate::ZombiesPicks) {
+        self.zombies_picks = Arc::new(picks);
+    }
+
+    pub fn zombies_picks(&self) -> &crate::ZombiesPicks {
+        &self.zombies_picks
     }
 
     /// The custom rules a match starts with (Gun Game picked as its mode).

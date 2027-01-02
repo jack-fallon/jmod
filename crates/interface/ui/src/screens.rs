@@ -133,7 +133,7 @@ fn lookup_plain(id: &str, host: Host<'_>) -> Option<Screen> {
         }
         modes::ZOMBIES_MAPS if !fw => Some(modes::zombies_map_select(host.maps, host.game_setup)),
         modes::ZOMBIES_SETUP if !fw => {
-            Some(modes::zombies_setup(host.maps, host.game_setup, host.settings, host.browser_enabled))
+            Some(modes::zombies_setup(host.game_setup, host.settings, host.browser_enabled))
         }
         modes::CAMPAIGN if !fw => Some(modes::campaign(host.maps, host.game_setup)),
         "game_lobby" => Some(game_lobby(

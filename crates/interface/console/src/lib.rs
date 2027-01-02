@@ -278,4 +278,5 @@ mod portal_overlay;
 mod sandbox_menu;
 mod studio;
 mod gungame;
+mod zombies_guns;
 mod mczombies;

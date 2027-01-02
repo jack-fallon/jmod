@@ -153,9 +153,6 @@ pub(crate) fn begin_map_from_menu(
     } else {
         sim::rules::ZOMBIES_START
     });
-    sim::rules::set_zombies_pistol(
-        game_setup.zombies_pistol(&requested).filter(|_| zombies).map(|(gun, _)| gun),
-    );
     sim::rules::set_bot_custom_models(game_setup.bot_models);
     match swap.request_zone(requested.clone()) {
         Ok(id) => {
@@ -565,10 +562,6 @@ fn scripted_menu_start(
         setup.zombies_round_step = round.unwrap_or(0);
         setup.zombies_points_step = points.unwrap_or(0);
     }
-    // `JMOD_MENU_START_PISTOL=python_zm`.
-    setup.zombies_pistol = std::env::var("JMOD_MENU_START_PISTOL")
-        .ok()
-        .and_then(|gun| sim::rules::start_pistols(&zone).map(|(name, _)| name).find(|name| *name == gun));
     diag::info!(
         Ui,
         "menu-start: Start Game `{zone}` ({}, {} bots)",

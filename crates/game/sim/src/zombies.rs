@@ -298,6 +298,18 @@ fn bo2_box(map: &str) -> (&'static [&'static str], &'static [&'static str]) {
     }
 }
 
+/// The guns the host picked, as the match numbers them: the pistol to start
+/// with, and what the box holds beside the map's own or (`only`) instead.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ZombiesPicks {
+    pub pistol: Option<u32>,
+    pub boxed: Vec<u32>,
+    pub only: bool,
+}
+
+/// How much harder a gun made for another game's multiplayer hits here.
+const GUEST_DAMAGE: i32 = 3;
+
 /// What the box of `map` hands out. Each Black Ops map has its own wonders
 /// beside what all of them share.
 fn box_guns(map: &ZombieMap) -> Vec<&'static str> {
@@ -981,8 +993,9 @@ pub(crate) fn first_of(world: &FrameWorld, names: &[&str]) -> Option<u32> {
 
 pub(crate) fn spawn_pistol(world: &FrameWorld) -> Option<u32> {
     let own = world.zombies.as_ref().filter(|z| z.map.name.starts_with("zm_tomb")).map(|_| "c96_zm");
-    let named: Vec<&str> = crate::rules::zombies_pistol().into_iter().chain(own).chain(PISTOLS).collect();
-    first_of(world, &named)
+    let named: Vec<&str> = own.into_iter().chain(PISTOLS).collect();
+    let picked = world.zombies_picks().pistol.filter(|&w| world.weapon_runnable(w));
+    picked.or_else(|| first_of(world, &named))
 }
 
 pub(crate) fn spawn_frag(world: &FrameWorld) -> u32 {
@@ -1150,6 +1163,22 @@ pub(crate) fn strike_boss(world: &mut FrameWorld, who: &Creature, attacker: Clie
     }
 }
 
+/// Whether the host picked `weapon`, and it was made for multiplayer.
+fn is_guest(world: &FrameWorld, weapon: u32) -> bool {
+    let picks = world.zombies_picks();
+    weapon > 0
+        // (The match itself is set aside while it hands a gun out.)
+        && !world.zombie_guns.is_empty()
+        && (picks.pistol == Some(weapon) || picks.boxed.contains(&weapon))
+        && !world.weapon_script_name(weapon).ends_with("_zm")
+}
+
+/// The spare rounds such a gun gets here: multiplayer gives only a few.
+pub(crate) fn guest_stock(world: &FrameWorld, weapon: u32) -> Option<i32> {
+    let clip = world.combat_facts_for(weapon).filter(|_| is_guest(world, weapon))?.clip_size;
+    Some((clip * 8).clamp(10, 400))
+}
+
 pub(crate) fn scaled_damage(world: &FrameWorld, attacker: ClientId, damage: i32, now: i32) -> i32 {
     let Some(z) = &world.zombies else {
         return damage;
@@ -1168,6 +1197,9 @@ pub(crate) fn scaled_damage(world: &FrameWorld, attacker: ClientId, damage: i32,
     let held = world.player(attacker).map_or(0, |ps| ps.weapon);
     if z.host.players.iter().any(|p| p.id == attacker && p.packed.contains(&held)) {
         damage = damage * 5 / 2;
+    }
+    if is_guest(world, held) {
+        damage *= GUEST_DAMAGE;
     }
     damage
 }
@@ -2435,6 +2467,7 @@ pub(crate) fn fill_ammo(world: &mut FrameWorld, id: ClientId, only: Option<u32>)
             continue;
         };
         let (stock, clip) = (facts.max_ammo.max(facts.start_ammo), facts.clip_size.max(0));
+        let stock = stock.max(guest_stock(world, weapon).unwrap_or(0));
         if let Some(ps) = world.player_mut(id) {
             crate::step::seed_ps_ammo_tables(ps, weapon, &facts, clip, clip, false, stock);
         }
@@ -3969,11 +4002,18 @@ fn advance_box(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: i32) {
             let left = (until_ms - now).max(0);
             let rise = 1.0 - left as f32 / BOX_ROLL_MS as f32;
             let carried: Vec<i32> = world.player(user).map_or_else(Vec::new, |ps| ps.weapons.to_vec());
-            let pool: Vec<u32> = box_guns(&z.map)
-                .iter()
-                .copied()
-                .chain(z.host.beacons.known.then_some(beacons::BEACON))
-                .filter_map(|n| first_of(world, &[n]))
+            let picks = world.zombies_picks();
+            let mine = picks.boxed.iter().copied().filter(|&w| world.weapon_runnable(w));
+            let mut all: Vec<u32> = mine.collect();
+            if !picks.only || all.is_empty() {
+                let own = box_guns(&z.map);
+                let own = own.iter().copied().chain(z.host.beacons.known.then_some(beacons::BEACON));
+                all.extend(own.filter_map(|n| first_of(world, &[n])));
+                all.sort_unstable();
+                all.dedup();
+            }
+            let pool: Vec<u32> = all
+                .into_iter()
                 .filter(|w| left > 0 || !carried.contains(&(*w as i32)))
                 .collect();
             if pool.is_empty() {

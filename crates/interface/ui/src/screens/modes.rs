@@ -115,7 +115,6 @@ pub(super) fn campaign(menu_maps: &[String], setup: Option<&GameSetupDraft>) -> 
 
 /// GAME SETUP in Zombies' lobby.
 pub(super) fn zombies_setup(
-    maps: &[String],
     setup: Option<&GameSetupDraft>,
     settings: Option<&frame::GameSettings>,
     master_available: bool,
@@ -125,12 +124,13 @@ pub(super) fn zombies_setup(
     let hud = settings.map_or(0, |settings| settings.zombies_hud);
     let huds = frame::ZOMBIES_HUDS.len() as u8;
     let everywhere = settings.is_some_and(|settings| settings.zombies_hud_everywhere);
-    let map = zombies_map(maps, setup).unwrap_or_default();
-    let pistol = setup.map_or("MAP'S OWN", |setup| setup.zombies_pistol(&map).map_or("MAP'S OWN", |(_, label)| label));
+    let own = crate::ZombiesGuns::pistol_caption;
+    let (pistol, held) = setup.map_or_else(Default::default, |setup| (own(&setup.zombies_guns), setup.zombies_guns.box_caption()));
     let mut rows: Vec<(&str, String, Vec<ScreenCmd>)> = vec![
         ("round", format!("FIRST ROUND: {round}"), cycle("zombies_round")),
         ("points", format!("STARTING POINTS: {points}"), cycle("zombies_points")),
-        ("pistol", format!("STARTING PISTOL: {pistol}"), cycle("zombies_pistol")),
+        ("pistol", pistol, cycle("zombies_pistol")),
+        ("box", held, cycle("zombies_box")),
         (
             "hud",
             format!("HUD: {}", frame::ZOMBIES_HUDS[usize::from(hud % huds)].0.to_uppercase()),

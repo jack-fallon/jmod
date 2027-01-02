@@ -111,7 +111,7 @@ pub(crate) fn weapon_choices(
 /// Guns the built-in orders leave out: Pack-a-Punched guns, ballistic
 /// knives (not working yet), anything that is not a gun, and WaW's and
 /// BO2's Ray Gun (BO1's is the one kept).
-fn left_out(choice: &Choice) -> bool {
+pub(crate) fn left_out(choice: &Choice) -> bool {
     let key = choice.key.to_ascii_lowercase();
     ["upgraded", "ballistic", "semtex", "explosive_bolt"].iter().any(|word| key.contains(word))
         || matches!(key.as_str(), "t4:ray_gun_zm" | "t6:ray_gun_zm")
@@ -432,8 +432,10 @@ pub(crate) fn apply_gun_game_ladder(
     mut generation: Local<u64>,
 ) {
     let setup = &draft.gun_game;
-    if order.editor_open != setup.editor_open {
-        order.editor_open = setup.editor_open;
+    // Zombies' window takes the mouse and keys the same way.
+    let open = setup.editor_open || draft.zombies_guns.open.is_some();
+    if order.editor_open != open {
+        order.editor_open = open;
     }
     let (Some(weapons), Some(mut authority)) = (weapons, authority) else {
         return;

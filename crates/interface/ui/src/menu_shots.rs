@@ -162,6 +162,10 @@ pub(crate) fn run_menu_shots(
     if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "modes") {
         machine.step = 600;
     }
+    // `JMOD_MENU_SHOT_TOUR=zguns`: Zombies' setup and its guns window.
+    if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "zguns") {
+        machine.step = 650;
+    }
     // `JMOD_MENU_SHOT_TOUR=create`: Game Setup, its presets, CoD Online's maps.
     if machine.step == 0 && std::env::var("JMOD_MENU_SHOT_TOUR").is_ok_and(|tour| tour == "create") {
         machine.step = 700;
@@ -189,6 +193,21 @@ pub(crate) fn run_menu_shots(
             options.tab = OptionsTab::Hud;
             options.depth = OptionsDepth::SectionRows;
             crate::class_setup::apply_cac_intent(&mut scratch, &catalog, &crate::UiIntent::CacAppearanceSide(3));
+            focus.widget = None;
+            machine.wait = MENU_SHOT_SETTLE * 4;
+            machine.step += 1;
+        }
+        step @ 650..=655 => {
+            let shot = (step - 650) / 2;
+            if step % 2 == 1 {
+                capture_menu(&mut commands, dir, &format!("78-zombies-guns-{shot}"));
+                machine.wait = MENU_SHOT_WRITE;
+                machine.capture_pending = true;
+                return;
+            }
+            stack.names = ["main", "zombies_lobby", "zombies_setup"].map(str::to_owned).to_vec();
+            setup.zombies_guns.open =
+                [None, Some(crate::ZombiesGunsPage::Pistol), Some(crate::ZombiesGunsPage::Box)][usize::from(shot)];
             focus.widget = None;
             machine.wait = MENU_SHOT_SETTLE * 4;
             machine.step += 1;

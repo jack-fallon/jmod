@@ -584,12 +584,12 @@ fn run_screen_cmds(
             }
             ScreenCmd::Emit(UiIntent::CycleGameSetup(option)) => {
                 if let Some(setup) = game_setup.as_mut() {
-                    cycle_game_setup(setup, option, true, maps);
+                    cycle_game_setup(setup, option, true);
                 }
             }
             ScreenCmd::Emit(UiIntent::CycleGameSetupBack(option)) => {
                 if let Some(setup) = game_setup.as_mut() {
-                    cycle_game_setup(setup, option, false, maps);
+                    cycle_game_setup(setup, option, false);
                 }
             }
             ScreenCmd::Emit(UiIntent::SelectBotDifficulty(token)) => {
@@ -1088,7 +1088,7 @@ pub(crate) fn window_size(windows: &Query<&Window, With<PrimaryWindow>>) -> (f32
 /// Steps one Game Setup option to its next choice, wrapping around.
 /// Steps a Game Setup option to its next choice, or with `forward` false its
 /// previous one; both wrap.
-fn cycle_game_setup(setup: &mut crate::menu::GameSetupDraft, option: &str, forward: bool, maps: &[String]) {
+fn cycle_game_setup(setup: &mut crate::menu::GameSetupDraft, option: &str, forward: bool) {
     let next = |value: u8, count: usize| {
         let step = if forward { 1 } else { count - 1 };
         ((usize::from(value) + step) % count) as u8
@@ -1129,10 +1129,8 @@ fn cycle_game_setup(setup: &mut crate::menu::GameSetupDraft, option: &str, forwa
         "zombies_points" => {
             setup.zombies_points_step = next(setup.zombies_points_step, crate::menu::ZOMBIES_POINTS.len());
         }
-        "zombies_pistol" => {
-            let map = crate::screens::modes::zombies_map(maps, Some(setup)).unwrap_or_default();
-            setup.step_zombies_pistol(&map, forward);
-        }
+        "zombies_pistol" => setup.zombies_guns.open = Some(crate::ZombiesGunsPage::Pistol),
+        "zombies_box" => setup.zombies_guns.open = Some(crate::ZombiesGunsPage::Box),
         "gun_count" => setup.gun_game.step_count(forward),
         "gun_order" => setup.gun_game.step_order(forward),
         "gun_extras" => setup.gun_game.toggle_extras(),
