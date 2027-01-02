@@ -1473,8 +1473,19 @@ struct RawEntity<'a> {
     script_int: Option<i32>,
 }
 
+/// A multiplayer map's piece that only its co-op mission has. CoD Online plays
+/// both on one map and takes these away for a match; left in, they stand
+/// about as walls nobody sees.
+fn mission_only(entity: &str) -> bool {
+    entity.lines().filter_map(quoted_pair).any(|(key, value)| {
+        (key == "script_specialops" && value.trim() == "1") || key == "script_specialopsname"
+    })
+}
+
 fn parse_entities(text: &str) -> impl Iterator<Item = RawEntity<'_>> + '_ {
-    text.split('}').filter_map(|entity| {
+    let multiplayer = text.contains("\"mp_dm_spawn\"");
+    let entities = text.split('}').filter(move |entity| !(multiplayer && mission_only(entity)));
+    entities.filter_map(|entity| {
         let mut classname = None;
         let mut origin = None;
         let mut angles = None;
@@ -1957,5 +1968,33 @@ mod placeholder_spawn_tests {
         assert_eq!((count("mp_dm_spawn"), count("mp_sd_spawn_attacker")), (12, 6));
         let mut allies = filled.iter().filter(|s| s.classname == "mp_tdm_spawn_allies_start");
         assert!(allies.all(|s| s.origin[0] < 0.0));
+    }
+}
+
+#[cfg(test)]
+mod mission_only_tests {
+    use super::*;
+
+    const WALLS: &str = r#"{
+"classname" "script_brushmodel"
+"model" "*1"
+"origin" "0 0 0"
+"script_specialops" "1"
+}
+{
+"classname" "script_brushmodel"
+"model" "*2"
+"origin" "0 0 0"
+"script_specialops" "0"
+}
+"#;
+
+    #[test]
+    fn a_match_has_no_walls_of_the_co_op_mission() {
+        let spawn = "{\n\"classname\" \"mp_dm_spawn\"\n\"origin\" \"0 0 0\"\n}\n";
+        let count = |text: &str| parse_script_brush_model_placements(text).len();
+        assert_eq!(count(&format!("{spawn}{WALLS}")), 1);
+        // A mission's own level keeps them.
+        assert_eq!(count(WALLS), 2);
     }
 }
