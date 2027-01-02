@@ -320,19 +320,10 @@ pub(super) async fn walk_prepared_match(
         .is_none()
         .then(|| crate::sandbox::skins::zombies_arms(&zone_name, &fpv_meshes))
         .flatten();
-    let mut sleeves = match &character {
+    let sleeves = match &character {
         Some(arms) => [Some(arms.clone()), Some(arms.clone())],
         None => crate::sandbox::skins::loaded_sleeves(&fpv_meshes),
     };
-    if character.is_none() {
-        for (body, arms) in worn.iter().zip(&mut sleeves) {
-            if let (Some((_, body)), Some(arms)) = (body, arms)
-                && let Some(own) = own_arms(body, arms, &bodies, &mut fpv_meshes, &materials)
-            {
-                arms.1 = own;
-            }
-        }
-    }
     let two_gun_hands: Vec<_> = weapons
         .t6_two_gun_hands()
         .map(|name| (crate::AssetNamespace::T6.content(), name))
@@ -1332,25 +1323,4 @@ fn register_light_def_images(
         }
         def.namespace = namespace;
     }
-}
-
-/// Cuts the arms of `body` itself on the bones of `arms`, where no pair of its
-/// game suits it; their name.
-fn own_arms(
-    body: &str,
-    arms: &(crate::AssetNamespace, String),
-    bodies: &asset_model::BodyMeshCatalog,
-    fpv: &mut asset_model::FpvMeshBuild,
-    materials: &crate::MaterialCatalog,
-) -> Option<String> {
-    let name = asset_model::own_arms_name(body)?;
-    if fpv.contains(arms.0, &name) {
-        return Some(name);
-    }
-    let entry = bodies.get(body)?;
-    let hands = std::sync::Arc::clone(&fpv.get(arms.0, &arms.1)?.skel);
-    let (skel, surfaces) = asset_model::arms_from_body(&entry.skel, &hands, &name)?;
-    let keys = surfaces.iter().map(|&surface| entry.material_keys.get(surface).cloned().flatten()).collect();
-    fpv.insert_keyed(arms.0, skel, keys, materials);
-    Some(name)
 }

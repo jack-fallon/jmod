@@ -1,4 +1,3 @@
-mod arms_from_body;
 mod body_catalog;
 mod codol_surfs;
 mod fpv_catalog;
@@ -19,7 +18,6 @@ mod variants;
 pub use variants::{variant, variant_of};
 
 pub use asset_core::*;
-pub use arms_from_body::arms_from_body;
 pub use body_catalog::*;
 pub use codol_surfs::{CodolSurfaceLayout, capture_codol_surface_file, with_codol_surface_stream};
 pub use fpv_catalog::*;

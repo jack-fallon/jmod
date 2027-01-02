@@ -748,12 +748,7 @@ pub fn body_changes_arms(body: Option<&str>) -> bool {
         return loaded.is_some();
     };
     let none = NO_SLEEVES.lock().unwrap_or_else(|poison| poison.into_inner()).contains(&body);
-    let wanted = if none {
-        None
-    } else {
-        sleeves_for(&body)
-            .map(|sleeves| asset_model::own_arms_name(&body.1).unwrap_or(sleeves.name))
-    };
+    let wanted = if none { None } else { sleeves_for(&body).map(|sleeves| sleeves.name) };
     wanted != loaded
 }
 
