@@ -12,8 +12,9 @@ pub struct Giant {
     /// The door of his cell among the map's.
     pub cell: usize,
     pub strolls: Vec<[f32; 3]>,
-    /// Where each stands, and which door it is.
-    pub barricades: Vec<([f32; 3], usize)>,
+    /// Where each stands, which door it is, and which way it is broken
+    /// through; the fountain is no goal of his.
+    pub barricades: Vec<([f32; 3], usize, Option<f32>)>,
 }
 
 /// The barricades and the cell are doors no money opens.
@@ -68,7 +69,11 @@ pub(super) fn read<'a>(
             .collect(),
         barricades: of("sloth_barricade")
             .iter()
-            .filter_map(|e| Some((at(e, "origin"), which(text(e, "target"))?)))
+            .filter_map(|e| {
+                let way = (text(e, "script_noteworthy") != "courtyard_fountain")
+                    .then(|| at(e, "angles")[1] + 180.0);
+                Some((at(e, "origin"), which(text(e, "target"))?, way))
+            })
             .collect(),
     })
 }

@@ -400,6 +400,7 @@ const SLOTH_ATTACK: [Clip; 4] = [
 const SLOTH_COWER: [Clip; 1] = [act("ai_zombie_sloth_idle_cower", 8667, [0, 0])];
 const SLOTH_PAIN: [Clip; 1] = [act("ai_zombie_sloth_pain", 1000, [0, 0])];
 const SLOTH_DRINK: [Clip; 1] = [act("ai_zombie_sloth_drinkbooze", 3167, [0, 0])];
+const SLOTH_AIM: [Clip; 1] = [act("ai_zombie_sloth_drinkbooze_aim", 1000, [0, 0])];
 const SLOTH_EAT: [Clip; 1] = [act("ai_zombie_sloth_eatcandy", 1833, [0, 0])];
 const SLOTH_CRASH: [Clip; 1] = [act("ai_zombie_sloth_hit_wall", 4833, [0, 0])];
 const SLOTH_CYCLE: [Clip; 1] = [act("ai_zombie_sloth_cycle_powerup", 7667, [0, 0])];
@@ -627,6 +628,7 @@ fn list(kind: CreatureKind, anim: CreatureAnim) -> &'static [Clip] {
             A::Calm => &SLOTH_COWER,
             A::Stumble => &SLOTH_PAIN,
             A::Reach => &SLOTH_DRINK,
+            A::Vault => &SLOTH_AIM,
             A::Tear => &SLOTH_EAT,
             A::Slam => &SLOTH_CRASH,
             A::Sink => &SLOTH_CYCLE,

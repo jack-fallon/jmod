@@ -16,6 +16,9 @@ const SHY: f32 = 220.0;
 const CHARGE: f32 = 322.0;
 const CHARGES_AT_MOST_MS: i32 = 6_000;
 const CRUSHES: f32 = 64.0;
+/// When he turns about as he drinks, and how long it takes him in all.
+const TURNS_ABOUT: [i32; 2] = [2_400, 2_850];
+const DRINKS_MS: i32 = 3_167;
 const GUARDS_MS: i32 = 45_000;
 /// How far from whoever gave him the candy he goes for one.
 const GUARDS: f32 = 500.0;
@@ -30,7 +33,9 @@ enum Doing {
     #[default]
     Sits,
     Strolls(i32),
-    Drinks(ClientId, i32),
+    /// Facing whoever gave it, then about: since when, and where to.
+    Drinks(ClientId, i32, [f32; 2]),
+    Aims(ClientId, i32, [f32; 2]),
     Charges {
         by: ClientId,
         from: [f32; 3],
@@ -38,7 +43,7 @@ enum Doing {
         until_ms: i32,
     },
     /// Getting over a wall or barricade.
-    Reels(i32),
+    Reels(i32, f32),
     Eats(ClientId, i32),
     Guards(ClientId, i32),
     Cycles(u32, i32, i32),
@@ -159,7 +164,16 @@ pub(super) fn use_it(
             }
             let until = now + crate::creatures::does(world, him, anim, now);
             z.host.giant.doing = if what == GiantUse::Booze {
-                Doing::Drinks(id, until)
+                let at = where_he_is(world, z).unwrap_or_default();
+                let (giver, yaw) = world
+                    .player(id)
+                    .map_or((at, 0.0), |ps| (ps.origin, ps.viewangles[1]));
+                let dir = way(z, at, giver, yaw);
+                diag::info!(
+                    Sim,
+                    "zombies: the giant will run along {dir:.2?}, they look {yaw:.0}"
+                );
+                Doing::Drinks(id, now, dir)
             } else {
                 Doing::Eats(id, until)
             };
@@ -196,20 +210,64 @@ pub(super) fn sits(world: &mut FrameWorld, z: &mut Zombies, now: i32) {
     };
 }
 
-/// Which way he runs: as they look, or at a barricade about there.
-fn way(z: &Zombies, at: [f32; 3], yaw: f32) -> [f32; 2] {
-    let (sin, cos) = yaw.to_radians().sin_cos();
+/// The barricade he is to break, when he or they face one: near the line that
+/// way, and not from behind. `strict` has it right on the line.
+fn barricade(z: &Zombies, from: [f32; 3], way: [f32; 2], strict: bool) -> Option<[f32; 3]> {
     let barricades = z.map.second.giant.iter().flat_map(|g| &g.barricades);
-    let aimed = barricades
-        .filter(|(_, door)| !z.view.open[*door])
-        .map(|(spot, _)| {
-            let d = [spot[0] - at[0], spot[1] - at[1]];
+    barricades
+        .filter(|(_, door, _)| !z.view.open[*door])
+        .filter_map(|(spot, _, through)| {
+            let (sin, cos) = (*through)?.to_radians().sin_cos();
+            let d = [spot[0] - from[0], spot[1] - from[1]];
             let far = d[0].hypot(d[1]).max(1.0);
-            (far, [d[0] / far, d[1] / far])
+            let along = d[0] * way[0] + d[1] * way[1];
+            let off = (d[0] * way[1] - d[1] * way[0]).abs();
+            let off = if along < 0.0 { far } else { off };
+            (far <= 900.0
+                && way[0] * cos + way[1] * sin >= 0.707
+                && (d[0] * cos + d[1] * sin) / far >= 0.707
+                && (!strict || off <= 100.0))
+                .then_some((off, *spot))
         })
-        .filter(|(far, dir)| *far < 1_000.0 && dir[0] * cos + dir[1] * sin > 0.85)
-        .min_by(|a, b| a.0.total_cmp(&b.0));
-    aimed.map_or([cos, sin], |(_, dir)| dir)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, spot)| spot)
+}
+
+/// Which way he is to run: as whoever gave it to him looks past him, or at
+/// the barricade that is about there.
+fn way(z: &Zombies, at: [f32; 3], giver: [f32; 3], yaw: f32) -> [f32; 2] {
+    let unit = |to: [f32; 2]| {
+        let far = to[0].hypot(to[1]);
+        (far > 1.0).then(|| [to[0] / far, to[1] / far])
+    };
+    let (sin, cos) = yaw.to_radians().sin_cos();
+    let away = unit([at[0] - giver[0], at[1] - giver[1]]).unwrap_or([cos, sin]);
+    // Given without a look at him, he runs off away from them.
+    let ahead = if away[0] * cos + away[1] * sin > 0.5 {
+        [cos, sin]
+    } else {
+        away
+    };
+    barricade(z, at, ahead, true)
+        .or_else(|| {
+            let spot = barricade(z, giver, [cos, sin], false)?;
+            let to = unit([spot[0] - giver[0], spot[1] - giver[1]])?;
+            (to[0] * cos + to[1] * sin > 0.9).then_some(spot)
+        })
+        .and_then(|spot| unit([spot[0] - at[0], spot[1] - at[1]]))
+        .unwrap_or(ahead)
+}
+
+/// How far about he has turned, `ms` into a clip that turns him round
+/// between `starts` and `ends`.
+fn about(ms: i32, starts: i32, ends: i32) -> f32 {
+    let share = ((ms - starts) as f32 / (ends - starts) as f32).clamp(0.0, 1.0);
+    180.0 * share * share * (3.0 - 2.0 * share)
+}
+
+fn turned_to(world: &mut FrameWorld, id: u32, at: [f32; 3], yaw: f32) {
+    let (sin, cos) = yaw.to_radians().sin_cos();
+    crate::creatures::faces(world, id, [at[0] + cos * 100.0, at[1] + sin * 100.0, at[2]]);
 }
 
 fn breaks(
@@ -258,13 +316,13 @@ fn charge(
         .map_or(&[][..], |g| &g.barricades);
     let hit = barricades
         .iter()
-        .find(|(spot, door)| {
+        .find(|(spot, door, _)| {
             !z.view.open[*door]
                 && flat(*spot, ahead(50.0)) < 70.0
                 && (spot[2] - at[2]).abs() < 110.0
         })
         .copied();
-    if let Some((_, door)) = hit {
+    if let Some((_, door, _)) = hit {
         breaks(world, tick, z, door, (by, from, at), now);
         return true;
     }
@@ -417,12 +475,30 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
             goes_to(world, id, at, to, 60.0, CreatureAnim::Walk);
             Doing::Strolls(now + STROLLS_MS + (flat(at, to) / 75.0 * 1_000.0) as i32)
         }
-        Doing::Drinks(by, until) => {
+        Doing::Drinks(by, since, dir) => {
+            let ms = now - since;
+            let ahead = dir[1].atan2(dir[0]).to_degrees();
+            if ms > TURNS_ABOUT[0] {
+                turned_to(
+                    world,
+                    id,
+                    at,
+                    ahead + 180.0 + about(ms, TURNS_ABOUT[0], TURNS_ABOUT[1]),
+                );
+            }
+            if ms < DRINKS_MS {
+                return;
+            }
+            let until = now + crate::creatures::does(world, id, CreatureAnim::Vault, now);
+            Doing::Aims(by, until, dir)
+        }
+        Doing::Aims(by, until, dir) => {
+            turned_to(world, id, at, dir[1].atan2(dir[0]).to_degrees());
+            let crushed = crush(world, tick, at, now);
+            z.host.to_spawn += crushed as u32;
             if now < until {
                 return;
             }
-            let yaw = world.player(by).map_or(0.0, |ps| ps.viewangles[1]);
-            let dir = way(z, at, yaw);
             crate::creatures::does(world, id, CreatureAnim::Sprint, now);
             Doing::Charges {
                 by,
@@ -441,9 +517,19 @@ pub(super) fn advance(world: &mut FrameWorld, tick: Tick, z: &mut Zombies, now: 
                 return;
             }
             play(world, tick, "zmb_ai_sloth_head_hit", 2046, at);
-            Doing::Reels(now + crate::creatures::does(world, id, CreatureAnim::Slam, now))
+            let ahead = dir[1].atan2(dir[0]).to_degrees();
+            Doing::Reels(
+                now + crate::creatures::does(world, id, CreatureAnim::Slam, now),
+                ahead,
+            )
         }
-        Doing::Reels(until) => {
+        Doing::Reels(until, ahead) => {
+            turned_to(
+                world,
+                id,
+                at,
+                ahead + about(until - now, 0, 1_600).mul_add(-1.0, 180.0),
+            );
             if now < until {
                 return;
             }
